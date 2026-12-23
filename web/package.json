@@ -1,0 +1,44 @@
+{
+  "name": "taskpro-web",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-code": "3.35.3",
+    "@tiptap/extension-code-block": "3.35.3",
+    "@tiptap/extension-hard-break": "3.35.3",
+    "@tiptap/extension-image": "3.35.3",
+    "@tiptap/extension-link": "3.35.3",
+    "@tiptap/extension-list": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm-strikethrough": "2.0.1",
+    "mdast-util-gfm-table": "2.0.1",
+    "mdast-util-gfm-task-list-item": "2.0.1",
+    "mdast-util-to-markdown": "2.2.6",
+    "micromark-extension-gfm-strikethrough": "2.1.0",
+    "micromark-extension-gfm-table": "2.1.2",
+    "micromark-extension-gfm-task-list-item": "2.1.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "30.0.0",
+    "@types/markdown-it": "14.2.0",
+    "@types/mdast": "4.0.4",
+    "@types/node": "26.6.12",
+    "commonmark-spec": "0.31.2",
+    "jsdom": "29.1.1",
+    "markdown-it": "15.2.1",
+    "typescript": "7.1.2",
+    "vitest": "4.1.12"
+  }
+}

@@ -34,12 +34,28 @@ func check() error {
 	} else if out != "" {
 		faults = append(faults, fmt.Errorf("not formatted, run gofmt -w:\n%s", out))
 	}
+	web := make(chan error)
+	go func() { web <- checkWeb() }()
 	for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}} {
 		if _, err := output("go", args...); err != nil {
 			faults = append(faults, err)
 		}
 	}
-	faults = append(faults, checkHistory())
+	faults = append(faults, checkHistory(), <-web)
+	return errors.Join(faults...)
+}
+
+func checkWeb() error {
+	// Packages may not run programs of their own while they are installed.
+	if _, err := output("npm", "--prefix", "web", "ci", "--ignore-scripts", "--no-audit", "--no-fund"); err != nil {
+		return err
+	}
+	var faults []error
+	for _, script := range []string{"types", "test"} {
+		if _, err := output("npm", "--prefix", "web", "run", script); err != nil {
+			faults = append(faults, err)
+		}
+	}
 	return errors.Join(faults...)
 }
 

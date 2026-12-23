@@ -1,0 +1,397 @@
+=== plain text
+The printer on the second floor is broken.
+=== two paragraphs
+First.
+
+Second.
+=== single new line
+Hall 3
+Gate 12
+=== line break with two spaces
+Hall 3  
+Gate 12
+=== line break with backslash
+Hall 3\
+Gate 12
+=== many empty lines
+a
+
+
+
+
+b
+=== bold
+This is **important** now.
+=== bold with underscores
+This is __important__ now.
+=== italic
+This is *new* and _also new_.
+=== bold and italic
+***both*** and **bold *inside* it** and *italic **inside** it*
+=== strikethrough
+~~done~~ and ~~**bold done**~~
+=== one tilde is not strikethrough
+~10 to ~20 pieces
+=== code
+Call `npm run build` first.
+=== code with a backtick
+Use `` a`b `` and ``` `` ```.
+=== code with spaces and signs
+`  *not bold*  ` and `<b>` and `a|b`
+=== bold code
+**`restart`** and *`now`* and ~~`never`~~
+=== link
+See [the guide](https://example.com/guide).
+=== link with title
+[guide](https://example.com "Read this first")
+=== link with quotes in the title
+[guide](https://example.com 'say "yes"') [other](https://example.com "it's")
+=== link with brackets and spaces
+[a](https://example.com/a_(b)) [b](<https://example.com/a b>) [c \] d](https://example.com)
+=== link with formatting
+[**bold** and `code`](https://example.com)
+=== bold around a link
+**see [guide](https://example.com) now**
+=== address in angle brackets
+<https://example.com/a?b=c&d=e> and <info@example.com>
+=== bare address
+https://example.com/a_b_c?x=1&y=*2* and www.example.com
+=== reference link
+[the guide][g], [g] and [G][]
+
+[g]: https://example.com "Guide"
+=== reference without target
+[not a link] and [neither][nor]
+=== mention
+Ask [@](user:0198e1aa-0000-7000-8000-000000000001) please.
+=== mention in bold and in a list
+- **[@](user:0198e1aa-0000-7000-8000-000000000001)** does it
+=== picture
+![floor plan](file:0198e1aa-0000-7000-8000-000000000002)
+=== picture with title in a text
+Before ![a](file:1 "Title") after
+=== picture in a link
+[![logo](file:1)](https://example.com)
+=== headings
+# One
+
+## Two
+
+### Three
+
+#### Four
+
+##### Five
+
+###### Six
+=== headings underlined
+One
+===
+
+Two
+---
+=== heading with formatting
+## **Bold** `code` [link](https://example.com) \#
+=== heading directly before text
+# Title
+Text
+=== bullet list
+- a
+- b
+- c
+=== bullet lists with other signs
+* a
+* b
+
++ c
++ d
+=== numbered list
+1. a
+2. b
+=== numbered list from seven
+7. a
+8. b
+=== numbered list with bracket
+1) a
+2) b
+=== list in a list
+- a
+  - b
+    - c
+  - d
+- e
+=== numbers in bullets in numbers
+1. a
+   - b
+     1. c
+2. d
+=== list with paragraphs
+- a
+
+  more about a
+
+- b
+=== list with everything
+- text
+
+  > quote
+
+  ```sh
+  ls
+  ```
+
+  | a | b |
+  |---|---|
+  | 1 | 2 |
+
+  text after
+=== text after an inner list
+- a
+  - b
+
+  text that belongs to a
+=== list item that begins with code
+- ```
+  x
+  ```
+- # heading
+- > quote
+=== empty list items
+- a
+-
+- c
+=== two lists after each other
+- a
+- b
+
+1. c
+2. d
+=== list directly after text
+Buy:
+- milk
+- bread
+=== tasks
+- [ ] order
+- [x] pay
+=== tasks and plain items together
+- [ ] order
+- plain
+- [x] pay
+=== tasks with numbers and below each other
+1. [ ] a
+   - [x] b
+2. [ ] c
+=== tasks with formatting
+- [ ] **now** `x` [y](https://example.com)
+=== looks like a task
+- [] a
+- [ ]b
+- \[ ] c
+=== quote
+> We will come back to you.
+=== quote with several parts
+> # Title
+>
+> - a
+> - b
+>
+> > inner
+>
+> end
+=== quote continued without sign
+> a
+b
+=== empty quote
+>
+=== code block
+```js
+const a = 1 // <b>
+
+  indented
+```
+=== code block without language
+```
+x
+```
+=== code block with more than a language
+```js title="a b.js" {1,3}
+x
+```
+=== code block with fences inside
+````md
+```js
+x
+```
+````
+=== code block with tildes
+~~~
+```
+~~~
+=== indented code
+    a
+      b
+
+    c
+=== empty code block
+```
+```
+=== code block that never ends
+```
+x
+=== rule
+a
+
+---
+
+b
+
+***
+=== table
+| Name | Amount |
+|---|---|
+| Screws | 10 |
+| Nails | 20 |
+=== table with alignment
+| a | b | c | d |
+|:--|:-:|--:|---|
+| 1 | 2 | 3 | 4 |
+=== table with formatting
+| **a** | `b` | [c](https://example.com) | ~~d~~ | ![e](file:1) |
+|---|---|---|---|---|
+| *1* | 2 | 3 | 4 | 5 |
+=== table with bars in cells
+| a \| b | `c \| d` |
+|---|---|
+| \| | \\ |
+=== table with too many and too few cells
+| a | b |
+|---|---|
+| 1 |
+| 1 | 2 | 3 |
+=== table without outer bars
+a | b
+--|--
+1 | 2
+=== table with empty cells
+| | b |
+|---|---|
+| 1 | |
+=== table with only a head
+| a | b |
+|---|---|
+=== table with one column
+| a |
+|---|
+| 1 |
+=== text directly after a table
+| a |
+|---|
+| 1 |
+belongs to the table
+=== looks like a table
+a | b
+c | d
+=== signs that must stay signs
+1\. no list, \- no list, \# no heading, \> no quote, \*no italic\*, \_no italic\_, \`no code\`, \[no link\](x), \| no cell
+=== no list at the start
+1\. January was cold
+=== signs at the start of lines
+\- a
+
+\+ b
+
+\# c
+
+\> d
+
+\~~~
+
+\```
+
+\---
+
+\===
+=== signs in the middle
+2 * 3 * 4 = 24, a_b_c, 5 > 3 < 7, 100 % & more, C:\temp\new, #12, @home, x~y~z, a--b, 1. x
+=== backslashes
+\ \\ \\\ \a C:\\server\\share
+=== entities
+&amp; &lt;b&gt; &copy; &nbsp;x &#35; &unknown; AT&T
+=== entity that is only text
+\&amp; and `&amp;`
+=== typographic signs
+“Quotes” – dash … ½ € ™
+=== emoji
+Done 👍🏽 👨‍👩‍👧 🇩🇪
+=== german
+Größe ändern: „Straße“ **früher**, *süß*.
+=== right to left
+مرحبا **بالعالم** في [الموقع](https://example.com)
+
+- שלום
+- עולם
+=== right to left with latin
+תיקון של `npm install` בגרסה 1.2.3
+=== chinese and japanese
+这是**重要**的。これは*新しい*です。
+=== bold directly beside punctuation
+**"Quote"** and **(x)**, a**b**c and "**x**"
+=== bold inside a word
+un**believ**able and un*believ*able
+=== bold with punctuation inside a word
+a**"b"**c and a*(b)*c
+=== marks that touch
+**a***b* and *a***b** and **a**`b`*c* and ~~a~~**b**
+=== marks that are not closed
+**a and *b and ~~c and `d and [e
+=== marks with spaces
+** a ** and * b * and ~~ c ~~
+=== marks that cross
+**a *b** c*
+=== nested too deep
+> - > 1. > - > deep
+=== spaces at the ends
+   a   
+
+  b
+=== tabs
+a	b
+
+-	c
+=== long line of signs
+****************** ____ ~~~~~~ `````` [[[[[[ ]]]]]] ((((
+=== html is only text
+<div class="x">**bold?**</div>
+
+<b>text</b> <br> <!-- hidden -->
+=== html block
+<table>
+<tr><td>
+
+a
+
+</td></tr>
+</table>
+=== footnotes are only text
+A claim[^1].
+
+[^1]: The source of it.
+=== comment as definition
+[//]: # (only for the author)
+
+Text
+=== mail pasted in
+On Mon, Jan 4, 2027 at 9:00 AM Ann <ann@example.com> wrote:
+> Hi,
+> > older
+> thanks
+--
+Ann
+=== log pasted in
+2027-01-04 09:00:00 [ERROR] main.go:42 *net.OpError dial tcp 10.0.0.1:5432: i/o timeout
+	at foo_bar_baz(<anonymous>)
+=== measurements pasted in
+Size: 10*20*30 cm
+Weight: ~5 kg
++49 30 123456
+- 5 °C
