@@ -1,0 +1,94 @@
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  body {
+    overflow-wrap: break-word;
+    font: 400 var(--text)/var(--line-text) var(--sans);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    color: var(--ink);
+    background: var(--ground);
+    overflow: hidden;
+    accent-color: var(--action);
+    caret-color: var(--action);
+  }
+  a {
+    color: var(--link);
+  }
+  h1 {
+    font: 650 var(--text-page)/var(--line-page) var(--sans);
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+  h2 {
+    font: 620 var(--text-heading)/var(--line-heading) var(--sans);
+    letter-spacing: -0.014em;
+    text-wrap: balance;
+  }
+  strong {
+    font-weight: 620;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+  button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: start;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ul,
+  ol {
+    list-style: none;
+    padding: 0;
+  }
+  .icon {
+    width: 1em;
+    height: 1em;
+    font-size: 1.125rem;
+    fill: currentColor;
+    flex: none;
+  }
+  svg {
+    flex: none;
+  }
+  ::selection {
+    background: var(--marker);
+    color: var(--on-marker);
+  }
+  ::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  main:focus-visible {
+    outline: none;
+  }
+  * {
+    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-width: thin;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .hidden-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

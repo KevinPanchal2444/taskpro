@@ -13,4 +13,10 @@ git config core.hooksPath .githooks
 go run ./tools/dev check
 ```
 
+On Windows, stop the development server before the check, because it holds files that the check replaces.
+
+`npm --prefix web ci`, then `npm --prefix web run dev`, shows a clickable prototype of the web app on http://localhost:5173. Its people and tasks are invented and live only in the browser. `/phone` shows a message on a phone.
+
+Colours, sizes and times are changed in `design/tokens.json`, followed by `node design/tokens.mjs`.
+
 [Apache License 2.0](LICENSE)

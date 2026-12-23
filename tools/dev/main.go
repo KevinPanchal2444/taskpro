@@ -47,12 +47,16 @@ func check() error {
 }
 
 func checkWeb() error {
+	// The files made from the colours are up to date, and every contrast is high enough.
+	if _, err := output("node", "design/tokens.mjs", "--check"); err != nil {
+		return err
+	}
 	// Packages may not run programs of their own while they are installed.
 	if _, err := output("npm", "--prefix", "web", "ci", "--ignore-scripts", "--no-audit", "--no-fund"); err != nil {
 		return err
 	}
 	var faults []error
-	for _, script := range []string{"types", "test"} {
+	for _, script := range []string{"types", "test", "build"} {
 		if _, err := output("npm", "--prefix", "web", "run", script); err != nil {
 			faults = append(faults, err)
 		}
