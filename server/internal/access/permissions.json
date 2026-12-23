@@ -1,0 +1,93 @@
+{
+  "workspace": {
+    "owner": [
+      "workspace.read",
+      "members.read",
+      "views.own",
+      "labels.create",
+      "projects.create",
+      "labels.manage",
+      "types.manage",
+      "fields.manage",
+      "invitations.manage",
+      "members.manage",
+      "roles.manage",
+      "projects.manage_open",
+      "projects.join",
+      "imports.run",
+      "workspace.export",
+      "webhooks.manage",
+      "audit.read",
+      "workspace.manage",
+      "owners.manage",
+      "workspace.delete"
+    ],
+    "admin": [
+      "workspace.read",
+      "members.read",
+      "views.own",
+      "labels.create",
+      "projects.create",
+      "labels.manage",
+      "types.manage",
+      "fields.manage",
+      "invitations.manage",
+      "members.manage",
+      "roles.manage",
+      "projects.manage_open",
+      "projects.join",
+      "imports.run",
+      "workspace.export",
+      "webhooks.manage",
+      "audit.read",
+      "workspace.manage"
+    ],
+    "member": [
+      "workspace.read",
+      "members.read",
+      "views.own",
+      "labels.create"
+    ],
+    "guest": [
+      "workspace.read",
+      "views.own"
+    ]
+  },
+  "workspace_if_allowed": {
+    "member": [
+      "projects.create"
+    ]
+  },
+  "project": {
+    "manager": [
+      "project.read",
+      "comments.write",
+      "files.write",
+      "tasks.create",
+      "tasks.edit",
+      "tasks.delete",
+      "comments.moderate",
+      "tasks.purge",
+      "project.export",
+      "project.members",
+      "project.manage",
+      "project.delete"
+    ],
+    "contributor": [
+      "project.read",
+      "comments.write",
+      "files.write",
+      "tasks.create",
+      "tasks.edit",
+      "tasks.delete"
+    ],
+    "commenter": [
+      "project.read",
+      "comments.write",
+      "files.write"
+    ],
+    "viewer": [
+      "project.read"
+    ]
+  }
+}

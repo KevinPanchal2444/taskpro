@@ -1,0 +1,59 @@
+package db_test
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+)
+
+// TestRights must notice a damaged rule. Each of these is damaged alone.
+func TestDamagedRulesAreNoticed(t *testing.T) {
+	t.Parallel()
+	const file = "0001_design.sql"
+	source, err := fs.ReadFile(db.Migrations(), file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	questions := rightsQuestions()
+	for i, d := range []struct{ name, old, new string }{
+		{"commenter may edit tasks", "when 'commenter'   then array['project.read',", "when 'commenter'   then array['project.read', 'tasks.edit',"},
+		{"guests get open projects", "p.visibility <> 'workspace' or m.role = 'guest'", "p.visibility <> 'workspace'"},
+		{"private projects open to all", "p.visibility <> 'workspace' or m.role = 'guest'", "m.role = 'guest'"},
+		{"archived projects can be changed", "not a.deleted and (include_archived or not a.archived)", "not a.deleted"},
+		{"removed people stay", "    where m.user_id = (select app.user_id()) and m.removed_at is null", "    where m.user_id = (select app.user_id())"},
+		{"any own role may be given", "where r.id = may_give.role_id and", "where true or r.id = may_give.role_id and"},
+		{"any fixed role may be given", "when role_id is null then app.fixed_role(role) <@ app.my_permissions()", "when role_id is null then true"},
+		{"any project role may be given", "case when role_id is null then app.fixed_role(role) <@ a.permissions", "case when role_id is null then true"},
+		{"own roles may contain anything", "case scope when 'workspace' then permissions <@ (select app.my_permissions())", "case scope when 'workspace' then true"},
+		{"editors may use the bin", "allowed := new.project_id = any (app.projects_with('tasks.delete'));", "allowed := true;"},
+		{"managers may open private projects", "allowed := new.id = any (app.projects_with('project.members', true));", "allowed := true;"},
+		{"guests read news about members", "when 'members' then (select app.is_full_member())", "when 'members' then true"},
+		{"no rules for comments", "alter table comments              enable row level security;", ""},
+		{"requests read passwords", "grant select on people to taskpro_app;", "grant select on people, auth.users to taskpro_app; grant usage on schema auth to taskpro_app;"},
+		{"search ignores rights", "        and t.project_id = any ((select app.projects_with('project.read', true))::uuid[])\n        and (only", "        and (only"},
+		{"comments as another person", "with check (author_id = (select app.user_id()) and", "with check ("},
+		{"history can be changed", "grant select, insert on events to taskpro_app;",
+			"grant select, insert, update on events to taskpro_app; create policy oops on events for update to taskpro_app using (true);"},
+		{"project roles count in the workspace", "and r.id = m.role_id and r.scope = 'workspace'", "and r.id = m.role_id"},
+		{"everybody exports the audit log", "else workspace_id = (select app.workspace_id()) and (select app.can('audit.read')) end", "else true end"},
+		{"guests invited with any role", "or app.may_give_in(project_id, project_role, null)", "or true"},
+	} {
+		t.Run(d.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(string(source), d.old) {
+				t.Fatal("the rule to damage is not there any more; adapt this test")
+			}
+			damaged := strings.Replace(string(source), d.old, d.new, 1)
+			url := dbtest.New(t, fmt.Sprintf("damaged_%d", i), fstest.MapFS{file: {Data: []byte(damaged)}})
+			fillRights(t, url)
+			if _, differences := askRights(t, url, questions); len(differences) == 0 {
+				t.Error("TestRights does not notice this")
+			}
+		})
+	}
+}

@@ -6,7 +6,7 @@ Task management that a company runs on its own server, with apps for the web, An
 
 ## Work on it
 
-You need [Go](https://go.dev/dl/) and Git.
+You need [Go](https://go.dev/dl/), Git, and Docker, which the tests use for a real PostgreSQL. The first run downloads its image.
 
 ```
 git config core.hooksPath .githooks
