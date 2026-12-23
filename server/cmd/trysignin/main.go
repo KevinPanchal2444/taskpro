@@ -1,0 +1,57 @@
+// Command trysignin is a server that can only sign in an app. It exists to try the way from the app to the browser
+// and back on real devices (P0-06). It has one made-up person and must never hold real data.
+//
+//	docker run -d --rm --name signin-db -p 127.0.0.1:5439:5432 -e POSTGRES_PASSWORD=test postgres:18
+//	go run ./server/cmd/trysignin
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"flag"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+func main() {
+	database := flag.String("database", "postgres://postgres:test@127.0.0.1:5439/postgres?sslmode=disable", "an empty PostgreSQL")
+	listen := flag.String("listen", "127.0.0.1:8089", "address and port")
+	flag.Parse()
+	if err := serve(context.Background(), *database, *listen); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(ctx context.Context, database, listen string) error {
+	if err := db.Migrate(ctx, database, db.Migrations()); err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, database)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	var person uuid.UUID
+	err = pool.QueryRow(ctx, `
+		insert into auth.users (email, name) values ('test@example.com', 'Test Person')
+		on conflict (email) do update set name = excluded.name returning id`).Scan(&person)
+	if err != nil {
+		return err
+	}
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	apps, err := identity.NewApps(pool, key)
+	if err != nil {
+		return err
+	}
+	log.Printf("http://%s, sign in as test@example.com with any password", listen)
+	server := http.Server{Addr: listen, Handler: routes(apps, person), ReadHeaderTimeout: 5 * time.Second}
+	return server.ListenAndServe()
+}

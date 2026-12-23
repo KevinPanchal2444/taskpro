@@ -18,4 +18,7 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 )
 
-ignore ./web
+ignore (
+	./app
+	./web
+)

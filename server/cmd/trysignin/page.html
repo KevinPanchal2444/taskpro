@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sign in</title>
+<style>body { font: 1rem/1.5 system-ui; max-width: 22rem; margin: 3rem auto; padding: 0 1rem } input, button { font: inherit; box-sizing: border-box; width: 100%; padding: .5rem; margin: .25rem 0 1rem }</style>
+<h1>Allow the app on {{.Device}} to use your account?</h1>
+<form method="post" action="/auth/app/authorize">
+  <input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
+  <input type="hidden" name="code_challenge" value="{{.Challenge}}">
+  <input type="hidden" name="device" value="{{.Device}}">
+  <input type="hidden" name="state" value="{{.State}}">
+  <label>Email <input name="email" type="email" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button name="answer" value="allow">Allow</button>
+  <button name="answer" value="cancel" formnovalidate>Cancel</button>
+</form>
+</html>

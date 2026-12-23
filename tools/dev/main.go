@@ -34,14 +34,15 @@ func check() error {
 	} else if out != "" {
 		faults = append(faults, fmt.Errorf("not formatted, run gofmt -w:\n%s", out))
 	}
-	web := make(chan error)
-	go func() { web <- checkWeb() }()
+	others := make(chan error)
+	go func() { others <- checkWeb() }()
+	go func() { others <- checkApp() }()
 	for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}} {
 		if _, err := output("go", args...); err != nil {
 			faults = append(faults, err)
 		}
 	}
-	faults = append(faults, checkHistory(), <-web)
+	faults = append(faults, checkHistory(), <-others, <-others)
 	return errors.Join(faults...)
 }
 
@@ -54,6 +55,27 @@ func checkWeb() error {
 	for _, script := range []string{"types", "test"} {
 		if _, err := output("npm", "--prefix", "web", "run", script); err != nil {
 			faults = append(faults, err)
+		}
+	}
+	return errors.Join(faults...)
+}
+
+func checkApp() error {
+	var faults []error
+	for _, args := range [][]string{
+		{"pub", "get", "--enforce-lockfile"},
+		{"format", "--output=none", "--set-exit-if-changed", "lib", "test", "integration_test"},
+		{"analyze"},
+		{"test"},
+	} {
+		name := "flutter"
+		if args[0] == "format" {
+			name = "dart"
+		}
+		cmd := exec.Command(name, args...)
+		cmd.Dir = "app"
+		if out, err := cmd.CombinedOutput(); err != nil {
+			faults = append(faults, fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out))
 		}
 	}
 	return errors.Join(faults...)
