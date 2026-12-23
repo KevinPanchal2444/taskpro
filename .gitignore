@@ -1,0 +1,21 @@
+# Secrets and signing keys never belong here
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# Built files
+node_modules/
+dist/
+build/
+.dart_tool/
+*.exe
