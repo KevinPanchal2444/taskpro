@@ -55,15 +55,6 @@ func TestStop(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, _ := newServer()
-				streamEnded := make(chan time.Time, 1)
-				s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
-					w.(http.Flusher).Flush()
-					select {
-					case <-r.Context().Done():
-					case <-Stopping(r.Context()):
-					}
-					streamEnded <- time.Now()
-				})
 				s.mux.HandleFunc("GET /work", func(w http.ResponseWriter, r *http.Request) {
 					select {
 					case <-r.Context().Done():
@@ -71,11 +62,6 @@ func TestStop(t *testing.T) {
 					}
 				})
 				network, client, stop := run(t, s)
-				stream, err := client.Get("http://test/stream")
-				if err != nil {
-					t.Fatal(err)
-				}
-				go io.Copy(io.Discard, stream.Body) // the network in memory holds nothing back for a slow reader
 				work := make(chan error, 1)
 				go func() {
 					answer, err := client.Get("http://test/work")
@@ -87,12 +73,9 @@ func TestStop(t *testing.T) {
 				synctest.Wait()
 
 				start := time.Now()
-				err = stop()
+				err := stop()
 				if took := time.Since(start); took > test.end || took < min(test.work, test.end) || (err != nil) != test.cut {
 					t.Errorf("stopped after %v: %v", took, err)
-				}
-				if waited := (<-streamEnded).Sub(start); waited != 0 {
-					t.Errorf("the stream ended only after %v", waited)
 				}
 				if err := <-work; (err != nil) != test.cut {
 					t.Errorf("the running request: %v", err)

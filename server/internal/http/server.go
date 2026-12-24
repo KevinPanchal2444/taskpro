@@ -48,6 +48,10 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	ready := true
 	for _, check := range s.checks {
 		if err := check.Run(ctx); err != nil {
+			if r.Context().Err() != nil {
+				Fail(w, r, r.Context().Err())
+				return
+			}
 			s.log.Warn("not ready", "check", check.Name, "error", err.Error())
 			ready = false
 		}
@@ -59,19 +63,9 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "ok\n")
 }
 
-type stoppingKey struct{}
-
-// Stopping is closed when the server begins to stop. Streams must end then, so that they do not use up the time
-// that other requests need to finish.
-func Stopping(ctx context.Context) <-chan struct{} {
-	stopping, _ := ctx.Value(stoppingKey{}).(<-chan struct{})
-	return stopping
-}
-
 // Run answers requests until ctx ends. Then it takes no new ones and waits for the running ones.
+// Streams would use up that time. They end through feed.Streams.Watch, which gets the same ctx.
 func (s *Server) Run(ctx context.Context, listener net.Listener) error {
-	stopping, stop := context.WithCancel(context.Background())
-	defer stop()
 	server := &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: headerTime,
@@ -79,11 +73,7 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 		IdleTimeout:       idleTime,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(serverLog{s.log}, "", 0),
-		BaseContext: func(net.Listener) context.Context {
-			return context.WithValue(context.Background(), stoppingKey{}, stopping.Done())
-		},
 	}
-	server.RegisterOnShutdown(stop)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	select {

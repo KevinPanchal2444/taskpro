@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,8 +14,12 @@ import (
 )
 
 func get(s *Server, address string) *httptest.ResponseRecorder {
+	return getWith(context.Background(), s, address)
+}
+
+func getWith(ctx context.Context, s *Server, address string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest("GET", address, nil))
+	s.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", address, nil))
 	return w
 }
 

@@ -1,9 +1,11 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -79,6 +81,9 @@ type FieldFault struct {
 // and the log says where it came from. The handler returns after it.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	a := r.Context().Value(answerKey{}).(*answer)
+	if r.Context().Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, io.ErrUnexpectedEOF)) {
+		panic(http.ErrAbortHandler) // the client has hung up: nobody reads the answer, and nothing is broken
+	}
 	fault, ok := errors.AsType[Fault](err)
 	if _, exists := codes[fault.Code]; !ok || !exists || fault.Code == Internal {
 		_, file, line, _ := runtime.Caller(1)
