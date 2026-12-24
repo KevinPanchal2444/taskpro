@@ -17,7 +17,7 @@ type about struct {
 		Name      string   `json:"name" doc:"What the administrator calls this server"`
 		Version   string   `json:"version" doc:"Of the server"`
 		OldestApp string   `json:"oldest_app" doc:"The oldest version of the apps that this server supports"`
-		SignIn    []string `json:"sign_in" nullable:"false" enum:"password" doc:"The ways to sign in"`
+		SignIn    []string `json:"sign_in" enum:"password" doc:"The ways to sign in"`
 	}
 }
 

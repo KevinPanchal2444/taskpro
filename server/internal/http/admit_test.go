@@ -27,9 +27,11 @@ type note struct {
 	ID   uuid.UUID `path:"id"`
 	Page int       `query:"page" minimum:"1"`
 	Body struct {
-		Title string   `json:"title" minLength:"1" maxLength:"100"`
-		Day   string   `json:"day,omitempty" format:"date"`
-		Tags  []string `json:"tags,omitempty" maxItems:"3"`
+		Title string     `json:"title" minLength:"1" maxLength:"100"`
+		Day   string     `json:"day,omitempty" format:"date"`
+		Tags  []string   `json:"tags,omitempty" maxItems:"3"`
+		Count int        `json:"count,omitempty"`
+		About *uuid.UUID `json:"about,omitempty"`
 	}
 }
 
@@ -47,7 +49,7 @@ func checked(work func()) (*Server, *lines) {
 			if token != "ann" && token != "root" {
 				return Session{}, Fault{Code: NotSignedIn}
 			}
-			return Session{User: uuid.NewSHA1(uuid.Nil, []byte(token)), InstanceAdmin: token == "root"}, nil
+			return Session{ID: uuid.Max, User: uuid.NewSHA1(uuid.Nil, []byte(token)), InstanceAdmin: token == "root"}, nil
 		}})
 	add := func(path string, p access.Permission) {
 		account(s, "POST", path, p, func(context.Context, *note) (*struct{}, error) { work(); return nil, nil })
@@ -110,12 +112,16 @@ func TestChecks(t *testing.T) {
 		"half a body":                 {body: `{"title":`, want: "validation_failed"},
 		"field missing":               {body: `{}`, want: "validation_failed title required"},
 		"field unknown":               {body: `{"title":"a","colour":"red"}`, want: "validation_failed colour unknown"},
+		"field in other letters":      {body: `{"Title":"a"}`, want: "validation_failed title required"},
+		"number too large":            {body: `{"title":"a","count":99999999999999999999}`, want: "validation_failed count invalid"},
+		"no whole number":             {body: `{"title":"a","count":1.0}`, want: "validation_failed count invalid"},
+		"no id in the body":           {body: `{"title":"a","about":"tomorrow"}`, want: "validation_failed about invalid"},
 		"field twice":                 {body: `{"title":"a","title":"b"}`, want: "validation_failed"},
 		"field too long":              {body: long, want: "validation_failed title invalid"},
 		"wrong kind":                  {body: `{"title":7}`, want: "validation_failed title invalid"},
 		"wrong form":                  {body: `{"title":"a","day":"tomorrow"}`, want: "validation_failed day invalid"},
 		"query wrong":                 {path: aNote + "?page=0", body: goodOne, want: "validation_failed page invalid"},
-		"query unknown":               {path: aNote + "?pgae=1", body: goodOne, want: "validation_failed pgae"},
+		"query unknown":               {path: aNote + "?pgae=1", body: goodOne, want: "validation_failed pgae unknown"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			called := false
@@ -139,7 +145,7 @@ func TestChecks(t *testing.T) {
 			if !strings.HasPrefix(got, c.want) || called != (c.want == "204") {
 				t.Errorf("want %s, got %s, the handler ran: %v", c.want, got, called)
 			}
-			if strings.Contains(log.String(), `"level":"ERROR"`) || strings.Contains(a.Body.String(), "tomorrow") {
+			if strings.Contains(log.String(), `"level":"ERROR"`) || strings.Contains(a.Body.String(), "tomorrow") || strings.Contains(a.Body.String(), "99999") || strings.Contains(a.Body.String(), "Go struct") {
 				t.Errorf("%s\n%s", log, a.Body)
 			}
 		})
@@ -186,12 +192,14 @@ func TestLimitPerMinute(t *testing.T) {
 			other       func(*http.Request) // other does not
 		}{
 			"a person, from anywhere": {aNote, from("192.0.2.1:1", ""), from("198.51.100.1:1", ""), header("Cookie", cookieName+"=root")},
+			"an address, as IPv6":     {public, from("192.0.2.33:1", ""), from("[::ffff:192.0.2.33]:1", ""), from("192.0.2.34:1", "")},
+			"a proxy that adds ports": {public, from("10.0.0.1:1", "203.0.113.50"), from("10.0.0.1:1", "203.0.113.50:4711"), from("10.0.0.1:1", "[2001:db8:7::1]")},
 			"an address":              {public, from("192.0.2.1:1", ""), from("192.0.2.1:9", ""), from("192.0.2.2:1", "")},
 			"a network of IPv6":       {public, from("[2001:db8::1]:1", ""), from("[2001:db8::2:0:0:9]:1", ""), from("[2001:db8:0:1::1]:1", "")},
 			"behind our proxy":        {public, from("10.0.0.1:1", "203.0.113.9"), from("10.0.0.2:1", "1.2.3.4, 203.0.113.9, 10.9.9.9"), from("10.0.0.1:1", "203.0.113.8")},
 			"a proxy that lies":       {public, from("192.0.2.77:1", "203.0.113.1"), from("192.0.2.77:1", "203.0.113.2"), from("192.0.2.78:1", "203.0.113.1")},
 		} {
-			for i := range perMinute {
+			for i := range 600 {
 				if a := send(s, post(c.path, goodOne, c.first)); a.Code != 204 {
 					t.Fatalf("%s: request %d: %d", name, i+1, a.Code)
 				}
@@ -218,11 +226,16 @@ func TestTooManyAtOnce(t *testing.T) {
 	const all = 1000
 	release := make(chan struct{})
 	s, log := checked(func() { <-release })
+	session := s.Session
+	s.Session = func(ctx context.Context, token string) (Session, error) {
+		who, err := session(ctx, "ann")
+		who.User = uuid.NewSHA1(uuid.Nil, []byte(token))
+		return who, err
+	}
 	account(s, "POST", "/api/v1/auth/sign-in", access.Public, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
-	s.limits.counts, s.limits.end = map[string]int{uuid.NewSHA1(uuid.Nil, []byte("ann")).String(): -all}, time.Now().Add(time.Hour) // not what this is about
-	_, client, stop := run(t, s)                                                                                                    // Windows would refuse so many real connections by itself
-	do := func(path string) int {
-		r := post("http://test"+path, goodOne, nil)
+	_, client, stop := run(t, s) // Windows would refuse so many real connections by itself
+	do := func(path string, person int) int {
+		r := post("http://test"+path, goodOne, header("Cookie", fmt.Sprintf("%s=%d", cookieName, person)))
 		r.RequestURI = ""
 		a, err := client.Do(r)
 		if err != nil {
@@ -244,13 +257,13 @@ func TestTooManyAtOnce(t *testing.T) {
 	var mutex sync.Mutex
 	answers := map[int]int{}
 	var group sync.WaitGroup
-	for range all {
+	for i := range all {
 		group.Go(func() {
-			status := do(aNote)
+			status := do(aNote, i/10) // ten of each person
 			mutex.Lock()
 			defer mutex.Unlock()
 			if answers[status]++; all-answers[204] == all && answers[503]+answers[0] == all-maxInProgress {
-				if status := do("/api/v1/auth/sign-in"); status != 204 { // all places are taken now
+				if status := do("/api/v1/auth/sign-in", 0); status != 204 { // all places are taken now
 					t.Errorf("signing in meanwhile: %d", status)
 				}
 				close(release)
@@ -258,7 +271,7 @@ func TestTooManyAtOnce(t *testing.T) {
 		})
 	}
 	group.Wait()
-	if answers[204] != maxInProgress || answers[503] != all-maxInProgress {
+	if answers[204] != 256 || answers[503] != all-256 {
 		t.Errorf("answers: %v", answers)
 	}
 	slow := 0
@@ -334,6 +347,161 @@ func TestSlowBody(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// Whoever reads slowly keeps no place. The network in memory has no buffers, and the answer is larger than those of net/http.
+func TestSlowReader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, log := checked(func() {})
+		type large struct{ Body string }
+		account(s, "GET", "/api/v1/large", access.Public, func(context.Context, *struct{}) (*large, error) {
+			return &large{strings.Repeat("a", 100_000)}, nil
+		})
+		network, _, stop := run(t, s)
+		conn, err := network.dial()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(conn, "GET /api/v1/large HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if len(s.publicPlaces) != 0 || strings.Contains(log.String(), `"msg":"request"`) {
+			t.Errorf("%d places are taken until the client has read the answer: %s", len(s.publicPlaces), log)
+		}
+		time.Sleep(answerTime + time.Second)
+		if !strings.Contains(log.String(), `"aborted":true`) {
+			t.Errorf("an answer that was cut off looks complete: %s", log)
+		}
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// The answer to thousands of faults is not many times as large as the request.
+func TestManyFaults(t *testing.T) {
+	var query strings.Builder
+	for i := range 5000 {
+		fmt.Fprintf(&query, "&%d", i)
+	}
+	s, _ := checked(func() {})
+	if a := send(s, post(aNote+"?"+query.String(), goodOne, nil)); a.Code != 422 || a.Body.Len() > 5000 {
+		t.Errorf("%d with %d bytes", a.Code, a.Body.Len())
+	}
+}
+
+// Wrong cookies are counted by network, before the database is asked. Others with the same address go on until then,
+// and one right cookie costs nothing.
+func TestWrongCookies(t *testing.T) {
+	s, _ := checked(func() {})
+	asked := 0
+	session := s.Session
+	s.Session = func(ctx context.Context, token string) (Session, error) { asked++; return session(ctx, token) }
+	from := func(address, cookie string) int {
+		return send(s, post(aNote, goodOne, func(r *http.Request) { r.RemoteAddr = address + ":1"; r.Header.Set("Cookie", cookieName+"="+cookie) })).Code
+	}
+	for range 100 {
+		if status := from("192.0.2.1", "ann"); status != 204 {
+			t.Fatalf("a right one: %d", status)
+		}
+	}
+	for i := range 601 {
+		if status := from("192.0.2.1", "wrong"); status != 401 {
+			t.Fatalf("wrong one %d: %d", i+1, status)
+		}
+	}
+	asked = 0
+	if status := from("192.0.2.1", "wrong"); status != 429 || asked != 0 {
+		t.Errorf("one too many: %d, asked %d times", status, asked)
+	}
+	if status := from("192.0.2.2", "ann"); status != 204 {
+		t.Errorf("another network: %d", status)
+	}
+	if status := send(s, post(aNote, goodOne, header("Cookie", ""))).Code; status != 401 || asked != 1 {
+		t.Errorf("without a cookie: %d, asked %d times", status, asked)
+	}
+}
+
+// One person cannot take all places. A handler that panics gives its place back.
+func TestPlacesOfOnePerson(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		s, _ := checked(func() { <-release; panic("x") })
+		var group sync.WaitGroup
+		for range 32 {
+			group.Go(func() {
+				if a := send(s, post(aNote, goodOne, nil)); a.Code != 500 {
+					t.Error(a.Code)
+				}
+			})
+		}
+		synctest.Wait()
+		if a := send(s, post(aNote, goodOne, nil)); a.Code != 503 || len(s.places) != 32 {
+			t.Errorf("number 33: %d, %d places taken", a.Code, len(s.places))
+		}
+		close(release)
+		group.Wait()
+		if len(s.places) != 0 || len(s.limits.inside) != 0 {
+			t.Errorf("%d places still taken, %d people still inside", len(s.places), len(s.limits.inside))
+		}
+	})
+}
+
+// When all places are taken, nobody has to send a body first to hear it.
+func TestBusyBeforeTheBody(t *testing.T) {
+	s, _ := checked(func() {})
+	for range cap(s.places) {
+		s.places <- struct{}{}
+	}
+	r := post(aNote, goodOne, nil)
+	r.Body = io.NopCloser(readerFunc(func([]byte) (int, error) { t.Error("the body was read"); return 0, io.EOF }))
+	if a := send(s, r); a.Code != 503 {
+		t.Error(a.Code)
+	}
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
+
+func TestStrangeProxy(t *testing.T) {
+	s, log := checked(func() {})
+	for range 3 {
+		send(s, post(aNote, goodOne, func(r *http.Request) { r.RemoteAddr = "192.0.2.7:1"; r.Header.Set("X-Forwarded-For", "203.0.113.9") }))
+	}
+	if n := strings.Count(log.String(), "TASKPRO_TRUSTED_PROXIES"); n != 1 || strings.Contains(log.String(), "192.0.2.7") {
+		t.Errorf("%d warnings: %s", n, log)
+	}
+}
+
+// Paths that the mux would answer itself get our error, and handlers see the whole session.
+func TestUncleanPathsAndSession(t *testing.T) {
+	s, _ := checked(func() {})
+	var seen Session
+	account(s, "GET", "/api/v1/session", access.Self, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		seen = answerOf(ctx).session
+		return nil, nil
+	})
+	for _, path := range []string{"//a", "/x/../y", "/api//v1/session", "/./healthz", "//"} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.URL.Path = path
+		if a := send(s, r); a.Code != 404 || a.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s: %d %s", path, a.Code, a.Body)
+		}
+	}
+	r := httptest.NewRequest("GET", "/api/v1/session", nil)
+	r.Header.Set("Cookie", cookieName+"=root")
+	if a := send(s, r); a.Code != 204 || seen != (Session{ID: uuid.Max, User: uuid.NewSHA1(uuid.Nil, []byte("root")), InstanceAdmin: true}) {
+		t.Errorf("%d %+v", a.Code, seen)
+	}
+}
+
+// A mistake that huma notices in the server is not the client's fault.
+func TestFaultsOfHuma(t *testing.T) {
+	if fault, ok := shapeFault(500, "x", nil).(Fault); ok {
+		t.Errorf("%+v", fault)
 	}
 }
 

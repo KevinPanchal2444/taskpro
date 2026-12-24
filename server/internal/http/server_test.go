@@ -17,11 +17,19 @@ import (
 
 func TestReady(t *testing.T) {
 	var broken error
-	s, log := newServer(Check{"database", func(context.Context) error { return broken }}, Check{"other", func(context.Context) error { return nil }})
+	asked := 0
+	s, log := newServer(Check{"database", func(context.Context) error { asked++; return broken }}, Check{"other", func(context.Context) error { return nil }})
 	if a := get(s, "/readyz"); a.Code != 200 {
 		t.Errorf("all checks pass: %d", a.Code)
 	}
+	for range 100 {
+		get(s, "/readyz")
+	}
+	if asked != 1 {
+		t.Errorf("101 people within a second made %d checks", asked)
+	}
 	broken = errors.New("no way to db:5432")
+	s.readiness.until = time.Now() // a second later
 	a := get(s, "/readyz")
 	if a.Code != 503 || a.Header().Get("Retry-After") == "" || strings.Contains(a.Body.String(), "database") || strings.Contains(a.Body.String(), "5432") {
 		t.Errorf("a check fails: %d %s", a.Code, a.Body)

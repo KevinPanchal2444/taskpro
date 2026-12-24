@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -260,6 +261,27 @@ func TestBusy(t *testing.T) {
 	})
 	if !errors.Is(err, db.ErrBusy) {
 		t.Errorf("a slow statement: %v", err)
+	}
+
+	// Two changes that wait for each other. PostgreSQL ends one of them.
+	var pair errgroup.Group
+	var first sync.WaitGroup
+	first.Add(2)
+	for i := range 2 {
+		pair.Go(func() error {
+			return d.Change(ctx, ann, func(tx *db.Tx) error {
+				_, err := tx.Exec(ctx, "select pg_advisory_xact_lock($1)", 10+i)
+				first.Done()
+				first.Wait()
+				if err == nil {
+					_, err = tx.Exec(ctx, "select pg_advisory_xact_lock($1)", 11-i)
+				}
+				return err
+			})
+		})
+	}
+	if err := pair.Wait(); !errors.Is(err, db.ErrBusy) || !strings.Contains(err.Error(), "40P01") {
+		t.Errorf("a deadlock: %v", err)
 	}
 
 	// All 16 connections for requests are taken.

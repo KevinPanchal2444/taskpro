@@ -42,6 +42,9 @@ func TestOnlyHandleRegistersEndpoints(t *testing.T) {
 		}
 		source, err := os.ReadFile(filepath.Join("../..", path))
 		for _, line := range registers.FindAllString(string(source), -1) {
+			if strings.Contains(line, ".Handle(ctx, record)") { // a line for the log
+				continue
+			}
 			found = append(found, path+": "+strings.TrimSpace(line))
 		}
 		return err

@@ -26,6 +26,8 @@ const (
 	// Places of their own, so that signing in works while the others are taken.
 	maxPublic = 32
 	perMinute = 600
+	// How many of the 256 places one person can take, for example by sending large bodies slowly.
+	maxPerPerson = 32
 )
 
 // admit checks everything about a request that needs no knowledge of the endpoint, and then calls next. The cheapest
@@ -38,10 +40,21 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.ContentLength != 0 && kind != "application/json" {
 		return Fault{Code: UnsupportedMediaType}
 	}
-	places := s.places
-	if p == access.Public {
+	places, token, failures := s.places, "", ""
+	if from := network(s.client(r)); p == access.Public {
 		places = s.publicPlaces
-		if err := s.limits.count(network(s.client(r))); err != nil {
+		if err := s.limits.count(from, 1); err != nil {
+			return err
+		}
+	} else {
+		cookie, err := r.Cookie(cookieName)
+		if err != nil {
+			return Fault{Code: NotSignedIn}
+		}
+		// Looking for a session costs a query, so a network cannot guess without end. Only wrong ones count:
+		// a whole office can have one address.
+		token, failures = cookie.Value, "failed "+from
+		if err := s.limits.count(failures, 0); err != nil {
 			return err
 		}
 	}
@@ -60,17 +73,21 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		return Fault{Code: Busy}
 	}
 	if p != access.Public {
-		cookie, err := r.Cookie(cookieName)
+		session, err := s.Session(r.Context(), token)
 		if err != nil {
-			return Fault{Code: NotSignedIn}
-		}
-		session, err := s.Session(r.Context(), cookie.Value)
-		if err != nil {
+			if fault, _ := errors.AsType[Fault](err); fault.Code == NotSignedIn {
+				_ = s.limits.count(failures, 1)
+			}
 			return err
 		}
-		if err := s.limits.count(session.User.String()); err != nil {
+		person := session.User.String()
+		if err := s.limits.count(person, 1); err != nil {
 			return err
 		}
+		if !s.limits.enter(person) {
+			return Fault{Code: Busy}
+		}
+		defer s.limits.leave(person)
 		if p == access.Instance && !session.InstanceAdmin {
 			return Fault{Code: Forbidden}
 		}
@@ -105,14 +122,32 @@ func readBody(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) client(r *http.Request) netip.Addr {
 	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
 	at := peer.Addr().Unmap().WithZone("")
-	for _, before := range slices.Backward(strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")) {
-		named, err := netip.ParseAddr(strings.TrimSpace(before))
-		if err != nil || !slices.ContainsFunc(s.Proxies, func(p netip.Prefix) bool { return p.Contains(at) }) {
+	forwarded := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+	if forwarded != "" && !s.trusted(at) {
+		s.strangeProxy.Do(func() {
+			s.Log.Warn("a request names another address as its origin, but does not come from a proxy in TASKPRO_TRUSTED_PROXIES. If you use a proxy, add it: otherwise all people share one limit")
+		})
+	}
+	for _, before := range slices.Backward(strings.Split(forwarded, ",")) {
+		named, err := parseAddress(strings.TrimSpace(before))
+		if err != nil || !s.trusted(at) {
 			break
 		}
 		at = named.Unmap().WithZone("")
 	}
 	return at
+}
+
+func (s *Server) trusted(at netip.Addr) bool {
+	return slices.ContainsFunc(s.Proxies, func(p netip.Prefix) bool { return p.Contains(at) })
+}
+
+// parseAddress also takes an address with a port, which some proxies send.
+func parseAddress(text string) (netip.Addr, error) {
+	if withPort, err := netip.ParseAddrPort(text); err == nil {
+		return withPort.Addr(), nil
+	}
+	return netip.ParseAddr(strings.Trim(text, "[]"))
 }
 
 // network is an IPv4 address, or the 64 bits of an IPv6 address that one customer of a provider gets.
@@ -128,17 +163,43 @@ type limits struct {
 	mutex  sync.Mutex
 	end    time.Time
 	counts map[string]int
+	inside map[string]int // requests of a person that are in progress
 }
 
-func (l *limits) count(who string) error {
+// count adds n requests and refuses them if there were too many in this minute. With 0 it only looks.
+func (l *limits) count(who string, n int) error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 	now := time.Now()
 	if !now.Before(l.end) {
 		l.end, l.counts = now.Add(time.Minute), map[string]int{}
 	}
-	if l.counts[who]++; l.counts[who] > perMinute {
+	if n > 0 {
+		l.counts[who] += n
+	}
+	if l.counts[who] > perMinute {
 		return Fault{Code: TooManyRequests, RetryAfter: l.end.Sub(now)}
 	}
 	return nil
+}
+
+func (l *limits) enter(person string) bool {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if l.inside[person] == maxPerPerson {
+		return false
+	}
+	if l.inside == nil {
+		l.inside = map[string]int{}
+	}
+	l.inside[person]++
+	return true
+}
+
+func (l *limits) leave(person string) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if l.inside[person]--; l.inside[person] == 0 {
+		delete(l.inside, person)
+	}
 }

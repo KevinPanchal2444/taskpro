@@ -5,11 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -55,6 +61,16 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		_, err := tx.Exec(ctx, "update workspaces set name = 'Never' where id = app.workspace_id()")
 		return nil, err
 	})
+	change(s, "POST", "/json", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, in *name) (*struct{}, error) {
+		_, err := tx.Exec(ctx, "select $1::jsonb", in.Body)
+		return nil, err
+	})
+	type list struct {
+		Body struct {
+			Items []string `json:"items"`
+		}
+	}
+	read(s, "/list", access.WorkspaceRead, func(context.Context, *db.Tx, *struct{}) (*list, error) { return &list{}, nil })
 	at := func(workspace string) string { return "/api/v1/workspaces/" + workspace }
 	for _, c := range []struct {
 		who, method, path, body string
@@ -75,6 +91,8 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		{"owner", "POST", at(dbtest.One) + "/away", `{"name":"Lost"}`, 503, "busy"},
 		{"owner", "PATCH", at(dbtest.One), `{"name":"a\u0000b"}`, 422, "validation_failed"},
 		{"owner", "GET", at(dbtest.One) + "/write", "", 500, "internal"},
+		{"owner", "POST", at(dbtest.One) + "/json", `{"name":"a\u0000b"}`, 422, "validation_failed"},
+		{"owner", "GET", at(dbtest.One) + "/list", "", 200, `{"items":[]}`},
 		{"owner", "GET", at(dbtest.One), "", 200, `{"name":"One"}`},
 		{"owner", "PATCH", at(dbtest.One), `{"name":"New"}`, 200, `{"name":"New"}`},
 		{"guest", "GET", at(dbtest.One), "", 200, `{"name":"New"}`},
@@ -89,6 +107,121 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 	if !strings.Contains(log.String(), "endpoint_db_test.go") {
 		t.Errorf("the log does not say which endpoint is broken: %s", log)
 	}
+	if strings.Count(log.String(), "the database refused a text") != 2 {
+		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log: %s", log)
+	}
+	made, err := json.Marshal(s.api.OpenAPI().Paths[inWorkspace+"/list"])
+	if text := string(made); err != nil || !strings.Contains(text, `"security":[{"cookie":[]}]`) || !strings.Contains(text, `"name":"workspace_id"`) || !strings.Contains(text, `"format":"uuid"`) {
+		t.Errorf("the description of an endpoint in a workspace: %s %v", text, err)
+	}
+}
+
+// The permission is asked in the one transaction of the change, so nobody can lose it in between.
+func TestPermissionInTheSameTransaction(t *testing.T) {
+	d, admin := dbtest.Open(t, "same")
+	dbtest.Fill(t, admin)
+	s := newServerWith(Parts{Log: slog.New(slog.DiscardHandler), Session: func(context.Context, string) (Session, error) { // no DB
+		return Session{User: uuid.MustParse(dbtest.ID("member"))}, nil
+	}})
+	begun, ran := 0, false
+	transaction := func(ctx context.Context, who db.Who, fn func(*db.Tx) error) error {
+		begun++
+		return d.Change(ctx, who, fn)
+	}
+	workspaceEndpoint(s, "DELETE", "", access.WorkspaceManage, transaction, func(context.Context, *db.Tx, *struct{}) (*struct{}, error) { ran = true; return nil, nil })
+	r := httptest.NewRequest("DELETE", "/api/v1/workspaces/"+dbtest.One, nil)
+	r.Header.Set("Cookie", cookieName+"=x")
+	if a := send(s, r); a.Code != 403 || begun != 1 || ran {
+		t.Errorf("%d, %d transactions, the change ran: %v", a.Code, begun, ran)
+	}
+}
+
+// A client that hangs up during a statement is no fault of ours, and a database that has gone away is "busy".
+func TestLeaving(t *testing.T) {
+	_, admin := dbtest.Open(t, "leaving")
+	dbtest.Fill(t, admin)
+	address, err := url.Parse(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	between, cut := forward(t, address.Host)
+	d, err := db.Open(t.Context(), "postgres://"+between+"/leaving?sslmode=disable", dbtest.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	log := &lines{}
+	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Session: func(context.Context, string) (Session, error) {
+		return Session{User: uuid.MustParse(dbtest.ID("owner"))}, nil
+	}})
+	read(s, "/sleep", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
+		_, err := tx.Exec(ctx, "select pg_sleep(20)")
+		return nil, err
+	})
+	ctx, hangUp := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, hangUp)
+	func() {
+		defer func() {
+			if thrown := recover(); thrown != http.ErrAbortHandler {
+				t.Errorf("after hanging up: %v", thrown)
+			}
+		}()
+		r := httptest.NewRequestWithContext(ctx, "GET", "/api/v1/workspaces/"+dbtest.One+"/sleep", nil)
+		r.Header.Set("Cookie", cookieName+"=x")
+		send(s, r)
+	}()
+	if strings.Contains(log.String(), `"level":"ERROR"`) {
+		t.Errorf("after hanging up: %s", log)
+	}
+	cut()
+	for _, path := range []string{"/.well-known/taskpro", "/api/v1/workspaces/" + dbtest.One + "/sleep"} {
+		var status int
+		for range 7 { // the first ones may get a connection that was open when the database went away
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Cookie", cookieName+"=x")
+			status = send(s, r).Code
+		}
+		if status != 503 {
+			t.Errorf("%s without a database: %d\n%s", path, status, log)
+		}
+	}
+}
+
+// forward passes connections on to an address until cut is called.
+func forward(t *testing.T, to string) (address string, cut func()) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mutex sync.Mutex
+	open := []io.Closer{listener}
+	cut = func() {
+		mutex.Lock()
+		defer mutex.Unlock()
+		for _, c := range open {
+			_ = c.Close()
+		}
+	}
+	t.Cleanup(cut)
+	go func() {
+		for {
+			here, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			there, err := net.Dial("tcp", to)
+			if err != nil {
+				_ = here.Close()
+				continue
+			}
+			mutex.Lock()
+			open = append(open, here, there)
+			mutex.Unlock()
+			go func() { _, _ = io.Copy(here, there) }()
+			go func() { _, _ = io.Copy(there, here) }()
+		}
+	}()
+	return listener.Addr().String(), cut
 }
 
 func TestAbout(t *testing.T) {

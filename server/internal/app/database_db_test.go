@@ -97,7 +97,11 @@ func TestMigrateThenServe(t *testing.T) {
 	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "insert into goose_db_version (version_id, is_applied) values (9999, true)"); err != nil {
 		t.Fatal(err)
 	}
-	if status := ready(t, address); status != 503 {
+	status := ready(t, address) // for a second it is the old answer
+	for end := time.Now().Add(5 * time.Second); status != 503 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		status = ready(t, address)
+	}
+	if status != 503 {
 		t.Errorf("/readyz says %d for a version of the database that the server does not know", status)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,7 +40,13 @@ type Server struct {
 	endpoints            map[string][]access.Permission // what handle has registered
 	places, publicPlaces chan struct{}                  // one is taken for each request in progress
 	limits               limits
-	origins              *http.CrossOriginProtection
+	strangeProxy         sync.Once
+	readiness            struct {
+		sync.Mutex
+		until time.Time
+		yes   bool
+	}
+	origins *http.CrossOriginProtection
 }
 
 func New(parts Parts) (*Server, error) {
@@ -67,20 +74,33 @@ func (s *Server) handle(pattern string, handler http.HandlerFunc, permission acc
 // ready tells the outside only yes or no. What is wrong stands in the log.
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	// It goes on when the one who asked gives up. Otherwise the log would never name a database that hangs.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), checkTime)
-	defer cancel()
-	ready := true
-	for _, check := range s.Checks {
-		if err := check.Run(ctx); err != nil {
-			s.Log.Warn("not ready", "check", check.Name, "error", err.Error())
-			ready = false
-		}
-	}
-	if !ready {
+	ctx := context.WithoutCancel(r.Context())
+	if !s.isReady(ctx) {
 		Fail(w, r, Fault{Code: Busy})
 		return
 	}
 	_, _ = io.WriteString(w, "ok\n")
+}
+
+// isReady lets everybody who asks within a second share one answer. Otherwise anybody could ask so often that it is no.
+func (s *Server) isReady(ctx context.Context) bool {
+	now := &s.readiness
+	now.Lock()
+	defer now.Unlock()
+	if time.Now().Before(now.until) {
+		return now.yes
+	}
+	ctx, cancel := context.WithTimeout(ctx, checkTime)
+	defer cancel()
+	now.yes = true
+	for _, check := range s.Checks {
+		if err := check.Run(ctx); err != nil {
+			s.Log.Warn("not ready", "check", check.Name, "error", err.Error())
+			now.yes = false
+		}
+	}
+	now.until = time.Now().Add(time.Second)
+	return now.yes
 }
 
 // Run answers requests until ctx ends. Then it takes no new ones and waits for the running ones.

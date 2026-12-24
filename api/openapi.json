@@ -86,10 +86,7 @@
             "items": {
               "$ref": "#/components/schemas/FieldFault"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "request_id": {
             "type": "string"

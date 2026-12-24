@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
 	"runtime"
 	"strings"
 	"time"
@@ -97,8 +98,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler) // net/http cuts the connection and logs nothing
 		}
 	}()
-	if r.Method == http.MethodConnect {
-		// For this method the mux takes the path as the pattern, and the path does not belong in the log.
+	if at := r.URL.EscapedPath(); r.Method == http.MethodConnect || !strings.HasPrefix(at, "/") || strings.Contains(at, "//") || at != "/" && strings.TrimSuffix(at, "/") != path.Clean(at) {
+		// For CONNECT the mux takes the path as the pattern, and the path does not belong in the log. A path like
+		// /a//b or * it would answer itself, in another form than all our errors.
 		Fail(a, r, Fault{Code: NotFound})
 		return
 	}

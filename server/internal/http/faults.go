@@ -104,7 +104,10 @@ func (a *answer) problem(err error, origin string) *problem {
 	}
 	fault, ok := errors.AsType[Fault](err)
 	if !ok {
-		fault, ok = meaning(err)
+		if fault, ok = meaning(err); fault.Code == ValidationFailed {
+			// Perhaps our own SQL is wrong and not the request.
+			a.log.Warn("the database refused a text", "request_id", a.id, "route", a.r.Pattern, "cause", cause(err), "origin", origin)
+		}
 	}
 	if _, exists := codes[fault.Code]; !ok || !exists || fault.Code == Internal {
 		a.log.Error("unexpected error", "request_id", a.id, "route", a.r.Pattern, "cause", cause(err), "origin", origin)
@@ -126,7 +129,7 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: Forbidden}, true
 	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere):
 		return Fault{Code: Busy}, true
-	case state != nil && state.SQLState() == "22021": // a text with a character that PostgreSQL cannot store, such as \x00
+	case state != nil && (state.SQLState() == "22021" || state.SQLState() == "22P05"): // a character that PostgreSQL cannot store, such as \x00
 		return Fault{Code: ValidationFailed}, true
 	}
 	return Fault{}, false

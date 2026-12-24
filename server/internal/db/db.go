@@ -18,7 +18,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
-// ErrBusy means that a connection, a lock or a statement took too long, or that PostgreSQL restarts. Trying again later can help.
+// ErrBusy means that a connection, a lock or a statement took too long, that two changes blocked each other, or that PostgreSQL restarts. Trying again later can help.
 var ErrBusy = errors.New("the database is busy")
 
 // ErrNotThere means that nobody answers at the address, or that PostgreSQL is still starting.
@@ -169,7 +169,7 @@ func transaction(ctx context.Context, pool *pgxpool.Pool, begin string, fn func(
 	})
 }
 
-// with lends a connection to fn and turns waiting too long into ErrBusy.
+// with lends a connection to fn and names the faults of the database that pass by themselves.
 func with(ctx context.Context, pool *pgxpool.Pool, fn func(*pgxpool.Conn) error) error {
 	waiting, cancel := context.WithTimeout(ctx, longestWait)
 	conn, err := pool.Acquire(waiting)
@@ -178,14 +178,27 @@ func with(ctx context.Context, pool *pgxpool.Pool, fn func(*pgxpool.Conn) error)
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return fmt.Errorf("%w: no free connection: %w", ErrBusy, err)
 		}
+		const starting = "57P03"
+		_, connecting := errors.AsType[*pgconn.ConnectError](err)
+		if fault, answered := errors.AsType[*pgconn.PgError](err); connecting && (!answered || fault.Code == starting) {
+			return fmt.Errorf("%w: %w", ErrNotThere, err)
+		}
 		return err
 	}
 	defer conn.Release()
 	err = fn(conn)
-	const lockTimeout, statementTimeout, restarting = "55P03", "57014", "57P01"
-	var fault *pgconn.PgError
-	// PostgreSQL has one code for a timeout and for a request that was cancelled.
-	if errors.As(err, &fault) && (fault.Code == lockTimeout || fault.Code == restarting || fault.Code == statementTimeout && ctx.Err() == nil) {
+	fault, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
+		return err
+	}
+	const lockTimeout, deadlock, restarting, cancelled = "55P03", "40P01", "57P01", "57014"
+	switch fault.Code {
+	case cancelled: // by the time limit of the statement, or because the request has ended
+		if ctx.Err() != nil {
+			return fmt.Errorf("%w: %w", ctx.Err(), err)
+		}
+		fallthrough
+	case lockTimeout, deadlock, restarting:
 		return fmt.Errorf("%w: %w", ErrBusy, err)
 	}
 	return err

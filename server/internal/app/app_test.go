@@ -9,9 +9,8 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,23 +19,20 @@ import (
 
 func TestStopLosesNoRequest(t *testing.T) {
 	const many = 50
-	var running sync.WaitGroup
-	running.Add(many)
 	finish := make(chan struct{})
-	var answered atomic.Int32
-	slow := http.Check{Name: "slow", Run: func(context.Context) error {
-		running.Done()
-		<-finish
-		answered.Add(1)
-		return nil
-	}}
+	slow := http.Check{Name: "slow", Run: func(context.Context) error { <-finish; return nil }}
+	// All of them wait for one check, so the check itself cannot count them.
+	waiting := func() int {
+		all := make([]byte, 4<<20)
+		return strings.Count(string(all[:runtime.Stack(all, true)]), "http.(*Server).isReady(")
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	log, out := io.Pipe()
 	ended := make(chan error, 1)
-	var answeredAtClose int32
+	waitingAtClose := -1
 	go func() {
 		err := Serve(ctx, needed("TASKPRO_TLS=off"), out, "127.0.0.1:0", func(context.Context, Settings, *slog.Logger) (Parts, error) {
-			return Parts{Checks: []http.Check{slow}, Close: func() { answeredAtClose = answered.Load() }}, nil
+			return Parts{Checks: []http.Check{slow}, Close: func() { waitingAtClose = waiting() }}, nil
 		})
 		out.Close()
 		ended <- err
@@ -79,7 +75,11 @@ func TestStopLosesNoRequest(t *testing.T) {
 			answers <- err
 		}()
 	}
-	running.Wait()
+	for deadline := time.Now().Add(20 * time.Second); waiting() < many; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d requests have arrived", waiting(), many)
+		}
+	}
 	stop()
 	<-stopping
 	for deadline := time.Now().Add(5 * time.Second); Health(t.Context(), started.Listen) == nil; { // new requests are refused soon
@@ -99,8 +99,8 @@ func TestStopLosesNoRequest(t *testing.T) {
 	if n := <-finished; n != many {
 		t.Errorf("%d of %d requests in the log", n, many)
 	}
-	if answeredAtClose != many {
-		t.Errorf("connections were closed after %d of %d requests", answeredAtClose, many)
+	if waitingAtClose != 0 {
+		t.Errorf("connections were closed while %d requests were in progress", waitingAtClose)
 	}
 }
 
