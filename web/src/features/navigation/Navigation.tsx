@@ -6,22 +6,35 @@ import { isCalm } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
 
-export const Sign = () => <img className="sign" src="/sign.svg" alt="" />
+export const Sign = () => <img className="size-[1.75rem]" src="/sign.svg" alt="" />
+
+const spineClass =
+  'relative flex flex-col gap-[2px] overflow-auto px-3 py-2 text-on-spine [view-transition-name:spine] in-data-turning:[view-transition-name:none] max-wide:px-[0.625rem] max-medium:row-2 max-medium:flex-row max-medium:gap-0 max-medium:overflow-visible max-medium:border-bs max-medium:border-line max-medium:bg-sheet max-medium:px-[0.5rem] max-medium:pt-[0.25rem] max-medium:pb-[max(0.25rem,env(safe-area-inset-bottom))]'
+// On narrow screens the field is a small one behind the symbol.
+const thumbClass =
+  "absolute inset-x-3 top-0 h-[2.125rem] rounded-control bg-spine-here shadow-card transition-[translate] duration-move ease-arrive [translate:0_var(--y,0)] max-wide:inset-x-[0.625rem] max-medium:start-[0.5rem] max-medium:end-auto max-medium:top-[0.25rem] max-medium:h-[1.875rem] max-medium:w-[calc((100%-1rem)/4)] max-medium:bg-transparent max-medium:shadow-none max-medium:[translate:calc(var(--x,0)*100%)] max-medium:before:absolute max-medium:before:inset-0 max-medium:before:m-auto max-medium:before:w-[3.75rem] max-medium:before:rounded-[1rem] max-medium:before:bg-selected max-medium:before:content-['']"
+const entryClass =
+  'group relative flex min-h-[2.125rem] items-center gap-3 rounded-control ps-[0.625rem] pe-2 text-inherit no-underline [transition:background_var(--time-quick)] aria-[current]:font-[620] medium:not-aria-[current]:hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:min-h-[3.25rem] max-medium:min-w-0 max-medium:flex-1 max-medium:flex-col max-medium:gap-[2px] max-medium:px-[0.125rem] max-medium:text-[0.75rem] max-medium:leading-[0.875rem] max-medium:text-muted max-medium:aria-[current]:text-ink'
 
 /** A place one can go to. Where only its symbol has room, the tooltip says the name. */
 export function Entry({ icon, name, ...to }: { icon: string; name: string } & Pick<LinkProps, 'to' | 'params'>) {
   return (
-    <Tooltip text={name} className="of-spine" side="right">
-      <Link {...to} aria-label={name} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
-        <span className="duo">
-          <Icon name={icon} />
-          <Icon name={`${icon}-fill`} />
+    <Tooltip text={name} className="hidden medium:max-wide:block" side="right">
+      <Link {...to} className={entryClass} aria-label={name} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
+        <span className="grid *:[grid-area:1/1] *:transition-opacity *:duration-quick">
+          <Icon name={icon} className="text-[1.125rem] group-aria-[current]:opacity-0 max-medium:text-[1.5rem]" />
+          <Icon name={`${icon}-fill`} className="text-[1.125rem] opacity-0 group-aria-[current]:opacity-100 max-medium:text-[1.5rem]" />
         </span>
-        <span>{name}</span>
+        <span className="max-wide:hidden max-medium:block max-medium:max-w-full max-medium:truncate">{name}</span>
       </Link>
     </Tooltip>
   )
 }
+
+/** Above a group of entries. */
+export const EntryHeading = ({ children }: { children: ReactNode }) => (
+  <h2 className="px-[0.625rem] pt-6 pb-[0.375rem] text-small font-[400] tracking-[0] text-spine-muted max-wide:hidden">{children}</h2>
+)
 
 /** At the left with words, narrower as symbols, and on narrow screens a bar at the bottom. `children` are entries and headings. */
 export function Navigation({ place, inert, children }: { place: string; inert?: boolean; children: ReactNode }) {
@@ -32,7 +45,7 @@ export function Navigation({ place, inert, children }: { place: string; inert?: 
   useLayoutEffect(() => {
     const putThumb = () => {
       const here = nav.current!.querySelector<HTMLElement>('[aria-current]')
-      const thumb = nav.current!.querySelector<HTMLElement>('.thumb')!
+      const thumb = nav.current!.querySelector<HTMLElement>(':scope > :first-child')!
       thumb.hidden = !here
       if (!here) return
       thumb.style.setProperty('--y', `${here.offsetTop}px`)
@@ -43,14 +56,14 @@ export function Navigation({ place, inert, children }: { place: string; inert?: 
     return () => removeEventListener('resize', putThumb)
   }, [pathname])
   return (
-    <nav className="spine" aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
-      <span className="thumb" />
-      <div className="place">
+    <nav className={spineClass} aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
+      <span className={thumbClass} />
+      <div className="flex items-center gap-3 px-2 pt-1 pb-4 font-[620] max-wide:px-[0.5rem] max-wide:pt-0 max-medium:hidden">
         <Sign />
-        <span>{place}</span>
+        <span className="max-wide:hidden">{place}</span>
       </div>
       {children}
-      <span className="last" />
+      <span className="mt-auto max-medium:hidden" />
       <AppearanceSwitch />
     </nav>
   )

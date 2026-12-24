@@ -1,8 +1,10 @@
+import { useLocation } from '@tanstack/react-router'
 import { onlineManager, QueryClientProvider, useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { show } from '../show'
-import { TextField } from '../ui/fields'
+import { show, showAt } from '../show'
+import { Choices, TextField, TickBox } from '../ui/fields'
 import { Messages } from '../ui/messages'
 import { Area } from './Area'
 import { createClient } from './client'
@@ -10,6 +12,7 @@ import { useConnected } from './connection'
 import { Form, useFields } from './Form'
 import { Reason } from './Reason'
 import { RequestFault } from './request'
+import { useChange } from './useChange'
 
 const button = (name: string) => page.getByRole('button', { name })
 beforeEach(() => onlineManager.setOnline(true))
@@ -22,33 +25,63 @@ function People({ load }: { load: () => Promise<string> }) {
 test('a part that fails says why and can try again, and the rest stays', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const load = vi.fn(async () => 'Asha and Tom')
-  load.mockRejectedValueOnce(new RequestFault('internal', 500, '0198f3c1'))
-  show(
-    <QueryClientProvider client={createClient()}>
-      <h1>People</h1>
-      <Area failed="The people could not be loaded">
-        <People load={load} />
-      </Area>
-    </QueryClientProvider>,
-  )
-  await expect.element(page.getByText('The people could not be loaded')).toBeVisible()
+  load.mockRejectedValueOnce(new RequestFault('internal', 500, '0198f3c1')).mockRejectedValueOnce(new RequestFault('internal', 500, '0198f3c2'))
+  const client = createClient()
+  showAt('/', () => (
+    <QueryClientProvider client={client}>
+      <main tabIndex={-1}>
+        <h1>People</h1>
+        <Area failed="The people could not be loaded">
+          <People load={load} />
+        </Area>
+      </main>
+    </QueryClientProvider>
+  ))
+  await expect.element(page.getByRole('alert')).toHaveTextContent('The people could not be loaded')
   await expect.element(page.getByText('Request 0198f3c1')).toBeVisible()
   await expect.element(page.getByRole('heading', { name: 'People' })).toBeVisible()
   expect(load).toHaveBeenCalledOnce()
   await button('Try again').click()
+  await expect.element(page.getByText('Request 0198f3c2')).toBeVisible()
+  await expect.element(page.getByRole('main')).toHaveFocus()
+  await button('Try again').click()
   await expect.element(page.getByText('Asha and Tom')).toBeVisible()
 })
 
+test('what one page could not load says nothing about the next one', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const client = createClient()
+  const Person = () => {
+    const { pathname } = useLocation()
+    const load = async () => {
+      if (pathname === '/1') throw new RequestFault('not_found', 404, 'r1')
+      return 'Person 2'
+    }
+    return <p>{useSuspenseQuery({ queryKey: [pathname], queryFn: load }).data}</p>
+  }
+  const history = showAt('/1', () => (
+    <QueryClientProvider client={client}>
+      <Area failed="The person could not be loaded">
+        <Person />
+      </Area>
+    </QueryClientProvider>
+  ))
+  await expect.element(page.getByRole('heading', { name: 'This page does not exist, or you may not see it' })).toBeVisible()
+  history.push('/2')
+  await expect.element(page.getByText('Person 2')).toBeVisible()
+})
+
 test('grey lines appear only after 300 ms', async () => {
-  show(
-    <QueryClientProvider client={createClient()}>
+  const client = createClient()
+  showAt('/', () => (
+    <QueryClientProvider client={client}>
       <Area failed="">
         <People load={() => new Promise(() => {})} />
       </Area>
-    </QueryClientProvider>,
-  )
-  await expect.poll(() => document.querySelector('.loading')).toBeTruthy()
-  const lines = document.querySelector('.loading')!
+    </QueryClientProvider>
+  ))
+  await expect.poll(() => document.querySelector('[data-loading]')).toBeTruthy()
+  const lines = document.querySelector('[data-loading]')!
   const [appear] = lines.getAnimations()
   appear!.pause()
   const visible = (time: number) => {
@@ -70,14 +103,17 @@ test('a change that fails without a word of its own is told', async () => {
     </QueryClientProvider>,
   )
   await button('Leave').click()
-  await expect.element(page.getByRole('status')).toHaveTextContent('The server did not answer, so nobody knows whether this was saved.')
+  await expect.element(page.getByText('No clear answer came back, so nobody knows whether this was saved.')).toBeVisible()
 })
 
-test('an answer without a number does not come from the server', async () => {
-  show(<Reason fault={new RequestFault('internal', 500)} />)
-  await expect.element(page.getByText('The server did not answer.')).toBeVisible()
-  show(<Reason fault={new RequestFault('internal', 500, '0198f3c1')} />)
-  await expect.element(page.getByText('Give this number to your administrator: 0198f3c1')).toBeVisible()
+test('a normal situation is told in its own words, and an unknown one as what it is', async () => {
+  const said = async (fault: RequestFault, text: string) => {
+    show(<Reason fault={fault} />)
+    await expect.element(page.getByText(text)).toBeVisible()
+  }
+  await said(new RequestFault('last_owner', 409, 'r1'), 'The workspace would have no owner.')
+  await said(new RequestFault('internal', 500, '0198f3c1'), 'The server reported a fault. Give this number to your administrator: 0198f3c1')
+  await said(new RequestFault('made_later', 400, '0198f3c1'), 'The server did not do this. Give this number to your administrator: 0198f3c1')
 })
 
 function Profile({ onSend }: { onSend: (values: object) => Promise<unknown> }) {
@@ -144,8 +180,74 @@ test('a form is sent once, however often the button is pressed', async () => {
   await expect.element(button('Save profile')).not.toHaveAttribute('aria-busy')
 })
 
+const wrong = (field: string, message: string) => ({ field, code: 'x', message })
+
+test('every fault of a field is shown: at the field if it can be seen, else above the buttons', async () => {
+  function Invite() {
+    const form = useFields({ role: '', agree: false, address: { city: '' }, plan: 'free' })
+    const { errors } = form.formState
+    const choices = [{ value: 'guest', name: 'Guest', help: 'Sees little' }]
+    const send = async () => {
+      const fields = [wrong('role', 'Role?'), wrong('agree', 'Agree?'), wrong('address.city', 'City?'), wrong('plan', 'Plan?'), wrong('made.up', 'Else?')]
+      throw new RequestFault('validation_failed', 422, 'r1', fields)
+    }
+    return (
+      <Form form={form} onSend={send} action="Send">
+        <Choices label="Role" choices={choices} wrong={errors.role?.message} {...form.register('role')} />
+        <TickBox label="Agree" wrong={errors.agree?.message} {...form.register('agree')} />
+        <TextField label="City" wrong={errors.address?.city?.message} {...form.register('address.city')} />
+      </Form>
+    )
+  }
+  show(<Invite />)
+  await button('Send').click()
+  await expect.element(page.getByLabelText('Guest')).toHaveAccessibleDescription('Sees little Role?')
+  await expect.element(page.getByLabelText('Guest')).toHaveFocus()
+  await expect.element(page.getByLabelText('Agree')).toHaveAccessibleDescription('Agree?')
+  await expect.element(page.getByLabelText('City')).toHaveAccessibleDescription('City?')
+  await expect.element(page.getByRole('alert')).toHaveTextContent('Plan? Else?')
+})
+
+test('a fault is told once by the form, and as a message to whoever has left it', async () => {
+  let fail: (fault: Error) => void = () => {}
+  function Editing() {
+    const [open, setOpen] = useState(true)
+    const change = useChange({ mutationFn: () => new Promise<void>((_, no) => (fail = no)) })
+    const form = useFields({ name: '' })
+    if (!open) return null
+    return (
+      <Form form={form} onSend={() => change.mutateAsync()} onCancel={() => setOpen(false)} action="Save">
+        <TextField label="Name" {...form.register('name')} />
+      </Form>
+    )
+  }
+  show(
+    <QueryClientProvider client={createClient()}>
+      <Editing />
+      <Messages />
+    </QueryClientProvider>,
+  )
+  const text = 'Somebody else changed this in the meantime.'
+  const notes = () => document.querySelector('[data-messages]')!.textContent
+  const conflict = () => fail(new RequestFault('conflict', 409, 'r1'))
+  await button('Save').click()
+  await expect.element(button('Save')).toHaveAttribute('aria-busy', 'true')
+  conflict()
+  await expect.element(page.getByText(text)).toBeVisible()
+  expect(notes()).not.toContain(text)
+
+  await button('Save').click()
+  await expect.element(button('Save')).toHaveAttribute('aria-busy', 'true')
+  await button('Cancel').click()
+  conflict()
+  await expect.poll(notes).toContain(text)
+})
+
 test('the server is asked every five seconds until it answers again', async () => {
-  const asked = vi.spyOn(window, 'fetch').mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce(new Response(null, { status: 502 }))
+  const asked = vi
+    .spyOn(window, 'fetch')
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValueOnce(new Response(null, { status: 502 }))
   asked.mockResolvedValue(new Response('{}'))
   const State = () => <p>{useConnected() ? 'there' : 'gone'}</p>
   onlineManager.setOnline(false)

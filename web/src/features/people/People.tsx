@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import { invitations, people, roles, type Person, type Role } from '../../demo/people'
 import { me } from '../../demo/tasks'
-import { Dialog } from '../../ui/Dialog'
+import { buttonLooks, plainClass } from '../../ui/Button'
+import { Dialog, endsClass } from '../../ui/Dialog'
 import { Glide } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { Menu, MenuItem } from '../../ui/Menu'
 import { say } from '../../ui/messages'
 import { Face, MarginPart } from '../../ui/small'
-import { PageHead } from '../navigation'
+import { HeadButton, PageHead } from '../navigation'
 import { shortDay } from '../tasks'
 import { Invite } from './Invite'
+
+const personClass =
+  'grid min-h-[3rem] grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_9.5rem_var(--control-list)] items-center gap-x-3 gap-y-0 rounded-control px-2 [transition:background_var(--time-quick)] *:first:max-medium:size-[2rem] *:first:max-medium:row-[1/span_3] *:first:@max-page-medium/page:row-[1/span_3] hover:bg-hover max-medium:grid-cols-[2.5rem_minmax(0,1fr)_3rem] max-medium:rounded-none max-medium:py-2 max-medium:ps-4 max-medium:pe-1 @max-page-medium/page:grid-cols-[2rem_minmax(0,1fr)_var(--control-list)] @max-page-medium/page:py-2'
+const personButtonClass = `${plainClass} -col-2 max-medium:col-3 max-medium:row-[1/span_3] max-medium:size-[3rem] @max-page-medium/page:col-3 @max-page-medium/page:row-[1/span_3]`
 
 export function People() {
   const all = people.use()
@@ -19,10 +24,9 @@ export function People() {
   return (
     <>
       <PageHead title="People" person={me}>
-        <button className="button main" onClick={() => setInviting(true)}>
-          <Icon name="plus" />
+        <HeadButton icon="plus" onClick={() => setInviting(true)}>
           Invite people
-        </button>
+        </HeadButton>
       </PageHead>
       <Glide>
         {(Object.keys(roles) as Role[])
@@ -39,13 +43,13 @@ export function People() {
         {open.length > 0 && (
           <MarginPart margin="Invited">
             {open.map(i => (
-              <li className="person" key={i.address} data-glide={i.address}>
+              <li className={personClass} data-person-row key={i.address} data-glide={i.address}>
                 <Face name={i.address} />
-                <span>{i.address}</span>
-                <span className="address">As {roles[i.role].name.toLowerCase()}</span>
-                <span className="since">Ends on {shortDay(i.ends)}</span>
+                <span className="truncate">{i.address}</span>
+                <span className="truncate text-muted @max-page-medium/page:col-2 max-medium:col-2">As {roles[i.role].name.toLowerCase()}</span>
+                <span className="truncate text-muted @max-page-medium/page:col-2 max-medium:col-2">Ends on {shortDay(i.ends)}</span>
                 <button
-                  className="plain"
+                  className={personButtonClass}
                   aria-label={`Withdraw the invitation for ${i.address}`}
                   title="Withdraw invitation"
                   onClick={() => withdraw(i.address)}
@@ -78,18 +82,18 @@ function setRole(person: Person, role: Role) {
 
 function PersonRow({ person, onRemove }: { person: Person; onRemove: () => void }) {
   return (
-    <li className="person" data-glide={person.address}>
+    <li className={personClass} data-person-row data-glide={person.address}>
       <Face name={person.name} />
-      <span>{person.name}</span>
-      <span className="address">{person.address}</span>
-      <span className="since">{person.since}</span>
+      <span className="truncate">{person.name}</span>
+      <span className="truncate text-muted @max-page-medium/page:col-2 max-medium:col-2">{person.address}</span>
+      <span className="truncate text-muted @max-page-medium/page:col-2 max-medium:col-2">{person.since}</span>
       {/* An admin cannot change an owner. */}
       {person.role !== 'owner' && (
         <Menu
           name={person.name}
           align="end"
           trigger={
-            <button className="plain" aria-label={`Change ${person.name}`} data-person={person.address}>
+            <button className={personButtonClass} aria-label={`Change ${person.name}`} data-person={person.address}>
               <Icon name="dots-three" />
             </button>
           }
@@ -120,12 +124,12 @@ function RemovePerson({ person, open = false, onClose }: { person?: Person; open
   const returnTo = () => document.querySelector<HTMLElement>(`[data-person="${person?.address}"]`) ?? document.querySelector<HTMLElement>('main')
   return (
     <Dialog title={`Remove ${person?.name}?`} open={open} onClose={onClose} returnTo={returnTo}>
-      <p className="says">They lose access at once. Their tasks and comments stay, and their tasks keep their name until somebody else takes them.</p>
-      <div className="ends">
-        <button className="button" onClick={onClose}>
+      <p className="mt-3">They lose access at once. Their tasks and comments stay, and their tasks keep their name until somebody else takes them.</p>
+      <div className={endsClass}>
+        <button className={buttonLooks.normal} onClick={onClose}>
           Keep {person?.name.split(' ')[0]}
         </button>
-        <button className="button delete" onClick={remove}>
+        <button className={buttonLooks.delete} onClick={remove}>
           Remove {person?.name.split(' ')[0]}
         </button>
       </div>

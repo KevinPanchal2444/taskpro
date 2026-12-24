@@ -6,9 +6,7 @@ import { long } from '../src/i18n/long'
 import '../src/styles/fonts.css'
 import '../src/styles/tokens.css'
 import '../src/styles/base.css'
-import '../src/styles/parts.css'
-import '../src/styles/pages.css'
-import '../src/styles/narrow.css'
+import '../src/styles/theme.css'
 
 // Links need a router to know their address. Nothing is loaded when one is pressed.
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/w/depot'] }) })
@@ -25,7 +23,13 @@ export default {
       return (
         <RawIntlProvider value={globals.language === 'long' ? long : english}>
           <RouterContextProvider router={router as never}>
-            {parameters.page ? <Story /> : <main style={{ padding: 'var(--space-6)', height: '100dvh' }}>{<Story />}</main>}
+            {parameters.page ? (
+              <Story />
+            ) : (
+              <main className="relative h-dvh overflow-auto rounded-sheet bg-sheet p-6 ring ring-line outline-0 max-medium:rounded-none max-medium:ring-0 medium:@container/page">
+                <Story />
+              </main>
+            )}
           </RouterContextProvider>
         </RawIntlProvider>
       )

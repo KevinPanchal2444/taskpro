@@ -1,0 +1,147 @@
+/* Tailwind with the names of tokens.css and nothing of its own: its theme.css and preflight.css are not loaded.
+   base.css is the reset. "inline reference" makes the classes use our variables directly. */
+@layer base, utilities;
+@import "tailwindcss/utilities.css" layer(utilities) source("..");
+
+/* As before, also where a finger stands for the pointer. */
+@custom-variant hover (&:hover);
+
+/* Lower than this, for example with the page enlarged four times, a floating button would cover the fields. */
+@custom-variant floating {
+  @media (width < 768px) and (height >= 480px) {
+    @slot;
+  }
+}
+
+@theme inline reference {
+  /* Below them the page is narrow. A task beside the page makes it narrow as well, so it asks for its own width. */
+  --breakpoint-medium: 768px;
+  --breakpoint-wide: 1200px;
+  --container-page-medium: 641px;
+  --container-page-wide: 861px;
+
+  --color-ground: var(--ground);
+  --color-sheet: var(--sheet);
+  --color-raised: var(--raised);
+  --color-spine: var(--spine);
+  --color-on-spine: var(--on-spine);
+  --color-spine-muted: var(--spine-muted);
+  --color-spine-here: var(--spine-here);
+  --color-ink: var(--ink);
+  --color-muted: var(--text-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-link: var(--link);
+  --color-marker: var(--marker);
+  --color-on-marker: var(--on-marker);
+  --color-selected: var(--selected);
+  --color-hover: var(--hover);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-good: var(--good);
+  --color-focus: var(--focus);
+  --color-float: var(--float);
+  --color-veil: var(--veil);
+  --color-lock: var(--lock);
+  --color-on-lock: var(--on-lock);
+  --color-swatch-gray: var(--swatch-gray);
+  --color-swatch-blue: var(--swatch-blue);
+  --color-swatch-cyan: var(--swatch-cyan);
+  --color-swatch-green: var(--swatch-green);
+  --color-swatch-amber: var(--swatch-amber);
+  --color-swatch-red: var(--swatch-red);
+  --color-swatch-pink: var(--swatch-pink);
+  --color-swatch-violet: var(--swatch-violet);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-float: var(--shadow-float);
+  --shadow-held: var(--shadow-held);
+
+  /* A size brings its line. `--text` alone would be no name for a class. */
+  --font-sans: var(--sans);
+  --text-small: var(--text-small);
+  --text-small--line-height: var(--line-small);
+  --text-interface: var(--text);
+  --text-interface--line-height: var(--line-text);
+  --text-reading: var(--text-reading);
+  --text-reading--line-height: var(--line-reading);
+  --text-heading: var(--text-heading);
+  --text-heading--line-height: var(--line-heading);
+  --text-page: var(--text-page);
+  --text-page--line-height: var(--line-page);
+
+  --spacing-0: 0px;
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-12: var(--space-12);
+  --spacing-margin-column: var(--margin-column);
+  --spacing-spine-width: var(--spine-width);
+  --spacing-task-width: var(--task-width);
+  --spacing-reading-width: var(--reading-width);
+  --spacing-control-list: var(--control-list);
+  --spacing-control-form: var(--control-form);
+  --spacing-control-touch: var(--control-touch);
+
+  --radius-box: var(--corner-box);
+  --radius-control: var(--corner-control);
+  --radius-card: var(--corner-card);
+  --radius-float: var(--corner-float);
+  --radius-sheet: var(--corner-sheet);
+  --radius-dialog: var(--corner-dialog);
+
+  --transition-duration-press: var(--time-press);
+  --transition-duration-quick: var(--time-quick);
+  --transition-duration-move: var(--time-move);
+  --transition-duration-panel: var(--time-panel);
+  --transition-duration-reveal: var(--time-reveal);
+  --ease-arrive: var(--curve-arrive);
+  --ease-travel: var(--curve-travel);
+  --ease-panel: var(--curve-panel);
+
+  --animate-appear: appear var(--time-move);
+  --animate-vanish: appear var(--time-quick) reverse forwards;
+  --animate-after-300ms: appear 1ms 300ms backwards;
+  --animate-working: turn 0.7s linear infinite, appear 1ms 300ms backwards;
+  --animate-rise: rise var(--time-move) var(--curve-arrive);
+  --animate-grow: grow var(--time-quick) var(--curve-arrive);
+  --animate-shrink: appear var(--time-press) reverse forwards;
+  --animate-from-below: from-below var(--time-panel) var(--curve-panel);
+  --animate-to-below: from-below var(--time-move) var(--curve-arrive) reverse forwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 0.5rem;
+  }
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+@keyframes from-below {
+  from {
+    translate: 0 100%;
+  }
+}

@@ -1,12 +1,12 @@
 import { MarginPart } from '../../ui/small'
 import { Entry } from './Navigation'
 import { Frame } from './Frame'
-import { PageHead } from './PageHead'
+import { HeadButton, PageHead } from './PageHead'
 
 export default { title: 'Frame', parameters: { page: true } }
 
 export const WithPage = () => (
-  <div className="app">
+  <div className="flex h-dvh flex-col">
     <Frame
       place="Riverside depot"
       entries={
@@ -17,7 +17,7 @@ export const WithPage = () => (
       }
     >
       <PageHead title="People" person="Asha Rao">
-        <button className="button main">Invite people</button>
+        <HeadButton>Invite people</HeadButton>
       </PageHead>
       <MarginPart margin="Member">
         <li>Tom Becker</li>

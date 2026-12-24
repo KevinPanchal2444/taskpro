@@ -2,6 +2,13 @@ import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { Icon } from './Icon'
 
+export const wrongClass = 'flex items-center gap-[0.375rem] px-2 pb-3 text-danger'
+export const fieldClass = 'mt-4 grid gap-[0.375rem] font-[500]'
+// Where a system has its own colours it draws no shadows, so there the edge is a border.
+export const controlClass =
+  'min-h-control-form rounded-control border-0 bg-sheet px-3 font-[400] inset-ring inset-ring-line-strong aria-invalid:inset-ring-danger forced-colors:border'
+const helpClass = 'text-small text-muted'
+
 type FieldProps = {
   label: ReactNode
   /** What one should know before the mistake is made. */
@@ -11,7 +18,7 @@ type FieldProps = {
 }
 
 export const Wrong = ({ children }: { children: ReactNode }) => (
-  <p className="wrong">
+  <p className={wrongClass}>
     <Icon name="warning" />
     <span>{children}</span>
   </p>
@@ -20,12 +27,12 @@ export const Wrong = ({ children }: { children: ReactNode }) => (
 /** Label above, the control, and one line below that is always there, so that nothing jumps away under the pointer. */
 function Field({ label, help, wrong, id, above, children }: FieldProps & { id: string; above?: ReactNode; children: ReactNode }) {
   return (
-    <div className="field">
+    <div className={fieldClass}>
       <label htmlFor={id}>{label}</label>
       {above}
       {children}
-      <div className="below" id={`${id}-below`} aria-live="polite">
-        {wrong ? <Wrong>{wrong}</Wrong> : help && <p className="help">{help}</p>}
+      <div className="min-h-[var(--line-small)] font-[400] *:items-start *:p-0" id={`${id}-below`} aria-live="polite">
+        {wrong ? <Wrong>{wrong}</Wrong> : help && <p className={helpClass}>{help}</p>}
       </div>
     </div>
   )
@@ -37,7 +44,7 @@ export function TextField({ label, help, wrong, suggestions, ...rest }: FieldPro
   const id = useId()
   return (
     <Field {...{ label, help, wrong, id }}>
-      <input list={suggestions && `${id}-list`} {...describe(id, wrong)} {...rest} />
+      <input className={controlClass} list={suggestions && `${id}-list`} {...describe(id, wrong)} {...rest} />
       {suggestions && (
         <datalist id={`${id}-list`}>
           {suggestions.map(s => (
@@ -53,7 +60,11 @@ export function TextArea({ label, help, wrong, ...rest }: FieldProps & Component
   const id = useId()
   return (
     <Field {...{ label, help, wrong, id }}>
-      <textarea {...describe(id, wrong)} {...rest} />
+      <textarea
+        className="min-h-[6rem] resize-y rounded-control border-0 bg-sheet px-3 py-2 font-[400] inset-ring inset-ring-line-strong aria-invalid:inset-ring-danger forced-colors:border"
+        {...describe(id, wrong)}
+        {...rest}
+      />
     </Field>
   )
 }
@@ -63,7 +74,7 @@ export function SelectField({ label, help, wrong, children, ...rest }: FieldProp
   const id = useId()
   return (
     <Field {...{ label, help, wrong, id }}>
-      <select {...describe(id, wrong)} {...rest}>
+      <select className={controlClass} {...describe(id, wrong)} {...rest}>
         {children}
       </select>
     </Field>
@@ -71,24 +82,31 @@ export function SelectField({ label, help, wrong, children, ...rest }: FieldProp
 }
 
 /** The rule stands above the field. Pasting and password managers work; `autoComplete` tells them which password is meant. */
-export function PasswordField({
-  label,
-  help,
-  wrong,
-  ...rest
-}: FieldProps & ComponentProps<'input'> & { autoComplete: 'current-password' | 'new-password' }) {
+export function PasswordField({ label, help, wrong, ...rest }: FieldProps & ComponentProps<'input'> & { autoComplete: 'current-password' | 'new-password' }) {
   const id = useId()
   const [shown, setShown] = useState(false)
   const rule = help && (
-    <p className="help" id={`${id}-rule`}>
+    <p className="text-small font-[400] text-muted" id={`${id}-rule`}>
       {help}
     </p>
   )
   return (
     <Field {...{ label, wrong, id }} above={rule}>
-      <div className="password">
-        <input type={shown ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" {...describe(id, wrong)} aria-describedby={`${id}-rule ${id}-below`} {...rest} />
-        <button type="button" onClick={() => setShown(!shown)}>
+      <div className="grid items-center *:[grid-area:1/1]">
+        <input
+          className="min-h-control-form rounded-control border-0 bg-sheet ps-3 pe-[5rem] font-[400] inset-ring inset-ring-line-strong aria-invalid:inset-ring-danger forced-colors:border"
+          type={shown ? 'text' : 'password'}
+          spellCheck={false}
+          autoCapitalize="none"
+          {...describe(id, wrong)}
+          aria-describedby={`${id}-rule ${id}-below`}
+          {...rest}
+        />
+        <button
+          type="button"
+          className="me-1 min-h-control-list justify-self-end rounded-[6px] px-2 font-[500] text-link hover:bg-hover"
+          onClick={() => setShown(!shown)}
+        >
           <FormattedMessage id={shown ? 'password.hide' : 'password.show'} />
         </button>
       </div>
@@ -96,17 +114,27 @@ export function PasswordField({
   )
 }
 
-export function TickBox({ label, help, ...rest }: Omit<FieldProps, 'wrong'> & ComponentProps<'input'>) {
+export function TickBox({ label, help, wrong, ...rest }: FieldProps & ComponentProps<'input'>) {
   const id = useId()
   return (
-    <div className="tick-box">
-      <input type="checkbox" id={id} aria-describedby={help ? `${id}-help` : undefined} {...rest} />
+    <div className="mt-3 grid min-h-control-list grid-rows-[1fr] grid-cols-[1.125rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0">
+      <input
+        type="checkbox"
+        className="m-0 size-[1.125rem]"
+        id={id}
+        aria-invalid={!!wrong || undefined}
+        aria-describedby={`${id}-help ${id}-wrong`}
+        {...rest}
+      />
       <label htmlFor={id}>{label}</label>
       {help && (
-        <p className="help" id={`${id}-help`}>
+        <p className="col-2 text-small text-muted" id={`${id}-help`}>
           {help}
         </p>
       )}
+      <div className="col-2 *:items-start *:p-0" id={`${id}-wrong`} aria-live="polite">
+        {wrong && <Wrong>{wrong}</Wrong>}
+      </div>
     </div>
   )
 }
@@ -116,24 +144,44 @@ export function Choices({
   label,
   choices,
   chosen,
+  wrong,
   ...rest
 }: {
   label: ReactNode
   choices: { value: string; name: ReactNode; help: ReactNode }[]
   /** The entry that is chosen at first. */
   chosen?: string
+  wrong?: ReactNode
 } & Omit<ComponentProps<'input'>, 'value' | 'defaultValue'>) {
   const id = useId()
   return (
-    <fieldset className="field roles">
-      <legend>{label}</legend>
+    <fieldset className="-mx-2 mt-4 -mb-[2px] grid min-w-0 gap-[2px] border-0 p-0 font-[400]">
+      <legend className="px-2 pb-[0.375rem] font-[500]">{label}</legend>
       {choices.map(c => (
-        <label key={c.value}>
-          <input type="radio" value={c.value} aria-labelledby={`${id}-${c.value}`} aria-describedby={`${id}-${c.value}-help`} defaultChecked={c.value === chosen} {...rest} />
-          <strong id={`${id}-${c.value}`}>{c.name}</strong>
-          <small id={`${id}-${c.value}-help`}>{c.help}</small>
+        <label
+          key={c.value}
+          className="grid grid-cols-[1.125rem_minmax(0,1fr)] gap-x-3 gap-y-0 rounded-control p-2 [transition:background_var(--time-quick)] hover:bg-hover has-checked:bg-selected"
+        >
+          <input
+            type="radio"
+            className="m-0 mt-px size-[1.125rem] appearance-none row-span-2 rounded-full border-0 bg-sheet p-0 font-[400] inset-ring-[1.75px] inset-ring-line-strong transition-[box-shadow] duration-quick checked:inset-ring-[5.5px] checked:inset-ring-action forced-colors:appearance-auto"
+            value={c.value}
+            aria-labelledby={`${id}-${c.value}`}
+            aria-describedby={`${id}-${c.value}-help ${id}-wrong`}
+            defaultChecked={c.value === chosen}
+            {...rest}
+          />
+          <strong className="font-[500]" id={`${id}-${c.value}`}>
+            {c.name}
+          </strong>
+          <small className="text-small font-[400] text-muted" id={`${id}-${c.value}-help`}>
+            {c.help}
+          </small>
         </label>
       ))}
+      <div className="*:pt-1 *:pb-0" id={`${id}-wrong`} aria-live="polite">
+        {wrong && <Wrong>{wrong}</Wrong>}
+      </div>
     </fieldset>
   )
 }

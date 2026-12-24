@@ -1,3 +1,4 @@
+import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
@@ -7,7 +8,7 @@ const browser = playwright({ launchOptions: { channel: process.platform === 'win
 const inBrowser = '**/*.browser.test.tsx'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwind()],
   // Colours, typeface and symbols lie in design/, because the apps use them too.
   server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
   build: { manifest: true }, // `web build` of tools/dev weighs the scripts by it

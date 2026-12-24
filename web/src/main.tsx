@@ -9,9 +9,7 @@ import { router } from './routes'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
-import './styles/parts.css'
-import './styles/pages.css'
-import './styles/narrow.css'
+import './styles/theme.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

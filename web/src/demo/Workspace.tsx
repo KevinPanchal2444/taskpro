@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { Entry, Frame } from '../features/navigation'
+import { Entry, EntryHeading, Frame } from '../features/navigation'
 import { MoveTask, NewTask, openNewTask, TaskPanel, useOpenTask } from '../features/tasks'
 import { projects, tasks } from './tasks'
 
@@ -29,11 +29,11 @@ export function DemoWorkspace() {
   const entries = (
     <>
       <Entry icon="check-square" name="My work" to="/w/$slug" params={{ slug: 'depot' }} />
-      <h2>Projects</h2>
+      <EntryHeading>Projects</EntryHeading>
       {Object.entries(projects).map(([key, name]) => (
         <Entry key={key} icon="folder-simple" name={name} to="/w/$slug/p/$project" params={{ slug: 'depot', project: key }} />
       ))}
-      <h2>Workspace</h2>
+      <EntryHeading>Workspace</EntryHeading>
       <Entry icon="users-three" name="People" to="/w/$slug/settings/people" params={{ slug: 'depot' }} />
     </>
   )

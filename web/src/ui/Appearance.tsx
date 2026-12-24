@@ -34,7 +34,7 @@ function choose(next: Appearance) {
   const isDark = (value: Appearance) => value === 'dark' || (value === 'system' && dark.matches)
   const same = isDark(next) === isDark(chosen.get())
   // The navigation and the account each have a switch; one of them is hidden.
-  const from = [...document.querySelectorAll(`.three [value="${next}"]`)].map(b => b.getBoundingClientRect()).find(r => r.width > 0)
+  const from = [...document.querySelectorAll(`[role="radiogroup"] [value="${next}"]`)].map(b => b.getBoundingClientRect()).find(r => r.width > 0)
   const change = () => {
     apply(next)
     try {
@@ -65,19 +65,29 @@ function choose(next: Appearance) {
   turn.finished.finally(() => delete root.dataset.turning)
 }
 
+// In the navigation the three stand below each other where only symbols have room.
+const switchClass =
+  "relative grid grid-cols-[repeat(3,1fr)] rounded-[10px] bg-ink/7 p-[3px] before:absolute before:inset-y-[3px] before:start-[3px] before:w-[calc((100%-6px)/3)] before:rounded-[7px] before:bg-spine-here before:shadow-card before:transition-[translate] before:duration-move before:ease-arrive before:content-[''] before:[translate:calc(var(--at)*100%)] in-[[role=dialog]]:mx-1 in-[[role=dialog]]:mb-1 in-[nav]:mt-2 in-[nav]:shrink-0 max-wide:in-[nav]:grid-cols-[1fr] max-wide:in-[nav]:before:inset-y-[3px_auto] max-wide:in-[nav]:before:h-[calc((100%-6px)/3)] max-wide:in-[nav]:before:w-[calc(100%-6px)] max-wide:in-[nav]:before:[translate:0_calc(var(--at)*100%)] max-medium:in-[nav]:hidden"
+
 export function AppearanceSwitch() {
   const now = chosen.use()
   const { formatMessage } = useIntl()
   return (
     <RadioGroup.Root
-      className="three"
+      className={switchClass}
       aria-label={formatMessage({ id: 'appearance.name' })}
       value={now}
       onValueChange={value => choose(known(value))}
       style={{ '--at': choices.findIndex(c => c.id === now) } as CSSProperties}
     >
       {choices.map(c => (
-        <RadioGroup.Item key={c.id} value={c.id} aria-label={formatMessage({ id: c.name })} title={formatMessage({ id: c.name })}>
+        <RadioGroup.Item
+          key={c.id}
+          value={c.id}
+          className="relative grid min-h-[1.75rem] place-items-center rounded-[7px] text-muted [transition:color_var(--time-quick),scale_var(--time-press)] active:scale-97 aria-checked:text-ink max-medium:in-[[role=dialog]]:min-h-[2.75rem]"
+          aria-label={formatMessage({ id: c.name })}
+          title={formatMessage({ id: c.name })}
+        >
           <Icon name={now === c.id ? `${c.icon}-fill` : c.icon} />
         </RadioGroup.Item>
       ))}

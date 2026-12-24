@@ -1,11 +1,14 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createTask, me, projects, type StatusId, type Task } from '../../demo/tasks'
-import { Dialog } from '../../ui/Dialog'
+import { buttonLooks } from '../../ui/Button'
+import { Dialog, endsClass } from '../../ui/Dialog'
+import { wrongClass } from '../../ui/fields'
 import { Icon } from '../../ui/Icon'
 import { ChoiceMenu } from '../../ui/Menu'
 import { say } from '../../ui/messages'
 import { Face } from '../../ui/small'
 import { createStore } from '../../ui/store'
+import { HeadButton } from '../navigation'
 import { dueText } from './dates'
 import { Down, dueChoices, personChoices, Status, statusChoices } from './fields'
 import { useOpenTask } from './useOpenTask'
@@ -21,10 +24,9 @@ export function openNewTask(start: { project?: string; status?: StatusId } = {})
 }
 
 export const NewTaskButton = ({ project }: { project?: string }) => (
-  <button className="button main" onClick={() => openNewTask({ project })}>
-    <Icon name="plus" />
+  <HeadButton icon="plus" onClick={() => openNewTask({ project })}>
     New task
-  </button>
+  </HeadButton>
 )
 
 export function NewTask() {
@@ -54,7 +56,7 @@ export function NewTask() {
       <form onSubmit={create} onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && e.ctrlKey && create()}>
         <input
           ref={title}
-          className="title-line"
+          className="w-full border-0 bg-transparent px-2 pt-3 pb-6 text-heading font-[620] tracking-[-0.014em] outline-0"
           aria-label="Title"
           aria-invalid={missing || undefined}
           aria-describedby={missing ? 'title-missing' : undefined}
@@ -67,19 +69,19 @@ export function NewTask() {
           }}
         />
         {missing && (
-          <p className="wrong" id="title-missing" role="alert">
+          <p className={wrongClass} id="title-missing" role="alert">
             <Icon name="warning" />
             Write what is to be done, then create the task.
           </p>
         )}
-        <div className="chosen">
+        <div className="flex flex-wrap gap-2">
           <ChoiceMenu
             name="Project"
             choices={Object.entries(projects).map(([value, text]) => ({ value, text }))}
             chosen={project}
             onPick={value => set({ project: value })}
             trigger={
-              <button type="button" className="button">
+              <button type="button" className={buttonLooks.normal}>
                 <Icon name="folder-simple" />
                 {projects[project]}
                 <Down />
@@ -92,7 +94,7 @@ export function NewTask() {
             chosen={fields.status}
             onPick={status => set({ status })}
             trigger={
-              <button type="button" className="button">
+              <button type="button" className={buttonLooks.normal}>
                 <Status id={fields.status} />
                 <Down />
               </button>
@@ -104,7 +106,7 @@ export function NewTask() {
             chosen={fields.assignee}
             onPick={assignee => set({ assignee })}
             trigger={
-              <button type="button" className="button">
+              <button type="button" className={buttonLooks.normal}>
                 <Face name={fields.assignee} />
                 {fields.assignee}
                 <Down />
@@ -117,7 +119,7 @@ export function NewTask() {
             chosen={fields.due}
             onPick={due => set({ due })}
             trigger={
-              <button type="button" className="button">
+              <button type="button" className={buttonLooks.normal}>
                 <Icon name="calendar-blank" />
                 {fields.due ? dueText(fields.due) : 'No date'}
                 <Down />
@@ -125,11 +127,11 @@ export function NewTask() {
             }
           />
         </div>
-        <div className="ends">
-          <button type="button" className="button" onClick={close}>
+        <div className={endsClass}>
+          <button type="button" className={buttonLooks.normal} onClick={close}>
             Cancel
           </button>
-          <button className="button main">Create task</button>
+          <button className={buttonLooks.main}>Create task</button>
         </div>
       </form>
     </Dialog>

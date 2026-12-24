@@ -51,13 +51,6 @@
     list-style: none;
     padding: 0;
   }
-  .icon {
-    width: 1em;
-    height: 1em;
-    font-size: 1.125rem;
-    fill: currentColor;
-    flex: none;
-  }
   svg {
     flex: none;
   }
@@ -83,12 +76,58 @@
   [hidden] {
     display: none !important;
   }
-  .hidden-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  @media (max-width: 767px) {
+    body {
+      font-size: 1rem;
+      line-height: 1.375rem;
+    }
+    /* Radix places its menus with styles on this element. Here they come from below instead. */
+    [data-radix-popper-content-wrapper] {
+      transform: none !important;
+      inset: auto 0 0 !important;
+      min-width: 100% !important;
+    }
+  }
+
+  /* While a card is in the hand. */
+  [data-dragging],
+  [data-dragging] * {
+    cursor: grabbing !important;
+  }
+
+  /* Page to page: a short crossfade. The navigation stands still and only its thumb travels. */
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--time-quick);
+  }
+  ::view-transition-old(spine) {
+    display: none;
+  }
+  ::view-transition-new(spine) {
+    animation: none;
+  }
+  [data-turning]::view-transition-old(root),
+  [data-turning]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  [data-turning]::view-transition-new(root) {
+    z-index: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      animation-duration: 0.01ms !important;
+    }
+    [aria-busy="true"]::after {
+      animation-duration: 1.4s !important;
+    }
   }
 }

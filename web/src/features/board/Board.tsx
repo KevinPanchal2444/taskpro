@@ -2,6 +2,7 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { memo, type MouseEvent, type ReactNode } from 'react'
 import { isLate, labels, me, projectOf, projects, statuses, tasks, type StatusId, type Task } from '../../demo/tasks'
 import { Glide } from '../../ui/Glide'
+import { buttonLooks, plainClass } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { ChoiceMenu } from '../../ui/Menu'
 import { Face, PriorityMark, SwatchLabel } from '../../ui/small'
@@ -38,7 +39,8 @@ export function Board() {
       </PageHead>
       <Glide key={project}>
         <div
-          className="board"
+          className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:snap-x max-medium:snap-mandatory max-medium:scroll-p-4 max-medium:px-4 max-medium:pb-4"
+          data-board
           role="presentation"
           onPointerDown={onPointerDown}
           onClickCapture={onClickCapture}
@@ -72,19 +74,28 @@ function inColumn(shown: Task[], status: StatusId, place: { key: string; status:
 function Column({ id, project, children }: { id: StatusId; project: string; children: ReactNode[] }) {
   const { name, category, colour } = statuses.find(s => s.id === id)!
   return (
-    <section className="column" data-status={id} aria-label={name}>
-      <header>
+    <section
+      className="flex min-h-0 max-w-[21rem] flex-[1_0_15.75rem] flex-col max-medium:snap-start max-medium:basis-[calc(100vw-3.5rem)]"
+      data-status={id}
+      aria-label={name}
+    >
+      <header className="flex items-center gap-2 pt-1 pe-1 pb-2 ps-2">
         <StatusBox category={category} colour={colour} />
-        <h2>{name}</h2>
-        <span className="num muted">{children.length}</span>
-        <button className="plain" onClick={() => openNewTask({ project, status: id })} aria-label={`New task in ${name}`}>
+        <h2 className="text-interface font-[600] tracking-[0]">{name}</h2>
+        <span className="text-muted tabular-nums font-stretch-92%">{children.length}</span>
+        <button className={`${plainClass} ms-auto`} onClick={() => openNewTask({ project, status: id })} aria-label={`New task in ${name}`}>
           <Icon name="plus" />
         </button>
       </header>
-      <ol>{children}</ol>
+      <ol className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-card px-[2px] pt-[2px] pb-8 max-medium:pb-[6rem]">{children}</ol>
     </section>
   )
 }
+
+// In the hand it is a copy that follows the pointer. The place where it will land carries the highlighter.
+// Cards out of sight cost nothing, also while the page changes its width beside an opening task.
+const cardClass =
+  'relative grid cursor-grab gap-2 rounded-card bg-raised p-3 [contain-intrinsic-size:auto_6rem] [content-visibility:auto] select-none [transition:box-shadow_var(--time-quick),background_var(--time-quick)] [-webkit-touch-callout:none] data-held:pointer-events-none data-held:fixed data-held:z-20 data-held:m-0 data-held:cursor-grabbing data-held:list-none data-held:shadow-held data-held:[content-visibility:visible] data-held:[will-change:transform] data-landing:bg-marker/34 data-landing:shadow-none data-landing:inset-ring-2 data-landing:inset-ring-marker data-landing:*:invisible data-slot:bg-marker/34 data-slot:shadow-none data-slot:inset-ring-2 data-slot:inset-ring-marker data-slot:*:invisible'
 
 // Remembered, because a column may hold hundreds and most of them stay as they are.
 const Card = memo(function Card({ task, here, held }: { task: Task; here: boolean; held: boolean }) {
@@ -92,31 +103,34 @@ const Card = memo(function Card({ task, here, held }: { task: Task; here: boolea
   const finished = task.subtasks.filter(s => s.done).length
   return (
     <li
-      className={`card ${here ? 'here' : ''} ${held ? 'slot' : ''}`}
+      className={`${cardClass} ${here ? 'ring-2 ring-action' : 'shadow-card hover:shadow-lift'}`}
+      data-slot={held ? '' : undefined}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go from card to card, see keys.ts
       tabIndex={0}
       data-card={task.key}
       data-glide={task.key}
       aria-label={`${task.key}, ${task.title}. ${status.name}`}
     >
-      <button tabIndex={-1}>{task.title}</button>
+      <button className="line-clamp-3 cursor-[inherit] font-[500] text-pretty max-medium:text-[1rem] max-medium:leading-[1.375rem]" tabIndex={-1}>
+        {task.title}
+      </button>
       {task.labels.length > 0 && <Labels names={task.labels} />}
-      <div className="foot">
-        <span className="num">{task.key}</span>
+      <div className="relative flex min-h-[1.5rem] flex-wrap items-center gap-x-3 gap-y-1 pe-[2rem] text-small text-muted *:last:absolute *:last:end-0 *:last:bottom-0">
+        <span className="tabular-nums font-stretch-92%">{task.key}</span>
         <Due task={task} />
         <PriorityMark priority={task.priority} />
         {task.comments.length > 0 && (
-          <span className="with-icon">
-            <Icon name="chat-circle" />
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Icon name="chat-circle" className="text-[0.9375rem]" />
             {task.comments.length}
-            <span className="hidden-text">comments</span>
+            <span className="sr-only">comments</span>
           </span>
         )}
         {task.subtasks.length > 0 && (
-          <span className="with-icon">
-            <Icon name="list-checks" />
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Icon name="list-checks" className="text-[0.9375rem]" />
             {finished}/{task.subtasks.length}
-            <span className="hidden-text">subtasks done</span>
+            <span className="sr-only">subtasks done</span>
           </span>
         )}
         <Face name={task.assignee} label={`Assigned to ${task.assignee}`} />
@@ -129,14 +143,18 @@ function FilterBar({ filters }: { filters: Filters }) {
   const navigate = useNavigate()
   const set = (change: Filters) => void navigate({ to: '.', search: old => ({ ...old, ...change }) })
   const button = (name: string, value: string, active: boolean) => (
-    <button className={`button ${active ? 'set' : ''}`}>
+    <button className={active ? buttonLooks.set : buttonLooks.normal}>
       {name}: {value}
       <Down />
     </button>
   )
   const { assignee, label, due } = filters
   return (
-    <div className="filters" role="group" aria-label="Filter">
+    <div
+      className="flex basis-full flex-wrap gap-2 max-medium:-mx-4 max-medium:flex-nowrap max-medium:overflow-x-auto max-medium:px-4 max-medium:py-[2px] max-medium:*:min-h-[2.5rem]"
+      role="group"
+      aria-label="Filter"
+    >
       <ChoiceMenu
         name="Assignee"
         trigger={button('Assignee', assignee ?? 'anybody', !!assignee)}
@@ -166,7 +184,7 @@ function FilterBar({ filters }: { filters: Filters }) {
         ]}
       />
       {(assignee || label || due) && (
-        <button className="button" onClick={() => set({ assignee: undefined, label: undefined, due: undefined })}>
+        <button className={buttonLooks.normal} onClick={() => set({ assignee: undefined, label: undefined, due: undefined })}>
           Clear filters
         </button>
       )}

@@ -29,23 +29,32 @@ afterEach(() => {
 })
 
 test('sends JSON and the key, and gives back what the server said', async () => {
-  answers(() => Response.json({ id: 7 }))
+  answers(() => json({ id: 7 }))
   expect(await request('POST', '/workspaces', { body: { name: 'Depot' }, idempotencyKey: 'k' })).toEqual({ id: 7 })
   const [address, init] = fetched.mock.calls[0]!
   expect([address, init!.method, init!.body]).toEqual(['/api/v1/workspaces', 'POST', '{"name":"Depot"}'])
   expect(Object.fromEntries(init!.headers as Headers)).toEqual({ accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': 'k' })
-  answers(() => new Response(null, { status: 204 }))
+  answers(() => new Response(null, { status: 204, headers: { 'Taskpro-Request-Id': 'r3' } }))
   expect(await request('DELETE', '/me/sessions/1')).toBeUndefined()
   expect((fetched.mock.lastCall![1]!.headers as Headers).has('Content-Type')).toBe(false)
 })
+
+// An answer of the server always has a number.
+const json = (body: unknown) => Response.json(body, { headers: { 'Taskpro-Request-Id': 'r3' } })
 
 const errors = [{ field: 'name', code: 'required', message: 'Write a name' }]
 test.each([
   ['a wrong field', () => fault(422, 'validation_failed', { errors }), { code: 'validation_failed', status: 422, fields: errors, requestId: 'r1' }],
   ['a limit', () => fault(429, 'too_many_requests', {}, { 'Retry-After': '30' }), { code: 'too_many_requests', retryAfter: 30, fields: [] }],
-  ['a page that is no fault of the API', () => new Response('<h1>Oh</h1>', { status: 500, headers: { 'Taskpro-Request-Id': 'r2' } }), { code: 'internal', requestId: 'r2' }],
+  [
+    'a page that is no fault of the API',
+    () => new Response('<h1>Oh</h1>', { status: 500, headers: { 'Taskpro-Request-Id': 'r2' } }),
+    { code: 'internal', requestId: 'r2' },
+  ],
   ['JSON from somebody else', () => Response.json({ code: 'made_up' }, { status: 400 }), { code: 'internal', status: 400 }],
-  ['a page where JSON belongs', () => new Response('<h1>Hello</h1>'), { code: 'internal', status: 200 }],
+  ['a sign-in page of a network', () => new Response('<h1>Hello</h1>'), { code: 'no_answer' }],
+  ['a fault without a body', () => new Response('null', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }), { code: 'internal' }],
+  ['half an answer', () => new Response('{"id', { headers: { 'Taskpro-Request-Id': 'r4' } }), { code: 'internal', requestId: 'r4' }],
   ['a proxy without its server', () => new Response('<h1>Bad gateway</h1>', { status: 502 }), { code: 'no_answer' }],
 ])('%s', async (_, answer, expected) => {
   answers(answer)
@@ -54,11 +63,16 @@ test.each([
   expect(onlineManager.isOnline()).toBe(expected.code !== 'no_answer')
 })
 
+test('half an answer to a change leaves open whether it was made', async () => {
+  answers(() => new Response('{"id', { headers: { 'Taskpro-Request-Id': 'r4' } }))
+  await expect(request('POST', '/x')).rejects.toMatchObject({ code: 'unsure' })
+})
+
 test('no network is told as such, and the next answer ends it', async () => {
   fetched.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   await expect(request('GET', '/me')).rejects.toMatchObject({ code: 'no_answer' })
   expect(onlineManager.isOnline()).toBe(false)
-  answers(() => Response.json({}))
+  answers(() => json({}))
   await request('GET', '/me')
   expect(onlineManager.isOnline()).toBe(true)
 })
@@ -83,7 +97,7 @@ test.each([
 })
 
 test('busy once, then an answer', async () => {
-  answers(busy, () => Response.json('here'))
+  answers(busy, () => json('here'))
   const answer = request('GET', '/x')
   await vi.runAllTimersAsync()
   expect(await answer).toBe('here')

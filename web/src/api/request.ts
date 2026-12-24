@@ -47,19 +47,21 @@ async function once(path: string, init: RequestInit) {
   }
   const id = answer.headers.get('Taskpro-Request-Id') ?? ''
   const isFault = answer.headers.get('Content-Type')?.startsWith('application/problem+json')
-  // A proxy in front of the server speaks for it while it is gone.
-  if (answer.status >= 502 && !isFault) return unanswered()
+  // Somebody else speaks for the server: a proxy while it is gone, or the sign-in page of a network. Every answer of ours has a number.
+  if ((answer.status >= 502 && !isFault) || (answer.ok && !id)) return unanswered()
   onlineManager.setOnline(true)
   if (answer.ok && !text) return undefined
   let told
   try {
     told = JSON.parse(text)
   } catch {
-    throw new RequestFault('internal', answer.status, id)
+    // The change was made, or not: the part that would tell is broken.
+    throw new RequestFault(answer.ok && init.method !== 'GET' ? 'unsure' : 'internal', answer.status, id)
   }
   if (answer.ok) return told as unknown
   const retryAfter = Number(answer.headers.get('Retry-After')) || 0
-  throw new RequestFault(isFault ? told.code : 'internal', answer.status, id, isFault ? told.errors : [], retryAfter)
+  if (!isFault || typeof told?.code !== 'string') throw new RequestFault('internal', answer.status, id, [], retryAfter)
+  throw new RequestFault(told.code, answer.status, id, told.errors, retryAfter)
 }
 
 function unanswered(): never {

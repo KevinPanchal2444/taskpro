@@ -11,9 +11,9 @@ const all = [
 ] as const
 
 export const AllCategories = () => (
-  <ul className="chosen">
+  <ul className="flex flex-wrap gap-2">
     {all.map(([category, colour, name]) => (
-      <li key={category} className="with-icon">
+      <li key={category} className="inline-flex items-center gap-1 whitespace-nowrap">
         <StatusBox category={category} colour={colour} />
         {name}
       </li>

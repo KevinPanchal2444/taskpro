@@ -23,7 +23,7 @@ export function useDrag(shown: Task[]) {
     if (!card || !task) return
     h.copy = lift(card)
     if (!isCalm()) h.copy.animate({ scale: [1, 1.025] }, { ...timing('quick'), fill: 'forwards' })
-    document.documentElement.classList.add('dragging')
+    document.documentElement.setAttribute('data-dragging', '')
     getSelection()?.removeAllRanges()
     const column = shown.filter(t => t.status === task.status)
     setPlace({ key: h.key, status: task.status, before: column[column.indexOf(task) + 1]?.key })
@@ -32,12 +32,12 @@ export function useDrag(shown: Task[]) {
 
   const scrollAtEdges = () => {
     const h = hand.current
-    const board = document.querySelector<HTMLElement>('.board')
+    const board = document.querySelector<HTMLElement>('[data-board]')
     if (!h?.copy || !board) return
     const pull = (at: number, from: number, to: number) => (at < from + 56 ? (at - from - 56) / 5 : at > to - 56 ? (at - to + 56) / 5 : 0)
     const b = board.getBoundingClientRect()
     board.scrollLeft += pull(h.x, b.left, b.right)
-    const list = document.querySelector<HTMLElement>('.card.slot')?.parentElement
+    const list = document.querySelector<HTMLElement>('[data-slot]')?.parentElement
     if (list && list.scrollHeight > list.clientHeight) {
       const l = list.getBoundingClientRect()
       list.scrollTop += pull(h.y, l.top, l.bottom)
@@ -51,7 +51,7 @@ export function useDrag(shown: Task[]) {
     if (!h) return
     clearTimeout(h.wait)
     if (!h.copy) return
-    document.documentElement.classList.remove('dragging')
+    document.documentElement.removeAttribute('data-dragging')
     dropped.current = true
     setTimeout(() => (dropped.current = false), 60)
     const from = h.copy.getBoundingClientRect()
@@ -77,9 +77,9 @@ export function useDrag(shown: Task[]) {
       if (!h.copy) return
     }
     h.copy!.style.translate = `${h.x - h.startX}px ${h.y - h.startY}px`
-    const column = document.elementFromPoint(h.x, h.y)?.closest<HTMLElement>('.column')
+    const column = document.elementFromPoint(h.x, h.y)?.closest<HTMLElement>('[data-status]')
     if (!column) return
-    const below = [...column.querySelectorAll<HTMLElement>('.card:not(.slot)')].find(card => {
+    const below = [...column.querySelectorAll<HTMLElement>('[data-card]:not([data-slot])')].find(card => {
       const { y, height } = card.getBoundingClientRect()
       // A card that is still gliding counts where it will stand.
       const gliding = parseFloat(getComputedStyle(card).translate.split(' ')[1] ?? '') || 0

@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { invitations, people, roles, type Role } from '../../demo/people'
-import { Dialog } from '../../ui/Dialog'
+import { buttonLooks } from '../../ui/Button'
+import { Dialog, endsClass } from '../../ui/Dialog'
 import { Choices, TextArea } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { addDays, today } from '../tasks'
@@ -51,11 +52,11 @@ export function Invite({ open, onClose }: { open: boolean; onClose: () => void }
           chosen={role}
           onChange={e => setRole(e.target.value as Role)}
         />
-        <div className="ends">
-          <button type="button" className="button" onClick={onClose}>
+        <div className={endsClass}>
+          <button type="button" className={buttonLooks.normal} onClick={onClose}>
             Cancel
           </button>
-          <button className="button main">Send invitation</button>
+          <button className={buttonLooks.main}>Send invitation</button>
         </div>
       </form>
     </Dialog>

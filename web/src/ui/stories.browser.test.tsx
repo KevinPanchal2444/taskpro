@@ -18,9 +18,9 @@ const stories = Object.values(files).flatMap(file =>
 test('every component has stories', () => {
   const parts = Object.keys(import.meta.glob(['./*.tsx', '!./*.stories.tsx', '!./*.test.tsx']))
   const withStories = Object.keys(files).map(file => file.replace('../ui/', './').replace('.stories', ''))
-  const withoutLooks = ['./Glide.tsx']
+  const unseen = ['./Glide.tsx']
   const inOthers = ['./Tooltip.tsx'] // Button, Focused
-  expect(parts.filter(p => ![...withStories, ...withoutLooks, ...inOthers].includes(p))).toEqual([])
+  expect(parts.filter(p => ![...withStories, ...unseen, ...inOthers].includes(p))).toEqual([])
 })
 
 /** Movements are taken to their end, because axe would measure the colours of something half visible. */
@@ -49,7 +49,9 @@ describe('words 40% longer on a screen of 320 px', () => {
   test.each(stories)('$name', async ({ of }) => {
     await of({ theme: 'light', language: 'long' }).run()
     await settle()
-    const tooWide = [...document.body.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > 320.5 && !e.closest('.hidden-text, .thumb, .skip'))
+    const tooWide = [...document.body.querySelectorAll('*')].filter(
+      e => e.getBoundingClientRect().right > 320.5 && !e.closest('.sr-only, nav > :first-child, [href="#main"]'),
+    )
     expect(tooWide.map(e => e.outerHTML.slice(0, 200))).toEqual([])
   })
 })

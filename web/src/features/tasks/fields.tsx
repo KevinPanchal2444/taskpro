@@ -6,6 +6,10 @@ import { Face, PriorityMark, SwatchLabel } from '../../ui/small'
 import { StatusBox } from '../../ui/StatusBox'
 import { addDays, dueText, nextMonday, shortDay, today } from './dates'
 
+export const lateClass = 'font-[560] text-danger'
+export const tickClass =
+  'group/tick grid size-control-list place-items-center rounded-control [transition:background_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] hover:bg-ink/7 active:scale-97'
+
 export function Status({ id }: { id: StatusId }) {
   const { name, category, colour } = statusOf(id)
   return (
@@ -20,7 +24,7 @@ export function Due({ task }: { task: Task }) {
   if (!task.due) return null
   const late = task.status !== 'done' && task.due < today()
   if (task.status === 'done') return <span>{shortDay(task.due)}</span>
-  return <span className={late ? 'late' : undefined}>{dueText(task.due)}</span>
+  return <span className={late ? lateClass : undefined}>{dueText(task.due)}</span>
 }
 
 export const statusChoices: Choice<StatusId>[] = statuses.map(s => ({ value: s.id, text: <Status id={s.id} /> }))
@@ -83,10 +87,10 @@ export function move(key: string, status: StatusId, before?: string) {
 /** The box as a button: one press finishes the task, a second one takes it back. */
 export function Tick({ done, title, onPress }: { done: boolean; title: string; onPress: () => void }) {
   return (
-    <button className="tick" onClick={onPress} aria-label={`${done ? 'Take back' : 'Finish'}: ${title}`}>
+    <button className={tickClass} onClick={onPress} aria-label={`${done ? 'Take back' : 'Finish'}: ${title}`}>
       <StatusBox category={done ? 'done' : 'todo'} colour={done ? 'green' : 'gray'} />
     </button>
   )
 }
 
-export const Down = () => <Icon name="caret-down" className="down" />
+export const Down = () => <Icon name="caret-down" className="text-[0.75rem] text-muted" />

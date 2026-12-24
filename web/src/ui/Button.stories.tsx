@@ -4,7 +4,7 @@ import { Button, IconButton } from './Button'
 export default { title: 'Button' }
 
 export const AllKinds = () => (
-  <div className="chosen">
+  <div className="flex flex-wrap gap-2">
     <Button kind="main" icon="plus">
       New task
     </Button>
@@ -15,7 +15,7 @@ export const AllKinds = () => (
 )
 
 export const Working = () => (
-  <div className="chosen">
+  <div className="flex flex-wrap gap-2">
     <Button kind="main" working>
       Create task
     </Button>
@@ -25,9 +25,9 @@ export const Working = () => (
 
 /** Greyed out only where the reason stands beside it. */
 export const NotPossible = () => (
-  <div className="chosen">
+  <div className="flex flex-wrap gap-2">
     <Button disabled>Send again</Button>
-    <span className="help">Sent a minute ago</span>
+    <span className="text-small text-muted">Sent a minute ago</span>
   </div>
 )
 

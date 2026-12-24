@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { buttonLooks } from '../../ui/Button'
 import { Navigation } from './Navigation'
 
 const narrow = matchMedia('(max-width: 767px)')
@@ -7,6 +8,15 @@ const watchNarrow = (watcher: () => void) => {
   narrow.addEventListener('change', watcher)
   return () => narrow.removeEventListener('change', watcher)
 }
+
+const skipClass = 'focus:translate-none fixed! inset-[var(--space-2)_auto_auto_var(--space-2)] z-20 translate-y-[-200%]'
+const frameClass =
+  'grid min-h-0 flex-1 py-2 pe-2 transition-[grid-template-columns] duration-panel ease-panel max-wide:grid-cols-[4rem_minmax(0,1fr)] max-medium:grid-cols-[minmax(0,1fr)] max-medium:grid-rows-[minmax(0,1fr)_auto] max-medium:p-0'
+const mainClass = 'relative overflow-auto outline-0 [transition:background_var(--time-quick)] max-medium:rounded-none medium:@container/page'
+const sheetClass = 'rounded-sheet bg-sheet ring ring-line max-medium:pb-[5.5rem] max-medium:ring-0'
+const groundClass = 'flex flex-col rounded-sheet bg-transparent max-medium:bg-ground'
+const taskClass =
+  'min-w-0 overflow-clip ps-2 max-wide:fixed max-wide:inset-y-2 max-wide:end-2 max-wide:z-5 max-wide:w-[min(var(--task-width),100vw)] max-wide:overflow-visible max-wide:transition-[translate] max-wide:duration-panel max-wide:ease-panel max-medium:inset-0 max-medium:w-auto max-medium:p-0'
 
 type Props = {
   /** Name of the workspace. */
@@ -35,19 +45,28 @@ export function Frame({ place, entries, task, onGround, children }: Props) {
 
   return (
     <>
-      <a className="button main skip" href="#main">
+      <a className={`${buttonLooks.main} ${skipClass}`} href="#main">
         <FormattedMessage id="navigation.skip" />
       </a>
-      <div className={`frame ${open ? 'open' : ''}`}>
+      <div
+        className={`${frameClass} ${open ? 'grid-cols-[var(--spine-width)_minmax(0,1fr)_var(--task-width)]' : 'grid-cols-[var(--spine-width)_minmax(0,1fr)_0px]'}`}
+        data-task-open={open && ''}
+      >
         <Navigation place={place} inert={covered}>
           {entries}
         </Navigation>
-        <main id="main" tabIndex={-1} className={onGround ? 'on-ground' : ''} inert={covered}>
+        <main id="main" tabIndex={-1} className={`${mainClass} ${onGround ? groundClass : sheetClass}`} data-on-ground={onGround || undefined} inert={covered}>
           {children}
         </main>
         {task && (
-          <aside className="task" aria-label={task.title ?? formatMessage({ id: 'navigation.task' })} inert={!open}>
-            <div>{task.panel}</div>
+          <aside
+            className={`${taskClass} ${open ? 'max-wide:translate-none' : 'max-wide:translate-x-[calc(100%+var(--space-4))] max-medium:translate-x-[100%]'}`}
+            aria-label={task.title ?? formatMessage({ id: 'navigation.task' })}
+            inert={!open}
+          >
+            <div className="flex h-full w-[calc(var(--task-width)-var(--space-2))] flex-col rounded-sheet bg-sheet ring ring-line max-wide:shadow-float max-wide:ring-0 max-medium:w-full max-medium:rounded-none max-medium:shadow-none">
+              {task.panel}
+            </div>
           </aside>
         )}
       </div>
@@ -62,7 +81,7 @@ function useFocus(open: string | undefined) {
     const was = before.current
     before.current = open
     if (open === was) return
-    const buttons = [...document.querySelectorAll<HTMLElement>('.task .shut-wide, .task .shut-narrow')]
+    const buttons = [...document.querySelectorAll<HTMLElement>('aside [data-close]')]
     const target = open
       ? buttons.find(b => b.offsetParent)
       : (document.querySelector<HTMLElement>(`[data-card="${was}"], [data-open="${was}"]`) ?? document.querySelector<HTMLElement>('main'))

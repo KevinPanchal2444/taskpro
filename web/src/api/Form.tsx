@@ -1,16 +1,19 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useForm, type DefaultValues, type FieldValues, type Path, type UseFormReturn } from 'react-hook-form'
 import { FormattedMessage } from 'react-intl'
 import { Button } from '../ui/Button'
+import { endsClass } from '../ui/Dialog'
 import { Wrong } from '../ui/fields'
+import { complain } from '../ui/messages'
 import { Reason } from './Reason'
 import { RequestFault } from './request'
 
 /** A field is looked at when it is left, not while somebody types. */
-export const useFields = <T extends FieldValues>(defaultValues: DefaultValues<T>) => useForm<T>({ mode: 'onBlur', defaultValues })
+export const useFields = <T extends FieldValues>(defaultValues: DefaultValues<T>) => useForm<T>({ mode: 'onBlur', reValidateMode: 'onBlur', defaultValues })
 
 type Props<T extends FieldValues> = {
   form: UseFormReturn<T>
+  /** For a mutation take `useChange`, because the form tells its faults. */
   onSend: (values: T) => Promise<unknown>
   /** The button that sends, for example "Create task". */
   action: ReactNode
@@ -20,27 +23,39 @@ type Props<T extends FieldValues> = {
 
 /** Sends the fields once, shows below each what the server found wrong, and gives the first wrong one the focus. */
 export function Form<T extends FieldValues>({ form, onSend, action, onCancel, children }: Props<T>) {
-  const [fault, setFault] = useState<unknown>()
-  const send = form.handleSubmit(async values => {
+  const [fault, setFault] = useState<ReactNode>()
+  const element = useRef<HTMLFormElement>(null)
+  const isSending = useRef(false)
+  const isHere = useRef(false)
+  useEffect(() => {
+    isHere.current = true
+    return () => void (isHere.current = false)
+  }, [])
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    if (isSending.current) return
+    isSending.current = true
     setFault(undefined)
-    try {
-      await onSend(values)
-    } catch (e) {
-      if (!showWrongFields(form, e)) setFault(e)
-    }
-  })
+    await form.handleSubmit(async values => {
+      try {
+        await onSend(values)
+      } catch (e) {
+        const reason = <Reason fault={e} changing />
+        // Whoever left while it was on its way hears of it as a message.
+        if (!isHere.current) return complain(reason)
+        if (!(e instanceof RequestFault) || !e.fields.length) return setFault(reason)
+        setFault(markFields(form, element.current!, e.fields))
+      }
+    })()
+    isSending.current = false
+  }
   return (
-    <form onSubmit={send} noValidate>
+    <form ref={element} onSubmit={send} noValidate>
       {children}
       {/* Always there, because a screen reader reads out only what changes in an area that it knows. */}
-      <div role="alert">
-        {fault !== undefined && (
-          <Wrong>
-            <Reason fault={fault} changing />
-          </Wrong>
-        )}
-      </div>
-      <div className="ends">
+      <div role="alert">{fault && <Wrong>{fault}</Wrong>}</div>
+      <div className={endsClass}>
         {onCancel && (
           <Button onClick={onCancel}>
             <FormattedMessage id="action.cancel" />
@@ -54,12 +69,14 @@ export function Form<T extends FieldValues>({ form, onSend, action, onCancel, ch
   )
 }
 
-function showWrongFields<T extends FieldValues>(form: UseFormReturn<T>, fault: unknown) {
-  if (!(fault instanceof RequestFault) || !fault.fields.length) return false
-  const names = Object.keys(form.getValues())
-  const wrong = fault.fields.toSorted((a, b) => names.indexOf(a.field) - names.indexOf(b.field))
-  // A field that the form does not have cannot be marked. Then the whole answer is shown as a fault.
-  if (wrong.some(w => !names.includes(w.field))) return false
-  wrong.forEach((w, at) => form.setError(w.field as Path<T>, { message: w.message }, { shouldFocus: at === 0 }))
-  return true
+/** Marks the fields that somebody can see, and gives back what is said about the others. */
+function markFields<T extends FieldValues>(form: UseFormReturn<T>, element: HTMLFormElement, fields: RequestFault['fields']) {
+  const controls = [...element.elements] as HTMLInputElement[]
+  // A fault of a name that is not registered would never go away, and the form could not be sent again.
+  const isKnown = (name: string) => form.control._names.mount.has(name)
+  const place = (name: string) => controls.findIndex(c => c.name === name && isKnown(name) && c.checkVisibility())
+  const placed = fields.map(f => ({ ...f, at: place(f.field) })).sort((a, b) => a.at - b.at)
+  const [marked, others] = [placed.filter(f => f.at >= 0), placed.filter(f => f.at < 0)]
+  marked.forEach((f, i) => form.setError(f.field as Path<T>, { message: f.message }, { shouldFocus: i === 0 }))
+  return others.map(f => f.message).join(' ')
 }

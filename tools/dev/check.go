@@ -154,23 +154,32 @@ const mostScript = 200_000 // bytes for the first page, compressed
 type chunk struct {
 	File           string
 	Imports        []string
+	DynamicImports []string
 	IsDynamicEntry bool // loaded only when it is needed
 }
 
-// pageScripts names the scripts of every page: what index.html asks for, and what a page in src/routes adds to that.
-// Any of them can be the first one. The editor and other things that a page loads later are not counted.
+// pageScripts names the scripts of every page: what index.html asks for, and what each lazy page adds to that.
+// Any of them can be the first one. Pages are what the start or src/routes loads later. The editor and other things that a
+// page itself loads later are not counted.
 func pageScripts(chunks map[string]chunk) map[string][]string {
-	scripts := func(names ...string) []string {
-		var files []string
+	needed := func(names ...string) []string {
+		var all []string
 		seen := map[string]bool{}
 		for len(names) > 0 {
 			name := names[0]
 			names = names[1:]
 			if !seen[name] {
 				seen[name] = true
-				files = append(files, chunks[name].File)
+				all = append(all, name)
 				names = append(names, chunks[name].Imports...)
 			}
+		}
+		return all
+	}
+	scripts := func(names ...string) []string {
+		var files []string
+		for _, name := range needed(names...) {
+			files = append(files, chunks[name].File)
 		}
 		return files
 	}
@@ -179,6 +188,11 @@ func pageScripts(chunks map[string]chunk) map[string][]string {
 	for name, c := range chunks {
 		if c.IsDynamicEntry && strings.HasPrefix(name, "src/routes/") {
 			pages[name] = scripts(start, name)
+		}
+	}
+	for _, name := range needed(start) {
+		for _, page := range chunks[name].DynamicImports {
+			pages[page] = scripts(start, page)
 		}
 	}
 	return pages

@@ -1,6 +1,7 @@
 import { useRef, type FormEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { changeTask, labels, me, projectOf, projects, tasks, type Task } from '../../demo/tasks'
+import { buttonLooks, plainClass } from '../../ui/Button'
 import { isCalm } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { ChoiceMenu, Menu, MenuItem, MenuLine } from '../../ui/Menu'
@@ -9,31 +10,37 @@ import { Face, PriorityMark, SwatchLabel } from '../../ui/small'
 import { Due, dueChoices, labelChoices, move, personChoices, priorityChoices, setField, Status, statusChoices, Tick } from './fields'
 import { openMoveTask } from './MoveTask'
 
+const nameClass = 'py-[0.375rem] text-end text-muted max-medium:py-[0.6875rem]'
+const saidClass = 'm-0 block min-h-control-list py-[0.375rem] max-medium:min-h-[2.75rem] max-medium:py-[0.625rem]'
+const topButtonClass = `${plainClass} max-medium:size-[3rem] max-medium:*:text-[1.375rem]`
+
 /** The task beside the page: the fields first, because they are what colleagues look up. */
 export function TaskPanel({ task, onClose }: { task: Task; onClose: () => void }) {
   return (
     <>
       <TopBar task={task} onClose={onClose} />
-      <div className="body">
+      <div className="flex-1 overflow-auto px-6 pb-6 max-medium:px-4">
         <h2>{task.title}</h2>
-        <dl className="fields">
+        <dl className="my-4 grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-4 gap-y-0">
           <Fields task={task} />
           {task.text && (
             <>
-              <div className="rule" />
-              <dt>Description</dt>
-              <dd className="read">{task.text}</dd>
+              <div className="col-[1/-1] h-6" />
+              <dt className={nameClass}>Description</dt>
+              <dd className="m-0 block min-h-control-list py-[0.25rem] text-reading text-pretty max-medium:min-h-[2.75rem] max-medium:py-[0.625rem]">
+                {task.text}
+              </dd>
             </>
           )}
           {task.subtasks.length > 0 && (
             <>
-              <dt>Subtasks</dt>
-              <dd className="said">
+              <dt className={nameClass}>Subtasks</dt>
+              <dd className={saidClass}>
                 <Subtasks task={task} />
               </dd>
             </>
           )}
-          <div className="rule" />
+          <div className="col-[1/-1] h-6" />
           {task.comments.map((c, at) => (
             <Comment key={at} {...c} />
           ))}
@@ -57,21 +64,21 @@ function TopBar({ task, onClose }: { task: Task; onClose: () => void }) {
     say(`${task.key} is in the bin for 30 days`, { name: 'Undo', run: () => tasks.set(() => old) })
   }
   return (
-    <div className="top">
-      <button className="plain shut-narrow" onClick={onClose} aria-label="Back">
+    <div className="flex items-center gap-[2px] ps-6 pe-3 pt-3 pb-2 max-medium:p-1">
+      <button className={`${topButtonClass} medium:hidden`} data-close onClick={onClose} aria-label="Back">
         <Icon name="caret-left" />
       </button>
-      <span className="num">
+      <span className="me-auto text-muted tabular-nums font-stretch-92%">
         {projects[projectOf(task)]} / {task.key}
       </span>
-      <button className="plain" onClick={copy} aria-label="Copy link">
+      <button className={topButtonClass} onClick={copy} aria-label="Copy link">
         <Icon name="link-simple" />
       </button>
       <Menu
         name="More"
         align="end"
         trigger={
-          <button className="plain more" aria-label="More">
+          <button className={topButtonClass} data-more aria-label="More">
             <Icon name="dots-three" />
           </button>
         }
@@ -89,7 +96,7 @@ function TopBar({ task, onClose }: { task: Task; onClose: () => void }) {
           Delete task
         </MenuItem>
       </Menu>
-      <button className="plain shut-wide" onClick={onClose} aria-label="Close">
+      <button className={`${topButtonClass} max-medium:hidden`} data-close onClick={onClose} aria-label="Close">
         <Icon name="x" />
       </button>
     </div>
@@ -99,18 +106,18 @@ function TopBar({ task, onClose }: { task: Task; onClose: () => void }) {
 function Fields({ task }: { task: Task }) {
   const field = (name: string, value: ReactNode, menu: (trigger: ReactNode) => ReactNode) => (
     <>
-      <dt>{name}</dt>
-      <dd>
+      <dt className={nameClass}>{name}</dt>
+      <dd className="m-0 flex min-h-control-list items-center gap-2 max-medium:min-h-[2.75rem]">
         {menu(
-          <button>
-            <span className="hidden-text">{name}: </span>
+          <button className="-ms-2 inline-flex min-h-control-list max-w-[calc(100%+var(--space-2))] items-center gap-2 rounded-control px-2 [transition:background_var(--time-quick)] hover:bg-hover max-medium:min-h-[2.75rem]">
+            <span className="sr-only">{name}: </span>
             {value}
           </button>,
         )}
       </dd>
     </>
   )
-  const none = (text: string) => <span className="muted">{text}</span>
+  const none = (text: string) => <span className="text-muted">{text}</span>
   return (
     <>
       {field('Status', <Status id={task.status} />, trigger => (
@@ -152,7 +159,7 @@ function Fields({ task }: { task: Task }) {
 }
 
 export const Labels = ({ names }: { names: string[] }) => (
-  <span className="labels">
+  <span className="flex flex-wrap gap-x-[0.75rem] gap-y-[0.125rem]">
     {names.map(name => (
       <SwatchLabel key={name} name={name} colour={labels[name]!} />
     ))}
@@ -164,7 +171,7 @@ function Subtasks({ task }: { task: Task }) {
   return (
     <ul>
       {task.subtasks.map((s, at) => (
-        <li key={s.name}>
+        <li key={s.name} className="ms-[-0.4375rem] flex min-h-[2rem] items-center gap-1">
           <Tick done={s.done} title={s.name} onPress={() => toggle(at)} />
           {s.name}
         </li>
@@ -175,8 +182,8 @@ function Subtasks({ task }: { task: Task }) {
 
 const Comment = ({ time, who, text }: Task['comments'][number]) => (
   <>
-    <dt className="num">{time}</dt>
-    <dd className="said">
+    <dt className={`${nameClass} tabular-nums font-stretch-92%`}>{time}</dt>
+    <dd className={saidClass}>
       <strong>{who}</strong>
       <br />
       {text}
@@ -188,21 +195,25 @@ function WriteComment({ task }: { task: Task }) {
   const field = useRef<HTMLInputElement>(null)
   const send = (e: FormEvent) => {
     e.preventDefault()
+    const form = e.currentTarget
     const input = field.current!
     const text = input.value.trim()
     if (!text) return input.focus()
     const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     flushSync(() => changeTask(task.key, { comments: [...task.comments, { time, who: me, text }] }))
     input.value = ''
-    input
-      .closest('.task')
-      ?.querySelector('.body')
-      ?.scrollTo({ top: 1e6, behavior: isCalm() ? 'auto' : 'smooth' })
+    form.previousElementSibling?.scrollTo({ top: 1e6, behavior: isCalm() ? 'auto' : 'smooth' })
   }
   return (
-    <form className="write" onSubmit={send}>
-      <input ref={field} aria-label="Comment" placeholder="Write a comment" autoComplete="off" />
-      <button className="button">Comment</button>
+    <form className="flex gap-2 p-3 *:[button]:min-h-control-form *:[button]:rounded-card max-medium:*:[button]:min-h-[3rem]" onSubmit={send}>
+      <input
+        ref={field}
+        className="min-h-control-form min-w-0 flex-1 rounded-card border-0 bg-sheet px-3 inset-ring inset-ring-line-strong max-medium:min-h-[3rem]"
+        aria-label="Comment"
+        placeholder="Write a comment"
+        autoComplete="off"
+      />
+      <button className={buttonLooks.normal}>Comment</button>
     </form>
   )
 }

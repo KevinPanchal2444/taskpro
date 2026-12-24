@@ -25,6 +25,7 @@ var exceptions = map[string]string{
 	"caniuse-lite CC-BY-4.0":                         "a list of browsers that asks only to name its authors; only in the linter",
 	"commonmark-spec CC-BY-SA-4.0":                   "the examples of the Markdown standard, unchanged; only in tests, never given to anybody",
 	"github.com/therootcompany/xz CC0-1.0":           "given to everybody without conditions; only in the search for secrets",
+	"graceful-fs BlueOak-1.0.0":                      "as free as MIT, asks only to pass on its text; only while the styles are built",
 	"isbot Unlicense":                                "given to everybody without conditions",
 	"language-subtag-registry CC0-1.0":               "given to everybody without conditions; only in the linter",
 	"lru-cache BlueOak-1.0.0":                        "as free as MIT, asks only to pass on its text; only in tests",

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import js from '@eslint/js'
 import { defineConfig } from 'eslint/config'
 import a11y from 'eslint-plugin-jsx-a11y'
 import hooks from 'eslint-plugin-react-hooks'
+import { __unstable__loadDesignSystem as loadTailwind } from 'tailwindcss'
 import ts from 'typescript-eslint'
 
 const forbid = (files, regex, message) => ({ files: [files], rules: { 'no-restricted-imports': ['error', { patterns: [{ regex, message }] }] } })
@@ -31,6 +33,73 @@ const colours = {
           message: `${found[0]}: ${byHand}`,
         })),
       ),
+}
+
+const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
+const tailwind = await loadTailwind(read('src/styles/theme.css'), {
+  loadStylesheet: async id => ({ path: id, base: '', content: read(`node_modules/${id}`) }),
+})
+const variables = new Set([...read('src/styles/tokens.css').matchAll(/(--[-\w]+):/g)].map(found => found[1]))
+const ours = /^--(at|c|x|y|radix-[-\w]+)$/ // set by a style attribute or by Radix
+
+const wrongClass = name => {
+  if (/^(group|peer)(\/\w+)?$/.test(name)) return // only marks an element for others
+  if (!tailwind.candidatesToCss([name])[0]) return `Tailwind knows no class "${name}". Its names are in src/styles/theme.css.`
+  const written = new RegExp(colour, 'i').exec(name.match(/[[(].*[\])]/)?.[0].replace(/_/g, ' ').replace('color-mix(', '') ?? '')
+  if (written) return `${name}: ${byHand}`
+  const unknown = [...name.matchAll(/--[-\w]+/g)].find(([v]) => !variables.has(v) && !ours.test(v))
+  if (unknown) return `${name}: ${unknown[0]} is not in tokens.css.`
+}
+
+/**
+ * Tailwind makes no style for a class that it does not know, and says nothing. It also reads the files as text, so a class
+ * must stand there whole. Classes may stand in className and in constants whose names end in Class or Looks.
+ */
+const classes = {
+  meta: { type: 'problem', schema: [] },
+  create: context => {
+    const holds = /(^className|Class|Looks)$/
+    const look = node => {
+      const see = (text, start, end) => {
+        if (start && /^\S/.test(text)) context.report({ node, message: 'Write the class whole, with a space before it: Tailwind reads this file as text.' })
+        if (end && /\S$/.test(text)) context.report({ node, message: 'Write the class whole, with a space after it: Tailwind reads this file as text.' })
+        for (const name of text.split(/\s+/).filter(Boolean)) {
+          const message = wrongClass(name)
+          if (message) context.report({ node, message })
+        }
+      }
+      switch (node?.type) {
+        case undefined:
+        case 'JSXEmptyExpression':
+          return
+        case 'Literal':
+          return typeof node.value === 'string' && see(node.value)
+        case 'TemplateLiteral':
+          node.quasis.forEach((q, at) => see(q.value.cooked, at > 0, at < node.expressions.length))
+          return node.expressions.forEach(look)
+        case 'JSXExpressionContainer':
+        case 'TSAsExpression':
+        case 'TSSatisfiesExpression':
+          return look(node.expression)
+        case 'ConditionalExpression':
+          return [node.consequent, node.alternate].forEach(look)
+        case 'LogicalExpression':
+          return [node.left, node.right].forEach(look)
+        case 'ObjectExpression':
+          return node.properties.forEach(p => look(p.value))
+        case 'MemberExpression':
+          return look(node.object)
+        case 'Identifier':
+          if (node.name === 'undefined' || holds.test(node.name)) return
+      }
+      context.report({ node, message: 'Write classes as text, or give the constant that holds them a name that ends in Class or Looks.' })
+    }
+    return {
+      JSXAttribute: node => holds.test(node.name.name) && look(node.value),
+      VariableDeclarator: node => holds.test(node.id.name) && node.init && look(node.init),
+      AssignmentPattern: node => holds.test(node.left.name) && look(node.right),
+    }
+  },
 }
 
 const letters = '/\\p{L}/u'
@@ -63,6 +132,7 @@ export default defineConfig(
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ts.configs.recommended, hooks.configs.flat.recommended, a11y.flatConfigs.recommended],
   },
+  { files: ['**/*.tsx'], plugins: { classes: { rules: { known: classes } } }, rules: { 'classes/known': 'error' } },
   { files: ['src/**/*.tsx'], rules: restrict(...colourInCode, ...noText) },
   { files: [...examples, ...prototype], rules: restrict(...colourInCode) },
   { files: ['**/*.css'], ignores: ['src/styles/tokens.css'], processor: colours },

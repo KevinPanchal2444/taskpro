@@ -9,7 +9,13 @@ export function Tooltip({ text, className = '', side, children }: { text: string
         <Radix.Trigger asChild>{children}</Radix.Trigger>
         <Radix.Portal>
           {/* Hidden from screen readers, because the element itself has this name. */}
-          <Radix.Content className={`tip ${className}`} side={side} sideOffset={6} collisionPadding={8} aria-hidden>
+          <Radix.Content
+            className={`z-13 rounded-control bg-ink px-2 py-1 text-small text-sheet shadow-float ${className}`}
+            side={side}
+            sideOffset={6}
+            collisionPadding={8}
+            aria-hidden
+          >
             {text}
           </Radix.Content>
         </Radix.Portal>

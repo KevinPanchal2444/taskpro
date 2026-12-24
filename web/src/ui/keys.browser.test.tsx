@@ -1,11 +1,11 @@
 import { useState, type SyntheticEvent } from 'react'
 import { expect, test, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { cdp, page, userEvent } from 'vitest/browser'
 import { show } from '../show'
 import { AppearanceSwitch } from './Appearance'
 import { Button, IconButton } from './Button'
 import { Dialog } from './Dialog'
-import { PasswordField } from './fields'
+import { Choices, PasswordField, TextField } from './fields'
 import { ChoiceMenu } from './Menu'
 import { announce, complain, Messages, say } from './messages'
 
@@ -72,7 +72,7 @@ test('the tooltip of a symbol appears with the keyboard as well', async () => {
   show(<IconButton icon="x" name="Close" />)
   await expect.element(button('Close')).toBeVisible()
   await keys('{Tab}')
-  await expect.poll(() => document.querySelector('.tip')?.textContent).toContain('Close')
+  await expect.poll(() => document.querySelector('[data-radix-popper-content-wrapper]')?.textContent).toContain('Close')
 })
 
 test('a working button does nothing when it is pressed again, and can still be reached', async () => {
@@ -125,16 +125,61 @@ test('a message is seen and read out, also while a dialog is open', async () => 
   say('Tom is removed')
   await expect.element(page.getByText('Tom is removed')).toBeVisible()
   await expect.poll(() => heard).toContain('Tom is removed')
+  const times = () => heard.filter(h => h === 'Position 3 of 12').length
   announce('Position 3 of 12')
-  await expect.poll(() => heard).toContain('Position 3 of 12')
+  await expect.poll(times).toBe(1)
+  announce('Position 3 of 12')
+  await expect.poll(times).toBe(2)
+})
+
+test('a message is closed without closing the dialog, by mouse and with F6, and the focus goes back', async () => {
+  show(<Asks />)
+  await button('Remove Tom').click()
+  await expect.element(button('Keep')).toHaveFocus()
+  complain('Not saved')
+  await button('Close').click()
+  await expect.element(page.getByText('Not saved')).not.toBeInTheDocument()
+  await expect.element(page.getByRole('dialog')).toBeVisible()
+  await expect.element(button('Keep')).toHaveFocus()
+
+  complain('Not saved')
+  await expect.element(page.getByText('Not saved')).toBeVisible()
+  await keys('{F6}{Tab}')
+  await expect.element(button('Close')).toHaveFocus()
+  await keys('{F6}')
+  await expect.element(button('Keep')).toHaveFocus()
+  await keys('{F6}{Tab}{Enter}')
+  await expect.element(page.getByText('Not saved')).not.toBeInTheDocument()
+  await expect.element(button('Keep')).toHaveFocus()
+})
+
+test('where the system has its own colours, fields and buttons have an edge and a chosen role is seen', async () => {
+  show(
+    <>
+      <Button>Save</Button>
+      <TextField label="Name" />
+      <Choices label="Role" choices={[{ value: 'guest', name: 'Guest', help: '' }]} />
+    </>,
+  )
+  const forced = (value: string) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value }] })
+  await expect.element(button('Save')).toBeVisible()
+  await forced('active')
+  try {
+    const style = (e: Element) => getComputedStyle(e)
+    expect(style(button('Save').element()).borderTopWidth).toBe('1px')
+    expect(style(page.getByLabelText('Name').element()).borderTopWidth).toBe('1px')
+    expect(style(page.getByLabelText('Guest').element()).appearance).toBe('auto')
+  } finally {
+    await forced('none')
+  }
 })
 
 test('short messages go after 6 seconds, 10 with an action, and wait for the pointer; faults stay until they are closed', async () => {
   show(<Messages />)
-  await expect.poll(() => document.querySelector('.notes')).toBeTruthy()
+  await expect.poll(() => document.querySelector('[data-messages]')).toBeTruthy()
   vi.useFakeTimers()
   try {
-    const seen = () => [...document.querySelectorAll('.note:not(.leave) > span')].map(e => e.textContent)
+    const seen = () => [...document.querySelectorAll('[data-note]:not([inert]) > span')].map(e => e.textContent)
     const after = async (seconds: number) => {
       await vi.advanceTimersByTimeAsync(seconds * 1000)
       return seen()
@@ -146,14 +191,18 @@ test('short messages go after 6 seconds, 10 with an action, and wait for the poi
     expect(await after(0.3)).toEqual([])
     complain('Not saved')
     say('Task created', { name: 'Undo', run: undo })
-    expect(await after(9.9)).toEqual(['Not saved', 'Task created'])
-    const over = (type: string) => document.querySelector('.note:not(.fault)')!.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+    expect(await after(9.9)).toEqual(['Task created', 'Not saved'])
+    const over = (type: string) => document.querySelector('[data-note=message]')!.dispatchEvent(new PointerEvent(type, { bubbles: true }))
     over('pointerover')
-    expect(await after(60)).toEqual(['Not saved', 'Task created'])
+    expect(await after(60)).toEqual(['Task created', 'Not saved'])
+    const button = document.querySelector<HTMLElement>('[data-note=message] button')!
+    button.focus()
     over('pointerout')
+    expect(await after(60)).toEqual(['Task created', 'Not saved'])
+    button.blur()
     expect(await after(10.1)).toEqual(['Not saved'])
     expect(await after(3600)).toEqual(['Not saved'])
-    document.querySelector<HTMLElement>('.fault button')!.click()
+    document.querySelector<HTMLElement>('[data-note=fault] button')!.click()
     expect(await after(0.3)).toEqual([])
   } finally {
     vi.useRealTimers()

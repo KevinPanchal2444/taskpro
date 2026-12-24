@@ -34,7 +34,7 @@ export class Glide extends Component<{ children: ReactNode }> {
 
   override componentDidUpdate(_props: unknown, _state: unknown, before: Map<string, Place> | null) {
     if (!before) return
-    const all = [...this.root.current!.querySelectorAll<HTMLElement>('[data-glide]:not(.slot)')]
+    const all = [...this.root.current!.querySelectorAll<HTMLElement>('[data-glide]:not([data-slot])')]
     for (const e of all) for (const a of e.getAnimations()) if (a.id === 'glide') a.cancel()
     const after = all.map(e => [e, before.get(e.dataset.glide!), e.getBoundingClientRect()] as const)
     const time = { ...timing('move'), id: 'glide' }
@@ -49,7 +49,7 @@ export class Glide extends Component<{ children: ReactNode }> {
 
   override render() {
     return (
-      <div ref={this.root} className="glide">
+      <div ref={this.root} className="contents">
         {this.props.children}
       </div>
     )
@@ -60,7 +60,7 @@ export class Glide extends Component<{ children: ReactNode }> {
 export function lift(element: HTMLElement) {
   const { x, y, width, height } = element.getBoundingClientRect()
   const copy = element.cloneNode(true) as HTMLElement
-  copy.classList.add('held')
+  copy.dataset.held = ''
   copy.inert = true
   for (const name of ['data-glide', 'data-card', 'data-landing', 'tabindex']) copy.removeAttribute(name)
   Object.assign(copy.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })

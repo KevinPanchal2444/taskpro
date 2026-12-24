@@ -8,7 +8,7 @@ import { Messages } from '../ui/messages'
 export function Root() {
   const connected = useConnected()
   return (
-    <div className="app">
+    <div className="flex h-dvh flex-col">
       <Bar>{!connected && <FormattedMessage id="connection.lost" />}</Bar>
       <Outlet />
       <Messages />
