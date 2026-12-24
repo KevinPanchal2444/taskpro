@@ -8,6 +8,7 @@ import { browserName, launchOptions } from './e2e/browser.ts'
 
 const browser = playwright({ launchOptions })
 const inBrowser = '**/*.browser.test.tsx'
+const wholeServer = 'e2e/*.test.ts'
 
 /** The typeface and the symbols lie in design/, so Vite does not know that their licences must go along. */
 const designLicences: Plugin = {
@@ -30,7 +31,9 @@ export default defineConfig({
   test: {
     projects: [
       // After the browser: some of its tests watch the clock, and the tests of the editor take every processor.
-      { extends: true, test: { name: 'node', exclude: [inBrowser, 'node_modules'], sequence: { groupOrder: 1 } } },
+      { extends: true, test: { name: 'node', exclude: [inBrowser, wholeServer, 'node_modules'], sequence: { groupOrder: 1 } } },
+      // One after the other: each starts a container, and Chrome on Linux cuts all connections when Docker makes a network.
+      { extends: true, test: { name: 'e2e', include: [wholeServer], fileParallelism: false, sequence: { groupOrder: 2 } } },
       {
         extends: true,
         test: {
