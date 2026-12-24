@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { FormattedMessage } from 'react-intl'
 import { Icon } from './Icon'
 import { swatch, type Swatch } from './StatusBox'
 
@@ -31,17 +32,19 @@ export function PriorityMark({ priority }: { priority: 'high' | 'urgent' | null 
   return (
     <span className="with-icon">
       <Icon name={priority === 'high' ? 'arrow-up' : 'caret-double-up'} />
-      <span className="word">{priority === 'high' ? 'High' : 'Urgent'}</span>
+      <span className="word">
+        <FormattedMessage id={`priority.${priority}`} />
+      </span>
     </span>
   )
 }
 
-/** The margin and what belongs to it. Every page except the board is built from parts. */
-export function MarginPart({ margin, children }: { margin: ReactNode; children: ReactNode }) {
+/** The margin and what belongs to it. Every page except the board is built from parts. What is no list, such as fields, takes a `div`. */
+export function MarginPart({ margin, as: Content = 'ul', children }: { margin: ReactNode; as?: 'ul' | 'div'; children: ReactNode }) {
   return (
     <section className="part">
       <header>{margin}</header>
-      <ul>{children}</ul>
+      <Content>{children}</Content>
     </section>
   )
 }

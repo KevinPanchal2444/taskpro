@@ -1,0 +1,161 @@
+import { useState, type SyntheticEvent } from 'react'
+import { expect, test, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { show } from '../show'
+import { AppearanceSwitch } from './Appearance'
+import { Button, IconButton } from './Button'
+import { Dialog } from './Dialog'
+import { PasswordField } from './fields'
+import { ChoiceMenu } from './Menu'
+import { announce, complain, Messages, say } from './messages'
+
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const keys = (text: string) => userEvent.keyboard(text)
+
+function Asks() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Messages />
+      <Button onClick={() => setOpen(true)}>Remove Tom</Button>
+      <Dialog title="Remove Tom Becker?" open={open} onClose={() => setOpen(false)}>
+        <Button>Keep</Button>
+        <Button>Remove</Button>
+      </Dialog>
+    </>
+  )
+}
+
+test('a dialog keeps the focus inside, closes with Esc and gives the focus back', async () => {
+  show(<Asks />)
+  await expect.element(button('Remove Tom')).toBeVisible()
+  await keys('{Tab}{Enter}')
+  await expect.element(button('Keep')).toHaveFocus()
+  await keys('{Tab}{Tab}')
+  await expect.element(button('Keep')).toHaveFocus()
+  await keys('{Escape}')
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  await expect.element(button('Remove Tom')).toHaveFocus()
+})
+
+test('a menu opens, jumps to a letter, chooses, and gives the focus back', async () => {
+  const pick = vi.fn()
+  const choices = ['Admin', 'Guest', 'Member'].map(text => ({ value: text, text }))
+  show(<ChoiceMenu name="Role" trigger={<Button>Role</Button>} choices={choices} chosen="Admin" onPick={pick} />)
+  await expect.element(button('Role')).toBeVisible()
+  await keys('{Tab}{Enter}')
+  await expect.element(page.getByRole('menuitemradio', { name: 'Admin' })).toHaveFocus()
+  await keys('{ArrowDown}')
+  await expect.element(page.getByRole('menuitemradio', { name: 'Guest' })).toHaveFocus()
+  await keys('m')
+  await expect.element(page.getByRole('menuitemradio', { name: 'Member' })).toHaveFocus()
+  await keys('{Enter}')
+  expect(pick).toHaveBeenCalledExactlyOnceWith('Member')
+  await expect.element(button('Role')).toHaveFocus()
+})
+
+test('the appearance changes with the arrow keys', async () => {
+  delete document.documentElement.dataset.theme
+  show(<AppearanceSwitch />)
+  await expect.element(page.getByRole('radio', { name: 'Light' })).toBeVisible()
+  await keys('{Tab}')
+  for (const name of ['Light', 'Dark']) {
+    await keys('{ArrowRight>}') // held, as a finger does; Radix chooses only while the key is down
+    await expect.element(page.getByRole('radio', { name })).toBeChecked()
+    await keys('{/ArrowRight}')
+  }
+  await expect.poll(() => [document.documentElement.dataset.theme, localStorage.getItem('taskpro-appearance')]).toEqual(['dark', 'dark'])
+  localStorage.clear()
+})
+
+test('the tooltip of a symbol appears with the keyboard as well', async () => {
+  show(<IconButton icon="x" name="Close" />)
+  await expect.element(button('Close')).toBeVisible()
+  await keys('{Tab}')
+  await expect.poll(() => document.querySelector('.tip')?.textContent).toContain('Close')
+})
+
+test('a working button does nothing when it is pressed again, and can still be reached', async () => {
+  const press = vi.fn((e: SyntheticEvent) => e.preventDefault())
+  show(
+    <form onSubmit={press}>
+      <Button type="submit" working onClick={press}>
+        Create task
+      </Button>
+    </form>,
+  )
+  await expect.element(button('Create task')).toBeEnabled()
+  await keys('{Tab}{Enter} ')
+  await expect.element(button('Create task')).toHaveFocus()
+  expect(press).not.toHaveBeenCalled()
+})
+
+test('a password can be shown, and the field allows pasting', async () => {
+  show(<PasswordField label="Password" autoComplete="current-password" />)
+  const field = page.getByLabelText('Password')
+  await field.fill('correct horse')
+  await userEvent.tripleClick(field)
+  await userEvent.copy()
+  await expect.element(field).toHaveAttribute('type', 'password')
+  await button('Show').click()
+  await expect.element(field).toHaveAttribute('type', 'text')
+  const pasted = vi.fn((e: Event) => e.defaultPrevented)
+  addEventListener('paste', pasted, { once: true })
+  await field.click()
+  await userEvent.paste()
+  expect(pasted).toHaveReturnedWith(false)
+})
+
+/** What a screen reader hears: text that comes into an area which it knew before and which nothing hides. */
+function listen() {
+  const heard: string[] = []
+  const areas = [...document.querySelectorAll('[aria-live]')]
+  const watcher = new MutationObserver(() => {
+    for (const area of areas) if (area.isConnected && !area.closest('[aria-hidden="true"], [inert]') && area.textContent) heard.push(area.textContent)
+  })
+  for (const area of areas) watcher.observe(area, { childList: true, subtree: true, characterData: true })
+  return heard
+}
+
+test('a message is seen and read out, also while a dialog is open', async () => {
+  show(<Asks />)
+  await button('Remove Tom').click()
+  await expect.element(page.getByRole('dialog')).toBeVisible()
+  const heard = listen()
+  say('Tom is removed')
+  await expect.element(page.getByText('Tom is removed')).toBeVisible()
+  await expect.poll(() => heard).toContain('Tom is removed')
+  announce('Position 3 of 12')
+  await expect.poll(() => heard).toContain('Position 3 of 12')
+})
+
+test('short messages go after 6 seconds, 10 with an action, and wait for the pointer; faults stay until they are closed', async () => {
+  show(<Messages />)
+  await expect.poll(() => document.querySelector('.notes')).toBeTruthy()
+  vi.useFakeTimers()
+  try {
+    const seen = () => [...document.querySelectorAll('.note:not(.leave) > span')].map(e => e.textContent)
+    const after = async (seconds: number) => {
+      await vi.advanceTimersByTimeAsync(seconds * 1000)
+      return seen()
+    }
+    const undo = vi.fn()
+    say('First')
+    say('Saved')
+    expect(await after(5.9)).toEqual(['Saved'])
+    expect(await after(0.3)).toEqual([])
+    complain('Not saved')
+    say('Task created', { name: 'Undo', run: undo })
+    expect(await after(9.9)).toEqual(['Not saved', 'Task created'])
+    const over = (type: string) => document.querySelector('.note:not(.fault)')!.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+    over('pointerover')
+    expect(await after(60)).toEqual(['Not saved', 'Task created'])
+    over('pointerout')
+    expect(await after(10.1)).toEqual(['Not saved'])
+    expect(await after(3600)).toEqual(['Not saved'])
+    document.querySelector<HTMLElement>('.fault button')!.click()
+    expect(await after(0.3)).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})

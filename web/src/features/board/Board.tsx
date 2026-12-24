@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { memo, type MouseEvent, type ReactNode } from 'react'
-import { isLate, labels, projectOf, projects, statuses, tasks, type StatusId, type Task } from '../../demo/tasks'
+import { isLate, labels, me, projectOf, projects, statuses, tasks, type StatusId, type Task } from '../../demo/tasks'
 import { Glide } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { ChoiceMenu } from '../../ui/Menu'
@@ -32,7 +32,7 @@ export function Board() {
 
   return (
     <>
-      <PageHead title={projects[project]!}>
+      <PageHead title={projects[project]!} person={me}>
         <NewTaskButton project={project} />
         <FilterBar filters={filters} />
       </PageHead>

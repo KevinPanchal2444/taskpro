@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -151,40 +150,78 @@ func installWeb(root string) error {
 
 const mostScript = 200_000 // bytes for the first page, compressed
 
-var scriptName = regexp.MustCompile(`/assets/[^"]+\.js`)
+// chunk is a script in Vite's list of what it built.
+type chunk struct {
+	File           string
+	Imports        []string
+	IsDynamicEntry bool // loaded only when it is needed
+}
 
-// checkWebBuild builds the web app and weighs the scripts that index.html asks for.
-// shortcut: scripts that a page loads later by itself are not weighed, to be added when the pages are split.
+// pageScripts names the scripts of every page: what index.html asks for, and what a page in src/routes adds to that.
+// Any of them can be the first one. The editor and other things that a page loads later are not counted.
+func pageScripts(chunks map[string]chunk) map[string][]string {
+	scripts := func(names ...string) []string {
+		var files []string
+		seen := map[string]bool{}
+		for len(names) > 0 {
+			name := names[0]
+			names = names[1:]
+			if !seen[name] {
+				seen[name] = true
+				files = append(files, chunks[name].File)
+				names = append(names, chunks[name].Imports...)
+			}
+		}
+		return files
+	}
+	const start = "index.html"
+	pages := map[string][]string{start: scripts(start)}
+	for name, c := range chunks {
+		if c.IsDynamicEntry && strings.HasPrefix(name, "src/routes/") {
+			pages[name] = scripts(start, name)
+		}
+	}
+	return pages
+}
+
 func checkWebBuild(root string) error {
 	if _, err := output(filepath.Join(root, "web"), "npm", "run", "build"); err != nil {
 		return err
 	}
-	page, err := os.ReadFile(filepath.Join(root, "web/dist/index.html"))
-	if err != nil {
+	var chunks map[string]chunk
+	if err := readJSON(filepath.Join(root, "web/dist/.vite/manifest.json"), &chunks); err != nil {
 		return err
 	}
-	names := scriptName.FindAllString(string(page), -1)
-	if len(names) == 0 {
-		return errors.New("web/dist/index.html asks for no script")
+	if chunks["index.html"].File == "" {
+		return errors.New("web/dist/.vite/manifest.json names no script for index.html")
 	}
+	var faults []error
+	for page, scripts := range pageScripts(chunks) {
+		size, err := packedSize(filepath.Join(root, "web/dist"), scripts)
+		if err == nil && size > mostScript {
+			err = fmt.Errorf("%s needs %d KB of compressed script, %d are allowed", page, size/1000, mostScript/1000)
+		}
+		faults = append(faults, err)
+	}
+	return errors.Join(faults...)
+}
+
+func packedSize(folder string, files []string) (int, error) {
 	var packed bytes.Buffer
-	for _, name := range names {
-		script, err := os.ReadFile(filepath.Join(root, "web/dist", name))
+	for _, name := range files {
+		script, err := os.ReadFile(filepath.Join(folder, name))
 		if err != nil {
-			return err
+			return 0, err
 		}
 		w := gzip.NewWriter(&packed)
 		if _, err := w.Write(script); err != nil {
-			return err
+			return 0, err
 		}
 		if err := w.Close(); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	if packed.Len() > mostScript {
-		return fmt.Errorf("the first page needs %d KB of compressed script, %d are allowed", packed.Len()/1000, mostScript/1000)
-	}
-	return nil
+	return packed.Len(), nil
 }
 
 // isOlder also says yes when the first file is missing. npm writes its list last, so half an installation counts as none.

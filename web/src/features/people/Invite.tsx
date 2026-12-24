@@ -1,8 +1,7 @@
-import { RadioGroup } from 'radix-ui'
 import { useRef, useState, type FormEvent } from 'react'
 import { invitations, people, roles, type Role } from '../../demo/people'
 import { Dialog } from '../../ui/Dialog'
-import { Icon } from '../../ui/Icon'
+import { Choices, TextArea } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { addDays, today } from '../tasks'
 import { readAddresses } from './addresses'
@@ -34,40 +33,24 @@ export function Invite({ open, onClose }: { open: boolean; onClose: () => void }
   return (
     <Dialog title="Invite people" open={open} onClose={onClose}>
       <form onSubmit={send} noValidate>
-        <label className="field">
-          Mail addresses
-          <textarea
-            ref={field}
-            value={text}
-            onChange={e => {
-              setText(e.target.value)
-              setWrong('')
-            }}
-            aria-invalid={!!wrong || undefined}
-            aria-describedby={wrong ? 'addresses-wrong' : 'addresses-help'}
-          />
-        </label>
-        {wrong ? (
-          <p className="wrong" id="addresses-wrong" role="alert">
-            <Icon name="warning" />
-            {wrong}
-          </p>
-        ) : (
-          <small className="help" id="addresses-help">
-            Several with commas or on lines of their own
-          </small>
-        )}
-        <div className="field">
-          <span id="role-name">Role</span>
-          <RadioGroup.Root className="roles" aria-labelledby="role-name" value={role} onValueChange={value => setRole(value as Role)}>
-            {(['admin', 'member', 'guest'] as const).map(id => (
-              <RadioGroup.Item key={id} value={id}>
-                <strong>{roles[id].name}</strong>
-                <small>{roles[id].may}</small>
-              </RadioGroup.Item>
-            ))}
-          </RadioGroup.Root>
-        </div>
+        <TextArea
+          ref={field}
+          label="Mail addresses"
+          help="Several with commas or on lines of their own"
+          wrong={wrong}
+          value={text}
+          onChange={e => {
+            setText(e.target.value)
+            setWrong('')
+          }}
+        />
+        <Choices
+          label="Role"
+          name="role"
+          choices={(['admin', 'member', 'guest'] as const).map(id => ({ value: id, name: roles[id].name, help: roles[id].may }))}
+          chosen={role}
+          onChange={e => setRole(e.target.value as Role)}
+        />
         <div className="ends">
           <button type="button" className="button" onClick={onClose}>
             Cancel

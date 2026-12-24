@@ -17,6 +17,7 @@ GoogleService-Info.plist
 node_modules/
 dist/
 build/
+storybook-static/
 .dart_tool/
 *.exe
 

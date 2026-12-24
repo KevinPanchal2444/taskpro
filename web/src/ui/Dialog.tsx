@@ -2,7 +2,7 @@ import { Dialog as Radix } from 'radix-ui'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 type Props = {
-  title: string
+  title: ReactNode
   open: boolean
   onClose: () => void
   /** Finds where the focus goes if the element that had it is gone, for example the entry of a menu. */
@@ -24,6 +24,8 @@ export function Dialog({ title, open, onClose, returnTo, wide, children }: Props
         <Radix.Content
           className={`dialog ${wide ? 'wide' : ''}`}
           aria-describedby={undefined}
+          // A press on a message is no press beside the dialog.
+          onInteractOutside={e => (e.target as Element).closest('.notes') && e.preventDefault()}
           onCloseAutoFocus={e => {
             e.preventDefault()
             const old = back.current

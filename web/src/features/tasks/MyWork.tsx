@@ -27,7 +27,7 @@ export function MyWork() {
 
   return (
     <>
-      <PageHead title="My work">
+      <PageHead title="My work" person={me}>
         <NewTaskButton />
       </PageHead>
       {mine.length === 0 ? (

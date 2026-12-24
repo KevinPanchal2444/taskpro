@@ -1,30 +1,36 @@
 import { Link, useLocation, type LinkProps } from '@tanstack/react-router'
-import { useLayoutEffect, useRef } from 'react'
-import { projects } from '../../demo/tasks'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useIntl } from 'react-intl'
 import { AppearanceSwitch } from '../../ui/Appearance'
 import { isCalm } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
+import { Tooltip } from '../../ui/Tooltip'
 
 export const Sign = () => <img className="sign" src="/sign.svg" alt="" />
 
-function Entry({ icon, name, ...to }: { icon: string; name: string } & Pick<LinkProps, 'to' | 'params'>) {
+/** A place one can go to. Where only its symbol has room, the tooltip says the name. */
+export function Entry({ icon, name, ...to }: { icon: string; name: string } & Pick<LinkProps, 'to' | 'params'>) {
   return (
-    <Link {...to} aria-label={name} title={name} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
-      <span className="duo">
-        <Icon name={icon} />
-        <Icon name={`${icon}-fill`} />
-      </span>
-      <span>{name}</span>
-    </Link>
+    <Tooltip text={name} className="of-spine" side="right">
+      <Link {...to} aria-label={name} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
+        <span className="duo">
+          <Icon name={icon} />
+          <Icon name={`${icon}-fill`} />
+        </span>
+        <span>{name}</span>
+      </Link>
+    </Tooltip>
   )
 }
 
-export function Navigation({ inert }: { inert: boolean }) {
+/** At the left with words, narrower as symbols, and on narrow screens a bar at the bottom. `children` are entries and headings. */
+export function Navigation({ place, inert, children }: { place: string; inert?: boolean; children: ReactNode }) {
+  const { formatMessage } = useIntl()
   const nav = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   // The light field lies behind the present page and travels when that changes.
   useLayoutEffect(() => {
-    const place = () => {
+    const putThumb = () => {
       const here = nav.current!.querySelector<HTMLElement>('[aria-current]')
       const thumb = nav.current!.querySelector<HTMLElement>('.thumb')!
       thumb.hidden = !here
@@ -32,24 +38,18 @@ export function Navigation({ inert }: { inert: boolean }) {
       thumb.style.setProperty('--y', `${here.offsetTop}px`)
       thumb.style.setProperty('--x', String([...nav.current!.querySelectorAll('a')].indexOf(here as HTMLAnchorElement)))
     }
-    place()
-    addEventListener('resize', place)
-    return () => removeEventListener('resize', place)
+    putThumb()
+    addEventListener('resize', putThumb)
+    return () => removeEventListener('resize', putThumb)
   }, [pathname])
   return (
-    <nav className="spine" aria-label="Main" ref={nav} inert={inert}>
+    <nav className="spine" aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
       <span className="thumb" />
       <div className="place">
         <Sign />
-        <span>Riverside depot</span>
+        <span>{place}</span>
       </div>
-      <Entry icon="check-square" name="My work" to="/w/$slug" params={{ slug: 'depot' }} />
-      <h2>Projects</h2>
-      {Object.entries(projects).map(([project, name]) => (
-        <Entry key={project} icon="folder-simple" name={name} to="/w/$slug/p/$project" params={{ slug: 'depot', project }} />
-      ))}
-      <h2>Workspace</h2>
-      <Entry icon="users-three" name="People" to="/w/$slug/settings/people" params={{ slug: 'depot' }} />
+      {children}
       <span className="last" />
       <AppearanceSwitch />
     </nav>

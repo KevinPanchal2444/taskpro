@@ -67,7 +67,9 @@
     border-radius: 50%;
     border: 2px solid var(--line-strong);
     border-block-start-color: transparent;
-    animation: turn 0.7s linear infinite;
+    animation:
+      turn 0.7s linear infinite,
+      appear 1ms 300ms backwards;
   }
   .plain {
     display: inline-grid;
@@ -272,6 +274,16 @@
       scale: 0.96;
     }
   }
+  .note.fault {
+    grid-row: 2;
+    margin-block-start: var(--space-2);
+    max-width: min(var(--reading-width), calc(100vw - 2 * var(--space-6)));
+    padding-block: var(--space-2);
+  }
+  .note .plain {
+    padding: 0;
+    color: inherit;
+  }
   .note.leave {
     opacity: 0;
     translate: 0 0.5rem;
@@ -297,6 +309,55 @@
     gap: 0.375rem;
     margin-block-start: var(--space-4);
     font-weight: 500;
+  }
+  .field .below {
+    min-height: var(--line-small);
+    font-weight: 400;
+  }
+  .field .wrong {
+    padding: 0;
+    align-items: start;
+  }
+  .field .help {
+    font-weight: 400;
+  }
+  .password {
+    display: grid;
+    align-items: center;
+  }
+  .password > * {
+    grid-area: 1 / 1;
+  }
+  .password input {
+    padding-inline-end: 5rem;
+  }
+  .password button {
+    justify-self: end;
+    margin-inline-end: var(--space-1);
+    min-height: var(--control-list);
+    padding: 0 var(--space-2);
+    border-radius: 6px;
+    color: var(--link);
+    font-weight: 500;
+  }
+  .password button:hover {
+    background: var(--hover);
+  }
+  .tick-box {
+    display: grid;
+    grid-template-columns: 1.125rem minmax(0, 1fr);
+    gap: 0 var(--space-3);
+    align-items: center;
+    min-height: var(--control-list);
+    margin-block-start: var(--space-3);
+  }
+  .tick-box input {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+  }
+  .tick-box .help {
+    grid-column: 2;
   }
   .field select,
   .field input {
@@ -373,10 +434,19 @@
   .roles {
     display: grid;
     gap: 2px;
-    margin: 0 calc(-1 * var(--space-2));
+    margin: var(--space-4) calc(-1 * var(--space-2)) 0;
     font-weight: 400;
   }
-  .roles button {
+  .roles {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .roles legend {
+    padding: 0 var(--space-2) 0.375rem;
+    font-weight: 500;
+  }
+  .roles label {
     display: grid;
     grid-template-columns: 1.125rem minmax(0, 1fr);
     gap: 0 var(--space-3);
@@ -384,23 +454,26 @@
     border-radius: var(--corner-control);
     transition: background var(--time-quick);
   }
-  .roles button:hover {
+  .roles label:hover {
     background: var(--hover);
   }
-  .roles button::before {
-    content: "";
+  .roles input {
+    appearance: none;
     grid-row: span 2;
     width: 1.125rem;
     height: 1.125rem;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
     margin-block-start: 1px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1.75px var(--line-strong);
     transition: box-shadow var(--time-quick);
   }
-  .roles button[aria-checked="true"] {
+  .roles label:has(:checked) {
     background: var(--selected);
   }
-  .roles button[aria-checked="true"]::before {
+  .roles input:checked {
     box-shadow: inset 0 0 0 5.5px var(--action);
   }
   .roles strong {
@@ -552,6 +625,49 @@
     font-size: var(--text-small);
     line-height: var(--line-small);
     color: var(--text-muted);
+  }
+  .empty .button {
+    margin-block-start: var(--space-1);
+  }
+  .loading {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-1);
+    animation: appear 1ms 300ms backwards;
+  }
+  .loading span {
+    height: 1rem;
+    max-width: 30rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  .loading span:nth-of-type(even) {
+    max-width: 22rem;
+  }
+  .top-bar p {
+    padding: var(--space-2) var(--space-4);
+    background: var(--danger);
+    color: var(--on-danger);
+    font-weight: 500;
+    text-align: center;
+  }
+  .tip {
+    z-index: 13;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--corner-control);
+    background: var(--ink);
+    color: var(--sheet);
+    font-size: var(--text-small);
+    line-height: var(--line-small);
+    box-shadow: var(--shadow-float);
+  }
+  .tip.of-spine {
+    display: none;
+  }
+  @media (min-width: 768px) and (max-width: 1199px) {
+    .tip.of-spine {
+      display: block;
+    }
   }
   .says {
     margin-block-start: var(--space-3);

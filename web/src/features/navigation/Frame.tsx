@@ -1,8 +1,5 @@
-import { Outlet, useLocation } from '@tanstack/react-router'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { tasks } from '../../demo/tasks'
-import { Messages } from '../../ui/messages'
-import { MoveTask, NewTask, openNewTask, TaskPanel, useOpenTask } from '../tasks'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { Navigation } from './Navigation'
 
 const narrow = matchMedia('(max-width: 767px)')
@@ -11,27 +8,26 @@ const watchNarrow = (watcher: () => void) => {
   return () => narrow.removeEventListener('change', watcher)
 }
 
-export function Frame() {
-  const { open, show } = useOpenTask()
-  const all = tasks.use()
-  const task = all.find(t => t.key === open)
-  // The task stays drawn while its sheet slides away.
-  const [last, setLast] = useState(task)
-  if (task && task !== last) setLast(task)
-  const covered = useSyncExternalStore(watchNarrow, () => narrow.matches) && !!task
-  const { pathname } = useLocation()
-  const project = /\/p\/(\w+)/.exec(pathname)?.[1]
+type Props = {
+  /** Name of the workspace. */
+  place: string
+  entries: ReactNode
+  /** The task beside the page. `open` is its key; the panel stays drawn while it slides away. */
+  task?: { open?: string; title?: string; panel: ReactNode; onClose: () => void }
+  /** For the board, whose cards lie on the ground. */
+  onGround?: boolean
+  children: ReactNode
+}
 
-  useFocus(task?.key)
+export function Frame({ place, entries, task, onGround, children }: Props) {
+  const { formatMessage } = useIntl()
+  const open = task?.open
+  const covered = useSyncExternalStore(watchNarrow, () => narrow.matches) && !!open
+
+  useFocus(open)
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"]')) return
-      if (e.key === 'Escape' && open) return show(undefined)
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input, textarea, select')) return
-      if (e.key === 'c') {
-        e.preventDefault()
-        openNewTask({ project })
-      }
+      if (e.key === 'Escape' && open && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) task?.onClose()
     }
     addEventListener('keydown', press)
     return () => removeEventListener('keydown', press)
@@ -40,20 +36,21 @@ export function Frame() {
   return (
     <>
       <a className="button main skip" href="#main">
-        Skip to content
+        <FormattedMessage id="navigation.skip" />
       </a>
-      <div className={`frame ${task ? 'open' : ''}`}>
-        <Navigation inert={covered} />
-        <main id="main" tabIndex={-1} className={project ? 'on-ground' : ''} inert={covered}>
-          <Outlet />
+      <div className={`frame ${open ? 'open' : ''}`}>
+        <Navigation place={place} inert={covered}>
+          {entries}
+        </Navigation>
+        <main id="main" tabIndex={-1} className={onGround ? 'on-ground' : ''} inert={covered}>
+          {children}
         </main>
-        <aside className="task" aria-label={last?.title ?? 'Task'} inert={!task}>
-          <div>{last && <TaskPanel key={last.key} task={last} onClose={() => show(undefined)} />}</div>
-        </aside>
+        {task && (
+          <aside className="task" aria-label={task.title ?? formatMessage({ id: 'navigation.task' })} inert={!open}>
+            <div>{task.panel}</div>
+          </aside>
+        )}
       </div>
-      <NewTask />
-      <MoveTask />
-      <Messages />
     </>
   )
 }

@@ -1,14 +1,15 @@
 import { RadioGroup } from 'radix-ui'
 import { flushSync } from 'react-dom'
+import { useIntl } from 'react-intl'
 import { isCalm } from './Glide'
 import { Icon } from './Icon'
 import { createStore } from './store'
 import type { CSSProperties } from 'react'
 
 const choices = [
-  { id: 'system', icon: 'desktop', name: 'Like the system' },
-  { id: 'light', icon: 'sun', name: 'Light' },
-  { id: 'dark', icon: 'moon', name: 'Dark' },
+  { id: 'system', icon: 'desktop', name: 'appearance.system' },
+  { id: 'light', icon: 'sun', name: 'appearance.light' },
+  { id: 'dark', icon: 'moon', name: 'appearance.dark' },
 ] as const
 type Appearance = (typeof choices)[number]['id']
 
@@ -66,16 +67,17 @@ function choose(next: Appearance) {
 
 export function AppearanceSwitch() {
   const now = chosen.use()
+  const { formatMessage } = useIntl()
   return (
     <RadioGroup.Root
       className="three"
-      aria-label="Appearance"
+      aria-label={formatMessage({ id: 'appearance.name' })}
       value={now}
       onValueChange={value => choose(known(value))}
       style={{ '--at': choices.findIndex(c => c.id === now) } as CSSProperties}
     >
       {choices.map(c => (
-        <RadioGroup.Item key={c.id} value={c.id} aria-label={c.name} title={c.name}>
+        <RadioGroup.Item key={c.id} value={c.id} aria-label={formatMessage({ id: c.name })} title={formatMessage({ id: c.name })}>
           <Icon name={now === c.id ? `${c.icon}-fill` : c.icon} />
         </RadioGroup.Item>
       ))}

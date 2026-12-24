@@ -58,6 +58,10 @@ export function Broken({ value }: { value: any }) {
   return <img src="x" />
 }
 `), []string{"no-explicit-any", "no-empty", "rules-of-hooks", "alt-text", "no-restricted-imports"}},
+	{"web lint", "a text written by hand", write("web/src/ui/broken.tsx", "export const Broken = () => <p>Hello</p>\n"),
+		[]string{"broken.tsx", "src/i18n/en.json"}},
+	{"web lint", "a colour written by hand", write("web/src/styles/broken.css", ".broken { color: #fff; }\n"),
+		[]string{"broken.css", "colours/by-hand"}},
 	{"web lint", "a feature that reaches into another one", write("web/src/features/board/broken.ts",
 		"import { today } from '../tasks/dates'\n\nexport const broken = today()\n"), []string{"broken.ts", "no-restricted-imports"}},
 	{"web test", "a failing web test", write("web/src/broken.test.ts",

@@ -33,6 +33,8 @@ git config core.hooksPath .githooks
 
 On Windows, stop the example before the check when the packages of the web app have changed, because it holds files that must be replaced.
 
+The tests of the web app use a browser that is already there: Edge on Windows, Chrome elsewhere. `npm run storybook` in `web` shows its components.
+
 Colours, sizes and times are changed in `design/tokens.json`, followed by `node design/tokens.mjs`.
 
 [Apache License 2.0](LICENSE)

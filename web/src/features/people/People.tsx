@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { invitations, people, roles, type Person, type Role } from '../../demo/people'
+import { me } from '../../demo/tasks'
 import { Dialog } from '../../ui/Dialog'
 import { Glide } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
@@ -17,7 +18,7 @@ export function People() {
   const [leaving, setLeaving] = useState<{ person: Person; open: boolean }>()
   return (
     <>
-      <PageHead title="People">
+      <PageHead title="People" person={me}>
         <button className="button main" onClick={() => setInviting(true)}>
           <Icon name="plus" />
           Invite people

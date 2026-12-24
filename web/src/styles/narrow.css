@@ -347,7 +347,7 @@
     }
     .task > div {
       width: 100%;
-      height: 100dvh;
+      height: 100%;
       border-radius: 0;
       box-shadow: none;
     }
@@ -386,12 +386,15 @@
       bottom: calc(8.5rem + env(safe-area-inset-bottom));
       inset-inline: var(--space-3);
     }
-    .open ~ .notes {
+    .frame.open ~ .notes {
       bottom: 5.5rem;
     }
     .note {
       width: 100%;
       min-height: 3rem;
+    }
+    .note.fault {
+      max-width: none;
     }
     .note > span {
       margin-inline-end: auto;
