@@ -303,8 +303,11 @@ func (w *world) clean() {
 			}
 		}
 	}
-	if strings.Contains(w.log.String(), `"level":"ERROR"`) {
-		w.t.Errorf("faults in the log:\n%s", w.log)
+	for line := range strings.Lines(w.log.String()) {
+		ours := strings.Contains(line, `"msg":"job"`) || strings.Contains(line, `"msg":"not needed"`)
+		if strings.Contains(line, `"level":"ERROR"`) || strings.Contains(line, `"level":"INFO"`) && !ours {
+			w.t.Errorf("a fault, or River tells about its daily work: %s", line)
+		}
 	}
 }
 
@@ -342,7 +345,8 @@ func newID() string { return uuid.Must(uuid.NewV7()).String() }
 func TestEveryMail(t *testing.T) {
 	w := newWorld(t, "every_mail")
 	// Remains of last week, which the leader among the servers removes.
-	w.exec(`insert into river.river_job (kind, args, max_attempts, state, finalized_at) values ('send_mail', '{}', 1, 'completed', now() - interval '25 hours'), ('send_mail', '{}', 1, 'cancelled', now() - interval '8 days')`)
+	w.exec(`insert into river.river_job (kind, args, max_attempts, state, finalized_at)
+		select 'old', '{}', 1, state::river.river_job_state, now() - days * interval '1 day' from unnest(array['completed', 'cancelled', 'discarded']) state, unnest(array[6, 8]) days`)
 	invited := newID()
 	wanted := map[string]struct {
 		kind    mail.Kind
@@ -353,7 +357,7 @@ func TestEveryMail(t *testing.T) {
 	}{
 		w.token(newID(), "reset_password", "", ""):                  {mail.ResetPassword, "ann@x.test", "/reset", crypto.LinkReset, "Set a new password"},
 		w.token(newID(), "change_email", "ann-new@x.test", ""):      {mail.ConfirmAddress, "ann-new@x.test", "/confirm-email", crypto.LinkEmail, "Confirm"},
-		w.token(newID(), "stop_email_change", "ann-new@x.test", ""): {mail.AddressChanging, "ann@x.test", "/stop-email-change", crypto.LinkEmail, "Stop the change"},
+		w.token(newID(), "stop_email_change", "ann-new@x.test", ""): {mail.AddressChanging, "ann@x.test", "/stop-email-change", crypto.LinkEmailStop, "Stop the change"},
 		w.invitation(newID(), "", ""):                               {mail.Invitation, "new-", "/invite", crypto.LinkInvite, `Ann Lee invites you to "Blue Door"`},
 		w.invitation(invited, site, ""):                             {mail.ProjectInvitation, "new-" + invited + "@x.test", "/invite", crypto.LinkInvite, `Ann Lee invites you to "Website"`},
 		ann:                                                         {mail.PasswordStopped, "ann@x.test", "/forgot-password", "", "no longer works"},
@@ -363,7 +367,12 @@ func TestEveryMail(t *testing.T) {
 	}
 	w.queue(mail.Test, ann)
 	w.start(senderTo(w.post.Addr().String()))
-	w.until("seven mails, and no remains", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 7), ", ")))
+	w.until("seven mails, and no remains", func() bool {
+		return w.text("select concat_ws(' ', count(*) filter (where kind = 'send_mail' and state = 'completed'), count(*) filter (where kind = 'old')) from river.river_job") == "7 3"
+	})
+	if got := w.text("select count(*) from pg_stat_activity where query ilike 'listen%'"); got != "0" {
+		t.Errorf("%s connections only listen", got)
+	}
 	mails := w.post.got()
 	if len(mails) != 7 {
 		t.Fatalf("%d mails", len(mails))
@@ -391,28 +400,77 @@ func TestEveryMail(t *testing.T) {
 
 func TestMailsNobodyNeeds(t *testing.T) {
 	w := newWorld(t, "not_needed")
-	for id, kind := range map[string]mail.Kind{
-		newID(): mail.ResetPassword, // the row is gone
-		w.token(newID(), "reset_password", "", "used_at = now()"):     mail.ResetPassword,
-		w.token(newID(), "reset_password", "", "expires_at = now()"):  mail.ResetPassword,
-		w.token(newID(), "reset_password", "", "user_id = '"+bob+"'"): mail.ResetPassword,
-		w.token(newID(), "change_email", "ann-new@x.test", ""):        mail.AddressChanging, // the row is for the other mail
-		w.token(newID(), "stop_email_change", "ann@x.test", ""):       mail.AddressChanging, // too late, the address has changed
-		w.invitation(newID(), "", "accepted_at = now()"):              mail.Invitation,
-		w.invitation(newID(), "", "cancelled_at = now()"):             mail.Invitation,
-		w.invitation(newID(), "", "expires_at = now()"):               mail.Invitation,
-		w.invitation(newID(), "", "invited_by = '"+bob+"'"):           mail.Invitation,
-		w.invitation(newID(), "", "workspace_id = '"+gone+"'"):        mail.Invitation,
-		w.invitation(newID(), old, ""):                                mail.ProjectInvitation,
-		bob:                                                           mail.PasswordStopped,
+	reasons := map[string]int{}
+	for id, m := range map[string]struct {
+		kind   mail.Kind
+		reason string
+	}{
+		newID(): {mail.ResetPassword, "missing"},
+		w.token(newID(), "reset_password", "", "used_at = now()"):     {mail.ResetPassword, "used"},
+		w.token(newID(), "reset_password", "", "expires_at = now()"):  {mail.ResetPassword, "ended"},
+		w.token(newID(), "reset_password", "", "user_id = '"+bob+"'"): {mail.ResetPassword, "person gone"},
+		w.token(newID(), "change_email", "ann-new@x.test", ""):        {mail.AddressChanging, "other purpose"},
+		w.token(newID(), "stop_email_change", "ann@x.test", ""):       {mail.AddressChanging, "address changed"},
+		w.invitation(newID(), "", "accepted_at = now()"):              {mail.Invitation, "used"},
+		w.invitation(newID(), "", "cancelled_at = now()"):             {mail.Invitation, "cancelled"},
+		w.invitation(newID(), "", "expires_at = now()"):               {mail.Invitation, "ended"},
+		w.invitation(newID(), "", "invited_by = '"+bob+"'"):           {mail.Invitation, "person gone"},
+		w.invitation(newID(), "", "workspace_id = '"+gone+"'"):        {mail.Invitation, "workspace gone"},
+		w.invitation(newID(), old, ""):                                {mail.ProjectInvitation, "project gone"},
+		bob:                                                           {mail.PasswordStopped, "person gone"},
 	} {
-		w.queue(kind, id)
+		w.queue(m.kind, id)
+		reasons[m.reason]++
 	}
 	w.start(senderTo(w.post.Addr().String()))
 	w.until("thirteen quiet ends", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 13), ", ")))
 	if mails := w.post.got(); len(mails) != 0 {
 		t.Errorf("sent: %+v", mails)
 	}
+	for reason, times := range reasons {
+		if got := strings.Count(w.log.String(), `"msg":"not needed"`); got != 13 {
+			t.Errorf("%d lines", got)
+		}
+		if got := strings.Count(w.log.String(), `"reason":"`+reason+`"`); got != times {
+			t.Errorf("%q is %d times in the log, want %d", reason, got, times)
+		}
+	}
+	if state, err := ReadMailState(t.Context(), w.database, nil); err != nil || !state.LastDone.IsZero() {
+		t.Errorf("nothing went out: %+v, %v", state, err)
+	}
+}
+
+// Thousands of invitations must not hold up a new password.
+func TestInvitations(t *testing.T) {
+	w := newWorld(t, "invitations")
+	id := w.invitation(newID(), "", "")
+	for range 6 { // more than run at once
+		w.queue(mail.Invitation, id)
+	}
+	w.queue(mail.ResetPassword, w.token(newID(), "reset_password", "", ""))
+	stop := w.start(senderTo(w.post.Addr().String()))
+	w.until("seven mails", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 7), ", ")))
+	if got := w.text("select count(*) from river.river_job where attempted_at < (select attempted_at from river.river_job where args->>'mail' = 'reset_password')"); got != "0" {
+		t.Errorf("%s invitations came before the new password", got)
+	}
+	ids := map[string]bool{}
+	for _, m := range w.post.got() {
+		ids[m.id] = true
+	}
+	if len(ids) != 7 {
+		t.Errorf("mail programs would hide an invitation that is sent again: %v", ids)
+	}
+	stop()
+
+	// The link lives for a week, but the tries end after a day.
+	w.exec("delete from river.river_job")
+	w.post.answer("RCPT", "450 4.2.1 later")
+	w.queue(mail.Invitation, id)
+	w.later(23 * 60)
+	w.start(senderTo(w.post.Addr().String()))
+	w.until("a fault after 23 hours", w.are("retryable 1 faults 1"))
+	w.later(60)
+	w.until("the last try", w.are("cancelled 2 faults 2"))
 }
 
 func TestRolledBackSendsNothing(t *testing.T) {
@@ -506,35 +564,41 @@ func TestStopInTheMiddle(t *testing.T) {
 func TestFaultsOfTheMailServer(t *testing.T) {
 	w := newWorld(t, "faults")
 	w.start(senderTo(w.post.Addr().String()))
+	check := func(when string, works bool, waiting, failed int64, fault string) {
+		t.Helper()
+		state, err := ReadMailState(t.Context(), w.database, senderTo("127.0.0.1:1"))
+		if err != nil || state.Works() != works || state.Waiting != waiting || state.Failed != failed || !strings.HasSuffix(state.LastFault, fault) || strings.Contains(state.LastFault, "Cancel") {
+			t.Errorf("%s: %+v, %v", when, state, err)
+		}
+	}
 	w.post.answer("RCPT", "450 4.2.1 ann@x.test later, see https://tasks.example.com/reset#x")
 	w.queue(mail.ResetPassword, w.token(newID(), "reset_password", "", ""))
 	w.until("the first fault", w.are("retryable 1 faults 1"))
 	if wait := w.text("select round(extract(epoch from scheduled_at - attempted_at) / 60) from river.river_job"); wait != "1" {
 		t.Errorf("the next try comes after %s minutes", wait)
 	}
-	state, err := ReadMailState(t.Context(), w.database, senderTo("127.0.0.1:1"))
-	if err != nil || state.Works() || state.Waiting != 1 || state.Failed != 0 || !strings.Contains(state.LastFault, "refuses the recipient (450 4.2.1)") {
-		t.Errorf("%+v, %v", state, err)
-	}
+	check("after a fault", false, 1, 0, "refuses the recipient (450 4.2.1)")
+	w.queue(mail.Test, bob)
+	w.until("a mail nobody needs", w.are("retryable 1 faults 1, completed 1 faults 0"))
+	check("without asking the mail server", false, 1, 0, "refuses the recipient (450 4.2.1)")
 	// Its link ends before another try.
 	w.exec("update auth.email_tokens set expires_at = now() + interval '90 seconds'")
 	w.later(1)
-	w.until("the last try", w.are("cancelled 2 faults 2"))
-
-	w.post.answer("RCPT", "550 5.1.1 <ann@x.test> unknown")
-	w.queue(mail.Test, ann)
-	w.until("refused for good", w.are("cancelled 2 faults 2, cancelled 1 faults 1"))
-	state, err = ReadMailState(t.Context(), w.database, senderTo("127.0.0.1:1"))
-	if err != nil || state.Works() || state.Waiting != 0 || state.Failed != 2 || !strings.Contains(state.LastFault, "(550 5.1.1)") {
-		t.Errorf("%+v, %v", state, err)
-	}
+	w.until("the last try", w.are("cancelled 2 faults 2, completed 1 faults 0"))
+	check("after the last try", false, 0, 1, "refuses the recipient (450 4.2.1)")
 
 	w.post.answer("", "")
 	w.queue(mail.Test, ann)
-	w.until("it works again", w.are("cancelled 2 faults 2, cancelled 1 faults 1, completed 1 faults 0"))
-	if state, err = ReadMailState(t.Context(), w.database, senderTo("127.0.0.1:1")); err != nil || !state.Works() || state.Failed != 2 {
-		t.Errorf("%+v, %v", state, err)
-	}
+	w.until("it works again", w.are("cancelled 2 faults 2, completed 1 faults 0, completed 1 faults 0"))
+	check("after a mail", true, 0, 1, "(450 4.2.1)")
+	w.post.answer("RCPT", "550 5.1.1 <ann@x.test> unknown")
+	w.queue(mail.Test, ann)
+	w.until("refused for good", w.are("cancelled 2 faults 2, completed 1 faults 0, completed 1 faults 0, cancelled 1 faults 1"))
+	check("after a wrong address", true, 0, 2, "(450 4.2.1)")
+	w.post.answer("content", "554 5.7.1 no")
+	w.queue(mail.Test, ann)
+	w.until("the mail is refused", func() bool { return strings.HasSuffix(w.jobs(), "faults 1, cancelled 1 faults 1") })
+	check("after a refused mail", false, 0, 3, "refuses the mail (554 5.7.1)")
 	w.clean()
 }
 

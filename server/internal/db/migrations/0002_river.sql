@@ -93,8 +93,14 @@ alter default privileges in schema river revoke all on sequences from taskpro_ap
 revoke all on all tables in schema river from taskpro_app, taskpro_auth, taskpro_worker;
 revoke all on all sequences in schema river from taskpro_app, taskpro_auth, taskpro_worker;
 grant usage on sequence river.river_job_id_seq to taskpro_app, taskpro_auth, taskpro_worker;
-grant select, insert, update (kind) on river.river_job to taskpro_app, taskpro_auth;   -- to queue; "on conflict" writes the same kind again
+-- To queue. River reads the whole new row back, and "on conflict" writes the same kind again. So requests can also read
+-- the args of other jobs (only ids, and no link works without its signature) and change their kind.
+-- The columns are those that River fills. With attempted_at, a job with broken metadata would stop the rescue of all jobs.
+grant select, update (kind), insert (id, args, created_at, kind, max_attempts, metadata, priority, queue, scheduled_at, state, tags, unique_key, unique_states)
+  on river.river_job to taskpro_app, taskpro_auth;
 grant select, insert, update, delete, maintain on river.river_job to taskpro_worker;   -- maintain: River rebuilds the indexes every night
+-- If that is cut off, a half-built index named …_ccnew stays: only the owner of the table may remove it. River then
+-- skips this index with a warning every night, until somebody drops the half-built one as taskpro_owner.
 grant select, insert, update, delete on river.river_leader, river.river_queue to taskpro_worker;
 
 -- +goose StatementEnd

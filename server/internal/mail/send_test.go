@@ -273,6 +273,7 @@ func TestFaults(t *testing.T) {
 		{"RCPT", "450 4.2.1 marked@example.com later", false, "refuses the recipient (450 4.2.1)"},
 		{"RCPT", "550 5.1.1 <marked@example.com> unknown", true, "refuses the recipient (550 5.1.1)"},
 		{"RCPT", "550-marked@example.com\r\n550 unknown", true, "refuses the recipient (550)"},
+		{"RCPT", "554 5.7.1 <marked@example.com>: relay access denied", true, "refuses the recipient (554 5.7.1)"},
 		{"RCPT", "marked@example.com secret/word", false, "not SMTP"},
 		{"RCPT", breakOff, false, "broke off"},
 		{"DATA", "451 later", false, "refuses the mail (451)"},
@@ -287,6 +288,9 @@ func TestFaults(t *testing.T) {
 			m.To = "marked@example.com"
 			err := senderTo(t, withStartTLS, f).Send(t.Context(), m)
 			checkFault(t, err, c.never, c.want)
+			if only := c.never && c.command == "RCPT" && !strings.Contains(c.answer, "relay"); errors.Is(err, ErrRecipient) != only {
+				t.Errorf("only the recipient is wrong: %t, %v", !only, err)
+			}
 		})
 	}
 }
@@ -302,7 +306,7 @@ func checkFault(t *testing.T, err error, never bool, want string) {
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("%q is missing in: %v", want, err)
 	}
-	for _, private := range []string{"marked", "secret", "word is", "c2Vj"} {
+	for _, private := range []string{"marked", "secret", "word is", "c2Vj", "other.example.com"} {
 		if strings.Contains(err.Error(), private) {
 			t.Errorf("the fault tells %q: %v", private, err)
 		}
@@ -350,9 +354,9 @@ func TestPasswordIsOnlySentToTheRightServer(t *testing.T) {
 		want          string
 	}{
 		{"no STARTTLS", withStartTLS, &fake{offers: []string{"AUTH PLAIN LOGIN"}}, "offers no encryption"},
-		{"certificate of an unknown maker", withStartTLS, &fake{certificate: unknown, offers: []string{"STARTTLS", "AUTH PLAIN"}}, "certificate"},
-		{"certificate of another server", withStartTLS, &fake{certificate: other, offers: []string{"STARTTLS", "AUTH PLAIN"}}, "certificate"},
-		{"the same from the start", withTLS, &fake{certificate: other, fromStart: true, offers: []string{"AUTH PLAIN"}}, "certificate"},
+		{"certificate of an unknown maker", withStartTLS, &fake{certificate: unknown, offers: []string{"STARTTLS", "AUTH PLAIN"}}, "does not know its maker"},
+		{"certificate of another server", withStartTLS, &fake{certificate: other, offers: []string{"STARTTLS", "AUTH PLAIN"}}, "another name"},
+		{"the same from the start", withTLS, &fake{certificate: other, fromStart: true, offers: []string{"AUTH PLAIN"}}, "another name"},
 		{"plain server behind smtps", withTLS, &fake{offers: []string{"AUTH PLAIN"}}, "write smtp:// instead"},
 		{"no known way", withTLS, &fake{fromStart: true, offers: []string{"AUTH XOAUTH2"}}, "does not offer"},
 	} {

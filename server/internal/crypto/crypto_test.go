@@ -22,7 +22,7 @@ func TestKeysStayTheSame(t *testing.T) {
 		}
 	}
 	seen := map[string]Purpose{}
-	for _, purpose := range []Purpose{DatabaseApp, DatabaseAuth, DatabaseWorker, TokenRefresh, TokenAccess, LinkReset, LinkEmail, LinkInvite} {
+	for _, purpose := range []Purpose{DatabaseApp, DatabaseAuth, DatabaseWorker, TokenRefresh, TokenAccess, LinkReset, LinkEmail, LinkEmailStop, LinkInvite} {
 		password, err := Password(key, purpose)
 		if other, twice := seen[password]; twice || err != nil || len(password) != 43 {
 			t.Errorf("%s: %d characters, same as %q, %v", purpose, len(password), other, err)

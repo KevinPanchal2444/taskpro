@@ -32,6 +32,7 @@ function app.task_before_write(): taskpro_app, taskpro_worker
 function app.user_id(): taskpro_app, taskpro_auth, taskpro_worker
 function app.workspace_id(): taskpro_app, taskpro_auth, taskpro_worker, as the owner
 function app.workspace_sizes(): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function river.river_job_state_in_bitmask(bitmask bit, state river.river_job_state): taskpro_app, taskpro_auth, taskpro_worker
 member taskpro_owner of taskpro_app, may add others
 member taskpro_owner of taskpro_auth, may add others
 member taskpro_owner of taskpro_worker, may add others
@@ -164,6 +165,9 @@ schema public: taskpro_worker usage
 schema river: taskpro_app usage
 schema river: taskpro_auth usage
 schema river: taskpro_worker usage
+sequence river.river_job_id_seq: taskpro_app usage
+sequence river.river_job_id_seq: taskpro_auth usage
+sequence river.river_job_id_seq: taskpro_worker usage
 table auth.api_tokens: no row level security
 table auth.api_tokens: taskpro_auth delete, insert, select, update
 table auth.auth_codes: no row level security
@@ -292,5 +296,18 @@ table public.workspaces: taskpro_app update (deleted_at, members_create_projects
 table public.workspaces: taskpro_auth select
 table public.workspaces: taskpro_auth update (deleted_at)
 table public.workspaces: taskpro_worker delete, insert, select, update
+table river.river_job: no row level security
+table river.river_job: taskpro_app insert (args, created_at, id, kind, max_attempts, metadata, priority, queue, scheduled_at, state, tags, unique_key, unique_states)
+table river.river_job: taskpro_app select
+table river.river_job: taskpro_app update (kind)
+table river.river_job: taskpro_auth insert (args, created_at, id, kind, max_attempts, metadata, priority, queue, scheduled_at, state, tags, unique_key, unique_states)
+table river.river_job: taskpro_auth select
+table river.river_job: taskpro_auth update (kind)
+table river.river_job: taskpro_worker delete, insert, maintain, select, update
+table river.river_leader: no row level security
+table river.river_leader: taskpro_worker delete, insert, select, update
+table river.river_notification: no row level security
+table river.river_queue: no row level security
+table river.river_queue: taskpro_worker delete, insert, select, update
 view public.people: taskpro_app select
 view public.people: taskpro_worker delete, insert, select, update

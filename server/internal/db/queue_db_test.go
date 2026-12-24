@@ -70,6 +70,7 @@ type testJob struct {
 
 func (testJob) Kind() string  { return "test_job" }
 func (testJob) Queue() string { return "slow" }
+func (testJob) Priority() int { return 3 }
 
 func TestQueue(t *testing.T) {
 	d, admin := open(t, "queued")
@@ -86,8 +87,8 @@ func TestQueue(t *testing.T) {
 		if err := in(func(tx *db.Tx) error { return tx.Queue(ctx, testJob{2}) }); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		const jobs = "select coalesce(string_agg(concat_ws(' ', kind, queue, state, args), ', '), 'none') from river.river_job"
-		if got := query[string](t, conn, jobs); got != `test_job slow available {"number": 2}` {
+		const jobs = "select coalesce(string_agg(concat_ws(' ', kind, queue, priority, state, args), ', '), 'none') from river.river_job"
+		if got := query[string](t, conn, jobs); got != `test_job slow 3 available {"number": 2}` {
 			t.Errorf("%s: queued: %s", name, got)
 		}
 		if _, err := conn.Exec(ctx, "delete from river.river_job"); err != nil {
@@ -108,14 +109,21 @@ func TestRightsToTheQueue(t *testing.T) {
 		from unnest(array['taskpro_app', 'taskpro_auth', 'taskpro_worker']) r, pg_class c,
 			unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'trigger', 'references', 'maintain']) p
 		where c.relnamespace = 'river'::regnamespace and c.relkind = 'r' and has_table_privilege(r, c.oid, p) group by r, c.relname)`)
-	want := strings.Join([]string{"taskpro_app river_job: insert select", "taskpro_auth river_job: insert select",
+	want := strings.Join([]string{"taskpro_app river_job: select", "taskpro_auth river_job: select",
 		"taskpro_worker river_job: delete insert maintain select update", "taskpro_worker river_leader: delete insert select update", "taskpro_worker river_queue: delete insert select update"}, "\n")
 	if got != want {
 		t.Errorf("rights to tables:\n%s\nwant:\n%s", got, want)
 	}
-	if got := query[string](t, conn, `select string_agg(distinct r || ' ' || a.attname, ', ' order by r || ' ' || a.attname) from unnest(array['taskpro_app', 'taskpro_auth']) r, pg_attribute a
-		where a.attrelid = 'river.river_job'::regclass and a.attnum > 0 and has_column_privilege(r, a.attrelid, a.attnum, 'update')`); got != "taskpro_app kind, taskpro_auth kind" {
-		t.Errorf("columns that requests may change: %s", got)
+	for right, want := range map[string]string{
+		"update": "kind",
+		"insert": "args created_at id kind max_attempts metadata priority queue scheduled_at state tags unique_key unique_states", // without attempted_at
+	} {
+		for _, role := range []string{"taskpro_app", "taskpro_auth"} {
+			if got := query[string](t, conn, `select string_agg(attname, ' ' order by attname) from pg_attribute where attrelid = 'river.river_job'::regclass
+				and attnum > 0 and has_column_privilege('`+role+`', attrelid, attnum, '`+right+`')`); got != want {
+				t.Errorf("%s may %s the columns %s, want %s", role, right, got, want)
+			}
+		}
 	}
 	if _, err := conn.Exec(t.Context(), "set role taskpro_owner; create table river.later (); reset role"); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -59,10 +60,11 @@ func TestNoForeignTextGetsOut(t *testing.T) {
 		want string // in the error that River stores
 		line string // in the log
 	}{
-		"good":    {t.Context(), func(context.Context) error { return nil }, "", `"level":"INFO"`},
-		"own":     {t.Context(), func(context.Context) error { return fault{text: "known"} }, "known", `"error":"known","final":false`},
-		"final":   {t.Context(), func(context.Context) error { return fault{"known", true} }, "JobCancelError: known", `"final":true`},
-		"foreign": {t.Context(), func(context.Context) error { return marked }, "*errors.errorString", `"level":"WARN"`},
+		"good":       {t.Context(), func(context.Context) error { return nil }, "", `"level":"INFO"`},
+		"own":        {t.Context(), func(context.Context) error { return fault{text: "known"} }, "known", `"error":"known","final":false`},
+		"final":      {t.Context(), func(context.Context) error { return fault{"known", true} }, "JobCancelError: known", `"final":true`},
+		"not needed": {t.Context(), func(context.Context) error { return notNeeded("used") }, "", `"msg":"not needed","job":"send_mail","job_id":7,"attempt":0`},
+		"foreign":    {t.Context(), func(context.Context) error { return marked }, "*errors.errorString", `"level":"WARN"`},
 		"database": {t.Context(), func(context.Context) error {
 			return fmt.Errorf("MARKED: %w", &pgconn.PgError{Code: "23505", Message: "MARKED"})
 		}, "code 23505", "23505"},
@@ -85,4 +87,59 @@ func TestNoForeignTextGetsOut(t *testing.T) {
 			t.Errorf("%s: %v\n%s", name, err, &log)
 		}
 	}
+}
+
+func TestTimes(t *testing.T) {
+	if rescueTime <= jobTime {
+		t.Error("a job that still runs would be started a second time")
+	}
+}
+
+// Requests may take 20 of the 30 seconds that Docker gives. The jobs get theirs at the same time.
+func TestPatienceBeginsWithTheEnd(t *testing.T) {
+	for name, test := range map[string]struct {
+		jobs time.Duration // 0: they never stop
+		want time.Duration
+	}{"quick": {5 * time.Second, 5 * time.Second}, "never": {0, 15 * time.Second}} {
+		for requests := range 21 {
+			synctest.Test(t, func(t *testing.T) {
+				var log strings.Builder
+				ctx, end := context.WithCancel(t.Context())
+				stopped := make(chan struct{})
+				wait := patience(ctx, stopped, slog.New(slog.NewJSONHandler(&log, nil)))
+				time.Sleep(time.Hour) // the server runs
+				start := time.Now()
+				end()
+				if test.jobs != 0 {
+					time.AfterFunc(test.jobs, func() { close(stopped) })
+				}
+				busy := time.Duration(requests) * time.Second
+				time.Sleep(busy)
+				wait()
+				if took := time.Since(start); took != max(busy, test.want) {
+					t.Errorf("%s, requests %v: %v", name, busy, took)
+				}
+				if warned := log.Len() > 0; warned != (test.jobs == 0) {
+					t.Errorf("%s, requests %v: %s", name, busy, &log)
+				}
+			})
+		}
+	}
+}
+
+func TestRiverRepeatsItself(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var out strings.Builder
+		log := slog.New(onlyWarnings{slog.NewJSONHandler(&out, nil), &told{last: map[string]time.Time{}}})
+		for range 150 { // seconds
+			log.Info("daily work")
+			log.Error("no database", "queue", "now")
+			log.Error("no database", "queue", "slow")
+			log.Warn("something else")
+			time.Sleep(time.Second)
+		}
+		if a, b := strings.Count(out.String(), "no database"), strings.Count(out.String(), "something else"); a != 3 || b != 3 || strings.Contains(out.String(), "daily") {
+			t.Errorf("%d and %d lines, want 3 in 150 seconds:\n%s", a, b, &out)
+		}
+	})
 }

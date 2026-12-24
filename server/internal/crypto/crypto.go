@@ -26,6 +26,7 @@ const (
 	TokenAccess    Purpose = "token:access"
 	LinkReset      Purpose = "link:reset"
 	LinkEmail      Purpose = "link:email"
+	LinkEmailStop  Purpose = "link:email-stop" // goes to the old address, which must not be able to confirm the new one
 	LinkInvite     Purpose = "link:invite"
 )
 

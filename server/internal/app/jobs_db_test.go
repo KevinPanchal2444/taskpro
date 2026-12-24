@@ -1,8 +1,12 @@
 package app
 
 import (
+	"bufio"
+	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -62,5 +66,106 @@ func TestRolesAndNoMailServer(t *testing.T) {
 				t.Error(&log)
 			}
 		})
+	}
+}
+
+// A whole server with a mail server: the link leads to this installation, and a stop gives the job back.
+func TestMailAndStop(t *testing.T) {
+	env, owner, admin := emptyDatabase(t, "app_mail")
+	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	texts, silent := make(chan string, 9), make(chan bool, 9)
+	go func() { // the first mail is taken; after that the mail server says nothing
+		for first := true; ; first = false {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			if !first {
+				silent <- true
+				continue
+			}
+			fmt.Fprint(conn, "220 ready\r\n")
+			var text strings.Builder
+			for lines, inside := bufio.NewScanner(conn), false; lines.Scan(); {
+				switch line := lines.Text(); {
+				case line == ".":
+					inside = false
+					texts <- text.String()
+					fmt.Fprint(conn, "250 taken\r\n")
+				case inside:
+					text.WriteString(line + "\n")
+				case line == "DATA":
+					inside = true
+					fmt.Fprint(conn, "354 go on\r\n")
+				default:
+					fmt.Fprint(conn, "250 fine\r\n")
+				}
+			}
+		}
+	}()
+	settings, _, err := Load(append(env, "TASKPRO_SMTP_URL=smtp://"+listener.Addr().String(), "TASKPRO_MAIL_FROM=tasks@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, end := context.WithCancel(t.Context())
+	defer end()
+	parts, err := Open(ctx, settings, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	defer func() {
+		if !closed {
+			parts.Close()
+		}
+	}()
+	database, err := db.Open(t.Context(), settings.DB, []byte(settings.SecretKey.Reveal()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	person, conn := uuid.New(), dbtest.Connect(t, admin)
+	if _, err := conn.Exec(t.Context(), "insert into auth.users (id, email, name) values ($1, 'ann@x.test', 'Ann')", person); err != nil {
+		t.Fatal(err)
+	}
+	queue := func() {
+		if err := database.Auth(t.Context(), func(tx *db.Tx) error { return tx.Queue(t.Context(), mail.Job{Mail: mail.Test, ID: person}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue()
+	select {
+	case text := <-texts:
+		if !strings.Contains(text, "https://tasks.example.com/") {
+			t.Errorf("no link to this installation:\n%s", text)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no mail")
+	}
+	queue()
+	select {
+	case <-silent:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no second mail")
+	}
+	start := time.Now()
+	end()
+	time.Sleep(6 * time.Second) // requests that still run
+	parts.Close()
+	closed = true
+	if took := time.Since(start); took > 13*time.Second {
+		t.Errorf("the 10 seconds of the job began only after the requests: %v", took)
+	}
+	var state string
+	if err := conn.QueryRow(t.Context(), "select state from river.river_job order by id desc limit 1").Scan(&state); err != nil || state != "available" {
+		t.Errorf("after the stop the job is %s, %v", state, err)
 	}
 }

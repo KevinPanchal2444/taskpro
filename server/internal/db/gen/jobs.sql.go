@@ -13,10 +13,16 @@ import (
 )
 
 const mailForInvitation = `-- name: MailForInvitation :one
-select i.email, u.locale, u.name as person, w.name as workspace, coalesce(p.name, '')::text as project, i.expires_at
+select i.email, u.locale, u.name as person, w.name as workspace, coalesce(p.name, '')::text as project, i.expires_at, (case
+    when i.accepted_at is not null then 'used'
+    when i.cancelled_at is not null then 'cancelled'
+    when i.expires_at <= now() then 'ended'
+    when u.deactivated_at is not null or u.deleted_at is not null then 'person gone'
+    when w.deleted_at is not null then 'workspace gone'
+    when p.deleted_at is not null then 'project gone'
+    else '' end)::text as not_needed
 from invitations i join auth.users u on u.id = i.invited_by join workspaces w on w.id = i.workspace_id left join projects p on p.id = i.project_id
-where i.id = $1 and i.accepted_at is null and i.cancelled_at is null and i.expires_at > now()
-  and u.deactivated_at is null and u.deleted_at is null and w.deleted_at is null and p.deleted_at is null
+where i.id = $1
 `
 
 type MailForInvitationRow struct {
@@ -26,6 +32,7 @@ type MailForInvitationRow struct {
 	Workspace string
 	Project   string
 	ExpiresAt pgtype.Timestamptz
+	NotNeeded string
 }
 
 func (q *Queries) MailForInvitation(ctx context.Context, id uuid.UUID) (MailForInvitationRow, error) {
@@ -38,19 +45,25 @@ func (q *Queries) MailForInvitation(ctx context.Context, id uuid.UUID) (MailForI
 		&i.Workspace,
 		&i.Project,
 		&i.ExpiresAt,
+		&i.NotNeeded,
 	)
 	return i, err
 }
 
 const mailForToken = `-- name: MailForToken :one
-select u.email, u.locale, t.new_email, t.expires_at from auth.email_tokens t join auth.users u on u.id = t.user_id
-where t.id = $1 and t.purpose = $2 and t.used_at is null and t.expires_at > now() and u.deactivated_at is null and u.deleted_at is null
-  and u.email is distinct from t.new_email
+select u.email, u.locale, t.new_email, t.expires_at, (case
+    when t.purpose <> $1 then 'other purpose'
+    when t.used_at is not null then 'used'
+    when t.expires_at <= now() then 'ended'
+    when u.deactivated_at is not null or u.deleted_at is not null then 'person gone'
+    when u.email = t.new_email then 'address changed' -- nothing is left to confirm or to stop
+    else '' end)::text as not_needed
+from auth.email_tokens t join auth.users u on u.id = t.user_id where t.id = $2
 `
 
 type MailForTokenParams struct {
-	ID      uuid.UUID
 	Purpose string
+	ID      uuid.UUID
 }
 
 type MailForTokenRow struct {
@@ -58,42 +71,47 @@ type MailForTokenRow struct {
 	Locale    string
 	NewEmail  pgtype.Text
 	ExpiresAt pgtype.Timestamptz
+	NotNeeded string
 }
 
-// With the same address in both places the change is done: nothing is left to confirm or to stop.
+// Each of these queries says in not_needed why nobody needs the mail any more; empty if somebody does. The log shows these words.
 func (q *Queries) MailForToken(ctx context.Context, arg MailForTokenParams) (MailForTokenRow, error) {
-	row := q.db.QueryRow(ctx, mailForToken, arg.ID, arg.Purpose)
+	row := q.db.QueryRow(ctx, mailForToken, arg.Purpose, arg.ID)
 	var i MailForTokenRow
 	err := row.Scan(
 		&i.Email,
 		&i.Locale,
 		&i.NewEmail,
 		&i.ExpiresAt,
+		&i.NotNeeded,
 	)
 	return i, err
 }
 
 const mailForUser = `-- name: MailForUser :one
-select email, locale from auth.users where id = $1 and deactivated_at is null and deleted_at is null
+select email, locale, (case when deactivated_at is not null or deleted_at is not null then 'person gone' else '' end)::text as not_needed
+from auth.users where id = $1
 `
 
 type MailForUserRow struct {
-	Email  string
-	Locale string
+	Email     string
+	Locale    string
+	NotNeeded string
 }
 
 func (q *Queries) MailForUser(ctx context.Context, id uuid.UUID) (MailForUserRow, error) {
 	row := q.db.QueryRow(ctx, mailForUser, id)
 	var i MailForUserRow
-	err := row.Scan(&i.Email, &i.Locale)
+	err := row.Scan(&i.Email, &i.Locale, &i.NotNeeded)
 	return i, err
 }
 
 const mailState = `-- name: MailState :one
-with mails as (select state, finalized_at, errors[cardinality(errors)] as fault from river.river_job where kind = 'send_mail')
+with mails as (select state, finalized_at, coalesce(metadata->>'outcome', '') as outcome, errors[cardinality(errors)] as fault from river.river_job where kind = 'send_mail')
 select count(*) filter (where finalized_at is null) as waiting, count(*) filter (where state in ('cancelled', 'discarded')) as failed,
-  max(finalized_at) filter (where state = 'completed')::timestamptz as last_done, max((fault->>'at')::timestamptz)::timestamptz as last_fault_at,
-  coalesce((array_agg(fault->>'error' order by fault->>'at' desc) filter (where fault is not null))[1], '')::text as last_fault
+  max(finalized_at) filter (where state = 'completed' and outcome = '')::timestamptz as last_done,
+  max((fault->>'at')::timestamptz) filter (where outcome <> 'refused')::timestamptz as last_fault_at,
+  coalesce((array_agg(fault->>'error' order by fault->>'at' desc) filter (where fault is not null and outcome <> 'refused'))[1], '')::text as last_fault
 from mails
 `
 
@@ -105,6 +123,7 @@ type MailStateRow struct {
 	LastFault   string
 }
 
+// The mail server had no part in the end of a job with the outcome 'not needed', and no fault in one with 'refused'.
 func (q *Queries) MailState(ctx context.Context) (MailStateRow, error) {
 	row := q.db.QueryRow(ctx, mailState)
 	var i MailStateRow

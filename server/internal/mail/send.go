@@ -115,17 +115,22 @@ func (s *Sender) Send(ctx context.Context, m Mail) error {
 		return s.fault(ctx, "the sender", err)
 	}
 	if err := c.Rcpt(to.String()); err != nil {
-		return s.final(err, s.fault(ctx, "the recipient", err))
+		never := ErrRecipient
+		var answer *textproto.Error
+		if errors.As(err, &answer) && strings.HasPrefix(enhancedCode.FindString(answer.Msg), "5.7.") {
+			never = ErrNever // "not allowed", such as passing mails on for this sender: it would refuse everybody
+		}
+		return final(never, err, s.fault(ctx, "the recipient", err))
 	}
 	w, err := c.Data()
 	if err != nil {
-		return s.final(err, s.fault(ctx, "the mail", err))
+		return final(ErrNever, err, s.fault(ctx, "the mail", err))
 	}
 	if _, err := w.Write(message); err != nil {
 		return s.fault(ctx, "the mail", err)
 	}
 	if err := w.Close(); err != nil {
-		return s.final(err, s.fault(ctx, "the mail", err))
+		return final(ErrNever, err, s.fault(ctx, "the mail", err))
 	}
 	_ = c.Quit() // the mail is delivered; a fault now must not send it again
 	return nil
@@ -212,7 +217,7 @@ func (s *Sender) fault(ctx context.Context, what string, err error) error {
 		code := strings.TrimSpace(fmt.Sprint(answer.Code, " ", enhancedCode.FindString(answer.Msg)))
 		return fmt.Errorf("%s refuses %s (%s)", s.server, what, code)
 	case errors.As(err, &certificate):
-		return fmt.Errorf("the certificate of %s is not valid: %w", s.server, certificate.Err)
+		return fmt.Errorf("the certificate of %s is not valid: %s", s.server, wrong(certificate.Err))
 	case errors.As(err, &noTLS):
 		return fmt.Errorf("%s does not begin with encryption. If it uses STARTTLS, write smtp:// instead of smtps://", s.server)
 	case errors.Is(ctx.Err(), context.Canceled):
@@ -225,12 +230,28 @@ func (s *Sender) fault(ctx context.Context, what string, err error) error {
 	return fmt.Errorf("%s broke off the connection or gave an answer that is not SMTP", s.server)
 }
 
-// final adds ErrNever if the server refused this recipient or this mail for good. A refused password or sender is
-// different: the administrator can correct the settings, and the waiting mails then go out.
-func (s *Sender) final(err, fault error) error {
+// wrong names the fault of a certificate. Go's own text repeats names from it, and those are the words of a stranger.
+func wrong(err error) string {
+	var maker x509.UnknownAuthorityError
+	var name x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	switch {
+	case errors.As(err, &maker):
+		return "this computer does not know its maker"
+	case errors.As(err, &name):
+		return "it is for another name"
+	case errors.As(err, &invalid) && invalid.Reason == x509.Expired:
+		return "it has expired or does not count yet"
+	}
+	return "it does not follow the rules for certificates"
+}
+
+// final adds never, which is ErrNever or ErrRecipient, if the server refused this recipient or this mail for good. A
+// refused password or sender is different: the administrator can correct the settings, and the waiting mails then go out.
+func final(never, err, fault error) error {
 	var answer *textproto.Error
 	if errors.As(err, &answer) && answer.Code >= 500 {
-		return fmt.Errorf("%w: %w", ErrNever, fault)
+		return fmt.Errorf("%w: %w", never, fault)
 	}
 	return fault
 }

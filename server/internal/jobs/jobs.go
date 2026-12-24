@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -24,7 +25,8 @@ const (
 	rescueTime = jobTime + time.Minute
 	// When the server stops, running jobs may finish for this long. It passes while requests end, so nobody waits longer.
 	finishTime = 10 * time.Second
-	keepFailed = 7 * 24 * time.Hour // for the administrator
+	// For the administrator. Good and bad ends are kept equally long, or an old fault would outlive the success after it.
+	keepEnded = 7 * 24 * time.Hour
 )
 
 // Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
@@ -40,11 +42,12 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, secretKey 
 		JobTimeout:                  jobTime,
 		RescueStuckJobsAfter:        rescueTime,
 		SoftStopTimeout:             finishTime,
-		CancelledJobRetentionPeriod: keepFailed,
-		DiscardedJobRetentionPeriod: keepFailed,
+		CompletedJobRetentionPeriod: keepEnded,
+		CancelledJobRetentionPeriod: keepEnded,
+		DiscardedJobRetentionPeriod: keepEnded,
 		RetryPolicy:                 pauses{},
 		Middleware:                  []rivertype.Middleware{river.WorkerMiddlewareFunc(watch(log))},
-		Logger:                      slog.New(onlyWarnings{log.Handler()}),
+		Logger:                      slog.New(onlyWarnings{log.Handler(), &told{last: map[string]time.Time{}}}),
 	})
 	if err != nil {
 		return nil, err
@@ -54,14 +57,27 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, secretKey 
 		cancel()
 		return nil, err
 	}
+	wait := patience(ctx, client.Stopped(), log)
+	return func() { cancel(); wait() }, nil
+}
+
+// patience returns a function that waits for the jobs. The time begins when ctx ends and not when somebody waits:
+// requests may have used up most of the 30 seconds that Docker gives already.
+func patience(ctx context.Context, stopped <-chan struct{}, log *slog.Logger) (wait func()) {
+	over := make(chan struct{})
+	context.AfterFunc(ctx, func() { time.AfterFunc(finishTime+5*time.Second, func() { close(over) }) })
 	return func() {
-		cancel()
 		select {
-		case <-client.Stopped():
-		case <-time.After(finishTime + 5*time.Second):
+		case <-stopped:
+			return
+		case <-over:
+		}
+		select {
+		case <-stopped: // both, because the requests took long
+		default:
 			log.Warn("not all jobs stopped in time; they run again later")
 		}
-	}, nil
+	}
 }
 
 // pauses replaces River's own times between two tries.
@@ -83,6 +99,11 @@ type fault struct {
 
 func (f fault) Error() string { return f.text }
 
+// notNeeded is a good end without doing anything. Its text is a fixed word for the reason.
+type notNeeded string
+
+func (n notNeeded) Error() string { return string(n) }
+
 // watch gives every try a log line, and lets no foreign text into the log or the table of the queue.
 func watch(log *slog.Logger) func(context.Context, *rivertype.JobRow, func(context.Context) error) error {
 	return func(ctx context.Context, job *rivertype.JobRow, run func(context.Context) error) (err error) {
@@ -95,7 +116,12 @@ func watch(log *slog.Logger) func(context.Context, *rivertype.JobRow, func(conte
 			}
 			line = line.With("duration_ms", float64(time.Since(start).Microseconds())/1000)
 			f, known := errors.AsType[fault](err)
+			reason, unnecessary := errors.AsType[notNeeded](err)
 			switch {
+			case unnecessary:
+				line.Info("not needed", "reason", string(reason))
+				err = nil
+				return
 			case err == nil:
 				line.Info("job")
 				return
@@ -147,9 +173,32 @@ func origin() string {
 	}
 }
 
-// onlyWarnings leaves out what River tells about its daily work. The line of each job comes from watch.
-type onlyWarnings struct{ slog.Handler }
+// onlyWarnings leaves out what River tells about its daily work. The line of each job comes from watch. Without the
+// database River repeats the same few messages all the time, so each passes once a minute.
+type onlyWarnings struct {
+	slog.Handler
+	*told
+}
+
+type told struct {
+	mu   sync.Mutex
+	last map[string]time.Time // River's messages are fixed texts, so these are few
+}
 
 func (h onlyWarnings) Enabled(ctx context.Context, level slog.Level) bool {
 	return level >= slog.LevelWarn && h.Handler.Enabled(ctx, level)
+}
+
+func (h onlyWarnings) Handle(ctx context.Context, record slog.Record) error {
+	h.mu.Lock()
+	last, before := h.last[record.Message]
+	repeated := before && time.Since(last) < time.Minute
+	if !repeated {
+		h.last[record.Message] = time.Now()
+	}
+	h.mu.Unlock()
+	if repeated {
+		return nil
+	}
+	return h.Handler.Handle(ctx, record)
 }

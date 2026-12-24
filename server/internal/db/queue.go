@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ const riverSchema = "river"
 type Job interface {
 	Kind() string
 	Queue() string // now, default or slow
+	Priority() int // inside its queue: 1 runs first, 4 last
 }
 
 // Without a pool this client can only add jobs to a transaction.
@@ -30,12 +32,19 @@ var queue = func() *river.Client[pgx.Tx] {
 // Queue adds a job that runs after the commit, and never if the transaction is taken back. There is no other way to
 // queue one; `go run ./tools/dev check` refuses it.
 func (tx *Tx) Queue(ctx context.Context, job Job) error {
-	_, err := queue.InsertTx(ctx, tx.DBTX.(pgx.Tx), job, &river.InsertOpts{Queue: job.Queue()}) // transaction makes every Tx from one of these
+	_, err := queue.InsertTx(ctx, tx.DBTX.(pgx.Tx), job, &river.InsertOpts{Queue: job.Queue(), Priority: job.Priority()}) // transaction makes every Tx from one of these
 	return err
 }
 
 // Worker makes the client that runs jobs, with the connections of taskpro_worker. Only the package jobs may use it.
 func (d *DB) Worker(config *river.Config) (*river.Client[pgx.Tx], error) {
+	jobs := 0
+	for _, q := range config.Queues {
+		jobs += q.MaxWorkers
+	}
+	if most := int(d.worker.Config().MaxConns); jobs > most {
+		return nil, fmt.Errorf("%d jobs at once need more than the %d connections of taskpro_worker", jobs, most)
+	}
 	config.Schema = riverSchema
 	return river.NewClient(riverpgxv5.New(d.worker), config)
 }

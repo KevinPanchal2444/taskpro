@@ -23,6 +23,9 @@ import (
 // ErrNever marks faults that another try cannot repair. All others are worth trying again.
 var ErrNever = errors.New("this mail cannot be sent")
 
+// ErrRecipient is the part of ErrNever that says nothing about the mail server: only this address is wrong.
+var ErrRecipient = fmt.Errorf("%w to this recipient", ErrNever)
+
 // Kind names a mail. Its words are in texts/, under the same name.
 type Kind string
 
@@ -57,6 +60,14 @@ type Job struct {
 
 func (Job) Kind() string  { return "send_mail" }
 func (Job) Queue() string { return "now" }
+
+// Priority lets a new password overtake thousands of invitations.
+func (j Job) Priority() int {
+	if j.Mail == Invitation || j.Mail == ProjectInvitation {
+		return 2
+	}
+	return 1
+}
 
 type Mail struct {
 	Kind     Kind
@@ -217,7 +228,7 @@ func (s *Sender) build(m Mail) (to *netmail.Address, message []byte, err error) 
 	}
 	to, err = netmail.ParseAddress(m.To)
 	if err != nil || to.Address != m.To {
-		return nil, nil, fmt.Errorf("%w: the recipient's address is not valid", ErrNever)
+		return nil, nil, fmt.Errorf("%w: the address is not valid", ErrRecipient)
 	}
 	r, err := render(m, s.installation)
 	if err != nil {

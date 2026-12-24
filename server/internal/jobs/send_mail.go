@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,9 @@ import (
 
 const triesEnd = 24 * time.Hour // after the job was queued, if the link in the mail does not end sooner
 
+// outcome is the place in the metadata of a job where MailState reads that its end says nothing about the mail server.
+const outcome = "outcome"
+
 // The links that belong to a row of auth.email_tokens. The purpose of the row keeps the two mails about an address apart.
 var tokens = map[mail.Kind]struct {
 	row string
@@ -24,7 +28,7 @@ var tokens = map[mail.Kind]struct {
 }{
 	mail.ResetPassword:   {"reset_password", crypto.LinkReset},
 	mail.ConfirmAddress:  {"change_email", crypto.LinkEmail},
-	mail.AddressChanging: {"stop_email_change", crypto.LinkEmail},
+	mail.AddressChanging: {"stop_email_change", crypto.LinkEmailStop},
 }
 
 // sendMail builds and sends one mail. If the server dies after the mail server took the mail and before that is
@@ -43,13 +47,24 @@ func (w *sendMail) Work(ctx context.Context, job *river.Job[mail.Job]) error {
 	}
 	m, linkEnds, err := w.load(ctx, job.Args)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // used, ended, cancelled or deleted since then: nobody needs this mail any more
+		err = notNeeded("missing")
+	}
+	if reason, ok := errors.AsType[notNeeded](err); ok {
+		if err := river.MetadataSet(ctx, outcome, "not needed"); err != nil {
+			return err
+		}
+		return reason
 	}
 	if err == nil {
 		// An invitation that is sent again is a new mail about the same row, so the number of the job belongs to it.
 		m.ID = fmt.Sprintf("%s.%d", job.Args.ID, job.ID)
 		if err = w.sender.Send(ctx, m); err == nil {
 			return nil
+		}
+		if errors.Is(err, mail.ErrRecipient) {
+			if err := river.MetadataSet(ctx, outcome, "refused"); err != nil {
+				return err
+			}
 		}
 		err = fault{err.Error(), errors.Is(err, mail.ErrNever)} // the sender's errors contain no address and no link
 	}
@@ -71,7 +86,7 @@ func lastTry(now, queued, linkEnds time.Time, attempt int) bool {
 }
 
 // load finds everything for the mail and signs its link. Its transaction ends before anybody talks to the mail server.
-// It returns pgx.ErrNoRows if the mail is not needed any more.
+// It returns notNeeded if the mail is not needed any more, and pgx.ErrNoRows if there is nothing with this id.
 func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnds time.Time, err error) {
 	m.Kind = job.Mail
 	var key crypto.Purpose
@@ -84,16 +99,16 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			if job.Mail == mail.ConfirmAddress {
 				m.To = row.NewEmail.String
 			}
-			return err
+			return needed(row.NotNeeded, err)
 		case mail.Invitation, mail.ProjectInvitation:
 			row, err := tx.MailForInvitation(ctx, job.ID)
 			key, linkEnds, m.To, m.Language = crypto.LinkInvite, row.ExpiresAt.Time, row.Email, row.Locale
 			m.Person, m.Workspace, m.Project = row.Person, row.Workspace, row.Project
-			return err
+			return needed(row.NotNeeded, err)
 		case mail.PasswordStopped, mail.Test:
 			row, err := tx.MailForUser(ctx, job.ID)
 			m.To, m.Language = row.Email, row.Locale
-			return err
+			return needed(row.NotNeeded, err)
 		}
 		return fault{"unknown kind of mail", true}
 	})
@@ -103,23 +118,32 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 	return m, linkEnds, err
 }
 
+func needed(reason string, err error) error {
+	if err == nil && reason != "" {
+		return notNeeded(reason)
+	}
+	return err
+}
+
 // MailState says how sending goes, for the administrator.
 type MailState struct {
 	Server      bool // false: there is no mail server
 	Waiting     int64
-	Failed      int64 // for good, in the last 7 days
-	LastFault   string
+	Failed      int64     // for good, in the last 7 days
+	LastFault   string    // of the mail server or this one, not of a single recipient
 	LastFaultAt time.Time // zero: none in the last 7 days
-	LastDone    time.Time // the newest job without a fault; zero: none in the last 24 hours
+	LastDone    time.Time // the newest mail that went out; zero: none in the last 7 days
 }
 
 // Works tells whether mails go out, as far as the last job shows.
 func (s MailState) Works() bool { return s.Server && !s.LastFaultAt.After(s.LastDone) }
 
+const cancelled = "JobCancelError: " // River writes this before the reason of a job that ends for good
+
 func ReadMailState(ctx context.Context, database *db.DB, sender *mail.Sender) (state MailState, err error) {
 	err = database.Work(ctx, func(tx *db.Tx) error {
 		row, err := tx.MailState(ctx)
-		state = MailState{sender != nil, row.Waiting, row.Failed, row.LastFault, row.LastFaultAt.Time, row.LastDone.Time}
+		state = MailState{sender != nil, row.Waiting, row.Failed, strings.TrimPrefix(row.LastFault, cancelled), row.LastFaultAt.Time, row.LastDone.Time}
 		return err
 	})
 	return state, err

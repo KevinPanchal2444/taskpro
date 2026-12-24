@@ -76,6 +76,18 @@ CREATE FUNCTION app.can(permission text) RETURNS boolean
 ALTER FUNCTION app.can(permission text) OWNER TO taskpro_owner;
 
 --
+-- Name: comment_edited(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.comment_edited() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$ begin new.edited_at := now(); return new; end $$;
+
+
+ALTER FUNCTION app.comment_edited() OWNER TO taskpro_owner;
+
+--
 -- Name: create_project(text, text, text, text, text[]); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -142,6 +154,25 @@ CREATE FUNCTION app.deleted_projects() RETURNS uuid[]
 ALTER FUNCTION app.deleted_projects() OWNER TO taskpro_owner;
 
 --
+-- Name: deletion_time(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.deletion_time() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+  begin
+    if new.deleted_at is not null then new.deleted_at := coalesce(old.deleted_at, now()); end if;
+    if tg_table_name = 'tasks' then
+      new.deleted_by := case when new.deleted_at is null then null when old.deleted_at is null then app.user_id() else old.deleted_by end;
+    end if;
+    return new;
+  end $$;
+
+
+ALTER FUNCTION app.deletion_time() OWNER TO taskpro_owner;
+
+--
 -- Name: fixed_role(text); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -171,6 +202,26 @@ CREATE FUNCTION app.fixed_role(role text) RETURNS text[]
 ALTER FUNCTION app.fixed_role(role text) OWNER TO taskpro_owner;
 
 --
+-- Name: guard_archived(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.guard_archived() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+  declare was jsonb := to_jsonb(old) - 'updated_at'; becomes jsonb := to_jsonb(new) - 'updated_at';
+  begin
+    if current_user <> 'taskpro_app' or new.archived_at is null and was - 'archived_at' = becomes - 'archived_at'
+       or new.deleted_at is distinct from old.deleted_at and was - 'deleted_at' = becomes - 'deleted_at' then
+      return new;
+    end if;
+    raise exception 'an archived project cannot be changed' using errcode = '42501';
+  end $$;
+
+
+ALTER FUNCTION app.guard_archived() OWNER TO taskpro_owner;
+
+--
 -- Name: guard_change(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -185,10 +236,15 @@ CREATE FUNCTION app.guard_change() RETURNS trigger
       allowed := app.can('workspace.delete');
     elsif tg_argv[0] = 'project.delete' then
       allowed := new.id = any (app.projects_with('project.delete', true)) or new.id = any (app.deleted_projects());
+    elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
+      allowed := exists (select 1 from app.project_access() a
+                         where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
+                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions));
     elsif tg_table_name = 'projects' then
       allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else
-      allowed := new.project_id = any (app.projects_with(tg_argv[0]));
+      allowed := new.project_id = any (app.projects_with(tg_argv[0]))
+        and (tg_argv[0] = 'tasks.create' or old.project_id = any (app.projects_with(tg_argv[0])));   -- moved and binned at once
     end if;
     if not allowed then raise exception 'needs %', tg_argv[0] using errcode = '42501'; end if;
     return new;
@@ -212,6 +268,21 @@ CREATE FUNCTION app.is_full_member() RETURNS boolean
 
 
 ALTER FUNCTION app.is_full_member() OWNER TO taskpro_owner;
+
+--
+-- Name: is_member(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.is_member(person uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select exists (select 1 from public.workspace_members m
+                   where m.workspace_id = (select app.workspace_id()) and m.user_id = person and m.removed_at is null)
+  $$;
+
+
+ALTER FUNCTION app.is_member(person uuid) OWNER TO taskpro_owner;
 
 --
 -- Name: join_project(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -379,6 +450,24 @@ CREATE FUNCTION app.my_workspaces() RETURNS uuid[]
 ALTER FUNCTION app.my_workspaces() OWNER TO taskpro_owner;
 
 --
+-- Name: next_event_number(uuid, integer); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.next_event_number(target uuid, how_many integer) RETURNS bigint
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+  declare last_number bigint;
+  begin
+    if current_user = 'taskpro_app' then return app.take_event_numbers(target, how_many); end if;
+    update public.workspace_counters set last_seq = last_seq + how_many where workspace_id = target returning last_seq into strict last_number;
+    return last_number;
+  end $$;
+
+
+ALTER FUNCTION app.next_event_number(target uuid, how_many integer) OWNER TO taskpro_owner;
+
+--
 -- Name: notification_workspace(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -489,6 +578,27 @@ CREATE FUNCTION app.replace_webhook_secret(target uuid, new_secret bytea) RETURN
 ALTER FUNCTION app.replace_webhook_secret(target uuid, new_secret bytea) OWNER TO taskpro_owner;
 
 --
+-- Name: role_after_change(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.role_after_change() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  begin
+    update public.invitations i set cancelled_at = now()
+      where i.workspace_id = new.workspace_id and i.accepted_at is null and i.cancelled_at is null
+        and (exists (select 1 from public.workspace_members m
+                     where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.role_id = new.id)
+             or exists (select 1 from public.project_members pm
+                        where pm.project_id = i.project_id and pm.user_id = i.invited_by and pm.role_id = new.id));
+    return null;
+  end $$;
+
+
+ALTER FUNCTION app.role_after_change() OWNER TO taskpro_owner;
+
+--
 -- Name: search_tasks(tsquery, integer, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -525,6 +635,29 @@ CREATE FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project 
 ALTER FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) OWNER TO taskpro_owner;
 
 --
+-- Name: take_event_numbers(uuid, integer); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.take_event_numbers(target uuid, how_many integer) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  declare last_number bigint;
+  begin
+    if how_many between 1 and 1000 then
+      update public.workspace_counters set last_seq = last_seq + how_many
+        where workspace_id = target and workspace_id = (select app.workspace_id()) returning last_seq into last_number;
+    end if;
+    if last_number is null then
+      raise exception 'not allowed to add events here' using errcode = '42501';
+    end if;
+    return last_number;
+  end $$;
+
+
+ALTER FUNCTION app.take_event_numbers(target uuid, how_many integer) OWNER TO taskpro_owner;
+
+--
 -- Name: take_task_numbers(uuid, integer); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -534,7 +667,7 @@ CREATE FUNCTION app.take_task_numbers(target uuid, how_many integer) RETURNS int
     AS $$
   declare first_number int;
   begin
-    if how_many < 1 or not (target = any (app.projects_with('tasks.create'))) then
+    if how_many not between 1 and 1000 or not (target = any (app.projects_with('tasks.create'))) then
       raise exception 'not allowed to add tasks here' using errcode = '42501';
     end if;
     update public.projects set next_number = next_number + how_many
@@ -998,10 +1131,10 @@ CREATE TABLE public.exports (
     user_id uuid NOT NULL,
     kind text NOT NULL,
     project_id uuid,
-    state text NOT NULL,
+    state text DEFAULT 'waiting'::text NOT NULL,
     storage_key text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '7 days'::interval) NOT NULL,
     CONSTRAINT exports_kind_check CHECK ((kind = ANY (ARRAY['project'::text, 'workspace'::text, 'audit'::text, 'personal'::text]))),
     CONSTRAINT exports_state_check CHECK ((state = ANY (ARRAY['waiting'::text, 'running'::text, 'finished'::text, 'failed'::text])))
 );
@@ -1110,7 +1243,7 @@ CREATE TABLE public.imports (
     id uuid DEFAULT uuidv7() NOT NULL,
     workspace_id uuid NOT NULL,
     source text NOT NULL,
-    state text NOT NULL,
+    state text DEFAULT 'draft'::text NOT NULL,
     options jsonb DEFAULT '{}'::jsonb NOT NULL,
     mapping jsonb DEFAULT '{}'::jsonb NOT NULL,
     credentials_sealed bytea,
@@ -2646,10 +2779,52 @@ CREATE INDEX river_notification_topic_id_idx ON river.river_notification USING b
 
 
 --
+-- Name: comments comment_edited; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER comment_edited BEFORE UPDATE ON public.comments FOR EACH ROW WHEN ((new.body IS DISTINCT FROM old.body)) EXECUTE FUNCTION app.comment_edited();
+
+
+--
+-- Name: files deletion_time; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER deletion_time BEFORE UPDATE ON public.files FOR EACH ROW WHEN ((new.deleted_at IS DISTINCT FROM old.deleted_at)) EXECUTE FUNCTION app.deletion_time();
+
+
+--
+-- Name: projects deletion_time; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER deletion_time BEFORE UPDATE ON public.projects FOR EACH ROW WHEN ((new.deleted_at IS DISTINCT FROM old.deleted_at)) EXECUTE FUNCTION app.deletion_time();
+
+
+--
+-- Name: tasks deletion_time; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER deletion_time BEFORE UPDATE ON public.tasks FOR EACH ROW WHEN (((new.deleted_at IS DISTINCT FROM old.deleted_at) OR (new.deleted_by IS DISTINCT FROM old.deleted_by))) EXECUTE FUNCTION app.deletion_time();
+
+
+--
+-- Name: workspaces deletion_time; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER deletion_time BEFORE UPDATE ON public.workspaces FOR EACH ROW WHEN ((new.deleted_at IS DISTINCT FROM old.deleted_at)) EXECUTE FUNCTION app.deletion_time();
+
+
+--
 -- Name: projects guard_access; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
 CREATE TRIGGER guard_access BEFORE UPDATE ON public.projects FOR EACH ROW WHEN (((new.visibility IS DISTINCT FROM old.visibility) OR (new.default_role IS DISTINCT FROM old.default_role))) EXECUTE FUNCTION app.guard_change('project.members');
+
+
+--
+-- Name: projects guard_archived; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER guard_archived BEFORE UPDATE ON public.projects FOR EACH ROW WHEN ((old.archived_at IS NOT NULL)) EXECUTE FUNCTION app.guard_archived();
 
 
 --
@@ -2699,6 +2874,13 @@ CREATE TRIGGER member_after_change AFTER UPDATE ON public.workspace_members FOR 
 --
 
 CREATE TRIGGER project_member_after_change AFTER DELETE OR UPDATE ON public.project_members FOR EACH ROW EXECUTE FUNCTION app.project_member_after_change();
+
+
+--
+-- Name: roles role_after_change; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER role_after_change AFTER UPDATE ON public.roles FOR EACH ROW WHEN ((NOT (old.permissions <@ new.permissions))) EXECUTE FUNCTION app.role_after_change();
 
 
 --
@@ -3382,7 +3564,7 @@ CREATE POLICY app_add ON public.custom_fields FOR INSERT TO taskpro_app WITH CHE
 -- Name: events app_add; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_add ON public.events FOR INSERT TO taskpro_app WITH CHECK (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (actor_id = ( SELECT app.user_id() AS user_id))));
+CREATE POLICY app_add ON public.events FOR INSERT TO taskpro_app WITH CHECK (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (actor_id = ( SELECT app.user_id() AS user_id)) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.deleted_projects() AS deleted_projects)::uuid[])))));
 
 
 --
@@ -3417,7 +3599,7 @@ CREATE POLICY app_add ON public.project_fields FOR INSERT TO taskpro_app WITH CH
 -- Name: project_members app_add; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_add ON public.project_members FOR INSERT TO taskpro_app WITH CHECK (app.may_give_in(project_id, role, role_id));
+CREATE POLICY app_add ON public.project_members FOR INSERT TO taskpro_app WITH CHECK ((app.may_give_in(project_id, role, role_id) AND app.is_member(user_id)));
 
 
 --
@@ -3459,7 +3641,7 @@ CREATE POLICY app_add ON public.task_types FOR INSERT TO taskpro_app WITH CHECK 
 -- Name: task_watchers app_add; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_add ON public.task_watchers FOR INSERT TO taskpro_app WITH CHECK (((project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR ((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])))));
+CREATE POLICY app_add ON public.task_watchers FOR INSERT TO taskpro_app WITH CHECK (((project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR ((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])))));
 
 
 --
@@ -3467,6 +3649,20 @@ CREATE POLICY app_add ON public.task_watchers FOR INSERT TO taskpro_app WITH CHE
 --
 
 CREATE POLICY app_add ON public.tasks FOR INSERT TO taskpro_app WITH CHECK (((created_by = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[]))));
+
+
+--
+-- Name: imports app_author; Type: POLICY; Schema: public; Owner: taskpro_owner
+--
+
+CREATE POLICY app_author ON public.imports AS RESTRICTIVE FOR INSERT TO taskpro_app WITH CHECK ((created_by = ( SELECT app.user_id() AS user_id)));
+
+
+--
+-- Name: webhooks app_author; Type: POLICY; Schema: public; Owner: taskpro_owner
+--
+
+CREATE POLICY app_author ON public.webhooks AS RESTRICTIVE FOR INSERT TO taskpro_app WITH CHECK ((created_by = ( SELECT app.user_id() AS user_id)));
 
 
 --
@@ -3550,7 +3746,7 @@ CREATE POLICY app_change ON public.task_types FOR UPDATE TO taskpro_app USING ((
 -- Name: task_watchers app_change; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_change ON public.task_watchers FOR UPDATE TO taskpro_app USING ((user_id = ( SELECT app.user_id() AS user_id)));
+CREATE POLICY app_change ON public.task_watchers FOR UPDATE TO taskpro_app USING (((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[]))));
 
 
 --
@@ -3605,7 +3801,7 @@ CREATE POLICY app_own ON public.notification_settings TO taskpro_app USING (((wo
 -- Name: views app_own; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_own ON public.views TO taskpro_app USING (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can))) WITH CHECK (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])))));
+CREATE POLICY app_own ON public.views TO taskpro_app USING (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can))) WITH CHECK (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])))));
 
 
 --
@@ -3770,6 +3966,13 @@ CREATE POLICY app_read ON public.webhook_deliveries FOR SELECT TO taskpro_app US
 
 
 --
+-- Name: workspace_counters app_read; Type: POLICY; Schema: public; Owner: taskpro_owner
+--
+
+CREATE POLICY app_read ON public.workspace_counters FOR SELECT TO taskpro_app USING ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)));
+
+
+--
 -- Name: workspace_members app_read; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
@@ -3808,7 +4011,7 @@ CREATE POLICY app_remove ON public.project_fields FOR DELETE TO taskpro_app USIN
 -- Name: project_members app_remove; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_remove ON public.project_members FOR DELETE TO taskpro_app USING (((user_id = ( SELECT app.user_id() AS user_id)) OR app.may_give_in(project_id, role, role_id)));
+CREATE POLICY app_remove ON public.project_members FOR DELETE TO taskpro_app USING ((((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))) OR app.may_give_in(project_id, role, role_id)));
 
 
 --
@@ -3829,7 +4032,7 @@ CREATE POLICY app_remove ON public.task_labels FOR DELETE TO taskpro_app USING (
 -- Name: task_links app_remove; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_remove ON public.task_links FOR DELETE TO taskpro_app USING (((from_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR (to_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[]))));
+CREATE POLICY app_remove ON public.task_links FOR DELETE TO taskpro_app USING (((from_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND (to_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND ((from_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR (to_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])))));
 
 
 --
@@ -3867,13 +4070,6 @@ CASE
     WHEN (project_id IS NULL) THEN ( SELECT app.can('webhooks.manage'::text) AS can)
     ELSE (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
 END));
-
-
---
--- Name: workspace_counters app_use; Type: POLICY; Schema: public; Owner: taskpro_owner
---
-
-CREATE POLICY app_use ON public.workspace_counters TO taskpro_app USING ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)));
 
 
 --
@@ -4382,6 +4578,15 @@ GRANT ALL ON FUNCTION app.can(permission text) TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION comment_edited(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.comment_edited() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.comment_edited() TO taskpro_app;
+GRANT ALL ON FUNCTION app.comment_edited() TO taskpro_worker;
+
+
+--
 -- Name: FUNCTION create_project(new_key text, new_name text, new_visibility text, new_default_role text, status_names text[]); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -4410,12 +4615,30 @@ GRANT ALL ON FUNCTION app.deleted_projects() TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION deletion_time(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.deletion_time() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.deletion_time() TO taskpro_app;
+GRANT ALL ON FUNCTION app.deletion_time() TO taskpro_worker;
+
+
+--
 -- Name: FUNCTION fixed_role(role text); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
 REVOKE ALL ON FUNCTION app.fixed_role(role text) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.fixed_role(role text) TO taskpro_app;
 GRANT ALL ON FUNCTION app.fixed_role(role text) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION guard_archived(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.guard_archived() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.guard_archived() TO taskpro_app;
+GRANT ALL ON FUNCTION app.guard_archived() TO taskpro_worker;
 
 
 --
@@ -4434,6 +4657,15 @@ GRANT ALL ON FUNCTION app.guard_change() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.is_full_member() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.is_full_member() TO taskpro_app;
 GRANT ALL ON FUNCTION app.is_full_member() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION is_member(person uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.is_member(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.is_member(person uuid) TO taskpro_app;
+GRANT ALL ON FUNCTION app.is_member(person uuid) TO taskpro_worker;
 
 
 --
@@ -4509,6 +4741,16 @@ GRANT ALL ON FUNCTION app.my_workspaces() TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION next_event_number(target uuid, how_many integer); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_app;
+GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_worker;
+GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_auth;
+
+
+--
 -- Name: FUNCTION notification_workspace(target uuid); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -4563,12 +4805,30 @@ GRANT ALL ON FUNCTION app.replace_webhook_secret(target uuid, new_secret bytea) 
 
 
 --
+-- Name: FUNCTION role_after_change(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.role_after_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.role_after_change() TO taskpro_app;
+GRANT ALL ON FUNCTION app.role_after_change() TO taskpro_worker;
+
+
+--
 -- Name: FUNCTION search_tasks(wanted tsquery, max_rows integer, only_project uuid); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
 REVOKE ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION take_event_numbers(target uuid, how_many integer); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.take_event_numbers(target uuid, how_many integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.take_event_numbers(target uuid, how_many integer) TO taskpro_app;
+GRANT ALL ON FUNCTION app.take_event_numbers(target uuid, how_many integer) TO taskpro_worker;
 
 
 --
@@ -4820,8 +5080,50 @@ GRANT SELECT(deleted_at) ON TABLE auth.users TO taskpro_worker;
 -- Name: TABLE comments; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.comments TO taskpro_app;
+GRANT SELECT,DELETE ON TABLE public.comments TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.comments TO taskpro_worker;
+
+
+--
+-- Name: COLUMN comments.id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(id) ON TABLE public.comments TO taskpro_app;
+
+
+--
+-- Name: COLUMN comments.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(workspace_id) ON TABLE public.comments TO taskpro_app;
+
+
+--
+-- Name: COLUMN comments.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(project_id) ON TABLE public.comments TO taskpro_app;
+
+
+--
+-- Name: COLUMN comments.task_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(task_id) ON TABLE public.comments TO taskpro_app;
+
+
+--
+-- Name: COLUMN comments.author_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(author_id) ON TABLE public.comments TO taskpro_app;
+
+
+--
+-- Name: COLUMN comments.body; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(body),UPDATE(body) ON TABLE public.comments TO taskpro_app;
 
 
 --
@@ -4836,15 +5138,120 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.custom_fields TO taskpro_worke
 -- Name: TABLE events; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT ON TABLE public.events TO taskpro_app;
 GRANT INSERT ON TABLE public.events TO taskpro_auth;
 GRANT SELECT,INSERT,DELETE ON TABLE public.events TO taskpro_worker;
+
+
+--
+-- Name: COLUMN events.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(workspace_id),INSERT(workspace_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.seq; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(seq),INSERT(seq) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.created_at; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(created_at) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.kind; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(kind),INSERT(kind) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.audience; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(audience),INSERT(audience) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.is_audit; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(is_audit),INSERT(is_audit) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(project_id),INSERT(project_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.task_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(task_id),INSERT(task_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.person_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(person_id),INSERT(person_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.actor_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(actor_id),INSERT(actor_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.via; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(via),INSERT(via) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.subject_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(subject_id),INSERT(subject_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.subject_version; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(subject_version),INSERT(subject_version) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.data; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(data),INSERT(data) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.request_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(request_id),INSERT(request_id) ON TABLE public.events TO taskpro_app;
 
 
 --
 -- Name: COLUMN events.ip; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
+GRANT INSERT(ip) ON TABLE public.events TO taskpro_app;
 GRANT UPDATE(ip) ON TABLE public.events TO taskpro_worker;
 
 
@@ -4852,37 +5259,135 @@ GRANT UPDATE(ip) ON TABLE public.events TO taskpro_worker;
 -- Name: TABLE exports; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT ON TABLE public.exports TO taskpro_app;
+GRANT SELECT ON TABLE public.exports TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exports TO taskpro_worker;
+
+
+--
+-- Name: COLUMN exports.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(workspace_id) ON TABLE public.exports TO taskpro_app;
+
+
+--
+-- Name: COLUMN exports.user_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(user_id) ON TABLE public.exports TO taskpro_app;
+
+
+--
+-- Name: COLUMN exports.kind; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(kind) ON TABLE public.exports TO taskpro_app;
+
+
+--
+-- Name: COLUMN exports.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(project_id) ON TABLE public.exports TO taskpro_app;
 
 
 --
 -- Name: TABLE files; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT ON TABLE public.files TO taskpro_app;
+GRANT SELECT ON TABLE public.files TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.files TO taskpro_worker;
+
+
+--
+-- Name: COLUMN files.id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(id) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(workspace_id) ON TABLE public.files TO taskpro_app;
 
 
 --
 -- Name: COLUMN files.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(project_id) ON TABLE public.files TO taskpro_app;
+GRANT INSERT(project_id),UPDATE(project_id) ON TABLE public.files TO taskpro_app;
 
 
 --
 -- Name: COLUMN files.task_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(task_id) ON TABLE public.files TO taskpro_app;
+GRANT INSERT(task_id),UPDATE(task_id) ON TABLE public.files TO taskpro_app;
 
 
 --
 -- Name: COLUMN files.comment_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(comment_id) ON TABLE public.files TO taskpro_app;
+GRANT INSERT(comment_id),UPDATE(comment_id) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.uploaded_by; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(uploaded_by) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.name; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(name) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.content_type; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(content_type) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.size_bytes; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(size_bytes) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.sha256; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(sha256) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.storage_key; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(storage_key) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.width; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(width) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.height; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(height) ON TABLE public.files TO taskpro_app;
 
 
 --
@@ -4919,7 +5424,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.import_items TO taskpro_worker
 -- Name: TABLE imports; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT INSERT ON TABLE public.imports TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.imports TO taskpro_worker;
 
 
@@ -4934,14 +5438,14 @@ GRANT SELECT(id) ON TABLE public.imports TO taskpro_app;
 -- Name: COLUMN imports.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(workspace_id) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(workspace_id),INSERT(workspace_id) ON TABLE public.imports TO taskpro_app;
 
 
 --
 -- Name: COLUMN imports.source; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(source) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(source),INSERT(source) ON TABLE public.imports TO taskpro_app;
 
 
 --
@@ -4955,21 +5459,21 @@ GRANT SELECT(state),UPDATE(state) ON TABLE public.imports TO taskpro_app;
 -- Name: COLUMN imports.options; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(options),UPDATE(options) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(options),INSERT(options),UPDATE(options) ON TABLE public.imports TO taskpro_app;
 
 
 --
 -- Name: COLUMN imports.mapping; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(mapping),UPDATE(mapping) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(mapping),INSERT(mapping),UPDATE(mapping) ON TABLE public.imports TO taskpro_app;
 
 
 --
 -- Name: COLUMN imports.credentials_sealed; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(credentials_sealed) ON TABLE public.imports TO taskpro_app;
+GRANT INSERT(credentials_sealed),UPDATE(credentials_sealed) ON TABLE public.imports TO taskpro_app;
 
 
 --
@@ -4997,7 +5501,7 @@ GRANT SELECT(failed) ON TABLE public.imports TO taskpro_app;
 -- Name: COLUMN imports.created_by; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(created_by) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(created_by),INSERT(created_by) ON TABLE public.imports TO taskpro_app;
 
 
 --
@@ -5125,9 +5629,23 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.project_fields TO taskpro_work
 -- Name: TABLE project_members; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.project_members TO taskpro_app;
+GRANT SELECT,INSERT,DELETE ON TABLE public.project_members TO taskpro_app;
 GRANT INSERT ON TABLE public.project_members TO taskpro_auth;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.project_members TO taskpro_worker;
+
+
+--
+-- Name: COLUMN project_members.role; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT UPDATE(role) ON TABLE public.project_members TO taskpro_app;
+
+
+--
+-- Name: COLUMN project_members.role_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT UPDATE(role_id) ON TABLE public.project_members TO taskpro_app;
 
 
 --
@@ -5256,99 +5774,120 @@ GRANT UPDATE(stopped) ON TABLE public.task_watchers TO taskpro_app;
 -- Name: TABLE tasks; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT ON TABLE public.tasks TO taskpro_app;
+GRANT SELECT ON TABLE public.tasks TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tasks TO taskpro_worker;
+
+
+--
+-- Name: COLUMN tasks.id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(id) ON TABLE public.tasks TO taskpro_app;
+
+
+--
+-- Name: COLUMN tasks.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(workspace_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(project_id) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(project_id),UPDATE(project_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.number; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(number) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(number),UPDATE(number) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.type_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(type_id) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(type_id),UPDATE(type_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.status_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(status_id) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(status_id),UPDATE(status_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.parent_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(parent_id) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(parent_id),UPDATE(parent_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.title; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(title) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(title),UPDATE(title) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.description; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(description) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(description),UPDATE(description) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.priority; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(priority) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(priority),UPDATE(priority) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.assignee_id; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(assignee_id) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(assignee_id),UPDATE(assignee_id) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.start_date; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(start_date) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(start_date),UPDATE(start_date) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.due_date; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(due_date) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(due_date),UPDATE(due_date) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.rank; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(rank) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(rank),UPDATE(rank) ON TABLE public.tasks TO taskpro_app;
 
 
 --
 -- Name: COLUMN tasks.custom; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT UPDATE(custom) ON TABLE public.tasks TO taskpro_app;
+GRANT INSERT(custom),UPDATE(custom) ON TABLE public.tasks TO taskpro_app;
+
+
+--
+-- Name: COLUMN tasks.created_by; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(created_by) ON TABLE public.tasks TO taskpro_app;
 
 
 --
@@ -5484,7 +6023,7 @@ GRANT SELECT(updated_at),UPDATE(updated_at) ON TABLE public.webhooks TO taskpro_
 -- Name: TABLE workspace_counters; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT,UPDATE ON TABLE public.workspace_counters TO taskpro_app;
+GRANT SELECT ON TABLE public.workspace_counters TO taskpro_app;
 GRANT SELECT,UPDATE ON TABLE public.workspace_counters TO taskpro_auth;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.workspace_counters TO taskpro_worker;
 
@@ -5545,17 +6084,113 @@ GRANT UPDATE(deleted_at) ON TABLE public.workspaces TO taskpro_auth;
 -- Name: TABLE river_job; Type: ACL; Schema: river; Owner: taskpro_owner
 --
 
-GRANT SELECT,INSERT ON TABLE river.river_job TO taskpro_app;
-GRANT SELECT,INSERT ON TABLE river.river_job TO taskpro_auth;
+GRANT SELECT ON TABLE river.river_job TO taskpro_app;
+GRANT SELECT ON TABLE river.river_job TO taskpro_auth;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE river.river_job TO taskpro_worker;
+
+
+--
+-- Name: COLUMN river_job.id; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(id) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(id) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.state; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(state) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(state) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.max_attempts; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(max_attempts) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(max_attempts) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.created_at; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(created_at) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(created_at) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.scheduled_at; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(scheduled_at) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(scheduled_at) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.priority; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(priority) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(priority) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.args; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(args) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(args) ON TABLE river.river_job TO taskpro_auth;
 
 
 --
 -- Name: COLUMN river_job.kind; Type: ACL; Schema: river; Owner: taskpro_owner
 --
 
-GRANT UPDATE(kind) ON TABLE river.river_job TO taskpro_app;
-GRANT UPDATE(kind) ON TABLE river.river_job TO taskpro_auth;
+GRANT INSERT(kind),UPDATE(kind) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(kind),UPDATE(kind) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.metadata; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(metadata) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(metadata) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.queue; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(queue) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(queue) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.tags; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(tags) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(tags) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.unique_key; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(unique_key) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(unique_key) ON TABLE river.river_job TO taskpro_auth;
+
+
+--
+-- Name: COLUMN river_job.unique_states; Type: ACL; Schema: river; Owner: taskpro_owner
+--
+
+GRANT INSERT(unique_states) ON TABLE river.river_job TO taskpro_app;
+GRANT INSERT(unique_states) ON TABLE river.river_job TO taskpro_auth;
 
 
 --
