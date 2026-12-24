@@ -1,0 +1,9 @@
+POST /v1/projects/test-project/messages:send HTTP/1.1
+Host: fcm.googleapis.com
+Accept-Encoding: gzip
+Authorization: Bearer test-access
+Content-Length: 146
+Content-Type: application/json
+User-Agent: taskpro-relay
+
+{"message":{"token":"test-device","data":{"notification_id":"0198f3a0-7c1e-7b52-9d4e-3f6a5b8c7d10"},"android":{"priority":"HIGH","ttl":"86400s"}}}

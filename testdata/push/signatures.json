@@ -1,0 +1,28 @@
+{
+  "note": "Samples for the signature of a request to the relay. The private key was made for this file only, protects nothing and is worthless. Never use it anywhere else.",
+  "private_seed": "xpjz6anANUUfS3E_niA6Q2FZt_5cvORlVPon5Q1aG-Q",
+  "public_key": "7nYJKFOzH5W7JDmoxdekvi65LYBawhqd0IFccE0CFeY",
+  "samples": [
+    {
+      "name": "one message",
+      "time": "1798070400",
+      "body": "{\"messages\":[{\"handle\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"notification\":\"0198f3a0-7c1e-7b52-9d4e-3f6a5b8c7d10\"}]}",
+      "signed_text": "taskpro-push-v1\n1798070400\nIY3D10LWkeFfEPd2rZZ-KmH9DOhyWZlVE8K7N0Q4hIE",
+      "signature": "tlyjjkRTlqyE8sFFM9MA5b1BDsqb_GP6BvELcDrVuMii6MNwnkY3KrHgz0IFk-SylDJ7_aEl0EMT1VX40fkOAw"
+    },
+    {
+      "name": "the bytes count, not the meaning: spaces, a line break and a letter outside ASCII",
+      "time": "1798070401",
+      "body": "{ \"messages\": [] ,\n \"note\": \"ä\" }",
+      "signed_text": "taskpro-push-v1\n1798070401\nbqL4kjpYXKliBalvahFXcNhuJIrrW-46GoIMan3I89U",
+      "signature": "1cIVYJveTAvOMRXkJpri8I0AFituT63nzrsFUc9G-ROnRU-ZCEjk1yFza-VoJlbhc9qn5MnknlMQYma2Dd1fCQ"
+    },
+    {
+      "name": "an empty body",
+      "time": "1798070402",
+      "body": "",
+      "signed_text": "taskpro-push-v1\n1798070402\n47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
+      "signature": "Zk5RkzLY5h9TKu35o1fmm3yo8cEMOnBJPoOjwO8isAW0Mh3tePAqI3ky5Z3qHMFUmG9bUnC1H_06O3sJwu8NAQ"
+    }
+  ]
+}
