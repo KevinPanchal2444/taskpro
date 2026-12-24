@@ -11,15 +11,32 @@ import (
 	"uuid"
 )
 
+// headers go with every answer. Pages of the web app replace the policy with one that has a random value for styles.
+var headers = map[string]string{
+	"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; " +
+		"connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+	"Strict-Transport-Security":    "max-age=31536000",
+	"X-Content-Type-Options":       "nosniff",
+	"Referrer-Policy":              "same-origin",
+	"Cross-Origin-Opener-Policy":   "same-origin",
+	"Cross-Origin-Resource-Policy": "same-origin",
+	"Permissions-Policy":           "camera=(), microphone=(), geolocation=()",
+	"Cache-Control":                "no-store",
+}
+
 type answerKey struct{}
 
 // answer notes what a handler sends, for the log line of the request.
 type answer struct {
 	http.ResponseWriter
-	log    *slog.Logger
-	id     string
-	status int // 0: nothing sent yet
+	log     *slog.Logger
+	r       *http.Request
+	id      string
+	status  int // 0: nothing sent yet
+	session Session
 }
+
+func answerOf(ctx context.Context) *answer { return ctx.Value(answerKey{}).(*answer) }
 
 func (a *answer) WriteHeader(status int) {
 	a.ResponseWriter.WriteHeader(status)
@@ -54,14 +71,19 @@ func (a *answer) begin() {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	// An id sent by the client is ignored: it could be anything, also another request's id.
-	a := &answer{ResponseWriter: w, log: s.log, id: uuid.NewV7().String()}
+	a := &answer{ResponseWriter: w, log: s.Log, id: uuid.NewV7().String()}
 	r = r.WithContext(context.WithValue(r.Context(), answerKey{}, a))
+	a.r = r
+	for name, value := range headers {
+		w.Header().Set(name, value)
+	}
+	w.Header().Set("Taskpro-Request-Id", a.id)
 	defer func() {
 		thrown := recover()
 		if thrown != nil && thrown != http.ErrAbortHandler {
-			s.log.Error("panic", "request_id", a.id, "route", r.Pattern, "cause", cause(thrown), "origin", origin())
+			s.Log.Error("panic", "request_id", a.id, "route", r.Pattern, "cause", cause(thrown), "origin", origin())
 			if a.status == 0 {
-				writeFault(a, a.id, Fault{Code: Internal})
+				newProblem(Fault{Code: Internal}, a.id).write(a)
 				thrown = nil
 			}
 		}
@@ -69,7 +91,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.begin() // net/http sends 200 for a handler that wrote nothing
 		}
 		// The pattern and never the path, method or query: they can contain ids and mailed links.
-		s.log.Info("request", "request_id", a.id, "route", r.Pattern, "status", a.status,
+		s.Log.Info("request", "request_id", a.id, "route", r.Pattern, "status", a.status,
 			"duration_ms", float64(time.Since(start).Microseconds())/1000, "aborted", thrown != nil)
 		if thrown != nil {
 			panic(http.ErrAbortHandler) // net/http cuts the connection and logs nothing
@@ -78,6 +100,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
 		// For this method the mux takes the path as the pattern, and the path does not belong in the log.
 		Fail(a, r, Fault{Code: NotFound})
+		return
+	}
+	if s.origins.Check(r) != nil {
+		Fail(a, r, Fault{Code: Forbidden})
 		return
 	}
 	s.mux.ServeHTTP(a, r)

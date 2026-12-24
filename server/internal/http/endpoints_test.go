@@ -51,7 +51,7 @@ func TestOnlyHandleRegistersEndpoints(t *testing.T) {
 	}
 	const file = "internal/http/server.go: "
 	if want := []string{
-		file + "s := &Server{log, http.NewServeMux(), checks, map[string][]access.Permission{}}",
+		file + "s := &Server{Parts: parts, mux: http.NewServeMux(), endpoints: map[string][]access.Permission{},",
 		file + `s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else`,
 		file + "s.mux.HandleFunc(pattern, handler)",
 	}; !slices.Equal(found, want) {

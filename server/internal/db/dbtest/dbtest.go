@@ -2,6 +2,7 @@
 package dbtest
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io/fs"
@@ -110,6 +111,24 @@ func (s *Server) New(t *testing.T, name string, migrations fs.FS) string {
 		t.Fatalf("migrate %s: %v", name, err)
 	}
 	return s.url("postgres", name)
+}
+
+// Key is the secret key of the installations in tests.
+var Key = bytes.Repeat([]byte{7}, 32)
+
+// Open makes an empty database and opens it as the server does. It also returns the address for the superuser.
+func Open(t *testing.T, name string) (d *db.DB, admin string) {
+	t.Helper()
+	admin = New(t, name, db.Migrations())
+	if err := db.SetPasswords(t.Context(), shared.url("taskpro_owner", name), Key); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(t.Context(), fmt.Sprintf("postgres://%s/%s?sslmode=disable", shared.address, name), Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	return d, admin
 }
 
 // Connect opens a connection that is closed when the test ends.

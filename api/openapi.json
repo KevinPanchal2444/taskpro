@@ -1,0 +1,160 @@
+{
+  "components": {
+    "schemas": {
+      "AboutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "What the administrator calls this server",
+            "type": "string"
+          },
+          "oldest_app": {
+            "description": "The oldest version of the apps that this server supports",
+            "type": "string"
+          },
+          "sign_in": {
+            "description": "The ways to sign in",
+            "items": {
+              "enum": [
+                "password"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "Of the server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "oldest_app",
+          "sign_in"
+        ],
+        "type": "object"
+      },
+      "FieldFault": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Problem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "already_exists",
+              "app_too_old",
+              "busy",
+              "confirmation_required",
+              "conflict",
+              "feed_expired",
+              "filter_invalid",
+              "forbidden",
+              "idempotency_mismatch",
+              "internal",
+              "last_owner",
+              "not_found",
+              "not_signed_in",
+              "still_in_use",
+              "storage_full",
+              "too_large",
+              "too_many_requests",
+              "unsupported_media_type",
+              "validation_failed"
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldFault"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "request_id"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "cookie": {
+        "in": "cookie",
+        "name": "__Host-taskpro",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Taskpro",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/.well-known/taskpro": {
+      "get": {
+        "operationId": "get-well-known-taskpro",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    }
+  }
+}

@@ -267,7 +267,16 @@ func (l *lines) String() string {
 
 func newServer(checks ...Check) (*Server, *lines) {
 	log := &lines{}
-	return New(slog.New(slog.NewJSONHandler(log, nil)), checks), log
+	return newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), Checks: checks}), log
+}
+
+func newServerWith(parts Parts) *Server {
+	parts.URL = "https://tasks.example.com"
+	s, err := New(parts)
+	if err != nil {
+		panic(err)
+	}
+	return s
 }
 
 // run starts s on a network in memory, so that the tests can use the clock of synctest.

@@ -9,15 +9,18 @@ import (
 	"log/slog"
 	"net"
 	nethttp "net/http"
+	"runtime/debug"
 	"time"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 )
 
 // Parts is what the server needs besides HTTP.
 type Parts struct {
 	Checks []http.Check // all must pass before /readyz says yes
-	Close  func()       // called after the last request
+	DB     *db.DB
+	Close  func() // called after the last request
 }
 
 // Serve runs the server until ctx ends, and then lets running requests finish. Log lines go to out.
@@ -42,7 +45,12 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 		return err
 	}
 	log.Info("started", "listen", listener.Addr().String())
-	if err := http.New(log, parts.Checks).Run(ctx, listener); err != nil {
+	info, _ := debug.ReadBuildInfo()
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, URL: settings.URL, Proxies: settings.TrustedProxies, Version: info.Main.Version})
+	if err != nil {
+		return err
+	}
+	if err := server.Run(ctx, listener); err != nil {
 		return err
 	}
 	log.Info("stopped")

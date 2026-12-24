@@ -6,12 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 )
 
 // Code is one meaning of an error. Clients decide by it what to do.
@@ -79,54 +84,104 @@ type FieldFault struct {
 	Message string `json:"message"`
 }
 
-// Fail answers with err. Whatever is neither a Fault nor the answer of a permission check is a mistake in the server:
-// the client gets the request id, and the log says where it came from. The handler returns after it.
+// Fail answers with err. The handler returns after it.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
-	a := r.Context().Value(answerKey{}).(*answer)
-	if r.Context().Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, io.ErrUnexpectedEOF)) {
-		panic(http.ErrAbortHandler) // the client has hung up: nobody reads the answer, and nothing is broken
-	}
-	fault, ok := errors.AsType[Fault](err)
-	switch {
-	case ok:
-	case errors.Is(err, access.ErrHidden):
-		fault, ok = Fault{Code: NotFound}, true
-	case errors.Is(err, access.ErrForbidden):
-		fault, ok = Fault{Code: Forbidden}, true
-	}
-	if _, exists := codes[fault.Code]; !ok || !exists || fault.Code == Internal {
-		_, file, line, _ := runtime.Caller(1)
-		a.log.Error("unexpected error", "request_id", a.id, "route", r.Pattern, "cause", cause(err), "origin", fmt.Sprintf("%s:%d", file, line))
-		fault = Fault{Code: Internal}
-	}
+	_, file, line, _ := runtime.Caller(1)
+	a := answerOf(r.Context())
+	p := a.problem(err, fmt.Sprintf("%s:%d", file, line))
 	if a.status != 0 {
 		// Half an answer is out. Cutting the connection is the only way to tell the client.
 		panic(http.ErrAbortHandler)
 	}
-	writeFault(w, a.id, fault)
+	p.write(w)
 }
 
-func writeFault(w http.ResponseWriter, requestID string, fault Fault) {
+// problem turns err into what the client gets. Whatever has no meaning for clients is a mistake in the server: they get
+// the request id, and the log says where it came from.
+func (a *answer) problem(err error, origin string) *problem {
+	if a.r.Context().Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, io.ErrUnexpectedEOF)) {
+		panic(http.ErrAbortHandler) // the client has hung up: nobody reads the answer, and nothing is broken
+	}
+	fault, ok := errors.AsType[Fault](err)
+	if !ok {
+		fault, ok = meaning(err)
+	}
+	if _, exists := codes[fault.Code]; !ok || !exists || fault.Code == Internal {
+		a.log.Error("unexpected error", "request_id", a.id, "route", a.r.Pattern, "cause", cause(err), "origin", origin)
+		fault = Fault{Code: Internal}
+	}
+	return newProblem(fault, a.id)
+}
+
+// meaning translates the errors of the packages below.
+func meaning(err error) (Fault, bool) {
+	state, _ := errors.AsType[interface {
+		error
+		SQLState() string
+	}](err)
+	switch {
+	case errors.Is(err, access.ErrHidden):
+		return Fault{Code: NotFound}, true
+	case errors.Is(err, access.ErrForbidden):
+		return Fault{Code: Forbidden}, true
+	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere):
+		return Fault{Code: Busy}, true
+	case state != nil && state.SQLState() == "22021": // a text with a character that PostgreSQL cannot store, such as \x00
+		return Fault{Code: ValidationFailed}, true
+	}
+	return Fault{}, false
+}
+
+// problem is the body of every error (RFC 9457).
+type problem struct {
+	Type       string       `json:"type"`
+	Title      string       `json:"title"`
+	Status     int          `json:"status"`
+	Code       Code         `json:"code"`
+	Errors     []FieldFault `json:"errors,omitempty"`
+	RequestID  string       `json:"request_id"`
+	retryAfter int
+}
+
+func newProblem(fault Fault, requestID string) *problem {
+	kind := codes[fault.Code]
+	p := &problem{"https://docs.taskpro.example/errors/" + string(fault.Code), kind.title, kind.status, fault.Code, fault.Fields, requestID, 0}
+	if fault.Code == TooManyRequests || fault.Code == Busy {
+		p.retryAfter = max(1, int((fault.RetryAfter+time.Second-1)/time.Second))
+	}
+	return p
+}
+
+func (p *problem) Error() string           { return string(p.Code) }
+func (p *problem) GetStatus() int          { return p.Status }
+func (*problem) ContentType(string) string { return "application/problem+json" }
+
+func (p *problem) GetHeaders() http.Header {
+	if p.retryAfter == 0 {
+		return nil
+	}
+	return http.Header{"Retry-After": {strconv.Itoa(p.retryAfter)}}
+}
+
+func (p *problem) write(w http.ResponseWriter) {
 	// These describe the answer that the handler had begun to prepare.
 	for _, name := range []string{"Content-Length", "Content-Encoding", "Etag", "Last-Modified", "Set-Cookie"} {
 		w.Header().Del(name)
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if fault.Code == TooManyRequests || fault.Code == Busy {
-		seconds := (fault.RetryAfter + time.Second - 1) / time.Second
-		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(seconds))))
+	w.Header().Set("Content-Type", p.ContentType(""))
+	maps.Copy(w.Header(), p.GetHeaders())
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p) // fails only when the client is gone
+}
+
+// Schema lists the codes in the description of the API.
+func (Code) Schema(huma.Registry) *huma.Schema {
+	s := &huma.Schema{Type: "string"}
+	for _, code := range slices.Sorted(maps.Keys(codes)) {
+		s.Enum = append(s.Enum, code)
 	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	kind := codes[fault.Code]
-	w.WriteHeader(kind.status)
-	_ = json.NewEncoder(w).Encode(struct { // fails only when the client is gone
-		Type      string       `json:"type"`
-		Title     string       `json:"title"`
-		Status    int          `json:"status"`
-		Code      Code         `json:"code"`
-		Errors    []FieldFault `json:"errors,omitempty"`
-		RequestID string       `json:"request_id"`
-	}{"https://docs.taskpro.example/errors/" + string(fault.Code), kind.title, kind.status, fault.Code, fault.Fields, requestID})
+	return s
 }
 
 // cause describes an error or the value of a panic for the log. Only Go's own errors show their text.

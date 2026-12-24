@@ -23,7 +23,7 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	if err != nil {
 		return Parts{}, err
 	}
-	parts := Parts{Checks: []http.Check{{Name: "database", Run: database.CheckVersion}}, Close: database.Close}
+	parts := Parts{Checks: []http.Check{{Name: "database", Run: database.CheckVersion}}, DB: database, Close: database.Close}
 	sender, err := newSender(settings, log)
 	if err == nil && settings.Role != "web" {
 		var stop func()

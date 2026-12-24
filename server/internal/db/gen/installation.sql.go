@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const aboutInstallation = `-- name: AboutInstallation :one
+select name, password_sign_in from auth.instance_settings
+`
+
+type AboutInstallationRow struct {
+	Name           string
+	PasswordSignIn bool
+}
+
+func (q *Queries) AboutInstallation(ctx context.Context) (AboutInstallationRow, error) {
+	row := q.db.QueryRow(ctx, aboutInstallation)
+	var i AboutInstallationRow
+	err := row.Scan(&i.Name, &i.PasswordSignIn)
+	return i, err
+}
+
 const schemaVersion = `-- name: SchemaVersion :one
 select coalesce(max(version_id), 0)::bigint from goose_db_version where is_applied
 `

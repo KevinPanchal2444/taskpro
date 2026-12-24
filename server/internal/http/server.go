@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
@@ -31,18 +33,28 @@ type Check struct {
 }
 
 type Server struct {
-	log       *slog.Logger
-	mux       *http.ServeMux
-	checks    []Check
-	endpoints map[string][]access.Permission // what handle has registered
+	Parts
+	mux                  *http.ServeMux
+	api                  huma.API
+	endpoints            map[string][]access.Permission // what handle has registered
+	places, publicPlaces chan struct{}                  // one is taken for each request in progress
+	limits               limits
+	origins              *http.CrossOriginProtection
 }
 
-func New(log *slog.Logger, checks []Check) *Server {
-	s := &Server{log, http.NewServeMux(), checks, map[string][]access.Permission{}}
+func New(parts Parts) (*Server, error) {
+	s := &Server{Parts: parts, mux: http.NewServeMux(), endpoints: map[string][]access.Permission{},
+		places: make(chan struct{}, maxInProgress), publicPlaces: make(chan struct{}, maxPublic), origins: http.NewCrossOriginProtection()}
+	// Behind a proxy that changes the host, the browser still names the address that people type.
+	if err := s.origins.AddTrustedOrigin(parts.URL); err != nil {
+		return nil, err
+	}
+	s.api = newAPI(s)
 	s.handle("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") }, access.Public)
 	s.handle("GET /readyz", s.ready, access.Public)
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else
-	return s
+	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
+	return s, nil
 }
 
 // handle is the only way to an endpoint. It does not check the permissions; it notes them, and a test compares them
@@ -58,9 +70,9 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), checkTime)
 	defer cancel()
 	ready := true
-	for _, check := range s.checks {
+	for _, check := range s.Checks {
 		if err := check.Run(ctx); err != nil {
-			s.log.Warn("not ready", "check", check.Name, "error", err.Error())
+			s.Log.Warn("not ready", "check", check.Name, "error", err.Error())
 			ready = false
 		}
 	}
@@ -81,7 +93,7 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 		WriteTimeout:      answerTime, // streams, and later downloads, set their own
 		IdleTimeout:       idleTime,
 		MaxHeaderBytes:    16 << 10,
-		ErrorLog:          log.New(serverLog{s.log}, "", 0),
+		ErrorLog:          log.New(serverLog{s.Log}, "", 0),
 		// Otherwise net/http answers OPTIONS * itself, without a line in the log.
 		DisableGeneralOptionsHandler: true,
 	}
@@ -92,7 +104,7 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 		return err
 	case <-ctx.Done():
 	}
-	s.log.Info("stopping")
+	s.Log.Info("stopping")
 	wait, cancel := context.WithTimeout(context.Background(), stopTime)
 	defer cancel()
 	if err := server.Shutdown(wait); err != nil {

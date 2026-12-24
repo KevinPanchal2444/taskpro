@@ -38,6 +38,9 @@
     {"name": "instance", "scope": "instance", "allows": "An instance administrator: accounts, single sign-on, settings, state of the server. This role does **not** open any workspace. They can make a member of a workspace its owner, because otherwise a workspace whose only owner has left could never be managed again; all its owners and admins get a mail, and it stands in the audit log"}
   ],
   "endpoints": {
+    "GET /.well-known/taskpro": [
+      "public"
+    ],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },
