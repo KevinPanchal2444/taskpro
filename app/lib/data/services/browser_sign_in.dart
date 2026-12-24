@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 
 /// What the browser brought back, and what the server needs to see that it is this app.
 typedef SignInCode = ({String code, String verifier, String redirectUri});
@@ -11,9 +12,30 @@ typedef SignInCode = ({String code, String verifier, String redirectUri});
 /// Why there is no code. None of these is a fault of the program.
 enum SignInEnd implements Exception { cancelled, refused, timedOut, noBrowser }
 
-/// Lets the person sign in with the system's browser, so that this app never sees the password.
+/// On Android, iPhone and Mac: the system shows its browser in front of the app and hands back the address
+/// taskpro://auth with the answer. This app never sees the password.
+Future<SignInCode> signInInFront({required Uri server, required String device, required Future<String> Function(Uri page) authenticate}) async {
+  const redirectUri = 'taskpro://auth';
+  final verifier = _random(), state = _random();
+  final Uri back;
+  final Map<String, String> answer;
+  try {
+    back = Uri.parse(await authenticate(_page(server, device, redirectUri, state, verifier)));
+    answer = back.queryParameters;
+  } on PlatformException catch (fault) {
+    throw fault.code == 'CANCELED' ? SignInEnd.cancelled : SignInEnd.noBrowser;
+  } on FormatException {
+    throw SignInEnd.refused;
+  }
+  // Any app and any web page can send an answer. Without the right state it is not ours.
+  final code = answer['code'];
+  if (back.replace(query: '').toString() != '$redirectUri?' || answer['state'] != state || code == null) throw SignInEnd.refused;
+  return (code: code, verifier: verifier, redirectUri: redirectUri);
+}
+
+/// The same in the person's own browser, for Windows.
 ///
-/// On Windows the browser comes back to a listener on 127.0.0.1, which is open only as long as this runs.
+/// The browser comes back to a listener on 127.0.0.1, which is open only as long as this runs.
 /// "localhost" is not used, because that name can point elsewhere.
 Future<SignInCode> signInWithBrowser({
   required Uri server,
@@ -53,16 +75,7 @@ Future<SignInCode> signInWithBrowser({
   });
 
   try {
-    final page = server.replace(
-      path: '/app-sign-in',
-      queryParameters: {
-        'redirect_uri': redirectUri,
-        'state': state,
-        'code_challenge': base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', ''),
-        'code_challenge_method': 'S256',
-        'device': device,
-      },
-    );
+    final page = _page(server, device, redirectUri, state, verifier);
     openBrowser(page).then((opened) => opened ? null : end(SignInEnd.noBrowser), onError: (_) => end(SignInEnd.noBrowser)).ignore();
     return await result.future;
   } finally {
@@ -71,6 +84,17 @@ Future<SignInCode> signInWithBrowser({
     await listener.close();
   }
 }
+
+Uri _page(Uri server, String device, String redirectUri, String state, String verifier) => server.replace(
+  path: '/app-sign-in',
+  queryParameters: {
+    'redirect_uri': redirectUri,
+    'state': state,
+    'code_challenge': base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', ''),
+    'code_challenge_method': 'S256',
+    'device': device,
+  },
+);
 
 String _random() {
   final random = Random.secure();

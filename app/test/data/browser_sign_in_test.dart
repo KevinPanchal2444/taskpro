@@ -3,10 +3,43 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskpro/data/services/browser_sign_in.dart';
 
 void main() {
+  group('with the browser in front', () {
+    Future<SignInCode> start(String Function(String state) answer) => signInInFront(
+      server: Uri.parse('https://tasks.example.com'),
+      device: 'phone',
+      authenticate: (page) async {
+        expect(page.queryParameters['redirect_uri'], 'taskpro://auth');
+        return answer(page.queryParameters['state']!);
+      },
+    );
+
+    test('the system brings the code', () async {
+      final code = await start((state) => 'taskpro://auth?code=the+code&state=$state');
+      expect((code.code, code.redirectUri, code.verifier.length), ('the code', 'taskpro://auth', 43));
+    });
+
+    for (final (name, answer) in [
+      ('refused', (String state) => 'taskpro://auth?error=access_denied&state=$state'),
+      ('a guessed state', (_) => 'taskpro://auth?code=foreign&state=guessed'),
+      ('no state', (_) => 'taskpro://auth?code=foreign'),
+      ('another address', (state) => 'taskpro://other?code=foreign&state=$state'),
+      ('a path behind the address', (state) => 'taskpro://auth/x?code=foreign&state=$state'),
+      ('no address', (_) => 'taskpro://auth?code=%E0%A4%A&state=%'),
+    ]) {
+      test(name, () => expectLater(start(answer), throwsA(SignInEnd.refused)));
+    }
+
+    test('closed, or no browser', () async {
+      await expectLater(start((_) => throw PlatformException(code: 'CANCELED')), throwsA(SignInEnd.cancelled));
+      await expectLater(start((_) => throw PlatformException(code: 'NO_BROWSER')), throwsA(SignInEnd.noBrowser));
+    });
+  });
+
   late Uri page; // what the app opened
   final browser = HttpClient();
 

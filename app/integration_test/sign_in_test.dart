@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:taskpro/data/repositories/session.dart';
+import 'package:taskpro/data/services/browser_sign_in.dart';
+import 'package:taskpro/data/services/installed_authorities.dart';
 import 'package:taskpro/data/services/system_key_store.dart';
 import 'package:taskpro/main.dart';
 
 /// The whole way with a real server and the system's key store. Only the browser is played by this file.
-/// Start `go run ./server/cmd/trysignin` first.
+/// Start `go run ./server/cmd/trysignin` first, and for Android `adb reverse tcp:8089 tcp:8089`.
+/// With `--dart-define=server=https://…` and a certificate it also tries an authority that is installed on the phone.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  /// Opens the page, presses a button on it and follows the way back to the app.
-  Future<bool> browser(Uri page, String button) async {
+  /// Opens the page, presses a button on it and answers the way back to the app.
+  Future<Uri> browser(Uri page, String button) async {
     final client = HttpClient();
     final shown = await (await client.getUrl(page)).close();
     expect(shown.statusCode, 200);
@@ -26,12 +29,22 @@ void main() {
     final answer = await post.close();
     await answer.drain<void>();
     expect(answer.statusCode, 303);
-    final back = await (await client.getUrl(Uri.parse(answer.headers.value('location')!))).close();
-    await back.drain<void>();
-    expect(back.statusCode, 200);
+    client.close();
+    return Uri.parse(answer.headers.value('location')!);
+  }
+
+  Future<bool> visit(Uri back) async {
+    final client = HttpClient();
+    final shown = await (await client.getUrl(back)).close();
+    await shown.drain<void>();
+    expect(shown.statusCode, 200);
     client.close();
     return true;
   }
+
+  Future<SignInCode> signIn(String button, Future<void> cancelled) => Platform.isWindows
+      ? signInWithBrowser(server: Uri.parse(server), device: 'test', openBrowser: (page) async => visit(await browser(page, button)), cancelled: cancelled)
+      : signInInFront(server: Uri.parse(server), device: 'test', authenticate: (page) async => '${await browser(page, button)}');
 
   Future<void> until(WidgetTester tester, String text) async {
     for (var i = 0; i < 100 && find.text(text).evaluate().isEmpty; i++) {
@@ -41,13 +54,14 @@ void main() {
   }
 
   testWidgets('sign in, start again, sign out', (tester) async {
+    await trustInstalledAuthorities();
     final keys = SystemKeyStore();
     await openSession(keys).forget();
     addTearDown(openSession(keys).forget);
 
     Future<Session> start(String button) async {
       final session = openSession(keys);
-      await tester.pumpWidget(SignInTrial(key: UniqueKey(), session: session, openBrowser: (page) => browser(page, button)));
+      await tester.pumpWidget(SignInTrial(key: UniqueKey(), session: session, signIn: (cancelled) => signIn(button, cancelled)));
       return session;
     }
 

@@ -23,13 +23,15 @@ import (
 func main() {
 	database := flag.String("database", "postgres://postgres:test@127.0.0.1:5439/postgres?sslmode=disable", "an empty PostgreSQL")
 	listen := flag.String("listen", "127.0.0.1:8089", "address and port")
+	certificate := flag.String("certificate", "", "file with a certificate, to serve https")
+	key := flag.String("key", "", "file with its key")
 	flag.Parse()
-	if err := serve(context.Background(), *database, *listen); err != nil {
+	if err := serve(context.Background(), *database, *listen, *certificate, *key); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func serve(ctx context.Context, database, listen string) error {
+func serve(ctx context.Context, database, listen, certificate, keyFile string) error {
 	if err := db.Migrate(ctx, database, db.Migrations()); err != nil {
 		return err
 	}
@@ -51,7 +53,10 @@ func serve(ctx context.Context, database, listen string) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("http://%s, sign in as test@example.com with any password", listen)
+	log.Printf("%s, sign in as test@example.com with any password", listen)
 	server := http.Server{Addr: listen, Handler: routes(apps, person), ReadHeaderTimeout: 5 * time.Second}
+	if certificate != "" {
+		return server.ListenAndServeTLS(certificate, keyFile)
+	}
 	return server.ListenAndServe()
 }

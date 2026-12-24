@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'data/repositories/session.dart';
 import 'data/services/browser_sign_in.dart';
+import 'data/services/installed_authorities.dart';
 import 'data/services/system_key_store.dart';
 
 /// The server to sign in at. The screen that asks for it comes in phase 5.
@@ -15,19 +17,37 @@ const server = String.fromEnvironment('server', defaultValue: 'http://127.0.0.1:
 Session openSession(KeyStore keys) =>
     Session(Dio(BaseOptions(baseUrl: server, connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 10))), keys);
 
-void main() => runApp(
-  SignInTrial(
-    session: openSession(SystemKeyStore()),
-    openBrowser: (page) => launchUrl(page, mode: LaunchMode.externalApplication),
-  ),
-);
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await trustInstalledAuthorities();
+  runApp(SignInTrial(session: openSession(SystemKeyStore()), signIn: _signInHere));
+}
+
+Future<SignInCode> _signInHere(Future<void> cancelled) {
+  final address = Uri.parse(server);
+  if (Platform.isWindows) {
+    return signInWithBrowser(
+      server: address,
+      device: Platform.localHostname,
+      openBrowser: (page) => launchUrl(page, mode: LaunchMode.externalApplication),
+      cancelled: cancelled,
+    );
+  }
+  return signInInFront(
+    server: address,
+    device: Platform.operatingSystem, // phase 5 asks the system for the name of the model
+    authenticate: (page) => FlutterWebAuth2.authenticate(url: '$page', callbackUrlScheme: 'taskpro'),
+  );
+}
 
 /// One button that tries the way to the browser and back (P0-06).
 class SignInTrial extends StatefulWidget {
-  const SignInTrial({super.key, required this.session, required this.openBrowser});
+  const SignInTrial({super.key, required this.session, required this.signIn});
 
   final Session session;
-  final Future<bool> Function(Uri page) openBrowser;
+
+  /// Asks for a code. The future ends when the person presses "Cancel" in the app.
+  final Future<SignInCode> Function(Future<void> cancelled) signIn;
 
   @override
   State<SignInTrial> createState() => _SignInTrialState();
@@ -84,7 +104,7 @@ class _SignInTrialState extends State<SignInTrial> {
       _status = 'Go on in your browser';
       _waiting = waiting;
     });
-    final code = await signInWithBrowser(server: Uri.parse(server), device: Platform.localHostname, openBrowser: widget.openBrowser, cancelled: waiting.future);
+    final code = await widget.signIn(waiting.future);
     _show('Signing in');
     await widget.session.signIn(code);
     await _greet();
