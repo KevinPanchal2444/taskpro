@@ -4,13 +4,16 @@ import (
 	"crypto/x509"
 	"io"
 	"log/slog"
+	"net"
 	nethttp "net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,6 +50,20 @@ func TestMeasurements(t *testing.T) {
 	certificate, secret := certificateFiles(t, time.Now(), ends)
 	address := freeAddress(t)
 	env = slices.Clip(append(env, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+secret, "TASKPRO_METRICS_ADDR="+address))
+	u, err := url.Parse(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	var hanging sync.RWMutex
+	go forward(listener, u.Host, &hanging)
+	for i := range env {
+		env[i] = strings.Replace(env[i], u.Host, listener.Addr().String(), 1)
+	}
 	plain := serve(t, append(env, "TASKPRO_ROLE=web"))()
 	conn := dbtest.Connect(t, admin)
 	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set last_backup_at = to_timestamp(1800000000), last_trial_at = to_timestamp(1700000000)"); err != nil {
@@ -81,6 +98,15 @@ func TestMeasurements(t *testing.T) {
 		if got := value(before, name); !regexp.MustCompile("^" + want + "$").MatchString(got) {
 			t.Errorf("%s is %q, not %s", name, got, want)
 		}
+	}
+	// Prometheus gives up after ten seconds, and would then have nothing at all.
+	hanging.Lock()
+	began := time.Now()
+	body := measure()
+	took := time.Since(began)
+	hanging.Unlock()
+	if value(body, "taskpro_certificate_expires_timestamp") == "" || took > 8*time.Second {
+		t.Errorf("while the database hangs: %v\n%s", took, body)
 	}
 	if status, _ := fetch(t, "http://"+address+"/readyz"); status != 404 {
 		t.Errorf("the port of the measurements answers more than them: %d", status)

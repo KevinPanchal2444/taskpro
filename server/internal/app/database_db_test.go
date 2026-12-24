@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -144,24 +145,39 @@ func TestWaitsForTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	go func() {
-		for {
-			from, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			to, err := net.Dial("tcp", u.Host)
-			if err != nil {
-				from.Close()
-				return
-			}
-			go func() { _, _ = io.Copy(to, from); to.Close() }()
-			go func() { _, _ = io.Copy(from, to); from.Close() }()
-		}
-	}()
+	go forward(listener, u.Host, &sync.RWMutex{})
 	if status := ready(t, started()); status != 200 {
 		t.Errorf("/readyz says %d", status)
 	}
+}
+
+// forward passes connections on to the database. While somebody holds the lock nothing gets through, as in a network that
+// has gone away without a word.
+func forward(listener net.Listener, database string, hanging *sync.RWMutex) {
+	for {
+		from, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		to, err := net.Dial("tcp", database)
+		if err != nil {
+			from.Close()
+			return
+		}
+		go func() { _, _ = io.Copy(slowly{to, hanging}, from); to.Close() }()
+		go func() { _, _ = io.Copy(slowly{from, hanging}, to); from.Close() }()
+	}
+}
+
+type slowly struct {
+	to      io.Writer
+	hanging *sync.RWMutex
+}
+
+func (s slowly) Write(p []byte) (int, error) {
+	s.hanging.RLock()
+	defer s.hanging.RUnlock()
+	return s.to.Write(p)
 }
 
 func TestDoesNotWaitForever(t *testing.T) {

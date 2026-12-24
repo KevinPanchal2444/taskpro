@@ -66,7 +66,7 @@ type state struct {
 func (state) Describe(chan<- *prometheus.Desc) {} // so what it sends may change
 
 func (s state) Collect(out chan<- prometheus.Metric) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) // Prometheus waits for ten
 	defer cancel()
 	send := func(name, help string, value float64, label ...string) { // label is nothing, or a name and a value
 		var names, values []string
