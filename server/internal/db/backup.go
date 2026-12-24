@@ -184,9 +184,16 @@ func (o *Owner) Drop(ctx context.Context, beside string) error {
 	return err
 }
 
-// Users counts the connections to the real database.
+// Users counts the connections to the real database. PostgreSQL counts one for a moment after it was closed, also our own,
+// so this waits up to two seconds for them to go.
 func (o *Owner) Users(ctx context.Context) (n int, err error) {
-	err = o.conn.QueryRow(ctx, "select count(*) from pg_stat_activity where datname = $1 and usesysid is not null", o.name).Scan(&n)
+	for range 20 {
+		err = o.conn.QueryRow(ctx, "select count(*) from pg_stat_activity where datname = $1 and usesysid is not null", o.name).Scan(&n)
+		if err != nil || n == 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	return n, err
 }
 

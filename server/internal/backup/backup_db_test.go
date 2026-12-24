@@ -293,7 +293,7 @@ func TestRestoreRefuses(t *testing.T) {
 	if _, err := conn.Exec(t.Context(), "update auth.users set name = 'After the backup'"); err != nil {
 		t.Fatal(err)
 	}
-	_ = conn.Close(t.Context())
+	time.AfterFunc(300*time.Millisecond, func() { _ = conn.Close(context.Background()) }) // as from a server that is just stopping
 	var out strings.Builder
 	if err := p.Restore(t.Context(), noon, "latest", true, nil, &out); err != nil {
 		t.Fatal(err)
