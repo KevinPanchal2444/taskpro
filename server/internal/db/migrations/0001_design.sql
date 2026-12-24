@@ -13,14 +13,8 @@ do $$ begin create role taskpro_app login; exception when duplicate_object then 
 do $$ begin create role taskpro_auth login; exception when duplicate_object then null; end $$;   -- sign-in, sessions and invitations; the only role that can read passwords
 do $$ begin create role taskpro_worker login; exception when duplicate_object then null; end $$;   -- background jobs; sees all workspaces, cannot read passwords
 
-alter role taskpro_app    set statement_timeout = '15s';
-alter role taskpro_app    set lock_timeout = '5s';
-alter role taskpro_app    set idle_in_transaction_session_timeout = '30s';
-alter role taskpro_auth   set statement_timeout = '15s';
-alter role taskpro_auth   set lock_timeout = '5s';
-alter role taskpro_auth   set idle_in_transaction_session_timeout = '30s';
-alter role taskpro_worker set statement_timeout = '10min';
-alter role taskpro_worker set idle_in_transaction_session_timeout = '60s';
+-- A temporary table lives as long as the connection, stands before the real one of the same name, and has no access rules.
+do $$ begin execute format('revoke temporary on database %I from public', current_database()); end $$;
 
 create schema auth;    -- people, passwords, sessions. No access rules; protected by grants
 create schema app;     -- functions used by the access rules

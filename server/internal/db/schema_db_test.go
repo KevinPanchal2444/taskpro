@@ -58,16 +58,25 @@ func TestSchema(t *testing.T) {
 // Versions of the programs are no part of the schema.
 var versionLines = regexp.MustCompile(`(?m)^-- Dumped .*\n`)
 
-func dump(t *testing.T, address string) string {
+// container is where the PostgreSQL at this address runs.
+func container(t *testing.T, address string) string {
 	t.Helper()
 	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, container, _ := strings.Cut(run(t, "docker", "ps", "--format", "{{.Ports}} {{.ID}}"), ":"+u.Port()+"->5432/tcp ")
-	container, _, _ = strings.Cut(container, "\n")
+	_, id, _ := strings.Cut(run(t, "docker", "ps", "--format", "{{.Ports}} {{.ID}}"), ":"+u.Port()+"->5432/tcp ")
+	id, _, _ = strings.Cut(id, "\n")
+	return strings.TrimSpace(id)
+}
+
+func dump(t *testing.T, address string) string {
+	t.Helper()
+	_, name, _ := strings.Cut(address, "@")
+	_, name, _ = strings.Cut(name, "/")
+	name, _, _ = strings.Cut(name, "?")
 	// The key only has to be the same every time.
-	out := run(t, "docker", "exec", strings.TrimSpace(container), "pg_dump", "-U", "postgres", "--schema-only", "--restrict-key=schema", strings.TrimPrefix(u.Path, "/"))
+	out := run(t, "docker", "exec", container(t, address), "pg_dump", "-U", "postgres", "--schema-only", "--restrict-key=schema", name)
 	return "-- Made from the migrations by `go run ./tools/dev gen`. Do not edit.\n" + versionLines.ReplaceAllString(strings.ReplaceAll(out, "\r\n", "\n"), "")
 }
 
@@ -101,6 +110,17 @@ func TestQueriesFitTheSchema(t *testing.T) {
 		t.Errorf("the code in gen is not up to date, run: go run ./tools/dev gen\n%v\n%s", err, out)
 	}
 
+	// sqlc reads the queries in another process. Without this, go test takes an old answer from its cache.
+	queries, err := filepath.Glob("queries/*.sql")
+	if err != nil || len(queries) == 0 {
+		t.Fatal(queries, err)
+	}
+	for _, path := range append(queries, "../../sqlc.yaml") {
+		if _, err := os.ReadFile(path); err != nil {
+			t.Error(err)
+		}
+	}
+
 	// The same set-up with a query that names a column that is not there.
 	folder := t.TempDir()
 	config, err := os.ReadFile("../../sqlc.yaml")
@@ -127,7 +147,7 @@ func TestQueriesFitTheSchema(t *testing.T) {
 
 // Only this package may connect to the database. Everybody else gets a transaction with a person in it.
 func TestOnlyThisPackageConnects(t *testing.T) {
-	connects := regexp.MustCompile(`"github\.com/jackc/pgx/v5/(pgxpool|stdlib|pgconn)"|"database/sql"|\bpgx\.Connect`)
+	connects := regexp.MustCompile(`"github\.com/jackc/pgx/v5/(pgxpool|stdlib|pgconn)"|"database/sql"|\bpgx\.(Connect|ParseConfig)|\w+ "github\.com/jackc/pgx/v5"|set_config\(`)
 	seen := 0
 	err := filepath.WalkDir("../..", func(path string, _ os.DirEntry, err error) error {
 		slashed := filepath.ToSlash(path)

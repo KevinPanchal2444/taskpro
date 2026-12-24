@@ -18,7 +18,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
-// ErrBusy means that a connection, a lock or a statement took too long. Trying again later can help.
+// ErrBusy means that a connection, a lock or a statement took too long, or that PostgreSQL restarts. Trying again later can help.
 var ErrBusy = errors.New("the database is busy")
 
 // ErrNotThere means that nobody answers at the address, or that PostgreSQL is still starting.
@@ -29,20 +29,21 @@ var errAddress = errors.New("the address of the database cannot be read; expecte
 
 const longestWait = 2 * time.Second // for a connection
 
-// Together 32 connections. PostgreSQL allows 50; the rest is for migrate, backup, doctor and people.
-var pools = [3]struct {
-	role             string
-	purpose          crypto.Purpose
-	connections      int32
-	statementTimeout string
+// Together 33 connections. PostgreSQL allows 50; the rest is for migrate, backup, doctor and people.
+var pools = [4]struct {
+	role                          string
+	purpose                       crypto.Purpose
+	connections                   int32
+	statementTimeout, idleTimeout string
 }{
-	{"taskpro_app", crypto.DatabaseApp, 16, "15s"},
-	{"taskpro_auth", crypto.DatabaseAuth, 6, "15s"},
-	{"taskpro_worker", crypto.DatabaseWorker, 10, "10min"},
+	{"taskpro_app", crypto.DatabaseApp, 16, "15s", "30s"},
+	{"taskpro_auth", crypto.DatabaseAuth, 6, "15s", "30s"},
+	{"taskpro_worker", crypto.DatabaseWorker, 10, "10min", "1min"},
+	{"taskpro_worker", crypto.DatabaseWorker, 1, "2s", "2s"}, // for CheckVersion, also while ten jobs run
 }
 
 // DB is the only way of the server to its database. It hands out transactions, never a connection.
-type DB struct{ app, auth, worker *pgxpool.Pool }
+type DB struct{ app, auth, worker, check *pgxpool.Pool }
 
 // Open connects to the database and checks its version. The address has no name and password: the server uses
 // its own three roles, and must never have the rights of the owner.
@@ -55,7 +56,7 @@ func Open(ctx context.Context, address string, secretKey []byte) (*DB, error) {
 		return nil, errors.New("the address of the database must not contain a name or password: the server uses roles of its own and must not have the owner's rights; only `taskpro migrate` and `taskpro backup` get the owner's address")
 	}
 	d := &DB{}
-	for i, pool := range []**pgxpool.Pool{&d.app, &d.auth, &d.worker} {
+	for i, pool := range []**pgxpool.Pool{&d.app, &d.auth, &d.worker, &d.check} {
 		config, err := pgxpool.ParseConfig(address)
 		if err != nil {
 			return nil, errAddress
@@ -68,6 +69,8 @@ func Open(ctx context.Context, address string, secretKey []byte) (*DB, error) {
 		}
 		config.ConnConfig.RuntimeParams["statement_timeout"] = p.statementTimeout
 		config.ConnConfig.RuntimeParams["lock_timeout"] = "5s"
+		config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = p.idleTimeout
+		config.AfterRelease = clean
 		// A cancelled request stops its statement in PostgreSQL and keeps the connection. The default only hangs up.
 		config.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
 			return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: time.Second}
@@ -84,9 +87,17 @@ func Open(ctx context.Context, address string, secretKey []byte) (*DB, error) {
 	return d, nil
 }
 
+// clean takes away what a query left in the connection, so that it never reaches the next person. No query should
+// leave anything; this is for the one that does. It runs after the answer, so nobody waits for it.
+func clean(conn *pgx.Conn) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return conn.PgConn().Exec(ctx, "reset all; close all; select pg_advisory_unlock_all()").Close() == nil // otherwise it is closed
+}
+
 // Close waits until all connections are given back.
 func (d *DB) Close() {
-	for _, pool := range []*pgxpool.Pool{d.app, d.auth, d.worker} {
+	for _, pool := range []*pgxpool.Pool{d.app, d.auth, d.worker, d.check} {
 		if pool != nil {
 			pool.Close()
 		}
@@ -151,6 +162,9 @@ func transaction(ctx context.Context, pool *pgxpool.Pool, begin string, fn func(
 		if err := fn(&Tx{gen.New(tx), tx}); err != nil {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err // a commit that fails would cost the connection
+		}
 		return tx.Commit(ctx)
 	})
 }
@@ -168,10 +182,10 @@ func with(ctx context.Context, pool *pgxpool.Pool, fn func(*pgxpool.Conn) error)
 	}
 	defer conn.Release()
 	err = fn(conn)
-	const lockTimeout, statementTimeout = "55P03", "57014"
+	const lockTimeout, statementTimeout, restarting = "55P03", "57014", "57P01"
 	var fault *pgconn.PgError
 	// PostgreSQL has one code for a timeout and for a request that was cancelled.
-	if errors.As(err, &fault) && (fault.Code == lockTimeout || fault.Code == statementTimeout && ctx.Err() == nil) {
+	if errors.As(err, &fault) && (fault.Code == lockTimeout || fault.Code == restarting || fault.Code == statementTimeout && ctx.Err() == nil) {
 		return fmt.Errorf("%w: %w", ErrBusy, err)
 	}
 	return err

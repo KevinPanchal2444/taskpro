@@ -61,7 +61,7 @@ func open(ctx context.Context, url, role string, size int) (*pgxpool.Pool, error
 		return nil, err
 	}
 	config.ConnConfig.RuntimeParams["role"] = role
-	// Taking a role this way does not bring its time limits along. These are the ones from the migration.
+	// Taking a role this way does not bring its time limits along. These are the ones that the server sets.
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "15s"
 	config.ConnConfig.RuntimeParams["lock_timeout"] = "5s"
 	config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "30s"

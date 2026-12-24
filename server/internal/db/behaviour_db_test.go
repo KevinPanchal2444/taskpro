@@ -65,7 +65,6 @@ func TestBehaviour(t *testing.T) {
 			"select (comment_id is null and task_id is not null) from files where id = '" + id("fopen") + "'", "t"},
 		{"references stay in the workspace", `select coalesce(string_agg(c.conrelid::regclass || ' to ' || c.confrelid::regclass, ', '), 'all') from pg_constraint c
 			where c.contype = 'f' and cardinality(c.conkey) = 1 and c.connamespace = 'public'::regnamespace and c.confrelid not in ('workspaces'::regclass, 'auth.users'::regclass)`, "all"},
-		{"nobody waits long for a lock", `select string_agg(rolname, ' ' order by rolname) from pg_roles where 'lock_timeout=5s' = any (rolconfig)`, "taskpro_app taskpro_auth"},
 		{"done sets the time", as("pcon", one) + "update tasks set status_id = '" + id("dpriv") + "' where id = '" + id("tpriv") + "' returning version || ' ' || (completed_at is not null)", "2 true"},
 		{"open again clears the time", as("pcon", one) + "update tasks set status_id = '" + id("dpriv") + "' where id = '" + id("tpriv") + "';" +
 			"update tasks set status_id = '" + id("spriv") + "' where id = '" + id("tpriv") + "' returning version || ' ' || (completed_at is null)", "3 true"},
@@ -94,6 +93,8 @@ func TestBehaviour(t *testing.T) {
 			where table_schema in ('public', 'auth') and column_name ~ '_sealed$|password' and has_column_privilege('taskpro_app', format('%I.%I', table_schema, table_name), column_name, 'select')`, "nothing"},
 		{"the server only reads the version of the database", `select string_agg(r || ' ' || p, ', ' order by r, p) from unnest(array['taskpro_app', 'taskpro_auth', 'taskpro_worker']) r,
 			unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'trigger', 'references', 'maintain']) p where has_table_privilege(r, 'goose_db_version', p)`, "taskpro_worker select"},
+		{"the server's roles have no special rights", `select count(*) || ' ' || count(*) filter (where rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication or rolinherit and exists
+			(select from pg_auth_members m where m.member = r.oid) or has_database_privilege(oid, current_database(), 'temporary, create')) from pg_roles r where rolname in ('taskpro_app', 'taskpro_auth', 'taskpro_worker')`, "3 0"},
 		{"a changed role counts at once", as("admin", one) + "update roles set permissions = permissions || array['audit.read'] where id = '" + id("role personnel") + "';" +
 			as("personnel", one) + "select app.can('audit.read')", "t"},
 		{"one default type", as("admin", one) + "insert into task_types (workspace_id, name, icon, color, position, is_default) values ('" + one + "', 'X', 'i', 'red', 2, true)", "fault: duplicate key"},

@@ -80,7 +80,9 @@ func ready(t *testing.T, address string) int {
 
 func TestMigrateThenServe(t *testing.T) {
 	env, owner, admin := emptyDatabase(t, "app_first_start")
-	if err := Serve(t.Context(), env, io.Discard, "127.0.0.1:0", Open); err == nil || !strings.Contains(err.Error(), "run `taskpro migrate`") {
+	short, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := Serve(short, env, io.Discard, "127.0.0.1:0", Open); err == nil || !strings.Contains(err.Error(), "run `taskpro migrate`") {
 		t.Fatalf("without migrate: %v", err)
 	}
 	for range 2 { // it runs at every start

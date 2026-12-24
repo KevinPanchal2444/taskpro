@@ -2,15 +2,19 @@ package db_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -53,6 +57,17 @@ func withRole(t *testing.T, address, role, password string) string {
 	return u.String()
 }
 
+// quiet waits until all connections are cleaned and given back.
+func quiet(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); pool.Stat().AcquiredConns() > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a connection was not given back")
+		}
+	}
+	return pool
+}
+
 func query[T any](t *testing.T, tx gen.DBTX, sql string, args ...any) (value T) {
 	t.Helper()
 	if err := tx.QueryRow(context.WithoutCancel(t.Context()), sql, args...).Scan(&value); err != nil {
@@ -69,7 +84,7 @@ const (
 func TestNoPersonAfterTheRequest(t *testing.T) {
 	d, _ := open(t, "person")
 	app := d.Pools()[0]
-	pid := query[int](t, app, pidSQL)
+	pid := query[int](t, quiet(t, app), pidSQL)
 	fault := errors.New("a fault")
 	for name, end := range map[string]func(ctx context.Context, cancel func(), tx *db.Tx) error{
 		"commit":   func(context.Context, func(), *db.Tx) error { return nil },
@@ -88,6 +103,7 @@ func TestNoPersonAfterTheRequest(t *testing.T) {
 			_, err := tx.Exec(ctx, "select pg_sleep(20)")
 			return err
 		},
+		"cancelled before the commit": func(_ context.Context, cancel func(), _ *db.Tx) error { cancel(); return nil },
 		"cancelled between queries": func(ctx context.Context, cancel func(), tx *db.Tx) error {
 			cancel()
 			_, err := tx.Exec(ctx, "select 1")
@@ -98,6 +114,7 @@ func TestNoPersonAfterTheRequest(t *testing.T) {
 			for kind, run := range map[string]func(context.Context, db.Who, func(*db.Tx) error) error{"read": d.Read, "change": d.Change} {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
+				quiet(t, app)
 				start := time.Now()
 				err := func() (err error) {
 					defer func() {
@@ -115,14 +132,47 @@ func TestNoPersonAfterTheRequest(t *testing.T) {
 				if (err == nil) != (name == "commit") || errors.Is(err, db.ErrBusy) || time.Since(start) > time.Second {
 					t.Errorf("%s: %v after %v", kind, err, time.Since(start))
 				}
-				if got := query[string](t, app, whoSQL); got != "/" {
+				if got := query[string](t, quiet(t, app), whoSQL); got != "/" {
 					t.Errorf("%s: afterwards the connection still has %q", kind, got)
 				}
-				if got := query[int](t, app, pidSQL); got != pid {
+				if got := query[int](t, quiet(t, app), pidSQL); got != pid {
 					t.Errorf("%s: the connection was lost", kind)
 				}
 			}
 		})
+	}
+}
+
+// No query should do any of this. If one does, the next person must not notice.
+func TestNothingIsLeftBehind(t *testing.T) {
+	d, _ := open(t, "left_behind")
+	app := d.Pools()[0]
+	pid := query[int](t, quiet(t, app), pidSQL)
+	const state = whoSQL + " || (select ' ' || count(*) from pg_cursors where is_holdable) || (select ' ' || count(*) from pg_locks where locktype = 'advisory')" +
+		" || ' ' || current_setting('statement_timeout') || ' ' || current_setting('default_transaction_read_only')"
+	clean := query[string](t, quiet(t, app), state)
+	for _, sql := range []string{
+		"select set_config('app.user_id', '" + id("owner") + "', false)",
+		"commit; select set_config('app.workspace_id', '" + two + "', false)",
+		"declare c cursor with hold for select 'planted'",
+		"select pg_advisory_lock(1)",
+		"set statement_timeout = 0",
+		"set default_transaction_read_only = on",
+	} {
+		quiet(t, app)
+		_ = d.Change(t.Context(), ann, func(tx *db.Tx) error { _, err := tx.Exec(t.Context(), sql); return err })
+		if got := query[string](t, quiet(t, app), state); got != clean {
+			t.Errorf("after %q the next one finds %q, not %q", sql, got, clean)
+		}
+		if got := query[int](t, quiet(t, app), pidSQL); got != pid {
+			t.Errorf("after %q the connection was lost", sql)
+		}
+	}
+	if err := d.Change(t.Context(), ann, func(tx *db.Tx) error {
+		_, err := tx.Exec(t.Context(), "create temporary table workspaces as select 'planted' as name")
+		return err
+	}); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("a temporary table: %v", err)
 	}
 }
 
@@ -187,9 +237,9 @@ func TestTransactions(t *testing.T) {
 func TestBusy(t *testing.T) {
 	d, _ := open(t, "busy")
 	ctx := t.Context()
-	for i, want := range []string{"16 5s 15s", "6 5s 15s", "10 5s 10min"} {
+	for i, want := range []string{"16 5s 15s 30s", "6 5s 15s 30s", "10 5s 10min 1min"} {
 		pool := d.Pools()[i]
-		if got := fmt.Sprint(pool.Config().MaxConns, " ", query[string](t, pool, "select current_setting('lock_timeout') || ' ' || current_setting('statement_timeout')")); got != want {
+		if got := fmt.Sprint(pool.Config().MaxConns, " ", query[string](t, pool, "select concat_ws(' ', current_setting('lock_timeout'), current_setting('statement_timeout'), current_setting('idle_in_transaction_session_timeout'))")); got != want {
 			t.Errorf("pool %d: %s, want %s", i, got, want)
 		}
 	}
@@ -244,6 +294,22 @@ func TestBusy(t *testing.T) {
 	if err := d.Read(ctx, ann, nothing); err != nil {
 		t.Errorf("afterwards: %v", err)
 	}
+
+	// Ten jobs are normal, and say nothing against the database.
+	free = make(chan struct{})
+	for range 10 {
+		group.Go(func() error { return d.Work(ctx, func(*db.Tx) error { taken <- struct{}{}; <-free; return nil }) })
+	}
+	for range 10 {
+		<-taken
+	}
+	if err := d.CheckVersion(ctx); err != nil {
+		t.Errorf("while ten jobs run: %v", err)
+	}
+	close(free)
+	if err := group.Wait(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestStartIsRefused(t *testing.T) {
@@ -280,6 +346,11 @@ func TestStartIsRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		refused(step.name, address, secretKey, step.want)
+		if step.name == "newer" {
+			if err := db.Migrate(ctx, withRole(t, admin, "taskpro_owner", "test"), db.Migrations()); err == nil || !strings.Contains(err.Error(), step.want) {
+				t.Errorf("an old migrate on a newer database: %v", err)
+			}
+		}
 	}
 }
 
@@ -351,5 +422,112 @@ func TestTwoMigrateAtOnce(t *testing.T) {
 	}
 	if err := group.Wait(); err != nil {
 		t.Error("passwords:", err)
+	}
+}
+
+// PostgreSQL's log is read by more people than its passwords.
+func TestLogOfPostgresHasNoPassword(t *testing.T) {
+	_, admin := open(t, "in_the_log")
+	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "alter database in_the_log set log_statement = 'all'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetPasswords(t.Context(), withRole(t, admin, "taskpro_owner", "test"), secretKey); err != nil {
+		t.Fatal(err)
+	}
+	log, err := exec.Command("docker", "logs", container(t, admin)).CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "alter role taskpro_worker password 'SCRAM-SHA-256$") || strings.Contains(string(log), workerPassword(t, secretKey)) {
+		t.Error("the log has no statement of SetPasswords, or a password in it")
+	}
+}
+
+// A role may change its own settings and password, and they last. The next migrate must repair it.
+func TestMigrateRepairsTheRoles(t *testing.T) {
+	d, admin := open(t, "repaired")
+	if err := d.Change(t.Context(), ann, func(tx *db.Tx) error {
+		_, err := tx.Exec(t.Context(), "alter role taskpro_app set default_transaction_read_only = on; alter role taskpro_app password 'other'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetPasswords(t.Context(), withRole(t, admin, "taskpro_owner", "test"), secretKey); err != nil {
+		t.Fatal(err)
+	}
+	again, err := db.Open(t.Context(), withRole(t, admin, "", ""), secretKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if got := query[string](t, again.Pools()[0], "select current_setting('default_transaction_read_only')"); got != "off" {
+		t.Error("the role can still not write")
+	}
+}
+
+// A migration gives up when somebody holds the table, instead of blocking all who come after it.
+func TestMigrationDoesNotBlock(t *testing.T) {
+	migrations := fstest.MapFS{"0001_first.sql": {Data: []byte("-- +goose Up\ncreate table held ();\n")}}
+	admin := dbtest.New(t, "held", migrations)
+	holder, err := dbtest.Connect(t, admin).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.Exec(t.Context(), "select from held"); err != nil {
+		t.Fatal(err)
+	}
+	migrations["0002_second.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nalter table held add column more int;\n")}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := db.Migrate(ctx, withRole(t, admin, "taskpro_owner", "test"), migrations); err == nil || !strings.Contains(err.Error(), "lock timeout") {
+		t.Errorf("%v", err)
+	}
+}
+
+// Whether another try helps: PostgreSQL is starting, or something accepts and never answers.
+func TestNotThereYet(t *testing.T) {
+	for name, answer := range map[string]string{"starting": "SFATAL\x00VFATAL\x00C57P03\x00Mthe database system is starting up\x00\x00", "silent": ""} {
+		t.Run(name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			go func() {
+				for {
+					conn, err := listener.Accept()
+					if err != nil {
+						return
+					}
+					_, _ = conn.Read(make([]byte, 1000))
+					if answer != "" {
+						_, _ = conn.Write(append(binary.BigEndian.AppendUint32([]byte("E"), uint32(len(answer)+4)), answer...))
+						conn.Close()
+					}
+				}
+			}()
+			start := time.Now()
+			_, err = db.Open(t.Context(), "postgres://"+listener.Addr().String()+"/x?sslmode=disable", secretKey)
+			if !errors.Is(err, db.ErrNotThere) || time.Since(start) > 4*time.Second {
+				t.Errorf("%v after %v", err, time.Since(start))
+			}
+		})
+	}
+}
+
+// After a restart of PostgreSQL the server's old connections are dead. Whoever gets one is told to try again.
+func TestRestartOfPostgres(t *testing.T) {
+	d, admin := open(t, "restarted")
+	query[int](t, quiet(t, d.Pools()[0]), pidSQL)
+	quiet(t, d.Pools()[0])
+	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'restarted' and usename = 'taskpro_app'"); err != nil {
+		t.Fatal(err)
+	}
+	nothing := func(*db.Tx) error { return nil }
+	if err := d.Read(t.Context(), ann, nothing); !errors.Is(err, db.ErrBusy) {
+		t.Errorf("on a dead connection: %v", err)
+	}
+	if err := d.Read(t.Context(), ann, nothing); err != nil {
+		t.Errorf("the next one: %v", err)
 	}
 }

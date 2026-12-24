@@ -49,11 +49,19 @@ func Migrate(ctx context.Context, url string, migrations fs.FS) error {
 	if err != nil {
 		return err
 	}
-	_, err = provider.Up(ctx)
-	return err
+	if _, err = provider.Up(ctx); err != nil {
+		return err
+	}
+	version, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		return err
+	}
+	sources := provider.ListSources()
+	return versionFault(version, sources[len(sources)-1].Version)
 }
 
-// SetPasswords gives the three roles of the server the passwords that belong to the secret key.
+// SetPasswords gives the three roles of the server the passwords that belong to the secret key. A role can change its
+// own settings for good; those go back to none, because the server names all that it needs when it connects.
 // The role in url must own the database.
 func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 	config, err := pgx.ParseConfig(url)
@@ -70,7 +78,7 @@ func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('taskpro passwords', 0))"); err != nil {
 			return err
 		}
-		for _, p := range pools {
+		for _, p := range pools[:3] {
 			password, err := crypto.Password(secretKey, p.purpose)
 			if err != nil {
 				return err
@@ -82,6 +90,9 @@ func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 			// This statement takes no parameters. The verifier has only letters, digits and $:/+=.
 			if _, err := tx.Exec(ctx, "alter role "+p.role+" password '"+verifier+"'"); err != nil {
 				return fmt.Errorf("password of %s: %w", p.role, err)
+			}
+			if _, err := tx.Exec(ctx, "alter role "+p.role+" reset all"); err != nil {
+				return fmt.Errorf("settings of %s: %w", p.role, err)
 			}
 		}
 		return nil
@@ -99,7 +110,7 @@ func (d *DB) CheckVersion(ctx context.Context) error {
 		return err
 	}
 	var version int64
-	err = with(ctx, d.worker, func(conn *pgxpool.Conn) (err error) {
+	err = with(ctx, d.check, func(conn *pgxpool.Conn) (err error) {
 		version, err = gen.New(conn).SchemaVersion(ctx)
 		return err
 	})
@@ -113,6 +124,12 @@ func (d *DB) CheckVersion(ctx context.Context) error {
 		return fmt.Errorf("%w: %w", ErrNotThere, err)
 	case err != nil:
 		return err
+	}
+	return versionFault(version, known)
+}
+
+func versionFault(version, known int64) error {
+	switch {
 	case version < known:
 		return fmt.Errorf("the database has version %d, this program needs %d: run `taskpro migrate`", version, known)
 	case version > known:
