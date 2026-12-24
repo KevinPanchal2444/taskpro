@@ -45,7 +45,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: go run ./tools/dev check ${{ matrix.parts }}
       - run: go run ./tools/dev holes
-        if: ${{ !cancelled() && matrix.parts == 'web' }}
+        if: ${{ !cancelled() && matrix.parts == 'app' }}
 
   # Every night: the commands of the guide lead to a running server on a new machine.
   install:
