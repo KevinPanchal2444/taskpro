@@ -42,7 +42,7 @@ func (q *Queries) AddAddressChange(ctx context.Context, arg AddAddressChangePara
 
 const addResetLink = `-- name: AddResetLink :one
 with person as (
-  select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null
+  select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null for update
 ), older as (
   update auth.email_tokens t set used_at = $2 from person
   where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null
@@ -59,7 +59,8 @@ type AddResetLinkParams struct {
 	Email     string
 }
 
-// In one statement, so that an address without an account takes as many trips.
+// In one statement, so that an address without an account takes as many trips. The person is locked before the older
+// links, as PersonOfLink does it. Otherwise the two could wait for each other.
 func (q *Queries) AddResetLink(ctx context.Context, arg AddResetLinkParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, addResetLink,
 		arg.ID,

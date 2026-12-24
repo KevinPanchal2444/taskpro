@@ -119,8 +119,17 @@ func TestInviting(t *testing.T) {
 
 	// An admin's invitation is prolonged only by somebody who could send it, but everybody here may cancel it.
 	boss := value[string](t, conn, "update invitations set expires_at = now() - interval '1 day' where email = 'boss@x.test' returning id::text")
-	personnel.want("POST", path+"/"+boss+"/resend", "", 403, `"forbidden"`)
-	admin.want("POST", path+"/"+boss+"/resend", "", 200, `"expires_at"`)
+	for range 3 { // and these do not count
+		personnel.want("POST", path+"/"+boss+"/resend", "", 403, `"forbidden"`)
+	}
+	for range 3 {
+		admin.want("POST", path+"/"+boss+"/resend", "", 200, `"expires_at"`)
+	}
+	sent := mails()
+	admin.want("POST", path+"/"+boss+"/resend", "", 429, `"too_many_requests"`)
+	if n := mails(); n != sent || n != 9 {
+		t.Errorf("%d mails before and %d after the fourth time in an hour, want 9", sent, n)
+	}
 	if days := value[int](t, conn, "select round(extract(epoch from expires_at - now()) / 86400)::int from invitations where id = $1", boss); days != 7 {
 		t.Errorf("sent again for %d days, want 7", days)
 	}
@@ -132,6 +141,9 @@ func TestInviting(t *testing.T) {
 	copied := `"link":"https://example.com/invite#`
 	admin.want("POST", path, `{"emails":["copy@x.test"],"role":"member"}`, 200, copied)
 	id := value[string](t, conn, "select id::text from invitations where email = 'copy@x.test' and last_sent_at is null")
+	for range 3 { // no mail, so no limit
+		admin.want("POST", path+"/"+id+"/resend", "", 200, copied)
+	}
 	if a := admin.want("POST", path+"/"+id+"/resend", "", 200, copied+signed(t, crypto.LinkInviteCopy, id)); strings.Contains(a.Body.String(), signed(t, crypto.LinkInvite, id)) || mails() != before {
 		t.Errorf("a link that counts as mailed, or a mail: %s", a.Body)
 	}
@@ -405,6 +417,98 @@ func TestAdminBecomesMemberWhileInviting(t *testing.T) {
 		}
 		if open := value[int](t, conn, "select count(*) from invitations where email = 'friend@x.test' and cancelled_at is null"); open != 0 {
 			t.Errorf("%s: it is still open", c.name)
+		}
+	}
+}
+
+// Something happens to the invitation after it was looked at and before the person is in.
+func TestAcceptingAfterAChange(t *testing.T) {
+	as, conn := world(t, "http_accept_change")
+	for _, c := range []struct{ by, change, code string }{
+		{"admin", "update workspace_members set removed_at = now() where workspace_id = $1 and role = 'admin'", "cancelled"},
+		{"owner", "update workspaces set deleted_at = now() where id = $1", "workspace_deleted"},
+	} {
+		id, ctx := uuid.NewString(), t.Context()
+		if _, err := conn.Exec(ctx, "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'bob@example.com', 'member', $3, now() + interval '7 days')", id, dbtest.One, dbtest.ID(c.by)); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended($1, 0))", dbtest.One); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, c.change, dbtest.One); err != nil {
+			t.Fatal(err)
+		}
+		bob, answer := as(""), make(chan *httptest.ResponseRecorder, 1)
+		body := fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":%q}`, signed(t, crypto.LinkInvite, id), newPassword)
+		go func() { answer <- bob.send("POST", accept, body) }()
+		for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+			if err := tx.QueryRow(ctx, "select count(*) from pg_locks where locktype = 'advisory' and not granted").Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case a := <-answer:
+				t.Fatalf("%s: it did not wait: %d %s", c.code, a.Code, a.Body)
+			default:
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if a := <-answer; a.Code != 422 || !strings.Contains(a.Body.String(), fmt.Sprintf(`"field":"token","code":%q`, c.code)) {
+			t.Errorf("%d %s, want %s", a.Code, a.Body, c.code)
+		}
+		if n := value[int](t, conn, "select count(*) from auth.users where email = 'bob@example.com'"); n != 0 {
+			t.Errorf("%s: an account was made", c.code)
+		}
+	}
+}
+
+// Sending again waits for other changes of the workspace. Meanwhile it must not keep the connections that everybody needs.
+func TestOthersWhileSendingAgain(t *testing.T) {
+	as, conn := world(t, "http_resend_waits")
+	as("admin").s.Mails = true
+	ctx := t.Context()
+	var ids [8]string
+	for i := range ids {
+		ids[i] = value[string](t, conn, "insert into invitations (workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'member', $3, now() + interval '7 days') returning id::text",
+			dbtest.One, fmt.Sprintf("bob%d@example.com", i), dbtest.ID("owner"))
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended($1, 0))", dbtest.One); err != nil {
+		t.Fatal(err)
+	}
+	answers := make(chan *httptest.ResponseRecorder, len(ids))
+	for _, id := range ids {
+		go func() { answers <- as("admin").send("POST", inside+dbtest.One+"/invitations/"+id+"/resend", "") }()
+	}
+	for waiting := 0; waiting < 6; time.Sleep(10 * time.Millisecond) { // as many as there are connections for accounts
+		if err := tx.QueryRow(ctx, "select count(*) from pg_locks where locktype = 'advisory' and not granted").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case a := <-answers:
+			t.Fatalf("it did not wait: %d %s", a.Code, a.Body)
+		default:
+		}
+	}
+	start := time.Now()
+	as("member").want("GET", "/api/v1/me", "", 200, "")
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("somebody else waited %v", took)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range ids {
+		if a := <-answers; a.Code != 200 {
+			t.Errorf("sent again: %d %s", a.Code, a.Body)
 		}
 	}
 }

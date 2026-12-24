@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,7 @@ func (a *accounts) sign(l link, id uuid.UUID) string {
 }
 
 func (a *accounts) forgot(ip, email string) error {
-	return a.ForgotPassword(a.Context(), from(ip), email)
+	return a.ForgotPassword(a.Context(), from(ip), email, true)
 }
 
 func (a *accounts) reset(token, password string) error {
@@ -158,6 +159,109 @@ func TestForgotPassword(t *testing.T) {
 	}
 	a.want("the 21st", a.forgot("192.0.2.1", "ann@example.com"), "1h0m0s")
 	a.want("another network", a.forgot("192.0.2.2", "ann@example.com"), "ok")
+
+	// Without a mail server nobody would get the new link, so the one from the command line goes on working.
+	for _, mails := range []bool{false, true} {
+		a.exec(`truncate auth.throttles`)
+		link, err := a.PasswordLink(t.Context(), "ann@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const rows = `select (select count(*) from river.river_job) + (select count(*) from auth.email_tokens)`
+		before := a.count(rows)
+		ask := func() error { return a.ForgotPassword(t.Context(), from("192.0.2.1"), "ann@example.com", mails) }
+		for range 3 {
+			a.want("forgot", ask(), "ok")
+		}
+		a.want("a fourth time", ask(), "1h0m0s")
+		added, want := map[bool]int{false: 0, true: 6}[mails], map[bool]string{false: "<nil>", true: "token ended"}[mails]
+		if n := a.count(rows) - before; n != added {
+			t.Errorf("mail server %t: %d links and jobs were added, want %d", mails, n, added)
+		}
+		if got := code(a.reset(link, nextPassword)); got != want {
+			t.Errorf("mail server %t: the link from the command line: %s, want %s", mails, got, want)
+		}
+	}
+}
+
+// Everybody locks the person before the links of the person. Otherwise two requests could wait for each other.
+func TestForgotDuringReset(t *testing.T) {
+	a := people(t, "forgot_during_reset")
+	a.want("forgot", a.forgot("192.0.2.1", "ann@example.com"), "ok")
+	tx, err := a.admin.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `select from auth.users for update`); err != nil {
+		t.Fatal(err)
+	}
+	answer := make(chan error, 1)
+	go func() { answer <- a.forgot("192.0.2.1", "ann@example.com") }()
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if err := tx.QueryRow(t.Context(), `select count(*) from pg_locks where not granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-answer:
+			t.Fatalf("it did not wait: %v", err)
+		default:
+		}
+	}
+	if _, err := tx.Exec(t.Context(), `update auth.email_tokens set used_at = now()`); err != nil {
+		t.Errorf("using the older link: %v", err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Error(err)
+	}
+	a.want("forgot meanwhile", <-answer, "ok")
+}
+
+// Browsers send a domain with other letters in its ASCII form, but only from fields for one address.
+func TestDomainsWithOtherLetters(t *testing.T) {
+	const ascii = "bob@xn--mnchen-3ya.example"
+	for typed, want := range map[string]string{ // with "no: " in front, it is refused
+		" Bob@MÜNCHEN.example": ascii, ascii: ascii, "bob@XN--MNCHEN-3YA.example": ascii, "bob@mu\u0308nchen.example": ascii,
+		"jürgen@example.com": "jürgen@example.com", "bob@localhost": "bob@localhost", "Bob@my_office--1.example": "bob@my_office--1.example",
+		"bob@\u00ad": "no: bob@", "bob@": "no: bob@", "bob": "no: bob",
+		// As typed, so that addresses which nobody can have do not share their limits.
+		"Bob@mün_chen.example": "no: bob@mün_chen.example", "bob@a\u2028b.example": "no: bob@a\u2028b.example",
+	} {
+		email, ok := Address(typed)
+		if want, no := strings.CutPrefix(want, "no: "); email != want || ok == no {
+			t.Errorf("%+q: %+q, %t, want %+q, %t", typed, email, ok, want, !no)
+		}
+	}
+	// These become letters that are written from right to left, and idna would refuse its own answer.
+	for _, sign := range "\u2135\u2136\u2137\u2138" {
+		email, ok := Address("bob@a" + string(sign) + ".example")
+		if again := normal(email); !ok || again != email {
+			t.Errorf("%+q: %q, %t the first time and %q the second", sign, email, ok, again)
+		}
+	}
+	a := people(t, "domains")
+	a.exec(`update auth.users set email = $1`, ascii)
+	for _, typed := range []string{"bob@münchen.example", ascii} {
+		a.want("sign-in as "+typed, a.try("192.0.2.1", typed, password), "ok")
+		a.want("forgot "+typed, a.forgot("192.0.2.1", typed), "ok")
+		if _, err := a.PasswordLink(t.Context(), typed); err != nil {
+			t.Error(err)
+		}
+		if err := a.MakeAdmin(t.Context(), typed); err != nil {
+			t.Error(err)
+		}
+	}
+	if n := a.count(`select count(*) from auth.email_tokens`); n != 4 {
+		t.Errorf("%d links, want 4", n)
+	}
+	_, err := a.SignIn(t.Context(), from("192.0.2.1"), ascii, password)
+	a.want("sign-in", err, "ok")
+	s := Session{UserID: a.user, Email: ascii, ConfirmedAt: a.clock}
+	if err := a.admin.QueryRow(t.Context(), `select id from auth.sessions limit 1`).Scan(&s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := code(a.ChangeAddress(t.Context(), from("192.0.2.1"), s, "bob@münchen.example")); got != "email unchanged" {
+		t.Errorf("a change to the same address: %s", got)
+	}
 }
 
 func TestResetPassword(t *testing.T) {
@@ -171,6 +275,7 @@ func TestResetPassword(t *testing.T) {
 	for range 5 {
 		a.want("guess", a.try("192.0.2.1", "ann@example.com", "guess"), "wrong")
 	}
+	a.exec(`update auth.throttles set hits = 99 where key = $1`, triesOf("ann@example.com", netip.MustParseAddr("192.0.2.1")).account)
 	a.exec(`update auth.users set password_hash = null`) // as after 100 wrong ones
 	a.want("forgot", a.forgot("192.0.2.1", "ann@example.com"), "ok")
 	token := a.mailed(resetLink)
@@ -196,7 +301,7 @@ func TestResetPassword(t *testing.T) {
 	if got := code(a.ConfirmAddress(t.Context(), from("192.0.2.3"), a.mailed(confirmLink))); got != "token ended" {
 		t.Errorf("the address that a thief asked for before: %s", got)
 	}
-	a.want("old password", a.try("192.0.2.2", "ann@example.com", password), "wrong")
+	a.want("old password, now the first wrong one in a row", a.try("192.0.2.2", "ann@example.com", password), "wrong")
 	a.want("new password, no wait", a.try("192.0.2.1", "ann@example.com", nextPassword), "ok")
 	if n := a.count(`select count(*) from auth.security_events where kind = 'password_reset' and user_id = $1 and host(ip) = '192.0.2.1'`, a.user); n != 1 {
 		t.Errorf("%d security events", n)
@@ -295,4 +400,26 @@ func TestChangeAddress(t *testing.T) {
 	if err := change("late@example.com"); !errors.Is(err, ErrRefused) {
 		t.Errorf("a session that has ended: %v", err)
 	}
+}
+
+// Each change sends two mails, one of them to an address that need not belong to the person.
+func TestLimitForAddressChanges(t *testing.T) {
+	a := people(t, "address_limit")
+	_, s := a.enter("192.0.2.1")
+	change := func(email string) error { return a.ChangeAddress(t.Context(), from("192.0.2.1"), s, email) }
+	for i := range 5 {
+		for email, want := range map[string]string{"nonsense": "email invalid", "ann@example.com": "email unchanged"} {
+			if got := code(change(email)); got != want {
+				t.Errorf("%s: %s, want %s", email, got, want)
+			}
+		}
+		a.want("change", change(fmt.Sprintf("new%d@example.com", i)), "ok")
+	}
+	a.want("the sixth in an hour", change("new6@example.com"), "1h0m0s")
+	if n := a.count(`select count(*) from river.river_job`); n != 10 {
+		t.Errorf("%d mails, want 10", n)
+	}
+	a.clock = a.clock.Add(time.Hour)
+	s.ConfirmedAt = a.clock
+	a.want("an hour later", change("new6@example.com"), "ok")
 }

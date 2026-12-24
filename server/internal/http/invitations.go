@@ -23,7 +23,9 @@ func (s *Server) invitationEndpoints() {
 	account(s, "POST", "/api/v1/invitations/accept", access.Public, s.acceptInvitation)
 	read(s, "/invitations", access.InvitationsManage, invitations)
 	change(s, "POST", "/invitations", access.InvitationsManage, s.invite)
-	changeWithoutEvent(s, "POST", "/invitations/{id}/resend", access.InvitationsManage, "only its end date moves, and the list is fetched when it is opened", s.resendInvitation)
+	const resend = "/invitations/{id}/resend"
+	s.withoutEvent["POST "+inWorkspace+resend] = "only its end date moves, and the list is fetched when it is opened"
+	workspaceEndpoint(s, "POST", resend, access.InvitationsManage, s.mailAgain, s.resendInvitation)
 	change(s, "DELETE", "/invitations/{id}", access.InvitationsManage, func(ctx context.Context, tx *db.Tx, in *invitationID) (*struct{}, error) {
 		return nil, workspaces.CancelInvitation(ctx, tx, s.actor(ctx), in.ID)
 	})
@@ -219,6 +221,20 @@ func (s *Server) invite(ctx context.Context, tx *db.Tx, in *struct {
 		out.Body.Items = append(out.Body.Items, item)
 	}
 	return &out, changed
+}
+
+// mailAgain is the transaction of resendInvitation. The mail is counted before it begins and taken back after it has
+// ended, because nobody may wait for a connection for accounts while they hold the lock of the workspace.
+func (s *Server) mailAgain(ctx context.Context, who db.Who, run func(*db.Tx) error) error {
+	change := func() error { return s.DB.Change(ctx, who, run) }
+	if !s.Mails {
+		return change()
+	}
+	id, err := uuid.Parse(answerOf(ctx).r.PathValue("id"))
+	if err != nil {
+		return Fault{Code: NotFound}
+	}
+	return s.Accounts.MailAgain(ctx, id, change)
 }
 
 func (s *Server) resendInvitation(ctx context.Context, tx *db.Tx, in *invitationID) (*struct{ Body sentInvitation }, error) {

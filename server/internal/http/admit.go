@@ -45,7 +45,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		return Fault{Code: UnsupportedMediaType}
 	}
 	places, token, failures := s.places, "", ""
-	if from := network(s.client(r)); p == access.Public {
+	if from := identity.Network(s.client(r)); p == access.Public {
 		places = s.publicPlaces
 		if err := s.limits.count(from, 1); err != nil {
 			return err
@@ -156,14 +156,6 @@ func parseAddress(text string) (netip.Addr, error) {
 		return withPort.Addr(), nil
 	}
 	return netip.ParseAddr(strings.Trim(text, "[]"))
-}
-
-// network is an IPv4 address, or the 64 bits of an IPv6 address that one customer of a provider gets.
-func network(at netip.Addr) string {
-	if at.Is6() {
-		return netip.PrefixFrom(at, 64).Masked().String()
-	}
-	return at.String()
 }
 
 // limits counts requests minute by minute. It is empty after a restart; the limits on guessing are in the database.

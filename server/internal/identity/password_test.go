@@ -61,6 +61,16 @@ func TestCheckPassword(t *testing.T) {
 		"annabel1234smith":             "contains_name",
 		"football taskpro":             "", // the space makes another word of it
 		"footballtaskpro":              "common",
+		"passwordpassword":             "too_simple",
+		"LetMeInLetMeInLetMeIn":        "too_simple",
+		"abcabcabcabcabc":              "too_simple",
+		"footballtaskprofootball":      "too_simple",
+		"password7391846":              "common",
+		"taskpro7391846football":       "common",
+		"7391846Password":              "common",
+		"2027password2027":             "common",
+		"kettle orbit 739":             "",
+		"739184620518394":              "",
 	} {
 		var got string
 		if f, ok := errors.AsType[Invalid](checkPassword(password, 15, "Annabel Smith", "Ann.Smith@example.com")); ok {

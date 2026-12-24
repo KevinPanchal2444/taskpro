@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -109,12 +110,19 @@ func checkPassword(password string, shortest int, name, email string) error {
 	switch {
 	case utf8.RuneCountInString(rest) < ShortestEver:
 		return refuse("contains_name", "This is little more than your name, your address or the name of this product")
-	case isSequence(rest):
-		return refuse("too_simple", "This is a simple sequence of characters")
-	case common.Contains(lower) || common.Contains(rest):
-		return refuse("common", "Many people use this password, so it is tried first")
+	case isSequence(rest) || isRepeated(rest):
+		return refuse("too_simple", "This is a simple sequence, or the same piece again and again")
+	case slices.ContainsFunc([]string{lower, rest, strings.Trim(lower, digits), strings.Trim(rest, digits)}, common.Contains):
+		return refuse("common", "Many people use this password, alone or with digits around it, so it is tried first")
 	}
 	return nil
+}
+
+const digits = "0123456789"
+
+// isRepeated finds "passwordpassword": only then does a text stand in the middle of its double.
+func isRepeated(password string) bool {
+	return strings.Contains((password + password)[1:2*len(password)-1], password)
 }
 
 // isSequence finds "aaaaaaaa", "12345678" and "qwertyuiopasdfgh": at least three of four characters repeat the one

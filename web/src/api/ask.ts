@@ -33,9 +33,9 @@ export function startAnew(address: string) {
 
 const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_signed_in'
 
-/** Sends something for the person of this page, and for nobody else. */
+/** Sends something for the person of this page, and for nobody else. Only who is signed in is not asked for somebody. */
 async function send(method: string, address: string, options: { body?: unknown; signal?: AbortSignal } = {}) {
-  const once = () => request(method, address, { ...options, person })
+  const once = () => request(method, address, { ...options, person: method === 'GET' && address === '/me' ? undefined : person })
   try {
     return await once()
   } catch (e) {
@@ -89,8 +89,7 @@ export async function ask<E extends keyof Endpoints>(endpoint: E, ...given: obje
   const address = pattern.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name]!)) + (asked && `?${asked}`)
   for (;;) {
     try {
-      // Who is signed in is the one question that is not asked for somebody.
-      return (await (endpoint === 'GET /me' ? request : send)(method, address, { body, signal })) as Endpoints[E]['answer']
+      return (await send(method, address, { body, signal })) as Endpoints[E]['answer']
     } catch (e) {
       const needsPassword = e instanceof RequestFault && e.code === 'confirmation_required'
       const need = needsPassword ? 'password' : person && isSignedOut(e) ? 'sign_in' : undefined

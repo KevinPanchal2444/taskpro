@@ -213,7 +213,7 @@ func TestLimitPerMinute(t *testing.T) {
 			"an address, as IPv6":     {public, from("192.0.2.33:1", ""), from("[::ffff:192.0.2.33]:1", ""), from("192.0.2.34:1", "")},
 			"a proxy that adds ports": {public, from("10.0.0.1:1", "203.0.113.50"), from("10.0.0.1:1", "203.0.113.50:4711"), from("10.0.0.1:1", "[2001:db8:7::1]")},
 			"an address":              {public, from("192.0.2.1:1", ""), from("192.0.2.1:9", ""), from("192.0.2.2:1", "")},
-			"a network of IPv6":       {public, from("[2001:db8::1]:1", ""), from("[2001:db8::2:0:0:9]:1", ""), from("[2001:db8:0:1::1]:1", "")},
+			"a network of IPv6":       {public, from("[2001:db8::1]:1", ""), from("[2001:db8:0:ff:2::9]:1", ""), from("[2001:db8:0:100::1]:1", "")},
 			"behind our proxy":        {public, from("10.0.0.1:1", "203.0.113.9"), from("10.0.0.2:1", "1.2.3.4, 203.0.113.9, 10.9.9.9"), from("10.0.0.1:1", "203.0.113.8")},
 			"a proxy that lies":       {public, from("192.0.2.77:1", "203.0.113.1"), from("192.0.2.77:1", "203.0.113.2"), from("192.0.2.78:1", "203.0.113.1")},
 		} {

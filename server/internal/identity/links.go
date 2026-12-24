@@ -7,9 +7,11 @@ import (
 	netmail "net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/net/idna"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -26,6 +28,8 @@ const (
 	forgotWindow  = time.Hour
 	forgotAddress = 3
 	forgotNetwork = 20
+	changesWindow = time.Hour
+	changesMost   = 5 // of the address, for a person
 )
 
 // link is one kind of mailed link: the purpose in auth.email_tokens and the key of its signature.
@@ -46,8 +50,9 @@ func linkEnded() error {
 }
 
 // ForgotPassword mails a link for a new password. Whether somebody has the address shows neither in the answer nor in
-// the time: without an account, a job is queued too, and its mail turns out to be about nothing.
-func (a *Accounts) ForgotPassword(ctx context.Context, c Client, email string) error {
+// the time: without an account, a job is queued too, and its mail turns out to be about nothing. Without a mail server
+// it only counts, because a new link would reach nobody and would end the one that PasswordLink made.
+func (a *Accounts) ForgotPassword(ctx context.Context, c Client, email string, mails bool) error {
 	email = normal(email)
 	now, id := a.now(), uuid.New()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
@@ -55,8 +60,11 @@ func (a *Accounts) ForgotPassword(ctx context.Context, c Client, email string) e
 		if _, err := add(ctx, tx, "forgot:"+hex.EncodeToString(hash(email)), now, upTo(forgotAddress, forgotWindow, now)); err != nil {
 			return err
 		}
-		if _, err := add(ctx, tx, "forgot-network:"+network(c.IP), now, upTo(forgotNetwork, forgotWindow, now)); err != nil {
+		if _, err := add(ctx, tx, "forgot-network:"+Network(c.IP), now, upTo(forgotNetwork, forgotWindow, now)); err != nil {
 			return err
+		}
+		if !mails {
+			return nil
 		}
 		_, err := tx.AddResetLink(ctx, gen.AddResetLinkParams{ID: id, Email: email, Now: now, ExpiresAt: now.Add(resetLength)})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -164,6 +172,10 @@ func (a *Accounts) ChangeAddress(ctx context.Context, c Client, s Session, email
 		if email == present {
 			return refuse("unchanged", "This is your address already")
 		}
+		// Otherwise the mails to strangers could bring the mail server onto the lists of senders of spam.
+		if _, err := add(ctx, tx, "address-change:"+s.UserID.String(), now, upTo(changesMost, changesWindow, now)); err != nil {
+			return err
+		}
 		if err := tx.EndAddressChange(ctx, gen.EndAddressChangeParams{UserID: s.UserID, Now: &now}); err != nil {
 			return err
 		}
@@ -257,12 +269,32 @@ const notAddress = "This is not a mail address; expected something like ann@exam
 
 func isAddress(email string) bool {
 	parsed, err := netmail.ParseAddress(email)
-	return err == nil && parsed.Address == email && len(email) <= 254
+	return err == nil && parsed.Address == email && len(email) <= longestAddress && isASCII(email[strings.LastIndex(email, "@")+1:])
 }
 
-// normal is how addresses are stored. PostgreSQL refuses the character 0 in a text.
+func isASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
+const longestAddress = 254
+
+// normal is how addresses are stored. PostgreSQL refuses the character 0 in a text. The domain gets the form that
+// browsers and mail servers use (münchen.example is xn--mnchen-3ya.example). One that cannot exist stays, for isAddress to refuse.
 func normal(email string) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(email)), "\x00", "")
+	email = strings.TrimSpace(strings.ReplaceAll(strings.ToLower(email), "\x00", ""))
+	at := strings.LastIndex(email, "@")
+	if at < 0 || len(email) > longestAddress { // is refused anyway, and a long domain would cost time
+		return email
+	}
+	domain := email[at+1:]
+	if isASCII(domain) { // idna refuses some that exist, and even some of its own answers
+		return email
+	}
+	domain, err := idna.Lookup.ToASCII(domain)
+	if err != nil {
+		return email
+	}
+	return email[:at+1] + domain
 }
 
 // Address returns a mail address as it is stored, and whether it is one.

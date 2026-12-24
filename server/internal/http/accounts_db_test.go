@@ -340,6 +340,15 @@ func TestOwnSessions(t *testing.T) {
 	}
 }
 
+// The link that somebody at the machine made is then the only way back.
+func TestForgotWithoutMailServer(t *testing.T) {
+	open, exec, _ := office(t, "http_forgot_no_mail")
+	b, id := open(), uuid.New()
+	exec("insert into auth.email_tokens (id, user_id, purpose, expires_at) values ($1, $2, 'reset_password', now() + interval '1 hour')", id, dbtest.ID("both"))
+	b.want("POST", "/api/v1/auth/password/forgot", `{"email":"ann@example.com"}`, 204, "")
+	b.want("POST", "/api/v1/auth/password/reset", fmt.Sprintf(`{"token":%q,"password":%q}`, signed(t, crypto.LinkReset, id.String()), newPassword), 204, "")
+}
+
 func TestMailedLinks(t *testing.T) {
 	open, exec, log := office(t, "http_links")
 	ann, stranger := open(), open()
@@ -357,6 +366,7 @@ func TestMailedLinks(t *testing.T) {
 		secrets = append(secrets, token)
 		return fmt.Sprintf(`{"token":%q}`, token)
 	}
+	ann.s.Mails = true
 	const forgot, reset, email, confirm, stop = "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/api/v1/me/email", "/api/v1/auth/email/confirm", "/api/v1/auth/email/stop"
 	const ended = `"errors":[{"field":"token","code":"ended"`
 	for _, who := range []string{"nobody", "ann"} {

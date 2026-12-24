@@ -8,11 +8,11 @@ The server checks everything itself, whatever the page in the browser has checke
 
 | Input | Rule |
 |---|---|
-| Mail address | One address such as `ann@example.com`, at most 254 bytes. It is stored in small letters |
+| Mail address | One address such as `ann@example.com`, at most 254 bytes. It is stored in small letters, and a domain with other letters in its ASCII form: `münchen.example` becomes `xn--mnchen-3ya.example` |
 | Name of a person | 1 to 100 characters in one line. At least one can be seen, and none changes the direction of the text |
 | Name of a workspace | 1 to 80 characters in one line, with the same two rules |
 | Address part of a workspace | 2 to 40 characters: small letters, digits, and single hyphens between them. Words that are pages of their own, such as `new` or `settings`, are refused |
-| Password | At least 15 characters of any kind. Refused: common passwords, simple sequences, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
+| Password | At least 15 characters of any kind. Refused: common passwords, also with digits before or behind them, simple sequences, one piece again and again, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
 | Time zone, language | One that the server knows |
 | Role | One of those that the action allows. Nobody gives more than they have |
 | Invitations | 1 to 50 addresses at once |
@@ -23,16 +23,17 @@ The server checks everything itself, whatever the page in the browser has checke
 
 ## Limits against guessing
 
-They are fixed in the program, and there is no setting that switches them off. A network is one IPv4 address, or the first 64 bits of an IPv6 address.
+They are fixed in the program, and there is no setting that switches them off. A network is one IPv4 address, or the first 56 bits of an IPv6 address.
 
 | What | Limit |
 |---|---|
-| Wrong passwords for one address from one network | After the 5th a wait of 1 minute. Each further wrong one doubles it, up to 15 minutes. Forgotten after 15 quiet minutes |
+| Wrong passwords for one address from one network | After the 5th a wait of 1 minute. Each further wrong one doubles it, up to 15 minutes. Forgotten 24 hours after the last wrong one or the last wait |
 | Wrong passwords from one network, for all addresses together | 30 in 15 minutes |
 | Wrong passwords for one address in a row, from anywhere | 100. Then the password stops working |
 | "Forgot password" | 3 for one address and 20 from one network in an hour |
 | Links of invitations that do not work | 20 from one network in an hour |
-| Mails that prove the address of an invitation | 3 for one invitation in an hour |
+| Mails for one invitation after the first: sent again, or to prove the address | 3 in an hour |
+| Changes of one's mail address | 5 for one person in an hour |
 | Requests of one person | 600 in a minute, and 32 at the same moment |
 | Requests from one network without signing in | 600 in a minute |
 
@@ -48,6 +49,7 @@ Limits on passwords, links and mails are in the database and outlive a restart. 
   docker compose exec server taskpro admin password-link ann@example.com
   ```
 
+- Somebody who knows an address can force this on purpose. From one network it takes about a day, from many networks at once it can take minutes. They do not get in, and they can do it again. If it happens, the person sets a new password as above. The list "Security" in their account shows the network addresses that the wrong tries came from. Block those in your firewall or proxy, or let only your own network or VPN reach Taskpro.
 - The right password sets the count of wrong ones in a row back to zero, and so does the nightly cleaning after a day without a wrong one.
 
 **Your part:** behind a proxy, name it in `TASKPRO_TRUSTED_PROXIES`, as [Behind a proxy](proxy.md) says. Otherwise all people look like one network and share its limits.

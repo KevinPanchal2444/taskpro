@@ -19,7 +19,7 @@ import (
 const (
 	invitationWindow = time.Hour
 	wrongInvitations = 20 // for a network
-	mailsToConfirm   = 3  // for an invitation
+	invitationMails  = 3  // for an invitation, after the first
 )
 
 // Invitation is what somebody with its link gets to know.
@@ -36,7 +36,7 @@ func (a *Accounts) CopyInvitation(id uuid.UUID) (string, error) {
 // Invitation finds the invitation of a link. The error says why it cannot be accepted any more and whom to ask, but
 // tells nothing about a link that was never valid.
 func (a *Accounts) Invitation(ctx context.Context, c Client, token string) (i Invitation, err error) {
-	now, key := a.now(), "invitation-network:"+network(c.IP)
+	now, key := a.now(), "invitation-network:"+Network(c.IP)
 	var wrong error
 	err = a.db.Auth(ctx, func(tx *db.Tx) (err error) {
 		// Counted as wrong first, as at the sign-in.
@@ -218,9 +218,32 @@ func (a *Accounts) mailToConfirm(ctx context.Context, i Invitation) error {
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
 		// Otherwise anybody with a copied link could fill the mailbox.
-		if _, err := add(ctx, tx, "invitation-mail:"+i.ID.String(), now, upTo(mailsToConfirm, invitationWindow, now)); err != nil {
+		if err := countMail(ctx, tx, i.ID, now); err != nil {
 			return err
 		}
 		return tx.Queue(ctx, mail.Job{Mail: mail.Invitation, ID: i.ID})
 	})
+}
+
+// MailAgain runs send, which mails an invitation once more, unless that happened too often. If send fails, it does not
+// count. send can wait long for the workspace, so no transaction is open here meanwhile.
+func (a *Accounts) MailAgain(ctx context.Context, id uuid.UUID, send func() error) error {
+	err := a.db.Auth(ctx, func(tx *db.Tx) error { return countMail(ctx, tx, id, a.now()) })
+	if err != nil {
+		return err
+	}
+	if err = send(); err != nil {
+		ctx := context.WithoutCancel(ctx) // also for somebody who has hung up
+		if fault := a.db.AuthQuery(ctx, func(q *gen.Queries) error { return q.TakeBackThrottle(ctx, invitationMail(id)) }); fault != nil {
+			return errors.Join(err, fault) // alone, err keeps its kind for the log
+		}
+	}
+	return err
+}
+
+func invitationMail(id uuid.UUID) string { return "invitation-mail:" + id.String() }
+
+func countMail(ctx context.Context, tx *db.Tx, id uuid.UUID, now time.Time) error {
+	_, err := add(ctx, tx, invitationMail(id), now, upTo(invitationMails, invitationWindow, now))
+	return err
 }

@@ -90,10 +90,11 @@ update auth.users set password_hash = @password_hash::text, updated_at = @now wh
 -- name: StopPassword :execrows
 update auth.users set password_hash = null, updated_at = @now where id = @id and password_hash = @password_hash::text;
 
--- In one statement, so that an address without an account takes as many trips.
+-- In one statement, so that an address without an account takes as many trips. The person is locked before the older
+-- links, as PersonOfLink does it. Otherwise the two could wait for each other.
 -- name: AddResetLink :one
 with person as (
-  select id from auth.users where email = @email and deactivated_at is null and deleted_at is null
+  select id from auth.users where email = @email and deactivated_at is null and deleted_at is null for update
 ), older as (
   update auth.email_tokens t set used_at = @now from person
   where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null

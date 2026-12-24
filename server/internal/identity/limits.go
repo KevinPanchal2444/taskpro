@@ -17,9 +17,10 @@ type TooMany struct{ RetryAfter time.Duration }
 func (t TooMany) Error() string { return fmt.Sprintf("too many wrong tries, wait %s", t.RetryAfter) }
 
 const (
+	wrongHere       = 5              // for an account and a network
+	forgotten       = 24 * time.Hour // after the last of these; not longer than the nightly cleaning keeps them
+	wrongPerNetwork = 30             // for all accounts
 	window          = 15 * time.Minute
-	wrongHere       = 5   // for an account and a network
-	wrongPerNetwork = 30  // for all accounts
 	wrongInARow     = 100 // for an account, from anywhere
 )
 
@@ -28,15 +29,15 @@ const (
 type tries struct{ here, network, account string }
 
 func triesOf(email string, ip netip.Addr) tries {
-	account, from := hex.EncodeToString(hash(email)), network(ip)
+	account, from := hex.EncodeToString(hash(email)), Network(ip)
 	return tries{"password:" + account + ":" + from, "password-network:" + from, "password-row:" + account}
 }
 
-// network is an IPv4 address, or the 64 bits of an IPv6 address that one customer of a provider gets.
-func network(ip netip.Addr) string {
+// Network is an IPv4 address, or the first 56 bits of an IPv6 address. Many providers give one customer that much.
+func Network(ip netip.Addr) string {
 	ip = ip.Unmap()
 	if ip.Is6() {
-		return netip.PrefixFrom(ip, 64).Masked().String()
+		return netip.PrefixFrom(ip, 56).Masked().String()
 	}
 	return ip.String()
 }
@@ -49,7 +50,7 @@ func (t tries) count(ctx context.Context, tx *db.Tx, now time.Time) (inARow int3
 		if c.BlockedUntil != nil {
 			end = *c.BlockedUntil
 		}
-		if !now.Before(end.Add(window)) {
+		if !now.Before(end.Add(forgotten)) {
 			c.Hits, c.BlockedUntil = 0, nil
 		}
 		c.Hits++

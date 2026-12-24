@@ -31,6 +31,7 @@ func TestTextAsTyped(t *testing.T) {
 func TestPasswordAsTyped(t *testing.T) {
 	open, exec, _ := office(t, "http_typed")
 	ann, id := open(), uuid.New()
+	ann.s.Mails = true
 	ann.want("POST", "/api/v1/auth/password/forgot", `{"email":"ann@example.com"}`, 204, "")
 	exec("update auth.email_tokens set id = $1", id)
 	typed := " Kettle  Örbit " + strings.Repeat("lantern ", 40)

@@ -135,7 +135,7 @@ type addressRequest struct {
 
 func (s *Server) forgotPassword(ctx context.Context, in *addressRequest) (*struct{}, error) {
 	client, _ := s.from(ctx)
-	return nil, s.Accounts.ForgotPassword(ctx, client, in.Body.Email)
+	return nil, s.Accounts.ForgotPassword(ctx, client, in.Body.Email, s.Mails)
 }
 
 func (s *Server) changeAddress(ctx context.Context, in *addressRequest) (*struct{}, error) {

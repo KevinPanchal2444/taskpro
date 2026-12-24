@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 )
 
 const (
@@ -120,17 +121,20 @@ func TestLimitForAccountAndNetwork(t *testing.T) {
 			a.exec(`delete from auth.throttles where key like '%' || $1`, triesOf("ann2@example.com", netip.MustParseAddr(here)).here)
 			a.exec(`delete from auth.throttles where key like 'password-network:%'`) // has a test of its own
 		}
-		a.clock = a.clock.Add(15*time.Minute + window)
+		a.clock = a.clock.Add(15*time.Minute + 24*time.Hour - time.Second)
+		a.want(email+" a second before a day is over", a.try(here, email, "guess"), "wrong")
+		a.want(email+" still counts", a.try(here, email, password), "15m0s")
+		a.clock = a.clock.Add(15*time.Minute + 24*time.Hour)
 		for range 4 {
-			a.want(email+" is forgotten after 15 quiet minutes", a.try(here, email, "guess"), "wrong")
+			a.want(email+" is forgotten after a quiet day", a.try(here, email, "guess"), "wrong")
 		}
 		a.want(email+" with the fifth try", a.try(here, email, password), right)
-		a.clock = a.clock.Add(time.Hour)
+		a.clock = a.clock.Add(25 * time.Hour)
 		for range 5 {
 			a.want(email+" once more", a.try(here, email, "guess"), "wrong")
 		}
 		a.want(email+" is limited a second time", a.try(here, email, password), "1m0s")
-		a.clock = a.clock.Add(time.Hour)
+		a.clock = a.clock.Add(25 * time.Hour)
 	}
 	for range 4 {
 		a.want("wrong", a.try(here, "ann@example.com", "guess"), "wrong")
@@ -142,8 +146,8 @@ func TestLimitForAccountAndNetwork(t *testing.T) {
 	for i := range 5 {
 		a.want("many addresses of one IPv6 network", a.try(fmt.Sprintf("2001:db8:0:1::%d", i+1), "ann@example.com", "guess"), "wrong")
 	}
-	a.want("one more of them", a.try("2001:db8:0:1:ffff::1", "ann@example.com", password), "1m0s")
-	a.want("the next network", a.try("2001:db8:0:2::1", "ann@example.com", password), "ok")
+	a.want("one more of them", a.try("2001:db8:0:ff:ffff::1", "ann@example.com", password), "1m0s")
+	a.want("the next network", a.try("2001:db8:0:100::1", "ann@example.com", password), "ok")
 	for range 5 {
 		a.want("IPv4 written as IPv6", a.try("::ffff:192.0.2.9", "ann@example.com", "guess"), "wrong")
 	}
@@ -200,6 +204,37 @@ func TestLimitInARow(t *testing.T) {
 	}
 	if n := a.count(`select count(*) from river.river_job where args->>'mail' = 'password_stopped' and args->>'id' = $1`, a.user.String()); n != 1 {
 		t.Errorf("%d mails say that the password was stopped, want 1", n)
+	}
+}
+
+// Somebody who knows an address can stop its password. From one network this takes about a day, in whatever rhythm.
+func TestTimeToStopAPassword(t *testing.T) {
+	a := people(t, "limit_time")
+	for burst := int32(4); burst <= 7; burst++ {
+		tries, now := triesOf(fmt.Sprintf("ann%d@example.com", burst), netip.MustParseAddr("192.0.2.1")), a.clock
+		err := a.db.Auth(t.Context(), func(tx *db.Tx) error {
+			for {
+				inARow, err := tries.count(t.Context(), tx, now)
+				if many, ok := errors.AsType[TooMany](err); ok {
+					now = now.Add(many.RetryAfter)
+				} else if err != nil || inARow == wrongInARow {
+					return err
+				} else if inARow%burst == 0 {
+					now = now.Add(20 * time.Minute)
+				}
+			}
+		})
+		if took := now.Sub(a.clock); err != nil || took < 20*time.Hour {
+			t.Errorf("bursts of %d stop the password after %v, want at least 20h; %v", burst, took, err)
+		}
+	}
+	// A provider often gives one customer 256 networks of 64 bits.
+	for i := range 100 {
+		want := "wrong"
+		if i >= 5 {
+			want = "1m0s"
+		}
+		a.want("one customer", a.try(fmt.Sprintf("2001:db8:0:%x::1", i), "ben@example.com", "guess"), want)
 	}
 }
 

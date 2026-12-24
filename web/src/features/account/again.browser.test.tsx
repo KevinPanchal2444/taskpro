@@ -38,9 +38,12 @@ test('two sensitive changes at once ask for the password once, and without it ne
 test('what was on its way with the token from before a confirmation goes again, and only for the person of the page', async () => {
   const headers = { 'Taskpro-Request-Id': 'r1', 'Content-Type': 'application/problem+json' }
   const people: (string | null)[] = []
+  let hasNewToken = false
   vi.spyOn(window, 'fetch').mockImplementation(async (_, init) => {
     people.push((init!.headers as Headers).get('Taskpro-Person'))
-    if (people.length === 1) return Response.json({ code: 'not_signed_in' }, { status: 401, headers })
+    // The answer with the new token can come a little after the refusal.
+    setTimeout(() => (hasNewToken = true), 250)
+    if (!hasNewToken) return Response.json({ code: 'not_signed_in' }, { status: 401, headers })
     return new Response(null, { status: 204, headers })
   })
   show(
@@ -50,7 +53,8 @@ test('what was on its way with the token from before a confirmation goes again, 
   )
   await recognise({ id: 'ann' } as ProfileBody)
   await ask('DELETE /me/sessions')
+  hasNewToken = false
   await ask('GET /me')
-  expect(people).toEqual(['ann', 'ann', null])
+  expect(people).toEqual(['ann', 'ann', null, null])
   expect(page.getByRole('dialog').elements()).toEqual([])
 })
