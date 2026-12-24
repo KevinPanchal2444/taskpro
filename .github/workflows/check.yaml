@@ -1,7 +1,7 @@
 name: check
 on:
   push:
-    branches: [main]
+    branches: [main, "p[0-9]*"] # p1-links and so on: an item before it is joined
   pull_request:
   schedule:
     - cron: "17 2 * * *"
