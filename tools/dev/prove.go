@@ -59,11 +59,22 @@ export function Broken({ value }: { value: any }) {
 	{"web test", "a failing web test", write("web/src/broken.test.ts",
 		"import { expect, test } from 'vitest'\n\ntest('broken', () => expect(1).toBe(2))\n"), []string{"broken.test.ts"}},
 	{"web build", "a missing file", replace("web/src/main.tsx", "'./styles/base.css'", "'./styles/missing.css'"), []string{"missing.css"}},
+	{"web build", "too much script", replace("web/src/main.tsx", "'./styles/base.css'\n",
+		"'./styles/base.css'\nconsole.log('"+noise(400_000)+"')\n"), []string{"of compressed script, 200 are allowed"}},
 
 	{"dart format", "a badly formatted file", write("app/lib/broken.dart", "const  broken = 1;\n"), []string{"broken.dart"}},
 	{"dart analyze", "a wrong type", write("app/lib/broken.dart", "const int broken = 'x';\n"), []string{"broken.dart", "invalid_assignment"}},
 	{"app test", "a failing Dart test", write("app/test/broken_test.dart",
 		"import 'package:flutter_test/flutter_test.dart';\n\nvoid main() => test('broken', () => expect(1, 2));\n"), []string{"broken_test.dart"}},
+}
+
+// noise is text that cannot be made much smaller.
+func noise(length int) string {
+	var text strings.Builder
+	for text.Len() < length {
+		text.WriteString(rand.Text())
+	}
+	return text.String()
 }
 
 // prove shows that every check bites. Each group of checks gets a copy of its own; the copies are worked on side by side.

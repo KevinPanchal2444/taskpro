@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -43,7 +46,7 @@ var groups = []group{
 		{"web types", command("web", "npm", "run", "types")},
 		{"web lint", command("web", "npm", "run", "lint")},
 		{"web test", command("web", "npm", "run", "test")},
-		{"web build", command("web", "npm", "run", "build")},
+		{"web build", checkWebBuild},
 	}},
 	{"app", installApp, []check{
 		{"dart format", command("app", "dart", "format", "--output=none", "--set-exit-if-changed", "lib", "test", "integration_test")},
@@ -144,6 +147,44 @@ func installWeb(root string) error {
 		return errors.New("web/node_modules is in use: stop the development server of the web app and try again")
 	}
 	return err
+}
+
+const mostScript = 200_000 // bytes for the first page, compressed
+
+var scriptName = regexp.MustCompile(`/assets/[^"]+\.js`)
+
+// checkWebBuild builds the web app and weighs the scripts that index.html asks for.
+// shortcut: scripts that a page loads later by itself are not weighed, to be added when the pages are split.
+func checkWebBuild(root string) error {
+	if _, err := output(filepath.Join(root, "web"), "npm", "run", "build"); err != nil {
+		return err
+	}
+	page, err := os.ReadFile(filepath.Join(root, "web/dist/index.html"))
+	if err != nil {
+		return err
+	}
+	names := scriptName.FindAllString(string(page), -1)
+	if len(names) == 0 {
+		return errors.New("web/dist/index.html asks for no script")
+	}
+	var packed bytes.Buffer
+	for _, name := range names {
+		script, err := os.ReadFile(filepath.Join(root, "web/dist", name))
+		if err != nil {
+			return err
+		}
+		w := gzip.NewWriter(&packed)
+		if _, err := w.Write(script); err != nil {
+			return err
+		}
+		if err := w.Close(); err != nil {
+			return err
+		}
+	}
+	if packed.Len() > mostScript {
+		return fmt.Errorf("the first page needs %d KB of compressed script, %d are allowed", packed.Len()/1000, mostScript/1000)
+	}
+	return nil
 }
 
 // isOlder also says yes when the first file is missing. npm writes its list last, so half an installation counts as none.
