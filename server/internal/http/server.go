@@ -16,6 +16,7 @@ import (
 const (
 	headerTime = 5 * time.Second
 	bodyTime   = 30 * time.Second
+	answerTime = time.Minute // from the end of the header, so longer than bodyTime
 	idleTime   = 2 * time.Minute
 	stopTime   = 20 * time.Second
 	checkTime  = 3 * time.Second // less than the 5 seconds that Docker waits
@@ -43,15 +44,12 @@ func New(log *slog.Logger, checks []Check) *Server {
 
 // ready tells the outside only yes or no. What is wrong stands in the log.
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), checkTime)
+	// It goes on when the one who asked gives up. Otherwise the log would never name a database that hangs.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), checkTime)
 	defer cancel()
 	ready := true
 	for _, check := range s.checks {
 		if err := check.Run(ctx); err != nil {
-			if r.Context().Err() != nil {
-				Fail(w, r, r.Context().Err())
-				return
-			}
 			s.log.Warn("not ready", "check", check.Name, "error", err.Error())
 			ready = false
 		}
@@ -69,10 +67,13 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 	server := &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: headerTime,
-		ReadTimeout:       bodyTime, // ends with the body, so streams may take longer
+		ReadTimeout:       bodyTime,   // ends with the body, so streams may take longer
+		WriteTimeout:      answerTime, // streams, and later downloads, set their own
 		IdleTimeout:       idleTime,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(serverLog{s.log}, "", 0),
+		// Otherwise net/http answers OPTIONS * itself, without a line in the log.
+		DisableGeneralOptionsHandler: true,
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	nethttp "net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -132,7 +133,26 @@ func TestServeRefusesToStart(t *testing.T) {
 	}
 }
 
-func TestHealthOfNothing(t *testing.T) {
+func TestLogOfTheStart(t *testing.T) {
+	for level, want := range map[string]bool{"info": true, "error": false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		var out strings.Builder
+		err := Serve(ctx, needed("TASKPRO_TLS=off", "TASKPRO_LOG_LEVEL="+level), &out, "127.0.0.1:0", func(context.Context, Settings, *slog.Logger) (Parts, error) {
+			return Parts{Close: func() {}}, nil
+		})
+		if err != nil || strings.Contains(out.String(), "started") != want {
+			t.Errorf("%s: %v %s", level, err, out.String())
+		}
+	}
+}
+
+func TestHealth(t *testing.T) {
+	sick := httptest.NewServer(nethttp.NotFoundHandler())
+	defer sick.Close()
+	if err := Health(t.Context(), sick.Listener.Addr().String()); err == nil {
+		t.Error("a server that answers 404 is not healthy")
+	}
 	if err := Health(t.Context(), "127.0.0.1:1"); err == nil {
 		t.Error("nothing listens there")
 	}

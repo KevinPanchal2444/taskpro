@@ -52,6 +52,8 @@ func TestRightValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8]" || s.TLSCert != path || s.TLSKey != path ||
+		s.DB != "postgres://db/taskpro?sslmode=disable" || s.ACMEEmail != "admin@example.com" || s.MailFrom != "Tasks <tasks@example.com>" ||
+		s.BackupKey != "age1"+strings.Repeat("q", 58) || s.BackupMonths != 0 || s.BackupAt != 23*time.Hour+59*time.Minute || s.TLS != "files" ||
 		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.LogLevel != -4 {
 		t.Errorf("%+v", s)
 	}
@@ -88,16 +90,17 @@ func TestMissing(t *testing.T) {
 func TestWrong(t *testing.T) {
 	wrong := map[string][]string{
 		"TASKPRO_URL": {"tasks.example.com", "http://tasks.example.com", "ftp://tasks.example.com", "https://", "https://tasks.example.com/MARKED",
-			"https://a:MARKED@tasks.example.com", "https://tasks.example.com?MARKED", "https://tasks.example.com:99999", "https://tasks.example.com:", "https://%zzMARKED"},
+			"https://a:MARKED@tasks.example.com", "https://tasks.example.com?MARKED", "https://tasks.example.com:99999", "https://tasks.example.com:", "https://%zzMARKED",
+			"https://*.example.com", "https://a.example,b.example", "https://aufgaben.müller.example", "https://tasks.example.com."},
 		"TASKPRO_SECRET_KEY": {"MARKED", key[:20] + "MARKED", base64.StdEncoding.EncodeToString(make([]byte, 31)), base64.StdEncoding.EncodeToString(make([]byte, 33))},
 		"TASKPRO_DB": {"MARKED", "mysql://db/taskpro", "postgres://db:5432", "postgres://db:5432/", "postgres:///taskpro", "postgres://name:MARKED@db/taskpro",
-			"postgres://db/taskpro?password=MARKED", "postgres://db/taskpro?user=MARKED", "postgres://db:MARKED/taskpro"},
+			"postgres://db/taskpro?password=MARKED", "postgres://db/taskpro?user=MARKED", "postgres://db:MARKED/taskpro", "postgres://db:0/taskpro", "postgres://db:99999/taskpro"},
 		"TASKPRO_DB_OWNER":        {"postgres://owner:MARKED@db/taskpro"},
 		"TASKPRO_TLS":             {"on", "AUTO", "MARKED"},
 		"TASKPRO_TLS_CERT":        {"/nowhere/MARKED", "."},
 		"TASKPRO_TLS_KEY":         {"-----BEGIN PRIVATE KEY----- MARKED"},
 		"TASKPRO_ACME_EMAIL":      {"MARKED", "Admin <MARKED@example.com>"},
-		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16"},
+		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16", "::ffff:10.0.0.0/104"},
 		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com",
 			"smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
 		"TASKPRO_MAIL_FROM":    {"MARKED"},
@@ -120,6 +123,12 @@ func TestWrong(t *testing.T) {
 				t.Errorf("%s: the message repeats the value: %v", k.name, err)
 			}
 		}
+		if k.path {
+			if _, _, err := Load(needed(k.name + "_FILE=" + file(t, "MARKED"))); err == nil || !strings.Contains(err.Error(), k.name+"_FILE: unknown setting") {
+				t.Errorf("%s_FILE: %v", k.name, err)
+			}
+			continue
+		}
 		// One value from a file is enough: it goes the same way afterwards.
 		_, _, err := Load(needed(k.name+"=", k.name+"_FILE="+file(t, "MARKED")))
 		if err == nil || !strings.Contains(err.Error(), k.name+": wrong value.") || strings.Contains(err.Error(), "MARKED") {
@@ -141,6 +150,25 @@ func TestAllProblemsAtOnce(t *testing.T) {
 	}
 	if n := strings.Count(err.Error(), "\n"); n != 7 {
 		t.Errorf("%d problems, not 7: %v", n, err)
+	}
+}
+
+func TestUsualPort(t *testing.T) {
+	for address, want := range map[string]string{"https://Tasks.example.com:443": "https://tasks.example.com", "http://localhost:80/": "http://localhost",
+		"https://tasks.example.com:8443": "https://tasks.example.com:8443", "https://[2001:db8::1]:443": "https://[2001:db8::1]", "https://xn--mller-kva.example": "https://xn--mller-kva.example"} {
+		if s, _, err := Load(needed("TASKPRO_URL=" + address)); err != nil || s.URL != want {
+			t.Errorf("%s: %s %v", address, s.URL, err)
+		}
+	}
+}
+
+// A colon instead of the equals sign: the system then takes everything up to the padding of the key for the name.
+func TestSecretInTheName(t *testing.T) {
+	for _, end := range []string{"", "="} {
+		_, _, err := Load([]string{"TASKPRO_SECRET_KEY:" + key + end})
+		if err == nil || strings.Contains(err.Error(), key[:10]) || !strings.Contains(err.Error(), "TASKPRO_SECRET_KEY…: this line is not a setting") {
+			t.Error(err)
+		}
 	}
 }
 
@@ -168,6 +196,7 @@ func TestFiles(t *testing.T) {
 	for name, test := range map[string]struct{ env, want string }{
 		"both":     {"TASKPRO_SECRET_KEY_FILE=" + file(t, key), "TASKPRO_SECRET_KEY and TASKPRO_SECRET_KEY_FILE: both are set"},
 		"not here": {"TASKPRO_SMTP_URL_FILE=/nowhere/MARKED", "TASKPRO_SMTP_URL_FILE: the file cannot be read"},
+		"asks on":  {"TASKPRO_SMTP_URL_FILE=/nowhere/MARKED", "TASKPRO_MAIL_FROM: missing"},
 		"empty":    {"TASKPRO_SMTP_URL_FILE=" + file(t, "\n"), "TASKPRO_SMTP_URL_FILE: the file is empty"},
 	} {
 		if _, _, err := Load(needed(test.env)); err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "MARKED") {

@@ -99,9 +99,10 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 
 func writeFault(w http.ResponseWriter, requestID string, fault Fault) {
 	// These describe the answer that the handler had begun to prepare.
-	for _, name := range []string{"Content-Length", "Content-Encoding", "Etag", "Last-Modified"} {
+	for _, name := range []string{"Content-Length", "Content-Encoding", "Etag", "Last-Modified", "Set-Cookie"} {
 		w.Header().Del(name)
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	if fault.Code == TooManyRequests || fault.Code == Busy {
 		seconds := (fault.RetryAfter + time.Second - 1) / time.Second
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(seconds))))

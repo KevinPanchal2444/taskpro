@@ -58,7 +58,10 @@ func TestCodes(t *testing.T) {
 	for code, status := range statuses {
 		s, log := newServer()
 		s.mux.HandleFunc("GET /fault", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Length", "3")
+			for _, name := range []string{"Content-Length", "Content-Encoding", "Etag", "Last-Modified", "Set-Cookie"} {
+				w.Header().Set(name, "3")
+			}
+			w.Header().Set("Cache-Control", "public, immutable")
 			Fail(w, r, fmt.Errorf("wrapped: %w", Fault{Code: code, RetryAfter: 1500 * time.Millisecond}))
 		})
 		a := get(s, "/fault")
@@ -69,7 +72,8 @@ func TestCodes(t *testing.T) {
 		all := entries(t, log)
 		if a.Code != status || p["status"] != float64(status) || p["code"] != string(code) || p["title"] == "" ||
 			p["type"] != "https://docs.taskpro.example/errors/"+string(code) || p["request_id"] != all[len(all)-1].RequestID ||
-			a.Header().Get("Content-Type") != "application/problem+json" || a.Header().Get("Content-Length") != "" {
+			a.Header().Get("Content-Type") != "application/problem+json" || a.Header().Get("Cache-Control") != "no-store" ||
+			strings.Contains(fmt.Sprint(a.Header()), "[3]") {
 			t.Errorf("%s: %d %v %v", code, a.Code, a.Header(), p)
 		}
 		wait := ""
@@ -90,6 +94,21 @@ func TestFieldFaults(t *testing.T) {
 	want := `"errors":[{"field":"due_date","code":"before_start","message":"The due date is before the start date"}]`
 	if a := get(s, "/fault"); !strings.Contains(a.Body.String(), want) {
 		t.Error(a.Body)
+	}
+}
+
+func TestFaultsOfTheServer(t *testing.T) {
+	for name, fault := range map[string]Fault{"unknown code": {Code: "MARKED"}, "internal": {Code: Internal}} {
+		s, log := newServer()
+		s.mux.HandleFunc("GET /fault", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, fault) })
+		if a := get(s, "/fault"); a.Code != 500 || strings.Contains(a.Body.String(), "MARKED") || !strings.Contains(log.String(), `"level":"ERROR"`) {
+			t.Errorf("%s: %d %s %s", name, a.Code, a.Body, log)
+		}
+	}
+	s, _ := newServer()
+	s.mux.HandleFunc("GET /busy", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: Busy}) })
+	if got := get(s, "/busy").Header().Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After %q", got)
 	}
 }
 

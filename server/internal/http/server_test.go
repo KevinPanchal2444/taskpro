@@ -38,7 +38,7 @@ func TestReadyDoesNotWaitForever(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := newServer(Check{"slow", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }})
 		start := time.Now()
-		if a := get(s, "/readyz"); a.Code != 503 || time.Since(start) != checkTime {
+		if a := get(s, "/readyz"); a.Code != 503 || time.Since(start) != 3*time.Second {
 			t.Errorf("%d after %v", a.Code, time.Since(start))
 		}
 	})
@@ -93,9 +93,9 @@ func TestTimeLimits(t *testing.T) {
 		send string
 		end  time.Duration
 	}{
-		"slow header": {"GET /healthz HTTP/1.1\r\nHost: test\r\n", headerTime},
-		"slow body":   {"POST /body HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nab", bodyTime},
-		"no request":  {"GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n", idleTime},
+		"slow header": {"GET /healthz HTTP/1.1\r\nHost: test\r\n", 5 * time.Second},
+		"slow body":   {"POST /body HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nab", 30 * time.Second},
+		"no request":  {"GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n", 2 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -124,10 +124,33 @@ func TestTimeLimits(t *testing.T) {
 	}
 }
 
+// Whoever asks and never takes the answer must not hold a connection for ever, or hold up a stop.
+func TestClientThatDoesNotRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := newServer()
+		network, _, stop := run(t, s)
+		conn, err := network.dial()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(61 * time.Second)
+		if n, err := conn.Read(make([]byte, 1)); err == nil {
+			t.Errorf("still open, %d bytes came", n)
+		}
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func TestStreamOutlivesTheTimeLimits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := newServer()
 		s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Time{}) // as feed.Streams does
 			for range 30 {
 				select {
 				case <-r.Context().Done():
@@ -163,6 +186,54 @@ func TestHeaderIsLimited(t *testing.T) {
 			t.Errorf("%v %v", answer, err)
 		}
 		_ = stop()
+	})
+}
+
+// Requests without a path have a line in the log, and what stands in place of the path does not.
+func TestOddRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, log := newServer()
+		s.mux.HandleFunc("/invite/{token}/", func(http.ResponseWriter, *http.Request) {})
+		network, _, stop := run(t, s)
+		for i, line := range []string{"OPTIONS *", "CONNECT /invite/MARKED", "CONNECT MARKED:443"} {
+			conn, err := network.dial()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(conn, line+" HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			answer, err := io.ReadAll(conn)
+			if err != nil || !strings.HasPrefix(string(answer), "HTTP/1.1 4") {
+				t.Errorf("%s: %q %v", line, answer, err)
+			}
+			synctest.Wait()
+			if n := strings.Count(log.String(), `"msg":"request"`); n != i+1 {
+				t.Errorf("%s: %d lines in the log, not %d", line, n, i+1)
+			}
+		}
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+		if strings.Contains(log.String(), "MARKED") {
+			t.Error(log)
+		}
+	})
+}
+
+// What net/http has to say goes to our log, and not to the standard error output with the client's address.
+func TestLibraryUsesOurLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, log := newServer()
+		s.mux.HandleFunc("GET /twice", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204); w.WriteHeader(204) })
+		_, client, stop := run(t, s)
+		if _, err := client.Get("http://test/twice"); err != nil {
+			t.Error(err)
+		}
+		_ = stop()
+		if !strings.Contains(log.String(), "superfluous") {
+			t.Error(log)
+		}
 	})
 }
 

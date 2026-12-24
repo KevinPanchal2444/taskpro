@@ -75,6 +75,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler) // net/http cuts the connection and logs nothing
 		}
 	}()
+	if r.Method == http.MethodConnect {
+		// For this method the mux takes the path as the pattern, and the path does not belong in the log.
+		Fail(a, r, Fault{Code: NotFound})
+		return
+	}
 	s.mux.ServeHTTP(a, r)
 }
 

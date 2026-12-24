@@ -61,16 +61,17 @@ func TestClientHangsUp(t *testing.T) {
 	}
 }
 
-// Docker gives up on /readyz after a while. That says nothing about the database.
+// Whoever asks /readyz may give up before the answer. That says nothing about the database, and must not hide that it hangs.
 func TestNobodyWaitsForReady(t *testing.T) {
-	s, log := newServer(Check{"database", func(ctx context.Context) error { return ctx.Err() }})
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	func() {
-		defer func() { _ = recover() }()
-		getWith(ctx, s, "/readyz")
-	}()
-	if strings.Contains(log.String(), "not ready") {
-		t.Error(log)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		healthy, healthyLog := newServer(Check{"database", func(ctx context.Context) error { return ctx.Err() }})
+		hanging, hangingLog := newServer(Check{"database", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		getWith(ctx, healthy, "/readyz")
+		getWith(ctx, hanging, "/readyz")
+		if strings.Contains(healthyLog.String(), "not ready") || !strings.Contains(hangingLog.String(), `"not ready","check":"database"`) {
+			t.Error(healthyLog, hangingLog)
+		}
+	})
 }

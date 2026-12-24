@@ -54,6 +54,7 @@ type setting struct {
 	expected string
 	standard string // used when nothing is set
 	secret   bool
+	path     bool                // the value names a file already, so there is no form with _FILE
 	required func(Settings) bool // nil: never. It sees the settings above its own.
 	set      func(*Settings, string) bool
 }
@@ -72,9 +73,9 @@ var known = []setting{
 		expected: "nothing, because only migrate and backup may know the owner's password"},
 	{name: "TASKPRO_TLS", standard: "auto", expected: "auto, files or off",
 		set: func(s *Settings, v string) bool { return oneOf(&s.TLS, v, "auto", "files", "off") }},
-	{name: "TASKPRO_TLS_CERT", required: withFiles, expected: "the path of a certificate file that the server can read, for TASKPRO_TLS=files",
+	{name: "TASKPRO_TLS_CERT", path: true, required: withFiles, expected: "the path of a certificate file that the server can read, for TASKPRO_TLS=files",
 		set: func(s *Settings, v string) bool { s.TLSCert = v; return readable(v) }},
-	{name: "TASKPRO_TLS_KEY", required: withFiles, expected: "the path of the certificate's key file that the server can read, for TASKPRO_TLS=files",
+	{name: "TASKPRO_TLS_KEY", path: true, required: withFiles, expected: "the path of the certificate's key file that the server can read, for TASKPRO_TLS=files",
 		set: func(s *Settings, v string) bool { s.TLSKey = v; return readable(v) }},
 	{name: "TASKPRO_ACME_EMAIL", expected: "a mail address such as admin@example.com",
 		set: func(s *Settings, v string) bool {
@@ -120,18 +121,24 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 	}
 	var problems, names []string
 	for _, k := range known {
-		names = append(names, k.name, k.name+"_FILE")
-		value, file := values[k.name], values[k.name+"_FILE"]
+		names = append(names, k.name)
+		value, file := values[k.name], ""
 		delete(values, k.name)
-		delete(values, k.name+"_FILE")
+		if !k.path {
+			names = append(names, k.name+"_FILE")
+			file = values[k.name+"_FILE"]
+			delete(values, k.name+"_FILE")
+		}
 		if value != "" && file != "" {
 			problems = append(problems, fmt.Sprintf("%s and %s_FILE: both are set. Expected: only one of them", k.name, k.name))
+			k.set(&settings, "?") // so that settings which are needed together with this one are asked for as well
 			continue
 		}
 		if file != "" {
 			var public bool
 			if value, public, err = readValue(file); err != nil {
 				problems = append(problems, fmt.Sprintf("%s_FILE: %v. Expected: the path of a file that contains %s", k.name, err, k.expected))
+				k.set(&settings, "?")
 				continue
 			}
 			if public && k.secret {
@@ -151,6 +158,11 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if usable := settingName.FindString(name); usable != name {
+			// Written with a colon, NAME:value= looks like a name to the system, and the value can be a secret.
+			problems = append(problems, usable+"…: this line is not a setting. Expected: NAME=value")
+			continue
+		}
 		problem := name + ": unknown setting. Expected: only names from the guide"
 		nearest := slices.MinFunc(names, func(a, b string) int { return distance(name, a) - distance(name, b) })
 		if distance(name, nearest) <= 2 {
@@ -188,10 +200,14 @@ func setURL(s *Settings, v string) bool {
 	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.Port() != "" && !isPort(u.Port()) {
 		return false
 	}
+	_, err = netip.ParseAddr(u.Hostname())
+	isHost := err == nil || hostName.MatchString(u.Hostname())
 	s.URL = u.Scheme + "://" + strings.ToLower(u.Host)
 	// Comparing refuses a path, a query, a name and everything else that does not belong here.
-	return strings.EqualFold(s.URL, strings.TrimSuffix(v, "/")) &&
-		(u.Scheme == "https" || u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost"))
+	same := strings.EqualFold(s.URL, strings.TrimSuffix(v, "/"))
+	// Browsers leave out the usual port when they say where a request comes from.
+	s.URL = strings.TrimSuffix(s.URL, map[string]string{"https": ":443", "http": ":80"}[u.Scheme])
+	return isHost && same && (u.Scheme == "https" || u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost"))
 }
 
 func setSecretKey(s *Settings, v string) bool {
@@ -203,7 +219,7 @@ func setSecretKey(s *Settings, v string) bool {
 func setDB(s *Settings, v string) bool {
 	s.DB = v
 	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || len(u.Path) < 2 || u.User != nil {
+	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || u.Port() != "" && !isPort(u.Port()) || len(u.Path) < 2 || u.User != nil {
 		return false
 	}
 	query, err := url.ParseQuery(u.RawQuery)
@@ -213,7 +229,7 @@ func setDB(s *Settings, v string) bool {
 func setTrustedProxies(s *Settings, v string) bool {
 	for network := range strings.SplitSeq(v, ",") {
 		prefix, err := netip.ParsePrefix(strings.TrimSpace(network))
-		if err != nil {
+		if err != nil || prefix.Addr().Is4In6() { // such a network would never fit an address
 			return false
 		}
 		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
@@ -235,6 +251,9 @@ func setBackupAt(s *Settings, v string) bool {
 }
 
 var (
+	settingName = regexp.MustCompile(`^TASKPRO_[A-Z0-9_]*`)
+	// Names with other letters have a second form (xn--…), which is the one that browsers send.
+	hostName   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 	backupKeep = regexp.MustCompile(`^([1-9]\d{0,3})d,(\d{1,3})m$`)
 	ageKey     = regexp.MustCompile(`^age1[02-9ac-hj-np-z]{58}$`)
 )
