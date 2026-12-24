@@ -1,3 +1,4 @@
+import './api/link' // first, before the router reads the address
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
@@ -11,11 +12,15 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/theme.css'
 
+// "Back" can show a page as it was, with the data of somebody who has signed out since.
+addEventListener('pageshow', e => e.persisted && location.reload())
+
+const client = createClient()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RawIntlProvider value={english}>
-      <QueryClientProvider client={createClient()}>
-        <RouterProvider router={router} />
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} context={{ client }} />
       </QueryClientProvider>
     </RawIntlProvider>
   </StrictMode>,

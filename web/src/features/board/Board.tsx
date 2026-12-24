@@ -20,8 +20,8 @@ const fits = (t: Task, by: Filters) =>
   (!by.due || (by.due === 'late' ? isLate(t) : t.due !== null && daysBetween(today(), t.due) >= 0 && daysBetween(today(), t.due) <= 7))
 
 export function Board() {
-  const { project } = useParams({ from: '/w/$slug/p/$project' })
-  const filters = useSearch({ from: '/w/$slug/p/$project' })
+  const { project } = useParams({ from: '/w/depot/p/$project' })
+  const filters = useSearch({ from: '/w/depot/p/$project' })
   const { open, show } = useOpenTask()
   const shown = tasks.use().filter(t => projectOf(t) === project && fits(t, filters))
   const { place, onPointerDown, onClickCapture } = useDrag(shown)

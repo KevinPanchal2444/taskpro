@@ -59,3 +59,6 @@ export function MarginPart({ margin, as: Content = 'ul', children }: { margin: R
     </section>
   )
 }
+
+/** Around the fields of a page, so that they line up with what stands beside the margin and stay narrow enough to read. */
+export const formClass = 'max-w-[27rem] ps-2 pb-4 max-medium:px-4'

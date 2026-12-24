@@ -1,0 +1,306 @@
+// Made by makeTypes.ts from api/openapi.json. Do not edit.
+export type AboutBody = {
+  /** What the administrator calls this server */
+  name: string
+  /** The oldest version of the apps that this server supports */
+  oldest_app: string
+  /** The ways to sign in */
+  sign_in: Array<'password'>
+  /** Of the server */
+  version: string
+}
+export type AcceptRequestBody = {
+  /** new: makes one with name and password. password: the one that has the address of the invitation. signed_in: the one that is signed in here */
+  account: 'new' | 'password' | 'signed_in'
+  name?: string
+  /** True: the person wants to join with the account that is signed in, although it has another address */
+  other_address?: boolean
+  password?: string
+  /** What stands after # in the link */
+  token: string
+}
+export type AcceptedBody = {
+  /** False: the address must be confirmed first. A mail is on its way there, and its link goes on */
+  joined: boolean
+  /** Of the workspace */
+  slug: string
+}
+export type AddressRequestBody = {
+  email: string
+}
+export type ChangesAnswerBody = {
+  /** Another one means that the server was restored from a backup, and that its numbers begin again from an older state */
+  epoch: string
+  events: Array<Event>
+  /** There are more events than fit into one answer */
+  more: boolean
+  /** Ask for what comes after this number next. It can be higher than that of the last event */
+  seq: number
+}
+export type DeleteApiV1WorkspacesByWorkspaceIdRequest = {
+  /** The name of the workspace, typed by the person */
+  name: string
+}
+export type Event = {
+  actor_id: string | null
+  at: string
+  data: unknown
+  kind: string
+  person_id: string | null
+  project_id: string | null
+  seq: number
+  subject_id: string | null
+  task_id: string | null
+  version: number | null
+  via: string
+}
+export type EventItem = {
+  created_at: string
+  device: string
+  id: string
+  ip: string
+  /** Such as sign_in, sign_in_failed, password_changed. New kinds can be added */
+  kind: string
+}
+export type FieldFault = {
+  code: string
+  field: string
+  message: string
+}
+export type InvitationItem = {
+  email: string
+  /** Can be over; then only sending it again helps */
+  expires_at: string
+  id: string
+  invited_by: string
+  /** null: never sent by mail */
+  last_sent_at: string | null
+  role: 'admin' | 'member' | 'guest'
+}
+export type InvitedItem = {
+  /** As it was typed */
+  email: string
+  /** null if nothing was sent */
+  invitation: SentInvitation
+  /** invalid: not an address. member: belongs to the workspace already. invited: has an open invitation already */
+  result: 'sent' | 'invalid' | 'member' | 'invited'
+}
+export type InvitedListBody = {
+  /** One for each address, in the same order */
+  items: Array<InvitedItem>
+}
+export type LinkRequestBody = {
+  /** What stands after # in the mailed link */
+  token: string
+}
+export type ListEventItem = {
+  items: Array<EventItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListInvitationItem = {
+  items: Array<InvitationItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListMemberItem = {
+  items: Array<MemberItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListPersonItem = {
+  items: Array<PersonItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListSessionItem = {
+  items: Array<SessionItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type MemberItem = {
+  email: string
+  id: string
+  joined_at: string
+  name: string
+  role: 'owner' | 'admin' | 'member' | 'guest'
+}
+export type PasswordRequestBody = {
+  password: string
+}
+export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
+  members_create_projects?: boolean
+  members_create_tokens?: boolean
+  name?: string
+  slug?: string
+}
+export type PersonItem = {
+  /** False: this person has left, but old tasks still name them */
+  active: boolean
+  /** null if the person who asks may not see addresses */
+  email: string | null
+  id: string
+  name: string
+}
+export type PostApiV1AuthPasswordResetRequest = {
+  password: string
+  /** What stands after # in the mailed link */
+  token: string
+}
+export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
+  emails: Array<string>
+  role: 'admin' | 'member'
+}
+export type PostApiV1WorkspacesRequest = {
+  name: string
+  slug: string
+}
+export type Problem = {
+  code: 'already_exists' | 'app_too_old' | 'busy' | 'confirmation_required' | 'conflict' | 'feed_expired' | 'filter_invalid' | 'forbidden' | 'idempotency_mismatch' | 'internal' | 'last_owner' | 'not_found' | 'not_signed_in' | 'still_in_use' | 'storage_full' | 'too_large' | 'too_many_requests' | 'unsupported_media_type' | 'validation_failed'
+  errors?: Array<FieldFault>
+  request_id: string
+  status: number
+  title: string
+  type: string
+}
+export type ProfileBody = {
+  email: string
+  id: string
+  is_instance_admin: boolean
+  locale: string
+  name: string
+  timezone: string
+  workspaces: Array<ProfileWorkspace>
+}
+export type ProfileChangeBody = {
+  locale?: string
+  name?: string
+  timezone?: string
+}
+export type ProfileWorkspace = {
+  id: string
+  name: string
+  role: 'owner' | 'admin' | 'member' | 'guest'
+  slug: string
+}
+export type RoleChangeBody = {
+  role: 'admin' | 'member' | 'guest'
+}
+export type SentInvitation = {
+  expires_at: string
+  id: string
+  /** To hand over, because this server sends no mail; null: it was mailed */
+  link: string | null
+}
+export type SessionItem = {
+  created_at: string
+  /** The session that asks */
+  current: boolean
+  /** Such as Firefox on Windows. Empty if it is not known */
+  device: string
+  id: string
+  ip: string
+  kind: 'web' | 'app'
+  /** Exact to five minutes */
+  last_seen_at: string
+}
+export type SetupRequestBody = {
+  email: string
+  name: string
+  password: string
+  /** What stands after # in the address from the log of the server */
+  token: string
+  workspace: WorkspaceStruct
+}
+export type SetupStateBody = {
+  /** True: nobody has set up this server yet */
+  open: boolean
+}
+export type ShownInvitationBody = {
+  /** True: the address has an account */
+  account_exists: boolean
+  /** True: the link was copied and not mailed, and this server can send mail. Without an account that has the address, accepting only sends a mail there, and its link goes on */
+  confirm: boolean
+  /** The address that the invitation is for */
+  email: string
+  invited_by: string
+  role: 'admin' | 'member' | 'guest'
+  /** The address of the account that is signed in here; null: none. If it is not the one of the invitation, ask which one is meant */
+  signed_in_as: string | null
+  workspace: string
+}
+export type SignInRequestBody = {
+  email: string
+  password: string
+}
+export type SignedInBody = {
+  /** True: the person is signed in only after a second step */
+  code_needed: boolean
+}
+export type WorkspaceBody = {
+  id: string
+  members_create_projects: boolean
+  members_create_tokens: boolean
+  name: string
+  /** Of the person who asks, apart from projects */
+  permissions: Array<string>
+  /** Of the person who asks */
+  role: 'owner' | 'admin' | 'member' | 'guest'
+  /** Number of the newest event */
+  seq: number
+  /** The part of the address that stands for this workspace */
+  slug: string
+}
+export type WorkspaceStruct = {
+  name: string
+  slug: string
+}
+
+export type Endpoints = {
+  'GET /.well-known/taskpro': { answer: AboutBody }
+  'POST /auth/email/confirm': { body: LinkRequestBody; answer: undefined }
+  'POST /auth/email/stop': { body: LinkRequestBody; answer: undefined }
+  'POST /auth/password/forgot': { body: AddressRequestBody; answer: undefined }
+  'POST /auth/password/reset': { body: PostApiV1AuthPasswordResetRequest; answer: undefined }
+  'POST /auth/sign-in': { body: SignInRequestBody; answer: SignedInBody }
+  'POST /auth/sign-out': { answer: undefined }
+  'POST /invitations/accept': { body: AcceptRequestBody; answer: AcceptedBody }
+  'POST /invitations/show': { body: LinkRequestBody; answer: ShownInvitationBody }
+  'GET /me': { answer: ProfileBody }
+  'PATCH /me': { body: ProfileChangeBody; answer: ProfileBody }
+  'POST /me/confirm': { body: PasswordRequestBody; answer: undefined }
+  'POST /me/email': { body: AddressRequestBody; answer: undefined }
+  'POST /me/password': { body: PasswordRequestBody; answer: undefined }
+  'GET /me/security-events': { query?: { limit?: number; cursor?: string }; answer: ListEventItem }
+  'DELETE /me/sessions': { answer: undefined }
+  'GET /me/sessions': { answer: ListSessionItem }
+  'DELETE /me/sessions/{id}': { path: { id: string }; answer: undefined }
+  'GET /setup': { answer: SetupStateBody }
+  'POST /setup': { body: SetupRequestBody; answer: undefined }
+  'POST /workspaces': { body: PostApiV1WorkspacesRequest; answer: WorkspaceBody }
+  'DELETE /workspaces/{workspace_id}': { path: { workspace_id: string }; body: DeleteApiV1WorkspacesByWorkspaceIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}': { path: { workspace_id: string }; answer: WorkspaceBody }
+  'PATCH /workspaces/{workspace_id}': { path: { workspace_id: string }; body: PatchApiV1WorkspacesByWorkspaceIdRequest; answer: WorkspaceBody }
+  'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
+  'GET /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListInvitationItem }
+  'POST /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdInvitationsRequest; answer: InvitedListBody }
+  'DELETE /workspaces/{workspace_id}/invitations/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'POST /workspaces/{workspace_id}/invitations/{id}/resend': { path: { workspace_id: string; id: string }; answer: SentInvitation }
+  'POST /workspaces/{workspace_id}/leave': { path: { workspace_id: string }; answer: undefined }
+  'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
+  'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; body: RoleChangeBody; answer: undefined }
+  'DELETE /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
+  'PUT /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
+  'GET /workspaces/{workspace_id}/people': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPersonItem }
+}

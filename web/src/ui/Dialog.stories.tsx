@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { userEvent, within } from 'storybook/test'
-import { Button } from './Button'
-import { Dialog, endsClass } from './Dialog'
+import { Button, endsClass } from './Button'
+import { Dialog } from './Dialog'
 
 function Example({ wide }: { wide?: boolean }) {
   const [open, setOpen] = useState(false)

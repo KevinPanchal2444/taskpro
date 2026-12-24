@@ -19,9 +19,11 @@ const taskClass =
   'min-w-0 overflow-clip ps-2 max-wide:fixed max-wide:inset-y-2 max-wide:end-2 max-wide:z-5 max-wide:w-[min(var(--task-width),100vw)] max-wide:overflow-visible max-wide:transition-[translate] max-wide:duration-panel max-wide:ease-panel max-medium:inset-0 max-medium:w-auto max-medium:p-0'
 
 type Props = {
-  /** Name of the workspace. */
-  place: string
+  /** Name of the workspace, or a button with it. */
+  place: ReactNode
   entries: ReactNode
+  /** At the lower end of the navigation. On narrow screens the person is in the head of the page. */
+  person?: ReactNode
   /** The task beside the page. `open` is its key; the panel stays drawn while it slides away. */
   task?: { open?: string; title?: string; panel: ReactNode; onClose: () => void }
   /** For the board, whose cards lie on the ground. */
@@ -29,7 +31,7 @@ type Props = {
   children: ReactNode
 }
 
-export function Frame({ place, entries, task, onGround, children }: Props) {
+export function Frame({ place, entries, person, task, onGround, children }: Props) {
   const { formatMessage } = useIntl()
   const open = task?.open
   const covered = useSyncExternalStore(watchNarrow, () => narrow.matches) && !!open
@@ -52,7 +54,7 @@ export function Frame({ place, entries, task, onGround, children }: Props) {
         className={`${frameClass} ${open ? 'grid-cols-[var(--spine-width)_minmax(0,1fr)_var(--task-width)]' : 'grid-cols-[var(--spine-width)_minmax(0,1fr)_0px]'}`}
         data-task-open={open && ''}
       >
-        <Navigation place={place} inert={covered}>
+        <Navigation place={place} person={person} inert={covered}>
           {entries}
         </Navigation>
         <main id="main" tabIndex={-1} className={`${mainClass} ${onGround ? groundClass : sheetClass}`} data-on-ground={onGround || undefined} inert={covered}>

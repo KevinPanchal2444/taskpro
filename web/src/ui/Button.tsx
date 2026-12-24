@@ -17,6 +17,10 @@ export const buttonLooks = {
 export const plainClass =
   'inline-grid size-control-list place-items-center rounded-control text-muted [transition:background_var(--time-quick),color_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] hover:bg-hover hover:text-ink active:scale-97'
 
+/** The buttons at the end of a form or a dialog. */
+export const endsClass =
+  'mt-6 flex flex-wrap justify-end gap-2 *:min-h-[2.25rem] *:px-4 in-data-wide:mt-4 in-data-wide:border-bs in-data-wide:border-line in-data-wide:pt-4'
+
 type Props = ComponentProps<'button'> & {
   /** One main button on a page or in a dialog. `delete` only in the dialog that asks. */
   kind?: 'main' | 'delete'

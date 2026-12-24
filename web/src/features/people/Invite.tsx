@@ -1,64 +1,87 @@
-import { useRef, useState, type FormEvent } from 'react'
-import { invitations, people, roles, type Role } from '../../demo/people'
-import { buttonLooks } from '../../ui/Button'
-import { Dialog, endsClass } from '../../ui/Dialog'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { ask } from '../../api/ask'
+import { fieldOf, Form, useFields } from '../../api/Form'
+import { queries } from '../../api/queries'
+import { useChange } from '../../api/useChange'
+import type { InvitedItem } from '../../api/gen/types'
+import { Button, endsClass } from '../../ui/Button'
+import { Dialog } from '../../ui/Dialog'
 import { Choices, TextArea } from '../../ui/fields'
 import { say } from '../../ui/messages'
-import { addDays, today } from '../tasks'
 import { readAddresses } from './addresses'
+import { LinkToCopy } from './LinkToCopy'
 
-export function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [text, setText] = useState('')
-  const [role, setRole] = useState<Role>('member')
-  const [wrong, setWrong] = useState('')
-  const field = useRef<HTMLTextAreaElement>(null)
+const most = 50 // The server takes no more at once.
 
-  const problem = () => {
+export function Invite({ workspaceId, open, onClose }: { workspaceId: string; open: boolean; onClose: () => void }) {
+  const { formatMessage } = useIntl()
+  const client = useQueryClient()
+  const [results, setResults] = useState<InvitedItem[]>()
+  const form = useFields<{ emails: string; role: 'admin' | 'member' }>({ emails: '', role: 'member' })
+  const invite = useChange({
+    mutationFn: ({ emails, role }: { emails: string; role: 'admin' | 'member' }) =>
+      ask('POST /workspaces/{workspace_id}/invitations', { path: { workspace_id: workspaceId }, body: { emails: readAddresses(emails).good, role } }),
+    onSuccess: ({ items }) => {
+      void client.invalidateQueries({ queryKey: queries.invitations(workspaceId).queryKey })
+      form.reset()
+      if (items.some(i => i.result !== 'sent' || i.invitation.link)) return setResults(items)
+      onClose()
+      say(<FormattedMessage id="invite.sent" values={{ count: items.length, address: items[0]?.email }} />)
+    },
+  })
+  const problem = (text: string) => {
     const { good, wrong } = readAddresses(text)
-    if (wrong.length) return `Not an address: ${wrong.join(', ')}.`
-    if (!good.length) return 'Write at least one address.'
-    const known = good.filter(a => people.get().some(p => p.address === a) || invitations.get().some(i => i.address === a))
-    return known.length ? `Already here or invited: ${known.join(', ')}.` : ''
+    if (wrong.length) return formatMessage({ id: 'invite.wrong' }, { addresses: wrong.join(', ') })
+    if (!good.length) return formatMessage({ id: 'invite.missing' })
+    return good.length > most ? formatMessage({ id: 'invite.too_many' }, { count: good.length, most }) : undefined
   }
-  const send = (e: FormEvent) => {
-    e.preventDefault()
-    const found = problem()
-    setWrong(found)
-    if (found) return field.current?.focus()
-    const { good } = readAddresses(text)
-    invitations.set(all => [...all, ...good.map(address => ({ address, role, ends: addDays(today(), 7) }))])
-    setText('')
+  const close = () => {
     onClose()
-    say(good.length === 1 ? `Invitation sent to ${good[0]}` : `${good.length} invitations sent`)
+    setResults(undefined)
   }
   return (
-    <Dialog title="Invite people" open={open} onClose={onClose}>
-      <form onSubmit={send} noValidate>
-        <TextArea
-          ref={field}
-          label="Mail addresses"
-          help="Several with commas or on lines of their own"
-          wrong={wrong}
-          value={text}
-          onChange={e => {
-            setText(e.target.value)
-            setWrong('')
-          }}
-        />
-        <Choices
-          label="Role"
-          name="role"
-          choices={(['admin', 'member', 'guest'] as const).map(id => ({ value: id, name: roles[id].name, help: roles[id].may }))}
-          chosen={role}
-          onChange={e => setRole(e.target.value as Role)}
-        />
-        <div className={endsClass}>
-          <button type="button" className={buttonLooks.normal} onClick={onClose}>
-            Cancel
-          </button>
-          <button className={buttonLooks.main}>Send invitation</button>
-        </div>
-      </form>
+    <Dialog title={<FormattedMessage id={results ? 'invite.results' : 'invite.title'} />} open={open} onClose={close}>
+      {results ? (
+        <Results items={results} onClose={close} />
+      ) : (
+        <Form form={form} onSend={invite.mutateAsync} onCancel={close} action={<FormattedMessage id="invite.action" />}>
+          <TextArea label={formatMessage({ id: 'invite.addresses' })} help={formatMessage({ id: 'invite.addresses.help' })} {...fieldOf(form, 'emails', problem)} />
+          <Choices
+            label={formatMessage({ id: 'field.role' })}
+            choices={(['admin', 'member'] as const).map(role => ({
+              value: role,
+              name: formatMessage({ id: `role.${role}` }),
+              help: formatMessage({ id: `role.${role}.may` }),
+            }))}
+            {...fieldOf(form, 'role')}
+          />
+        </Form>
+      )}
     </Dialog>
+  )
+}
+
+function Results({ items, onClose }: { items: InvitedItem[]; onClose: () => void }) {
+  return (
+    <>
+      <ul className="mt-2">
+        {items.map(i => (
+          <li key={i.email} className="pt-2">
+            {i.result === 'sent' && i.invitation.link ? (
+              <LinkToCopy address={i.email} link={i.invitation.link} />
+            ) : (
+              <FormattedMessage id={`invite.result.${i.result}`} values={{ address: <strong>{i.email}</strong> }} />
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className={endsClass}>
+        <Button kind="main" onClick={onClose}>
+          <FormattedMessage id="action.close" />
+        </Button>
+      </div>
+    </>
   )
 }

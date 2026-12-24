@@ -2,11 +2,16 @@ import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useIntl } from 'react-intl'
 import { Reason } from '../api/Reason'
+import { RequestFault } from '../api/request'
 import { Failed } from '../ui/Failed'
+import { Missing } from '../ui/Missing'
 import { usePageTitle } from '../ui/usePageTitle'
 
 /** Instead of a page that failed as a whole. */
-export function PageFault({ error, reset }: ErrorComponentProps) {
+export const PageFault = (props: ErrorComponentProps) =>
+  props.error instanceof RequestFault && props.error.code === 'not_found' ? <Missing /> : <Fault {...props} />
+
+function Fault({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
   const queries = useQueryErrorResetBoundary()
   const title = useIntl().formatMessage({ id: 'fault.page' })

@@ -1,19 +1,47 @@
-import { useIntl } from 'react-intl'
-import { emptyClass } from '../ui/Empty'
-import { stageClass } from '../ui/Missing'
-import { usePageTitle } from '../ui/usePageTitle'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { queries } from '../api/queries'
+import { buttonLooks } from '../ui/Button'
+import { Icon } from '../ui/Icon'
+import { Entrance, entranceTextClass } from './Entrance'
 
-/** What a finished build shows at `/` until there is a sign-in. */
+/** The choice for whoever belongs to several workspaces, or to none. With one, the start leads straight to it. */
 export function Start() {
-  const { formatMessage } = useIntl()
-  const title = formatMessage({ id: 'start.title' })
-  usePageTitle(title)
+  const { workspaces } = useSuspenseQuery(queries.me).data
   return (
-    <div className={stageClass}>
-      <div className={emptyClass}>
-        <h1>{title}</h1>
-        <p>{formatMessage({ id: 'start.text' })}</p>
-      </div>
-    </div>
+    <Entrance title={useIntl().formatMessage({ id: 'start.title' })}>
+      {workspaces.length ? (
+        <ul className="-mx-2 mt-4 mb-6">
+          {workspaces.map(w => (
+            <li key={w.id}>
+              <Link
+                to="/w/$slug"
+                params={{ slug: w.slug }}
+                className="flex min-h-[3rem] items-center gap-3 rounded-control px-2 text-inherit no-underline hover:bg-hover"
+              >
+                <Icon name="house" className="text-[1.125rem] text-muted" />
+                <span className="min-w-0 flex-1 font-[500]">{w.name}</span>
+                <span className="text-muted">
+                  <FormattedMessage id={`role.${w.role}`} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`${entranceTextClass} mb-6`}>
+          <FormattedMessage id="workspace.none" />
+        </p>
+      )}
+      <p className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/account/profile">
+          <FormattedMessage id="account.title" />
+        </Link>
+        <Link to="/w/new" className={buttonLooks.normal}>
+          <FormattedMessage id="workspace.new" />
+        </Link>
+      </p>
+    </Entrance>
   )
 }

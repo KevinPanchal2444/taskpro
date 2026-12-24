@@ -12,7 +12,7 @@ const spineClass =
   'relative flex flex-col gap-[2px] overflow-auto px-3 py-2 text-on-spine [view-transition-name:spine] in-data-turning:[view-transition-name:none] max-wide:px-[0.625rem] max-medium:row-2 max-medium:flex-row max-medium:gap-0 max-medium:overflow-visible max-medium:border-bs max-medium:border-line max-medium:bg-sheet max-medium:px-[0.5rem] max-medium:pt-[0.25rem] max-medium:pb-[max(0.25rem,env(safe-area-inset-bottom))]'
 // On narrow screens the field is a small one behind the symbol.
 const thumbClass =
-  "absolute inset-x-3 top-0 h-[2.125rem] rounded-control bg-spine-here shadow-card transition-[translate] duration-move ease-arrive [translate:0_var(--y,0)] max-wide:inset-x-[0.625rem] max-medium:start-[0.5rem] max-medium:end-auto max-medium:top-[0.25rem] max-medium:h-[1.875rem] max-medium:w-[calc((100%-1rem)/4)] max-medium:bg-transparent max-medium:shadow-none max-medium:[translate:calc(var(--x,0)*100%)] max-medium:before:absolute max-medium:before:inset-0 max-medium:before:m-auto max-medium:before:w-[3.75rem] max-medium:before:rounded-[1rem] max-medium:before:bg-selected max-medium:before:content-['']"
+  "absolute inset-x-3 top-0 h-[2.125rem] rounded-control bg-spine-here shadow-card transition-[translate] duration-move ease-arrive [translate:0_var(--y,0)] max-wide:inset-x-[0.625rem] max-medium:start-[0.5rem] max-medium:end-auto max-medium:top-[0.25rem] max-medium:h-[1.875rem] max-medium:w-[calc((100%-1rem)/var(--n))] max-medium:bg-transparent max-medium:shadow-none max-medium:[translate:calc(var(--x,0)*100%)] max-medium:before:absolute max-medium:before:inset-0 max-medium:before:m-auto max-medium:before:w-[3.75rem] max-medium:before:rounded-[1rem] max-medium:before:bg-selected max-medium:before:content-['']"
 const entryClass =
   'group relative flex min-h-[2.125rem] items-center gap-3 rounded-control ps-[0.625rem] pe-2 text-inherit no-underline [transition:background_var(--time-quick)] aria-[current]:font-[620] medium:not-aria-[current]:hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:min-h-[3.25rem] max-medium:min-w-0 max-medium:flex-1 max-medium:flex-col max-medium:gap-[2px] max-medium:px-[0.125rem] max-medium:text-[0.75rem] max-medium:leading-[0.875rem] max-medium:text-muted max-medium:aria-[current]:text-ink'
 
@@ -37,7 +37,7 @@ export const EntryHeading = ({ children }: { children: ReactNode }) => (
 )
 
 /** At the left with words, narrower as symbols, and on narrow screens a bar at the bottom. `children` are entries and headings. */
-export function Navigation({ place, inert, children }: { place: string; inert?: boolean; children: ReactNode }) {
+export function Navigation({ place, person, inert, children }: { place: ReactNode; person?: ReactNode; inert?: boolean; children: ReactNode }) {
   const { formatMessage } = useIntl()
   const nav = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
@@ -49,7 +49,9 @@ export function Navigation({ place, inert, children }: { place: string; inert?: 
       thumb.hidden = !here
       if (!here) return
       thumb.style.setProperty('--y', `${here.offsetTop}px`)
-      thumb.style.setProperty('--x', String([...nav.current!.querySelectorAll('a')].indexOf(here as HTMLAnchorElement)))
+      const places = [...nav.current!.querySelectorAll('a')]
+      thumb.style.setProperty('--x', String(places.indexOf(here as HTMLAnchorElement)))
+      thumb.style.setProperty('--n', String(places.length))
     }
     putThumb()
     addEventListener('resize', putThumb)
@@ -58,12 +60,17 @@ export function Navigation({ place, inert, children }: { place: string; inert?: 
   return (
     <nav className={spineClass} aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
       <span className={thumbClass} />
-      <div className="flex items-center gap-3 px-2 pt-1 pb-4 font-[620] max-wide:px-[0.5rem] max-wide:pt-0 max-medium:hidden">
-        <Sign />
-        <span className="max-wide:hidden">{place}</span>
-      </div>
+      {typeof place !== 'string' ? (
+        place
+      ) : (
+        <div className="flex items-center gap-3 px-2 pt-1 pb-4 font-[620] max-wide:px-[0.5rem] max-wide:pt-0 max-medium:hidden">
+          <Sign />
+          <span className="max-wide:hidden">{place}</span>
+        </div>
+      )}
       {children}
       <span className="mt-auto max-medium:hidden" />
+      {person}
       <AppearanceSwitch />
     </nav>
   )

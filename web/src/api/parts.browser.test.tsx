@@ -9,7 +9,7 @@ import { Messages } from '../ui/messages'
 import { Area } from './Area'
 import { createClient } from './client'
 import { useConnected } from './connection'
-import { Form, useFields } from './Form'
+import { fieldOf, Form, useFields } from './Form'
 import { Reason } from './Reason'
 import { RequestFault } from './request'
 import { useChange } from './useChange'
@@ -166,6 +166,59 @@ test('a form shows what is wrong below the fields and goes to the first one', as
   await expect.element(page.getByRole('alert')).toHaveTextContent('')
 })
 
+test('what the server refused stays while the field is unchanged, goes with the first letter, and may be sent again', async () => {
+  const send = vi.fn(async () => {})
+  function Slug() {
+    const form = useFields({ slug: '' })
+    return (
+      <Form form={form} onSend={send} action="Save">
+        <TextField label="Slug" {...fieldOf(form, 'slug', 'Write something here')} />
+      </Form>
+    )
+  }
+  show(<Slug />)
+  const slug = page.getByLabelText('Slug')
+  await slug.fill('blue')
+  send.mockRejectedValueOnce(new RequestFault('already_exists', 409, '', [{ field: 'slug', code: 'taken', message: 'Taken' }]))
+  await button('Save').click()
+  await expect.element(slug).toHaveAccessibleDescription('Taken')
+  await userEvent.keyboard('{Tab}')
+  await expect.element(button('Save')).toHaveFocus()
+  await expect.element(slug).toHaveAccessibleDescription('Taken')
+  await button('Save').click()
+  await expect.poll(() => send).toHaveBeenCalledTimes(2)
+  await expect.element(slug).toHaveAccessibleDescription('')
+
+  send.mockRejectedValueOnce(new RequestFault('already_exists', 409, '', [{ field: 'slug', code: 'taken', message: 'Taken' }]))
+  await button('Save').click()
+  await expect.element(slug).toHaveFocus()
+  await userEvent.keyboard('2')
+  await expect.element(slug).toHaveAccessibleDescription('')
+})
+
+test('a form that broke can be sent again', async () => {
+  const errors = vi.fn((e: PromiseRejectionEvent) => e.preventDefault())
+  addEventListener('unhandledrejection', errors, { once: true })
+  const send = vi.fn(async () => {})
+  function Broken() {
+    const form = useFields({ name: '' })
+    const rule = vi.fn(() => undefined).mockImplementationOnce(() => {
+      throw new Error('a mistake in a rule')
+    })
+    const [first] = useState(() => rule)
+    return (
+      <Form form={form} onSend={send} action="Save">
+        <TextField label="Name" {...fieldOf(form, 'name', first)} />
+      </Form>
+    )
+  }
+  show(<Broken />)
+  await button('Save').click()
+  await expect.poll(() => errors).toHaveBeenCalled()
+  await button('Save').click()
+  await expect.poll(() => send).toHaveBeenCalledOnce()
+})
+
 test('a form is sent once, however often the button is pressed', async () => {
   let done = () => {}
   const send = vi.fn(() => new Promise<void>(resolve => (done = resolve)))
@@ -243,12 +296,32 @@ test('a fault is told once by the form, and as a message to whoever has left it'
   await expect.poll(notes).toContain(text)
 })
 
+test('what the browser says about its network is only a reason to ask the server', async () => {
+  const asked = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response('{}', { headers: { 'Taskpro-Request-Id': 'r1' } }))
+  const State = () => <p>{useConnected() ? 'there' : 'gone'}</p>
+  show(<State />)
+  await expect.element(page.getByText('there')).toBeVisible()
+  dispatchEvent(new Event('offline'))
+  await expect.poll(() => asked).toHaveBeenCalledOnce()
+  await new Promise(done => setTimeout(done, 50)) // until the answer is read
+  await expect.element(page.getByText('there')).toBeVisible()
+  asked.mockRejectedValue(new TypeError())
+  dispatchEvent(new Event('online'))
+  await expect.element(page.getByText('gone')).toBeVisible()
+  dispatchEvent(new Event('online'))
+  await expect.poll(() => asked).toHaveBeenCalledTimes(3)
+  await expect.element(page.getByText('gone')).toBeVisible()
+  asked.mockRestore()
+})
+
 test('the server is asked every five seconds until it answers again', async () => {
   const asked = vi
     .spyOn(window, 'fetch')
     .mockRejectedValueOnce(new TypeError())
     .mockResolvedValueOnce(new Response(null, { status: 502 }))
-  asked.mockResolvedValue(new Response('{}'))
+  // Busy, but it is our server that says so.
+  const busy = { status: 503, headers: { 'Content-Type': 'application/problem+json', 'Taskpro-Request-Id': 'r1' } }
+  asked.mockImplementation(async () => new Response('{"code":"busy"}', busy))
   const State = () => <p>{useConnected() ? 'there' : 'gone'}</p>
   onlineManager.setOnline(false)
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })

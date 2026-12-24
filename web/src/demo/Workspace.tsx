@@ -28,13 +28,13 @@ export function DemoWorkspace() {
 
   const entries = (
     <>
-      <Entry icon="check-square" name="My work" to="/w/$slug" params={{ slug: 'depot' }} />
+      <Entry icon="check-square" name="My work" to="/w/depot" />
       <EntryHeading>Projects</EntryHeading>
       {Object.entries(projects).map(([key, name]) => (
-        <Entry key={key} icon="folder-simple" name={name} to="/w/$slug/p/$project" params={{ slug: 'depot', project: key }} />
+        <Entry key={key} icon="folder-simple" name={name} to="/w/depot/p/$project" params={{ project: key }} />
       ))}
       <EntryHeading>Workspace</EntryHeading>
-      <Entry icon="users-three" name="People" to="/w/$slug/settings/people" params={{ slug: 'depot' }} />
+      <Entry icon="users-three" name="People" to="/w/depot/settings/people" />
     </>
   )
   const panel = last && <TaskPanel key={last.key} task={last} onClose={close} />

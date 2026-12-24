@@ -16,10 +16,6 @@ const dialogClass =
 const wideClass =
   'fixed inset-0 z-11 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(38rem,calc(100vw-2rem))] overflow-auto rounded-dialog bg-float p-4 shadow-float focus-visible:outline-none data-[state=closed]:animate-vanish data-[state=open]:animate-rise max-medium:inset-[auto_0_0] max-medium:m-0 max-medium:w-full max-medium:max-w-none max-medium:rounded-[20px_20px_0_0] max-medium:pb-[max(var(--space-4),env(safe-area-inset-bottom))] max-medium:data-[state=closed]:animate-to-below max-medium:data-[state=open]:animate-from-below'
 
-/** The buttons at the end of a form or a dialog. */
-export const endsClass =
-  'mt-6 flex justify-end gap-2 *:min-h-[2.25rem] *:px-4 in-data-wide:mt-4 in-data-wide:border-bs in-data-wide:border-line in-data-wide:pt-4'
-
 /** For what must be finished or left. Esc and a press beside it close it; the focus goes back to where it was. */
 export function Dialog({ title, open, onClose, returnTo, wide, children }: Props) {
   const back = useRef<Element | null>(null)

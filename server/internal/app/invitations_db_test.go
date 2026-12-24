@@ -14,30 +14,36 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 )
 
-// The whole way of an invitation: a real mail arrives, and the link in it lets the person in.
-func TestInvitationArrivesByMail(t *testing.T) {
-	env, owner, admin := emptyDatabase(t, "app_invitation")
-	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
-		t.Fatal(err)
-	}
+// mailbox takes every mail until the test ends. The settings lead the server to it.
+func mailbox(t *testing.T) (settings []string, texts <-chan string) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	texts := make(chan string, 9)
+	t.Cleanup(func() { _ = listener.Close() })
+	taken := make(chan string, 9)
 	go func() {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
 			}
-			takeMail(conn, texts)
+			takeMail(conn, taken)
 			_ = conn.Close()
 		}
 	}()
-	env = append(env, "TASKPRO_SMTP_URL=smtp://"+listener.Addr().String(), "TASKPRO_MAIL_FROM=tasks@example.com")
-	server := "http://" + serve(t, env)()
+	return []string{"TASKPRO_SMTP_URL=smtp://" + listener.Addr().String(), "TASKPRO_MAIL_FROM=tasks@example.com"}, taken
+}
+
+// The whole way of an invitation: a real mail arrives, and the link in it lets the person in.
+func TestInvitationArrivesByMail(t *testing.T) {
+	env, owner, admin := emptyDatabase(t, "app_invitation")
+	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	settings, texts := mailbox(t)
+	server := "http://" + serve(t, append(env, settings...))()
 	send := func(method, path, cookie, body string) (answer, newCookie string) {
 		t.Helper()
 		r, err := nethttp.NewRequestWithContext(t.Context(), method, server+"/api/v1"+path, strings.NewReader(body))

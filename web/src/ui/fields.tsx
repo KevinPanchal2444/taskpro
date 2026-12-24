@@ -92,7 +92,7 @@ export function PasswordField({ label, help, wrong, ...rest }: FieldProps & Comp
   )
   return (
     <Field {...{ label, wrong, id }} above={rule}>
-      <div className="grid items-center *:[grid-area:1/1]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-center *:[grid-area:1/1]">
         <input
           className="min-h-control-form rounded-control border-0 bg-sheet ps-3 pe-[5rem] font-[400] inset-ring inset-ring-line-strong aria-invalid:inset-ring-danger forced-colors:border"
           type={shown ? 'text' : 'password'}

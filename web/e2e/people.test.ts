@@ -1,0 +1,159 @@
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { person } from './keyboard'
+import { start } from './server'
+
+let server: Awaited<ReturnType<typeof start>>
+beforeAll(async () => void (server = await start()), 300_000)
+afterAll(() => server?.stop())
+
+const [first, second] = ['seven quiet harbours', 'nine loud lighthouses']
+const roles = `select string_agg(u.name || ' ' || m.role, ', ' order by u.name) from workspace_members m join auth.users u on u.id = m.user_id`
+const sessionsOf = (name: string) =>
+  `select count(*)::text from auth.sessions s join auth.users u on u.id = s.user_id where u.name = '${name}' and s.ended_at is null`
+const change = (what: string, name: string) =>
+  `with changed as (update auth.sessions s set ${what} from auth.users u where u.id = s.user_id and u.name = '${name}' returning 1) select count(*)::text from changed`
+
+test('from the set-up to signing out elsewhere, with the keyboard alone and 320 px wide', { timeout: 180_000 }, async () => {
+  const ann = await person(server.browser, server.address)
+  await ann.page.goto(`/setup#${server.setup}`)
+  await ann.field('Your name', 'Ann Lee')
+  // The secret is gone from the address, and nothing keeps it.
+  expect(await ann.page.evaluate(() => [location.href, document.title, JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }])].join())).not.toContain(
+    server.setup,
+  )
+  await ann.field('Mail address', 'ann@example.com')
+  await ann.field('Password', first)
+  await ann.press('Enter')
+  await ann.field('Name of the workspace', 'Blue Door')
+  await ann.press('Enter')
+  await ann.page.waitForURL('**/w/blue-door')
+
+  await ann.link('People')
+  await ann.button('Invite people')
+  await ann.field('Mail addresses', 'bob@example.com')
+  await ann.button('Send invitation')
+  await ann.sees('Invitation sent to bob@example.com')
+
+  const bob = await person(server.browser, server.address)
+  await bob.page.goto((await server.mail()).path)
+  await bob.sees('Ann Lee invites you to work in Blue Door as a member.')
+  expect(bob.page.url()).toBe(`${server.address}/invite`)
+  await bob.field('Your name', 'Bob Ray')
+  await bob.field('Password', first)
+  await bob.press('Enter')
+  await bob.page.waitForURL('**/w/blue-door')
+  expect(await server.ask(roles)).toBe('Ann Lee owner, Bob Ray member')
+
+  await ann.page.reload()
+  await ann.button('Change Bob Ray')
+  await ann.to(ann.page.getByRole('menuitem', { name: 'Make admin' }), 'ArrowDown')
+  await ann.press('Enter')
+  await ann.sees('Bob Ray is an admin now')
+  expect(await server.ask(roles)).toBe('Ann Lee owner, Bob Ray admin')
+
+  // Bob signs in on another device, and lands on the page that he wanted.
+  const elsewhere = await person(server.browser, server.address)
+  await elsewhere.page.goto('/account/sessions')
+  await elsewhere.field('Mail address', 'bob@example.com')
+  await elsewhere.field('Password', first)
+  await elsewhere.press('Enter')
+  await elsewhere.page.waitForURL('**/account/sessions')
+  expect(await server.ask(sessionsOf('Bob Ray'))).toBe('2')
+  await elsewhere.link('Profile')
+  await elsewhere.field('Your name', 'Robert Ray')
+
+  await bob.page.goto('/account/sessions')
+  await bob.button('Sign out everywhere else')
+  await bob.sees('You are signed in only here.')
+  expect(await server.ask(sessionsOf('Bob Ray'))).toBe('1')
+
+  // More than ten minutes later the password is asked for once more, and then the change goes on by itself.
+  expect(await server.ask(change("confirmed_at = now() - interval '11 minutes'", 'Bob Ray'))).not.toBe('0')
+  await bob.link('Security')
+  await bob.field('New password', second)
+  await bob.press('Enter')
+  await bob.sees('Confirm that it is you')
+  await bob.field('Password', first)
+  await bob.press('Enter')
+  await bob.sees('Password changed. You are signed out everywhere else')
+
+  await ann.button('Change Bob Ray')
+  await ann.to(ann.page.getByRole('menuitem', { name: 'Remove from workspace' }), 'ArrowDown')
+  await ann.press('Enter')
+  await ann.button('Keep Bob Ray')
+
+  // On the other device the page and what was typed are still there. Only the new password lets it go on.
+  await elsewhere.press('Enter')
+  await elsewhere.sees('You were signed out')
+  await elsewhere.field('Password', first)
+  await elsewhere.press('Enter')
+  await elsewhere.sees(/password.*wrong|wrong.*password/i)
+  await elsewhere.field('Password', second)
+  await elsewhere.press('Enter')
+  await elsewhere.sees('Profile saved')
+  expect(await server.ask(`select name from auth.users where email = 'bob@example.com'`)).toBe('Robert Ray')
+
+  // Signing out leaves nothing of the person behind, not even with the way back.
+  await elsewhere.button('Account and appearance')
+  await elsewhere.button('Sign out')
+  await elsewhere.page.waitForURL('**/sign-in')
+  await elsewhere.page.goBack()
+  await elsewhere.page.waitForURL('**/sign-in*')
+  expect(await elsewhere.page.getByText('Robert').count()).toBe(0)
+
+  expect([ann.faults, bob.faults, elsewhere.faults]).toEqual([[], [], []])
+})
+
+test('a new password and a new address by mailed links', { timeout: 120_000 }, async () => {
+  const ann = await person(server.browser, server.address)
+  const askFor = async (address: string) => {
+    await ann.page.goto('/forgot-password')
+    await ann.field('Mail address', address)
+    await ann.press('Enter')
+    await ann.sees(address)
+    return (await ann.page.getByRole('main').innerText()).replace(address, '')
+  }
+  expect(await askFor('nobody@example.com')).toBe(await askFor('ann@example.com'))
+
+  const reset = await server.mail() // The first mail, so there was none for the other address.
+  expect(reset.text).toContain('ann@example.com')
+  await ann.page.goto(reset.path)
+  await ann.field('New password', second)
+  await ann.press('Enter')
+  await ann.link('Sign in')
+  await ann.field('Mail address', 'ann@example.com')
+  await ann.field('Password', second)
+  await ann.press('Enter')
+  await ann.page.waitForURL('**/w/blue-door')
+
+  await ann.page.goto('/account')
+  await ann.field('New address', 'lee@example.com')
+  await ann.press('Enter')
+  await ann.sees('A mail is on its way to lee@example.com')
+  const mails = [await server.mail(), await server.mail()]
+  await ann.page.goto(mails.find(m => m.path.startsWith('/confirm-email'))!.path)
+  await ann.button('Confirm this address')
+  await ann.sees('Your account uses this address from now on')
+  expect(await server.ask(`select email from auth.users where name = 'Ann Lee'`)).toBe('lee@example.com')
+  expect(ann.faults).toEqual([])
+})
+
+test('whoever signs in as somebody else over a page gets a fresh one, and what the other typed is not sent', { timeout: 60_000 }, async () => {
+  const page = await person(server.browser, server.address)
+  await page.page.goto('/sign-in?to=/account/profile')
+  await page.field('Mail address', 'lee@example.com')
+  await page.field('Password', second)
+  await page.press('Enter')
+  await page.field('Your name', 'Only for Ann')
+  expect(await server.ask(change('ended_at = now()', 'Ann Lee'))).not.toBe('0')
+  await page.press('Enter')
+  await page.sees('You were signed out')
+  await page.field('Mail address', 'bob@example.com')
+  await page.field('Password', second)
+  await page.press('Enter')
+  await page.page.waitForURL('**/w/blue-door')
+  await page.page.goto('/account/profile')
+  await page.sees('bob@example.com')
+  expect(await server.ask(`select string_agg(name, ', ' order by name) from auth.users`)).toBe('Ann Lee, Robert Ray')
+  expect(page.faults).toEqual([])
+})

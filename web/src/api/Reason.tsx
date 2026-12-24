@@ -11,6 +11,7 @@ const known = [
   'last_owner',
   'no_answer',
   'not_found',
+  'not_loaded',
   'not_signed_in',
   'too_large',
   'too_many_requests',
@@ -21,6 +22,8 @@ const known = [
 /** Says in words why something failed. `changing` when it was a change, because that may have been made without an answer. */
 export function Reason({ fault, changing }: { fault: unknown; changing?: boolean }) {
   if (!(fault instanceof RequestFault)) return <FormattedMessage id="fault.own" />
+  // Its sentence says more than "some fields", where no form shows it at the field.
+  if (fault.code === 'validation_failed' && fault.fields.length) return fault.fields.map(f => f.message).join(' ')
   const code = known.find(k => k === fault.code) ?? 'refused'
   const id = changing && code === 'no_answer' ? 'fault.unsure' : (`fault.${code}` as const)
   return <FormattedMessage id={id} values={{ id: fault.requestId || 'none', seconds: fault.retryAfter }} />

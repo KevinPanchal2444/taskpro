@@ -14,7 +14,8 @@ const usage = `usage: go run ./tools/dev <command>
 
   up      start the example and show where it runs
   check   run every check that needs no network, or only those of some parts: check repository server web app
-  gen     make schema.sql, the Go code of the queries, the guide's page about permissions and api/openapi.json again
+  gen     make schema.sql, the Go code of the queries, the guide's page about permissions, api/openapi.json and the types
+          of the web app again
   holes   look for known holes and forbidden licences, needs a network
   prove   break each check on purpose, in a copy, and see that it refuses`
 
@@ -39,8 +40,8 @@ func run(args []string) error {
 }
 
 // generate makes the committed files that come from others: the guide's page about permissions from permissions.json,
-// schema.sql from the migrations, Go code from schema.sql and the queries, and api/openapi.json from the endpoints. Tests
-// compare them.
+// schema.sql from the migrations, Go code from schema.sql and the queries, api/openapi.json from the endpoints, and from
+// that the types of the web app. Tests compare them.
 func generate() error {
 	if _, err := output(".", "go", "test", "./server/internal/access", "-count=1", "-run", "^TestGuide$", "-update"); err != nil {
 		return err
@@ -51,7 +52,10 @@ func generate() error {
 	if _, err := output(".", "go", "-C", "tools/sqlc", "tool", "sqlc", "generate", "-f", "../../server/sqlc.yaml"); err != nil {
 		return err
 	}
-	_, err := output(".", "go", "test", "./server/internal/http", "-count=1", "-run", "^TestDescription$", "-update")
+	if _, err := output(".", "go", "test", "./server/internal/http", "-count=1", "-run", "^TestDescription$", "-update"); err != nil {
+		return err
+	}
+	_, err := output(".", "node", "web/src/api/makeTypes.ts")
 	return err
 }
 

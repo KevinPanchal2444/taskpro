@@ -40,7 +40,7 @@ const tailwind = await loadTailwind(read('src/styles/theme.css'), {
   loadStylesheet: async id => ({ path: id, base: '', content: read(`node_modules/${id}`) }),
 })
 const variables = new Set([...read('src/styles/tokens.css').matchAll(/(--[-\w]+):/g)].map(found => found[1]))
-const ours = /^--(at|c|x|y|radix-[-\w]+)$/ // set by a style attribute or by Radix
+const ours = /^--(at|c|n|x|y|radix-[-\w]+)$/ // set by a style attribute or by Radix
 
 const wrongClass = name => {
   if (/^(group|peer)(\/\w+)?$/.test(name)) return // only marks an element for others
@@ -123,8 +123,8 @@ const colourInCode = [
 const restrict = (...rules) => ({ 'no-restricted-syntax': ['error', ...rules] })
 
 const examples = ['**/*.stories.tsx', '**/*.test.{ts,tsx}']
-// The pages of the prototype keep their texts and their invented data until they are built for real: people in P1-12, the others in phase 2.
-const prototype = ['src/demo/**', 'src/features/{board,people,phone,tasks}/**']
+// The pages of the prototype keep their texts and their invented data until they are built for real in phase 2.
+const prototype = ['src/demo/**', 'src/features/{board,phone,tasks}/**']
 
 export default defineConfig(
   { ignores: ['dist', 'storybook-static'] },

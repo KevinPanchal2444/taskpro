@@ -2,6 +2,10 @@
   "name": "taskpro-web",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "./src/api/link.ts"
+  ],
   "license": "Apache-2.0",
   "engines": {
     "node": ">=24"

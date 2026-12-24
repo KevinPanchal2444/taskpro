@@ -35,7 +35,7 @@ export function MyWork() {
       {mine.length === 0 ? (
         <MarginPart margin="Today" as="div">
           <Empty text="Nobody has given you a task yet, and you have not taken one.">
-            <Link className={buttonLooks.normal} to="/w/$slug/p/$project" params={{ slug: 'depot', project: 'OPS' }}>
+            <Link className={buttonLooks.normal} to="/w/depot/p/$project" params={{ project: 'OPS' }}>
               Look at Operations
             </Link>
           </Empty>

@@ -1,10 +1,10 @@
 import { Popover } from 'radix-ui'
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { AppearanceSwitch } from '../../ui/Appearance'
 import { buttonLooks, plainClass } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
-import { menuClass } from '../../ui/Menu'
+import { menuClass } from '../../ui/menuLooks'
 import { usePageTitle } from '../../ui/usePageTitle'
 import { Face } from '../../ui/small'
 
@@ -21,34 +21,58 @@ export const HeadButton = ({ icon, children, ...rest }: ComponentProps<'button'>
   </button>
 )
 
-/** Title, the person and the appearance on narrow screens, and the page's main button. */
-export function PageHead({ title, person, children }: { title: string; person: string; children?: ReactNode }) {
+/** What a button opens beside it: more than a menu may hold, such as links and the appearance. */
+export function Panel({ name, trigger, align, children }: { name: string; trigger: ReactNode; align?: 'start' | 'end'; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className={menuClass}
+          aria-label={name}
+          align={align}
+          sideOffset={6}
+          collisionPadding={8}
+          onClick={e => (e.target as Element).closest('a') && setOpen(false)}
+        >
+          {children}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+/** Title, the person and the appearance on narrow screens, and the page's main button. `links` are the places of the person. */
+export function PageHead({ title, person, links, children }: { title: string; person: string; links?: ReactNode; children?: ReactNode }) {
   const { formatMessage } = useIntl()
   usePageTitle(title)
   const name = formatMessage({ id: 'navigation.account' })
   return (
     <div className={headClass}>
       <h1 className="max-medium:in-data-on-ground:flex-1">{title}</h1>
-      <Popover.Root>
-        <Popover.Trigger
-          className={`${plainClass} medium:hidden max-medium:ms-auto max-medium:size-[2.75rem] max-medium:*:size-[2rem] max-medium:*:text-[0.8125rem]`}
-          aria-label={name}
-        >
+      <Panel
+        name={name}
+        align="end"
+        trigger={
+          <button
+            className={`${plainClass} medium:hidden max-medium:ms-auto max-medium:size-[2.75rem] max-medium:*:size-[2rem] max-medium:*:text-[0.8125rem]`}
+            aria-label={name}
+          >
+            <Face name={person} />
+          </button>
+        }
+      >
+        <div className="flex items-center gap-3 px-2 pt-2 pb-3">
           <Face name={person} />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content className={menuClass} aria-label={name} align="end" sideOffset={6}>
-            <div className="flex items-center gap-3 px-2 pt-2 pb-3">
-              <Face name={person} />
-              <strong>{person}</strong>
-            </div>
-            <p className="px-2 pb-2 text-muted">
-              <FormattedMessage id="appearance.name" />
-            </p>
-            <AppearanceSwitch />
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+          <strong className="min-w-0">{person}</strong>
+        </div>
+        {links}
+        <p className="px-2 pb-2 text-muted">
+          <FormattedMessage id="appearance.name" />
+        </p>
+        <AppearanceSwitch />
+      </Panel>
       {children}
     </div>
   )

@@ -39,7 +39,7 @@ export async function request(method: string, path: string, { body, idempotencyK
 async function once(path: string, init: RequestInit) {
   let answer, text
   try {
-    answer = await fetch(`/api/v1${path}`, init)
+    answer = await fetch(path.startsWith('/.well-known/') ? path : `/api/v1${path}`, init)
     text = await answer.text()
   } catch (e) {
     if (init.signal?.aborted) throw e
