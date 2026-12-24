@@ -100,9 +100,11 @@ func TestQueue(t *testing.T) {
 			}()
 		}
 		synctest.Wait()
+		mu.Lock()
 		if busy != 6 {
 			t.Errorf("%d of 30 were refused at once, want 6", busy)
 		}
+		mu.Unlock()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
 		defer cancel()
 		time.Sleep(time.Second)
@@ -111,6 +113,8 @@ func TestQueue(t *testing.T) {
 			t.Errorf("waiting did not end with the request: %v", err)
 		}
 		time.Sleep(time.Minute)
+		mu.Lock()
+		defer mu.Unlock()
 		if most != 4 || done != 24 || len(q.places) != 0 || len(q.running) != 0 {
 			t.Errorf("%d at once, %d done, %d places taken", most, done, len(q.places))
 		}

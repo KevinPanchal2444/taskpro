@@ -231,6 +231,26 @@ func visit(t *testing.T, o *office, address string) {
 	}
 }
 
+// record is a log that several write to.
+type record struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (r *record) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.text.Write(p)
+}
+
+// take gives what was written since the last time.
+func (r *record) take() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	defer r.text.Reset()
+	return r.text.String()
+}
+
 func TestCertificateFilesChange(t *testing.T) {
 	o := newOffice(t)
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -246,7 +266,7 @@ func TestCertificateFilesChange(t *testing.T) {
 	settings := Settings{URL: "https://tasks.example.com", TLS: "files", TLSCert: file(t, first),
 		TLSKey: file(t, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: secret})))}
 	synctest.Test(t, func(t *testing.T) {
-		var out strings.Builder
+		var out record
 		c, err := findCertificates(t.Context(), settings, slog.New(slog.NewTextHandler(&out, nil)))
 		if err != nil {
 			t.Fatal(err)
@@ -273,15 +293,15 @@ func TestCertificateFilesChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out.Reset()
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			got, err := c.config.GetCertificate(nil)
 			if err != nil || got.Leaf.SerialNumber.Int64() != step.serial {
 				t.Errorf("%s: certificate %v, not %d", step.what, got.Leaf.SerialNumber, step.serial)
 			}
-			if lines := strings.Count(out.String(), "\n"); !strings.Contains(out.String(), step.says) || lines != min(1, len(step.says)) {
-				t.Errorf("%s: %d lines in the log:\n%s", step.what, lines, out.String())
+			said := out.take()
+			if lines := strings.Count(said, "\n"); !strings.Contains(said, step.says) || lines != min(1, len(step.says)) {
+				t.Errorf("%s: %d lines in the log:\n%s", step.what, lines, said)
 			}
 		}
 	})

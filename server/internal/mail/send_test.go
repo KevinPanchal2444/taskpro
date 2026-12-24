@@ -28,15 +28,15 @@ const (
 // fake is a mail server that behaves as the test wants.
 type fake struct {
 	net.Listener
-	certificate tls.Certificate
-	fromStart   bool
-	offers      []string          // what it can do
-	answers     map[string]string // instead of the usual answer to a command, "greeting" or "content"
+	fromStart bool
+	offers    []string          // what it can do
+	answers   map[string]string // instead of the usual answer to a command, "greeting" or "content"
 
-	mu       sync.Mutex
-	commands []string // with "TLS " in front if they came encrypted
-	signIn   string
-	content  []byte
+	mu          sync.Mutex
+	certificate tls.Certificate
+	commands    []string // with "TLS " in front if they came encrypted
+	signIn      string
+	content     []byte
 }
 
 func serve(t *testing.T, f *fake) *fake {
@@ -61,7 +61,9 @@ func serve(t *testing.T, f *fake) *fake {
 
 func (f *fake) talk(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
+	f.mu.Lock()
 	config := &tls.Config{Certificates: []tls.Certificate{f.certificate}}
+	f.mu.Unlock()
 	encrypted := ""
 	if f.fromStart {
 		conn, encrypted = tls.Server(conn, config), "TLS "
@@ -201,6 +203,8 @@ func senderTo(t *testing.T, address string, f *fake) *Sender {
 	s.limit = 5 * time.Second
 	var own tls.Certificate
 	own, s.roots = certificateFor(t, "mail.example.com", time.Now().Add(time.Hour))
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.certificate.Certificate == nil {
 		f.certificate = own
 	}
@@ -370,9 +374,9 @@ func TestPasswordIsOnlySentToTheRightServer(t *testing.T) {
 	}
 
 	t.Run("certificate that has ended", func(t *testing.T) {
-		f := serve(t, &fake{offers: []string{"STARTTLS", "AUTH PLAIN"}})
-		s := senderTo(t, withStartTLS, f)
-		f.certificate, s.roots = certificateFor(t, "mail.example.com", time.Now().Add(-time.Hour))
+		ended, roots := certificateFor(t, "mail.example.com", time.Now().Add(-time.Hour))
+		s := senderTo(t, withStartTLS, serve(t, &fake{certificate: ended, offers: []string{"STARTTLS", "AUTH PLAIN"}}))
+		s.roots = roots
 		checkFault(t, s.Send(t.Context(), sample(Test)), false, "expired")
 	})
 }
