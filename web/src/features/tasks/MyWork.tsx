@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon'
 import { say } from '../../ui/messages'
 import { MarginPart, PriorityMark } from '../../ui/small'
 import { StatusBox } from '../../ui/StatusBox'
-import { PageHead } from '../navigation/PageHead'
+import { PageHead } from '../navigation'
 import { dayOfMonth, today, weekday } from './dates'
 import { Due } from './fields'
 import { groupByDue, type Group } from './groups'
@@ -42,7 +42,7 @@ export function MyWork() {
         </section>
       ) : (
         <Glide>
-          <div className="glide" onKeyDown={stepThroughTitles}>
+          <div className="glide" role="presentation" onKeyDown={stepThroughTitles}>
             {groupByDue(mine, today()).map(group => (
               <MarginPart key={group.day ?? group.name} margin={<GroupName group={group} />}>
                 {group.tasks.map(task => (

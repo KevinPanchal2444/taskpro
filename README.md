@@ -4,18 +4,34 @@ Task management that a company runs on its own server, with apps for the web, An
 
 **State:** early. The technical questions are being tested; there is nothing to install yet.
 
+## See it run
+
+You need [Go](https://go.dev/dl/) 1.27.5, [Node.js](https://nodejs.org) 24 or later, Git, and Docker, which must be running.
+
+```
+git clone https://github.com/KevinPanchal2444/taskpro
+cd taskpro
+go run ./tools/dev up
+```
+
+This starts a clickable prototype of the web app on http://127.0.0.1:5173, whose people and tasks are invented and live only in the browser, and a small server with a PostgreSQL that can sign in the Windows app. It prints the addresses and a sample account. Ctrl+C stops and removes everything it started. `/phone` shows a message on a phone.
+
 ## Work on it
 
-You need [Go](https://go.dev/dl/), [Node.js](https://nodejs.org) 24 or later, [Flutter](https://docs.flutter.dev/install) 3.47.6, Git, and Docker, which the tests use for a real PostgreSQL. The first run downloads its image.
+For the apps you also need [Flutter](https://docs.flutter.dev/install) 3.47.6.
 
 ```
 git config core.hooksPath .githooks
-go run ./tools/dev check
 ```
 
-On Windows, stop the development server before the check, because it holds files that the check replaces.
+| Command | Does |
+|---|---|
+| `go run ./tools/dev up` | Starts the example |
+| `go run ./tools/dev check` | Runs all checks that need no network, except to fetch packages the first time |
+| `go run ./tools/dev holes` | Looks for known holes and for licences that are not allowed; needs a network |
+| `go run ./tools/dev prove` | Breaks each check on purpose, in a copy, and shows that it refuses |
 
-`npm --prefix web ci`, then `npm --prefix web run dev`, shows a clickable prototype of the web app on http://localhost:5173. Its people and tasks are invented and live only in the browser. `/phone` shows a message on a phone.
+On Windows, stop the example before the check when the packages of the web app have changed, because it holds files that must be replaced.
 
 Colours, sizes and times are changed in `design/tokens.json`, followed by `node design/tokens.mjs`.
 

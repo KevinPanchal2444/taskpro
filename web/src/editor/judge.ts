@@ -92,7 +92,8 @@ function runs(all: Piece[]): string[] {
     .map(part => ({ text: part, looks: [...new Set(looks)].sort(), fixed, blank: !fixed && /^[ \t⏎\n]+$/.test(part) })))
   const result: { text: string; look: string; fixed: string | undefined }[] = []
   for (let i = 0; i < parts.length; i++) {
-    let { text, looks, fixed, blank } = parts[i]!
+    const { fixed, blank } = parts[i]!
+    let { text, looks } = parts[i]!
     if (blank) {
       const start = parts.slice(0, i).findLastIndex(p => !p.blank) + 1, end = parts.findIndex((p, k) => k > i && !p.blank)
       const breaks = parts.slice(start, end).filter(p => p.text.endsWith('\n'))

@@ -6,8 +6,8 @@ import { Icon } from '../../ui/Icon'
 import { Menu, MenuItem } from '../../ui/Menu'
 import { say } from '../../ui/messages'
 import { Face, MarginPart } from '../../ui/small'
-import { PageHead } from '../navigation/PageHead'
-import { shortDay } from '../tasks/dates'
+import { PageHead } from '../navigation'
+import { shortDay } from '../tasks'
 import { Invite } from './Invite'
 
 export function People() {

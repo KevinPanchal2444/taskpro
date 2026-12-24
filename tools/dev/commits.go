@@ -30,8 +30,8 @@ func commitFault(author, committer, message string) error {
 	return nil
 }
 
-func checkHistory() error {
-	out, err := output("git", "log", "-z", "--format=%h%x1f%an <%ae>%x1f%cn <%ce>%x1f%B")
+func checkHistory(root string) error {
+	out, err := output(root, "git", "log", "-z", "--format=%h%x1f%an <%ae>%x1f%cn <%ce>%x1f%B")
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func checkNewCommit(messageFile string) error {
 	}
 	who := map[string]string{"GIT_AUTHOR_IDENT": "", "GIT_COMMITTER_IDENT": ""}
 	for name := range who {
-		out, err := output("git", "var", name)
+		out, err := output(".", "git", "var", name)
 		if err != nil {
 			return err
 		}

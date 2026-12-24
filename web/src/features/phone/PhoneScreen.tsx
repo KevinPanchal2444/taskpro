@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Sign } from '../navigation/Navigation'
+import { Sign } from '../navigation'
 
 const task = '/w/depot?task=OPS-12'
 

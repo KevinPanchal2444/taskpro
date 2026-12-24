@@ -6,12 +6,8 @@ import { Icon } from '../../ui/Icon'
 import { ChoiceMenu } from '../../ui/Menu'
 import { Face, PriorityMark, SwatchLabel } from '../../ui/small'
 import { StatusBox } from '../../ui/StatusBox'
-import { PageHead } from '../navigation/PageHead'
-import { daysBetween, today } from '../tasks/dates'
-import { Down, Due, personChoices } from '../tasks/fields'
-import { NewTaskButton, openNewTask } from '../tasks/NewTask'
-import { Labels } from '../tasks/TaskPanel'
-import { useOpenTask } from '../tasks/useOpenTask'
+import { PageHead } from '../navigation'
+import { daysBetween, Down, Due, Labels, NewTaskButton, openNewTask, personChoices, today, useOpenTask } from '../tasks'
 import { boardKeys } from './keys'
 import { useDrag } from './useDrag'
 
@@ -43,6 +39,7 @@ export function Board() {
       <Glide key={project}>
         <div
           className="board"
+          role="presentation"
           onPointerDown={onPointerDown}
           onClickCapture={onClickCapture}
           onClick={openCard}
@@ -96,6 +93,7 @@ const Card = memo(function Card({ task, here, held }: { task: Task; here: boolea
   return (
     <li
       className={`card ${here ? 'here' : ''} ${held ? 'slot' : ''}`}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go from card to card, see keys.ts
       tabIndex={0}
       data-card={task.key}
       data-glide={task.key}

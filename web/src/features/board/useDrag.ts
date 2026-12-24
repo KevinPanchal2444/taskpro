@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type Poin
 import { flushSync } from 'react-dom'
 import type { StatusId, Task } from '../../demo/tasks'
 import { fly, isCalm, lift, timing } from '../../ui/Glide'
-import { move } from '../tasks/fields'
+import { move } from '../tasks'
 
 type Place = { key: string; status: StatusId; before?: string }
 type Hand = { key: string; pointer: number; startX: number; startY: number; x: number; y: number; copy?: HTMLElement; wait?: number }
@@ -45,6 +45,25 @@ export function useDrag(shown: Task[]) {
     requestAnimationFrame(scrollAtEdges)
   }
 
+  const end = useEffectEvent((land: boolean) => {
+    const h = hand.current
+    hand.current = null
+    if (!h) return
+    clearTimeout(h.wait)
+    if (!h.copy) return
+    document.documentElement.classList.remove('dragging')
+    dropped.current = true
+    setTimeout(() => (dropped.current = false), 60)
+    const from = h.copy.getBoundingClientRect()
+    h.copy.remove()
+    flushSync(() => {
+      setPlace(null)
+      if (land && place) move(place.key, place.status, place.before)
+    })
+    const card = document.querySelector<HTMLElement>(`[data-card="${h.key}"]`)
+    if (card && !card.dataset.landing) fly(card, from)
+  })
+
   const onMove = useEffectEvent((e: PointerEvent) => {
     const h = hand.current
     if (!h || e.pointerId !== h.pointer) return
@@ -68,25 +87,6 @@ export function useDrag(shown: Task[]) {
     })
     const next: Place = { key: h.key, status: column.dataset.status as StatusId, before: below?.dataset.card }
     setPlace(old => (old && old.status === next.status && old.before === next.before ? old : next))
-  })
-
-  const end = useEffectEvent((land: boolean) => {
-    const h = hand.current
-    hand.current = null
-    if (!h) return
-    clearTimeout(h.wait)
-    if (!h.copy) return
-    document.documentElement.classList.remove('dragging')
-    dropped.current = true
-    setTimeout(() => (dropped.current = false), 60)
-    const from = h.copy.getBoundingClientRect()
-    h.copy.remove()
-    flushSync(() => {
-      setPlace(null)
-      if (land && place) move(place.key, place.status, place.before)
-    })
-    const card = document.querySelector<HTMLElement>(`[data-card="${h.key}"]`)
-    if (card && !card.dataset.landing) fly(card, from)
   })
 
   useEffect(() => {

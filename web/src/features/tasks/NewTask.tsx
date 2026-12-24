@@ -50,6 +50,7 @@ export function NewTask() {
   }
   return (
     <Dialog title="New task" open={open} onClose={close} wide>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Ctrl+Enter sends from every field */}
       <form onSubmit={create} onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && e.ctrlKey && create()}>
         <input
           ref={title}

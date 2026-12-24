@@ -2,10 +2,7 @@ import { Outlet, useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { tasks } from '../../demo/tasks'
 import { Messages } from '../../ui/messages'
-import { MoveTask } from '../tasks/MoveTask'
-import { NewTask, openNewTask } from '../tasks/NewTask'
-import { TaskPanel } from '../tasks/TaskPanel'
-import { useOpenTask } from '../tasks/useOpenTask'
+import { MoveTask, NewTask, openNewTask, TaskPanel, useOpenTask } from '../tasks'
 import { Navigation } from './Navigation'
 
 const narrow = matchMedia('(max-width: 767px)')

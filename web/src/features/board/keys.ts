@@ -1,8 +1,7 @@
 import type { KeyboardEvent } from 'react'
 import { statuses, type Task } from '../../demo/tasks'
 import { withoutGliding } from '../../ui/Glide'
-import { move } from '../tasks/fields'
-import { openMoveTask } from '../tasks/MoveTask'
+import { move, openMoveTask } from '../tasks'
 
 const cardOf = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
 

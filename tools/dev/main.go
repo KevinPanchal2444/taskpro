@@ -6,8 +6,16 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
+
+const usage = `usage: go run ./tools/dev <command>
+
+  up      start the example and show where it runs
+  check   run every check that needs no network
+  holes   look for known holes and forbidden licences, needs a network
+  prove   break each check on purpose, in a copy, and see that it refuses`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -17,78 +25,31 @@ func main() {
 }
 
 func run(args []string) error {
+	commands := map[string]func() error{"up": up, "check": checkAll, "holes": holes, "prove": prove}
 	switch {
-	case len(args) == 1 && args[0] == "check":
-		return check()
-	case len(args) == 2 && args[0] == "message":
+	case len(args) == 1 && commands[args[0]] != nil:
+		return commands[args[0]]()
+	case len(args) == 2 && args[0] == "message": // called by .githooks/commit-msg
 		return checkNewCommit(args[1])
 	}
-	return errors.New("usage: go run ./tools/dev check")
+	return errors.New(usage)
 }
 
-// check runs everything the pipeline runs and reports all faults, not only the first.
-func check() error {
-	var faults []error
-	if out, err := output("gofmt", "-l", "."); err != nil {
-		faults = append(faults, err)
-	} else if out != "" {
-		faults = append(faults, fmt.Errorf("not formatted, run gofmt -w:\n%s", out))
-	}
-	others := make(chan error)
-	go func() { others <- checkWeb() }()
-	go func() { others <- checkApp() }()
-	for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}} {
-		if _, err := output("go", args...); err != nil {
-			faults = append(faults, err)
-		}
-	}
-	faults = append(faults, checkHistory(), <-others, <-others)
-	return errors.Join(faults...)
-}
-
-func checkWeb() error {
-	// The files made from the colours are up to date, and every contrast is high enough.
-	if _, err := output("node", "design/tokens.mjs", "--check"); err != nil {
-		return err
-	}
-	// Packages may not run programs of their own while they are installed.
-	if _, err := output("npm", "--prefix", "web", "ci", "--ignore-scripts", "--no-audit", "--no-fund"); err != nil {
-		return err
-	}
-	var faults []error
-	for _, script := range []string{"types", "test", "build"} {
-		if _, err := output("npm", "--prefix", "web", "run", script); err != nil {
-			faults = append(faults, err)
-		}
-	}
-	return errors.Join(faults...)
-}
-
-func checkApp() error {
-	var faults []error
-	for _, args := range [][]string{
-		{"pub", "get", "--enforce-lockfile"},
-		{"format", "--output=none", "--set-exit-if-changed", "lib", "test", "integration_test"},
-		{"analyze"},
-		{"test"},
-	} {
-		name := "flutter"
-		if args[0] == "format" {
-			name = "dart"
-		}
-		cmd := exec.Command(name, args...)
-		cmd.Dir = "app"
-		if out, err := cmd.CombinedOutput(); err != nil {
-			faults = append(faults, fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out))
-		}
-	}
-	return errors.Join(faults...)
-}
-
-func output(name string, args ...string) (string, error) {
-	out, err := exec.Command(name, args...).CombinedOutput()
+// output runs a program in dir and returns what it printed; a fault contains it too.
+func output(dir, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// command is a check that a program makes, in a folder of the repository.
+func command(folder, name string, args ...string) func(string) error {
+	return func(root string) error {
+		_, err := output(filepath.Join(root, folder), name, args...)
+		return err
+	}
 }

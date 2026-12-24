@@ -4,7 +4,7 @@ import { invitations, people, roles, type Role } from '../../demo/people'
 import { Dialog } from '../../ui/Dialog'
 import { Icon } from '../../ui/Icon'
 import { say } from '../../ui/messages'
-import { addDays, today } from '../tasks/dates'
+import { addDays, today } from '../tasks'
 import { readAddresses } from './addresses'
 
 export function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
