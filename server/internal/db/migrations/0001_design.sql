@@ -533,7 +533,7 @@ create table imports (                                                -- phase 3
   id                 uuid primary key default uuidv7(),
   workspace_id       uuid not null references workspaces (id) on delete cascade,
   source             text not null check (source in ('csv', 'jira', 'taskpro')),   -- taskpro: an export of this product
-  state              text not null check (state in ('draft', 'ready', 'running', 'finished', 'failed', 'cancelled')),
+  state              text not null default 'draft' check (state in ('draft', 'ready', 'running', 'finished', 'failed', 'cancelled')),
   options            jsonb not null default '{}',
   mapping            jsonb not null default '{}',
   credentials_sealed bytea,                        -- encrypted; removed when the import ends
@@ -564,10 +564,10 @@ create table exports (                                                -- phase 3
   user_id      uuid not null references auth.users (id) on delete cascade,
   kind         text not null check (kind in ('project', 'workspace', 'audit', 'personal')),
   project_id   uuid,
-  state        text not null check (state in ('waiting', 'running', 'finished', 'failed')),
+  state        text not null default 'waiting' check (state in ('waiting', 'running', 'finished', 'failed')),
   storage_key  text,
   created_at   timestamptz not null default now(),
-  expires_at   timestamptz not null
+  expires_at   timestamptz not null default now() + interval '7 days'
 );
 
 create table webhooks (                                               -- phase 4
@@ -832,6 +832,14 @@ create function app.may_give_in(project uuid, role text, role_id uuid) returns b
                                 and r.scope = 'project' and r.permissions <@ a.permissions) end)
   $$;
 
+-- Removed people keep their row, so the reference alone would let them back into projects.
+create function app.is_member(person uuid) returns boolean
+  language sql stable security definer set search_path = ''
+  as $$
+    select exists (select 1 from public.workspace_members m
+                   where m.workspace_id = (select app.workspace_id()) and m.user_id = person and m.removed_at is null)
+  $$;
+
 -- People a guest may know: those who take part in the same projects.
 create function app.known_people() returns uuid[]
   language sql stable security definer set search_path = ''
@@ -959,18 +967,62 @@ create function app.project_member_after_change() returns trigger
 create trigger project_member_after_change after update or delete on project_members
   for each row execute function app.project_member_after_change();
 
+-- And for everybody who holds a role that loses a permission.
+create function app.role_after_change() returns trigger
+  language plpgsql security definer set search_path = ''
+  as $$
+  begin
+    update public.invitations i set cancelled_at = now()
+      where i.workspace_id = new.workspace_id and i.accepted_at is null and i.cancelled_at is null
+        and (exists (select 1 from public.workspace_members m
+                     where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.role_id = new.id)
+             or exists (select 1 from public.project_members pm
+                        where pm.project_id = i.project_id and pm.user_id = i.invited_by and pm.role_id = new.id));
+    return null;
+  end $$;
+create trigger role_after_change after update on roles for each row
+  when (not old.permissions <@ new.permissions) execute function app.role_after_change();
+
 -- Hands out task numbers without gaps in order. The row lock makes parallel requests wait their turn.
 create function app.take_task_numbers(target uuid, how_many int) returns int
   language plpgsql security definer set search_path = ''
   as $$
   declare first_number int;
   begin
-    if how_many < 1 or not (target = any (app.projects_with('tasks.create'))) then
+    if how_many not between 1 and 1000 or not (target = any (app.projects_with('tasks.create'))) then
       raise exception 'not allowed to add tasks here' using errcode = '42501';
     end if;
     update public.projects set next_number = next_number + how_many
       where id = target returning next_number - how_many into first_number;
     return first_number;
+  end $$;
+
+-- Hands out the numbers of events and answers the last one. The row stays locked until the commit, which puts all changes
+-- of a workspace in one order. A request may only move the counter forward, and only in its own workspace.
+create function app.take_event_numbers(target uuid, how_many int) returns bigint
+  language plpgsql security definer set search_path = ''
+  as $$
+  declare last_number bigint;
+  begin
+    if how_many between 1 and 1000 then
+      update public.workspace_counters set last_seq = last_seq + how_many
+        where workspace_id = target and workspace_id = (select app.workspace_id()) returning last_seq into last_number;
+    end if;
+    if last_number is null then
+      raise exception 'not allowed to add events here' using errcode = '42501';
+    end if;
+    return last_number;
+  end $$;
+
+-- What feed.Add calls. Sign-in and jobs work without a chosen workspace; they have the right to change the counter itself.
+create function app.next_event_number(target uuid, how_many int) returns bigint
+  language plpgsql set search_path = ''
+  as $$
+  declare last_number bigint;
+  begin
+    if current_user = 'taskpro_app' then return app.take_event_numbers(target, how_many); end if;
+    update public.workspace_counters set last_seq = last_seq + how_many where workspace_id = target returning last_seq into strict last_number;
+    return last_number;
   end $$;
 
 -- Text search. The rules below would stop PostgreSQL from using the search index, because the
@@ -1056,6 +1108,33 @@ create function app.task_before_write() returns trigger
 create trigger task_before_write before insert or update on tasks
   for each row execute function app.task_before_write();
 
+-- The nightly job deletes for good what was deleted long enough ago, so nobody may choose that moment.
+-- The name of the trigger puts it before the guards.
+create function app.deletion_time() returns trigger
+  language plpgsql set search_path = ''
+  as $$
+  begin
+    if new.deleted_at is not null then new.deleted_at := coalesce(old.deleted_at, now()); end if;
+    if tg_table_name = 'tasks' then
+      new.deleted_by := case when new.deleted_at is null then null when old.deleted_at is null then app.user_id() else old.deleted_by end;
+    end if;
+    return new;
+  end $$;
+create trigger deletion_time before update on workspaces for each row
+  when (new.deleted_at is distinct from old.deleted_at) execute function app.deletion_time();
+create trigger deletion_time before update on projects for each row
+  when (new.deleted_at is distinct from old.deleted_at) execute function app.deletion_time();
+create trigger deletion_time before update on files for each row
+  when (new.deleted_at is distinct from old.deleted_at) execute function app.deletion_time();
+create trigger deletion_time before update on tasks for each row
+  when ((new.deleted_at, new.deleted_by) is distinct from (old.deleted_at, old.deleted_by)) execute function app.deletion_time();
+
+create function app.comment_edited() returns trigger
+  language plpgsql set search_path = ''
+  as $$ begin new.edited_at := now(); return new; end $$;
+create trigger comment_edited before update on comments for each row
+  when (new.body is distinct from old.body) execute function app.comment_edited();
+
 -- The access rules decide by row, not by column. These columns need a permission of their own.
 -- Only changes made by requests are checked; jobs and the sign-in part have other limits.
 create function app.guard_change() returns trigger
@@ -1068,10 +1147,15 @@ create function app.guard_change() returns trigger
       allowed := app.can('workspace.delete');
     elsif tg_argv[0] = 'project.delete' then
       allowed := new.id = any (app.projects_with('project.delete', true)) or new.id = any (app.deleted_projects());
+    elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
+      allowed := exists (select 1 from app.project_access() a
+                         where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
+                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions));
     elsif tg_table_name = 'projects' then
       allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else
-      allowed := new.project_id = any (app.projects_with(tg_argv[0]));
+      allowed := new.project_id = any (app.projects_with(tg_argv[0]))
+        and (tg_argv[0] = 'tasks.create' or old.project_id = any (app.projects_with(tg_argv[0])));   -- moved and binned at once
     end if;
     if not allowed then raise exception 'needs %', tg_argv[0] using errcode = '42501'; end if;
     return new;
@@ -1086,6 +1170,23 @@ create trigger guard_access before update on projects for each row
 create trigger guard_settings before update on projects for each row
   when ((new.name, new.description, new.archived_at) is distinct from (old.name, old.description, old.archived_at))
   execute function app.guard_change('project.manage');
+
+-- An archived project can be taken out of the archive or deleted, with nothing else in the same statement. The guards
+-- above say who may do it.
+create function app.guard_archived() returns trigger
+  language plpgsql set search_path = ''
+  as $$
+  declare was jsonb := to_jsonb(old) - 'updated_at'; becomes jsonb := to_jsonb(new) - 'updated_at';
+  begin
+    if current_user <> 'taskpro_app' or new.archived_at is null and was - 'archived_at' = becomes - 'archived_at'
+       or new.deleted_at is distinct from old.deleted_at and was - 'deleted_at' = becomes - 'deleted_at' then
+      return new;
+    end if;
+    raise exception 'an archived project cannot be changed' using errcode = '42501';
+  end $$;
+create trigger guard_archived before update on projects for each row
+  when (old.archived_at is not null) execute function app.guard_archived();
+
 create trigger guard_delete before update on tasks for each row
   when (new.deleted_at is distinct from old.deleted_at) execute function app.guard_change('tasks.delete');
 create trigger guard_move before update on tasks for each row
@@ -1140,7 +1241,7 @@ create policy app_read   on workspaces for select to taskpro_app
 create policy app_change on workspaces for update to taskpro_app
   using (id = (select app.workspace_id()) and (select app.can('workspace.manage')));
 
-create policy app_use on workspace_counters for all to taskpro_app
+create policy app_read on workspace_counters for select to taskpro_app
   using (workspace_id = (select app.workspace_id()));
 
 create policy app_read   on roles for select to taskpro_app
@@ -1180,11 +1281,12 @@ create policy app_change on projects for update to taskpro_app
 create policy app_read   on project_members for select to taskpro_app
   using (project_id = any ((select app.projects_with('project.read', true))::uuid[]));
 create policy app_add    on project_members for insert to taskpro_app
-  with check (app.may_give_in(project_id, role, role_id));
+  with check (app.may_give_in(project_id, role, role_id) and app.is_member(user_id));
 create policy app_change on project_members for update to taskpro_app
   using (app.may_give_in(project_id, role, role_id));
 create policy app_remove on project_members for delete to taskpro_app
-  using (user_id = (select app.user_id()) or app.may_give_in(project_id, role, role_id));
+  using (user_id = (select app.user_id()) and project_id = any ((select app.projects_with('project.read', true))::uuid[])   -- leaving
+         or app.may_give_in(project_id, role, role_id));
 
 create policy app_read   on statuses for select to taskpro_app
   using (project_id = any ((select app.projects_with('project.read', true))::uuid[]));
@@ -1240,9 +1342,9 @@ create policy app_read   on task_watchers for select to taskpro_app
 create policy app_add    on task_watchers for insert to taskpro_app
   with check (project_id = any ((select app.projects_with('tasks.create'))::uuid[])
               or project_id = any ((select app.projects_with('tasks.edit'))::uuid[])
-              or (user_id = (select app.user_id()) and project_id = any ((select app.projects_with('project.read', true))::uuid[])));
+              or (user_id = (select app.user_id()) and project_id = any ((select app.projects_with('project.read'))::uuid[])));
 create policy app_change on task_watchers for update to taskpro_app
-  using (user_id = (select app.user_id()));
+  using (user_id = (select app.user_id()) and project_id = any ((select app.projects_with('project.read'))::uuid[]));
 
 create policy app_read   on comments for select to taskpro_app
   using (project_id = any ((select app.projects_with('project.read', true))::uuid[]));
@@ -1264,8 +1366,10 @@ create policy app_add    on task_links for insert to taskpro_app
               and (from_project_id = any ((select app.projects_with('tasks.edit'))::uuid[])
                    or to_project_id = any ((select app.projects_with('tasks.edit'))::uuid[])));
 create policy app_remove on task_links for delete to taskpro_app
-  using (from_project_id = any ((select app.projects_with('tasks.edit'))::uuid[])
-         or to_project_id = any ((select app.projects_with('tasks.edit'))::uuid[]));
+  using (from_project_id = any ((select app.projects_with('project.read'))::uuid[])
+         and to_project_id = any ((select app.projects_with('project.read'))::uuid[])
+         and (from_project_id = any ((select app.projects_with('tasks.edit'))::uuid[])
+              or to_project_id = any ((select app.projects_with('tasks.edit'))::uuid[])));
 
 create policy app_read   on files for select to taskpro_app
   using (workspace_id = (select app.workspace_id())
@@ -1304,7 +1408,7 @@ create policy app_read   on views for select to taskpro_app
 create policy app_own    on views for all to taskpro_app
   using (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id()) and (select app.can('views.own')))
   with check (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id()) and (select app.can('views.own'))
-              and (project_id is null or project_id = any ((select app.projects_with('project.read', true))::uuid[])));
+              and (project_id is null or project_id = any ((select app.projects_with('project.read'))::uuid[])));
 
 create policy app_read on events for select to taskpro_app
   using (workspace_id = (select app.workspace_id())
@@ -1316,7 +1420,9 @@ create policy app_read on events for select to taskpro_app
                 else false end
               or (is_audit and (select app.can('audit.read')))));
 create policy app_add  on events for insert to taskpro_app
-  with check (workspace_id = (select app.workspace_id()) and actor_id = (select app.user_id()));
+  with check (workspace_id = (select app.workspace_id()) and actor_id = (select app.user_id())
+              and (project_id is null or project_id = any ((select app.projects_with('project.read', true))::uuid[])
+                   or project_id = any ((select app.deleted_projects())::uuid[])));   -- so the event of leaving comes before leaving
 
 create policy app_read   on notifications for select to taskpro_app
   using (workspace_id = (select app.workspace_id()) and user_id = (select app.user_id())
@@ -1332,6 +1438,7 @@ create policy app_own on idempotency_keys for all to taskpro_app
 
 create policy app_use on imports for all to taskpro_app
   using (workspace_id = (select app.workspace_id()) and (select app.can('imports.run')));
+create policy app_author on imports as restrictive for insert to taskpro_app with check (created_by = (select app.user_id()));
 create policy app_read on import_items for select to taskpro_app
   using (workspace_id = (select app.workspace_id()) and (select app.can('imports.run')));
 
@@ -1347,6 +1454,7 @@ create policy app_use on webhooks for all to taskpro_app
   using (workspace_id = (select app.workspace_id())
          and case when project_id is null then (select app.can('webhooks.manage'))
                   else project_id = any ((select app.projects_with('project.manage'))::uuid[]) end);
+create policy app_author on webhooks as restrictive for insert to taskpro_app with check (created_by = (select app.user_id()));
 create policy app_read on webhook_deliveries for select to taskpro_app
   using (webhook_id in (select w.id from webhooks w));                       -- limited by the rule on webhooks
 create policy app_retry on webhook_deliveries for update to taskpro_app
@@ -1402,33 +1510,41 @@ create policy worker_use on webhook_deliveries    for all to taskpro_worker usin
 
 grant usage on schema public, app, river to taskpro_app, taskpro_auth, taskpro_worker;
 grant usage on schema auth to taskpro_auth, taskpro_worker;
-alter default privileges in schema river grant select, insert, update on tables to taskpro_app, taskpro_auth;   -- to queue a job
-alter default privileges in schema river grant select, insert, update, delete, maintain on tables to taskpro_worker;   -- River rebuilds its indexes every night
-alter default privileges in schema river grant usage, select on sequences to taskpro_app, taskpro_auth, taskpro_worker;
 
 revoke execute on all functions in schema app from public;
 grant execute on all functions in schema app to taskpro_app, taskpro_worker;   -- the worker asks the same functions who may see what
-grant execute on function app.user_id(), app.workspace_id(), app.create_workspace(text, text, text[]), app.workspace_sizes() to taskpro_auth;
+grant execute on function app.user_id(), app.workspace_id(), app.create_workspace(text, text, text[]), app.workspace_sizes(),
+  app.next_event_number(uuid, int) to taskpro_auth;
 
 grant select on people to taskpro_app;
 grant select on workspaces, workspace_members, projects to taskpro_app;
 grant update (name, slug, members_create_projects, members_create_tokens, updated_at, deleted_at) on workspaces to taskpro_app;
 grant update (role, role_id, removed_at) on workspace_members to taskpro_app;
 grant update (name, description, visibility, default_role, updated_at, archived_at, deleted_at) on projects to taskpro_app;   -- not the key
-grant select, update on workspace_counters to taskpro_app;
+grant select on workspace_counters to taskpro_app;                           -- app.take_event_numbers moves it
 grant select, insert on invitations to taskpro_app;
 grant update (last_sent_at, expires_at, cancelled_at) on invitations to taskpro_app;
 grant select, insert, update on task_types, custom_fields to taskpro_app;
-grant select, insert on tasks, files, exports to taskpro_app;                -- who wrote something and when stays as it was
+-- Who wrote something and when stays as it was. What is missing here is set by the database or by jobs.
+grant select on tasks, files, exports, comments to taskpro_app;
+grant insert (id, workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date,
+  rank, custom, created_by) on tasks to taskpro_app;
+grant insert (id, workspace_id, project_id, task_id, comment_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, width, height) on files to taskpro_app;
+grant insert (workspace_id, user_id, kind, project_id) on exports to taskpro_app;
+grant insert (id, workspace_id, project_id, task_id, author_id, body), update (body), delete on comments to taskpro_app;
 grant update (project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, custom,
   deleted_at, deleted_by) on tasks to taskpro_app;
 grant update (project_id, task_id, comment_id, deleted_at) on files to taskpro_app;
-grant select, insert, update, delete on project_members, statuses, labels, comments, project_fields, views,
+grant select, insert, update (role, role_id), delete on project_members to taskpro_app;
+grant select, insert, update, delete on statuses, labels, project_fields, views,
   notification_settings, idempotency_keys, roles to taskpro_app;
 grant select, insert, delete on task_labels, task_links to taskpro_app;
 grant select, insert, update (stopped) on task_watchers to taskpro_app;
 grant select, insert on task_aliases to taskpro_app;
-grant select, insert on events to taskpro_app;                               -- never update or delete: history cannot be rewritten
+grant select (workspace_id, seq, created_at, kind, audience, is_audit, project_id, task_id, person_id, actor_id, via, subject_id, subject_version,
+  data, request_id) on events to taskpro_app;                                -- not the internet addresses
+grant insert (workspace_id, seq, kind, audience, is_audit, project_id, task_id, person_id, actor_id, via, subject_id, subject_version,
+  data, request_id, ip) on events to taskpro_app;                            -- never update or delete: history cannot be rewritten
 grant select on notifications, import_items to taskpro_app;
 grant update (read_at) on notifications to taskpro_app;
 grant select on webhook_deliveries to taskpro_app;
@@ -1437,7 +1553,7 @@ grant update (state, finished_at) on webhook_deliveries to taskpro_app;
 grant insert, delete on webhooks to taskpro_app;
 grant update (project_id, url, secret_sealed, event_kinds, enabled, failing_since, updated_at) on webhooks to taskpro_app;
 grant select (id, workspace_id, project_id, url, event_kinds, enabled, failing_since, created_by, created_at, updated_at) on webhooks to taskpro_app;
-grant insert on imports to taskpro_app;
+grant insert (workspace_id, source, options, mapping, credentials_sealed, created_by) on imports to taskpro_app;
 grant update (state, options, mapping, credentials_sealed) on imports to taskpro_app;
 grant select (id, workspace_id, source, state, options, mapping, total, done, failed, created_by, created_at, finished_at) on imports to taskpro_app;
 

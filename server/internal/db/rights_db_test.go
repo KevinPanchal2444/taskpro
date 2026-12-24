@@ -101,9 +101,12 @@ func askRights(t *testing.T, url string, questions []question) (allowed int, dif
 	}
 	for i, q := range questions {
 		got := "ok"
-		if answers[i] == "0" || strings.HasPrefix(answers[i], "E") {
+		switch {
+		case answers[i] == "0", strings.HasPrefix(answers[i], "E42501 "), answers[i] == "E23514 a workspace needs an owner":
 			got = "no"
-		} else {
+		case strings.HasPrefix(answers[i], "E"):
+			got = "a mistake in the question" // or a rule that let something through which then failed for another reason
+		default:
 			allowed++
 		}
 		if got != q.want && answers[i] != q.want {
@@ -137,6 +140,11 @@ func (a asker) add(what string, want, counted bool, format string, args ...any) 
 
 func (a asker) counts(what string, want int, sql string) {
 	*a.all = append(*a.all, question{what, a.who, a.workspace, sql, fmt.Sprint(want), true, "taskpro_app"})
+}
+
+// touches asks for the exact number of rows that a statement changes.
+func (a asker) touches(what string, want int, sql string) {
+	*a.all = append(*a.all, question{what, a.who, a.workspace, sql, fmt.Sprint(want), false, "taskpro_app"})
 }
 
 func rightsQuestions() []question {
@@ -192,6 +200,8 @@ func askAboutProject(a asker, name string) {
 		if there := projects[target]; target != name {
 			do("move a task to "+target, change("tasks.edit") && inProject(a.who, target)["tasks.create"] && !there.Archived && !there.Deleted,
 				"update tasks set project_id = '%s', number = 99, status_id = '%s', parent_id = null where id = '%s'", id(target), id("s"+target), task)
+			do("move a task to "+target+" and into the bin", change("tasks.delete") && grants("tasks.create", "tasks.delete").Within(inProject(a.who, target)) && !there.Archived && !there.Deleted,
+				"update tasks set project_id = '%s', number = 99, status_id = '%s', parent_id = null, deleted_at = now() where id = '%s'", id(target), id("s"+target), task)
 		}
 	}
 	do("leave the old key behind", change("tasks.edit") || change("tasks.create"),
@@ -203,7 +213,11 @@ func askAboutProject(a asker, name string) {
 		"insert into task_labels (workspace_id, project_id, task_id, label_id) values ('%s', '%s', '%s', '%s')", one, pid, task, id("unused one"))
 	do("link tasks", change("tasks.edit"), `insert into task_links (workspace_id, from_project_id, from_task_id, to_project_id, to_task_id, kind, created_by)
 		values ('%s', '%s', '%s', '%[2]s', '%[4]s', 'relates', '%[5]s')`, one, pid, task, other, me)
-	do("watch a task", read("project.read"), "insert into task_watchers (workspace_id, project_id, task_id, user_id) values ('%s', '%s', '%s', '%s')", one, pid, other, me)
+	do("remove a link", change("tasks.edit"), "delete from task_links where from_project_id = '%s' and to_project_id = '%[1]s'", pid)
+	do("take a label off", change("tasks.edit"), "delete from task_labels where task_id = '%s'", task)
+	watches := isOwner || a.who == "both" && (name == "open" || name == "arch")
+	do("stop watching", watches && change("project.read"), "update task_watchers set stopped = true where task_id = '%s' and user_id = '%s'", task, me)
+	do("watch a task", change("project.read"), "insert into task_watchers (workspace_id, project_id, task_id, user_id) values ('%s', '%s', '%s', '%s')", one, pid, other, me)
 
 	comment := "insert into comments (workspace_id, project_id, task_id, author_id, body) values ('%s', '%s', '%s', '%s', 'hi') returning id"
 	do("comment", change("comments.write"), comment, one, pid, task, me)
@@ -214,23 +228,54 @@ func askAboutProject(a asker, name string) {
 		values ('%s', '%s', '%s', '%s', 'b', 'text/plain', 1, sha256('b'), 'k')`, one, pid, task, me)
 	do("remove the owner's file", change("comments.moderate") || isOwner && change("files.write"), "update files set deleted_at = now() where id = '%s'", id("f"+name))
 
-	do("rename", read("project.manage"), "update projects set name = 'q' where id = '%s'", pid)
-	do("describe", read("project.manage"), "update projects set description = 'q' where id = '%s'", pid)
+	do("rename", change("project.manage"), "update projects set name = 'q' where id = '%s'", pid)
+	do("describe", change("project.manage"), "update projects set description = 'q' where id = '%s'", pid)
 	do("archive or not", read("project.manage"), "update projects set archived_at = case when archived_at is null then now() end where id = '%s'", pid)
-	do("change who sees it", read("project.members"), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
-	do("change what everybody may do", read("project.members"), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
+	// Opening a project gives its default role to everybody, so also to the one who opens it.
+	opens := func(role string) bool { return change("project.members") && projectRoles[role].Within(may) }
+	do("change who sees it", change("project.members") && (p.Visibility == "workspace" || opens(p.DefaultRole)), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
+	becomes := "viewer"
+	if p.DefaultRole == "viewer" {
+		becomes = "commenter"
+	}
+	if !p.Deleted { // the deleted one is open to contributors, so that nothing would change
+		do("open it to contributors", opens("contributor"), "update projects set visibility = 'workspace', default_role = 'contributor' where id = '%s'", pid)
+	}
+	do("change what everybody may do", change("project.members") && (p.Visibility == "private" || opens(becomes)), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
 	do("delete the project", may["project.delete"], "update projects set deleted_at = now() where id = '%s'", pid)
 	do("change the key", false, "update projects set key = 'ZZ' where id = '%s'", pid)
 	if p.Deleted {
 		do("restore", restores, "update projects set deleted_at = null where id = '%s'", pid)
 	}
 	if p.Archived {
+		do("take out of the archive and rename", false, "update projects set archived_at = null, name = 'q' where id = '%s'", pid)
+		do("delete the project and rename", false, "update projects set deleted_at = now(), name = 'q' where id = '%s'", pid)
+		do("archive again", false, "update projects set archived_at = now() - interval '1 day' where id = '%s'", pid)
 		do("take out of the archive", read("project.manage"), "update projects set archived_at = null where id = '%s'", pid)
 	}
 	do("add a status", change("project.manage"), "insert into statuses (workspace_id, project_id, name, category, color, position) values ('%s', '%s', 'N', 'todo', 'red', 9)", one, pid)
+	do("rename a status", change("project.manage"), "update statuses set name = 'N' where id = '%s'", status)
+	do("delete a status", change("project.manage"), "delete from statuses where id = '%s'", id("d"+name))
+	do("use a field", change("project.manage"), "insert into project_fields (workspace_id, project_id, field_id, position) values ('%s', '%s', '%s', 2)", one, pid, id("spare field one"))
+	do("require a field", change("project.manage"), "update project_fields set required = true where project_id = '%s'", pid)
+	do("stop using a field", change("project.manage"), "delete from project_fields where project_id = '%s'", pid)
+	do("change a webhook", change("project.manage"), "update webhooks set enabled = false where project_id = '%s'", pid)
+	do("delete a webhook", change("project.manage"), "delete from webhooks where project_id = '%s'", pid)
+	do("send a delivery again", change("project.manage"), "update webhook_deliveries set state = 'waiting' where webhook_id = '%s'", id("h"+name))
+	do("change a view", isOwner && change("project.read"), "update views set name = 'z' where project_id = '%s' and owner_id = '%s'", pid, me)
+	do("save a view", may["project.read"] && !p.Archived && !p.Deleted && inWorkspace(a.who)["views.own"],
+		"insert into views (workspace_id, project_id, owner_id, name, layout, query) values ('%s', '%s', '%s', 'n', 'list', '{}')", one, pid, me)
+	do("write an event", read("project.read") || restores, `insert into events (workspace_id, seq, kind, audience, project_id, actor_id, via)
+		values ('%s', 900, 'x', 'project', '%s', '%s', 'web')`, one, pid, me)
+	do("take a task number", change("tasks.create"), "select app.take_task_numbers('%s', 1)", pid)
+	do("take no task number", false, "select app.take_task_numbers('%s', 0)", pid)
+	do("take very many task numbers", false, "select app.take_task_numbers('%s', 1001)", pid)
+	do("add a webhook as another person", false, `insert into webhooks (workspace_id, project_id, url, secret_sealed, event_kinds, created_by)
+		values ('%s', '%s', 'https://y.test', 'x', array['a'], '%s')`, one, pid, id("gone"))
 	do("add a webhook", change("project.manage"), `insert into webhooks (workspace_id, project_id, url, secret_sealed, event_kinds, created_by)
 		values ('%s', '%s', 'https://y.test', 'x', array['a'], '%s')`, one, pid, me)
-	do("export", read("project.export"), "insert into exports (workspace_id, user_id, kind, project_id, state, expires_at) values ('%s', '%s', 'project', '%s', 'waiting', now())", one, me, pid)
+	do("export", read("project.export"), "insert into exports (workspace_id, user_id, kind, project_id) values ('%s', '%s', 'project', '%s')", one, me, pid)
+	do("add somebody who left the workspace", false, "insert into project_members (workspace_id, project_id, user_id, role) values ('%s', '%s', '%s', 'viewer')", one, pid, id("gone"))
 
 	roles := append(slices.Sorted(maps.Keys(projectRoles)), slices.Sorted(maps.Keys(ownProjectRoles))...)
 	for _, role := range roles {
@@ -269,15 +314,30 @@ func askAboutWorkspace(a asker) {
 	a.can("add a type", may["types.manage"], "insert into task_types (workspace_id, name, icon, color, position) values ('%s', 'l', 'i', 'red', 3)", one)
 	a.can("add a field", may["fields.manage"], "insert into custom_fields (workspace_id, name, kind) values ('%s', 'l', 'text')", one)
 	a.can("create a project", may["projects.create"], "select app.create_project('NEW', 'n', 'private', 'viewer', array['a', 'b', 'c'])")
-	a.sees("list private projects", may["projects.join"], "select 1 from app.private_projects()")
+	private := 0
+	if may["projects.join"] {
+		private = 2 // priv and attic
+	}
+	a.counts("list private projects", private, "select 1 from app.private_projects()")
 	a.can("join a private project", may["projects.join"], "select app.join_project('%s')", id("priv"))
 	a.can("add a webhook", may["webhooks.manage"], "insert into webhooks (workspace_id, url, secret_sealed, event_kinds, created_by) values ('%s', 'https://y.test', 'x', array['a'], '%s')", one, me)
 	a.sees("read the secret of a webhook", false, "select secret_sealed from webhooks")
 
-	a.can("import", may["imports.run"], "insert into imports (workspace_id, source, state, created_by) values ('%s', 'csv', 'draft', '%s')", one, me)
+	a.sees("read a webhook of the workspace", may["webhooks.manage"], "select id from webhooks where project_id is null")
+	a.can("change a webhook of the workspace", may["webhooks.manage"], "update webhooks set enabled = false where project_id is null")
+	a.can("delete a webhook of the workspace", may["webhooks.manage"], "delete from webhooks where project_id is null")
+	a.sees("see a file without a task", isOwner, "select 1 from files where project_id is null")
+	a.can("remove a file without a task", isOwner, "update files set deleted_at = now() where project_id is null")
+	a.can("rename a field", may["fields.manage"], "update custom_fields set name = 'k' where id = '%s'", id("field one"))
+	a.can("rename a type", may["types.manage"], "update task_types set name = 'k' where id = '%s'", id("type one"))
+	a.can("delete a role", may["roles.manage"], "delete from roles where id = '%s'", id("role spare"))
+
+	a.can("import", may["imports.run"], "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, me)
+	a.can("import as another person", false, "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, id("gone"))
+	a.can("cancel an import", may["imports.run"], "update imports set state = 'cancelled'")
 	a.sees("see imports", may["imports.run"], "select id from imports")
 	a.sees("see what was imported", may["imports.run"], "select 1 from import_items")
-	export := "insert into exports (workspace_id, user_id, kind, state, expires_at) values (%s, '%s', '%s', 'waiting', now())"
+	export := "insert into exports (workspace_id, user_id, kind) values (%s, '%s', '%s')"
 	a.can("export the workspace", may["workspace.export"], export, "'"+one+"'", me, "workspace")
 	a.can("export the audit log", may["audit.read"], export, "'"+one+"'", me, "audit")
 	a.can("export one's own data", true, export, "null", me, "personal")
@@ -291,7 +351,25 @@ func askAboutWorkspace(a asker) {
 	a.can("write an event as another person", false, event, one, id("gone"))
 	a.can("change the history", false, "update events set kind = 'x'")
 	a.can("delete the history", false, "delete from events")
-	a.can("take the next number", true, "update workspace_counters set last_seq = last_seq + 1")
+	a.can("set the counter of events", false, "update workspace_counters set last_seq = 1000000")
+	number := "select app.next_event_number('%s', %d)"
+	a.can("take the next number", true, number, one, 1)
+	a.can("take no number", false, number, one, 0)
+	a.can("take very many numbers", false, number, one, 1001)
+	a.can("take a number of the foreign workspace", false, number, two, 1)
+	settings := "insert into notification_settings (workspace_id, user_id, settings) values ('%s', '%s', '{}') on conflict (workspace_id, user_id) do update set settings = '{}'"
+	a.can("choose one's notifications", true, settings, one, me)
+	a.can("choose another person's notifications", false, settings, one, id("gone"))
+	a.can("change the owner's notifications", isOwner, "update notification_settings set settings = '{}'")
+	a.can("delete the owner's notifications", isOwner, "delete from notification_settings")
+	a.can("read a message", isOwner, "update notifications set read_at = now() where id = '%s'", id("nopen"))
+	a.sees("find the workspace of a message", isOwner, "select 1 where app.notification_workspace('%s') is not null", id("nopen"))
+	stored := "insert into idempotency_keys (user_id, key, request_hash) values ('%s', 'key-12345678', 'x')"
+	a.can("store an answer", true, stored, me)
+	a.can("store an answer for another person", false, stored, id("gone"))
+	a.can("change a stored answer", isOwner, "update idempotency_keys set response_status = 200")
+	a.can("delete a stored answer", isOwner, "delete from idempotency_keys")
+	a.can("change one's own view", isOwner, "update views set name = 'z' where project_id is null and owner_id = '%s'", me)
 	view := "insert into views (workspace_id, owner_id, name, layout, query) values ('%s', '%s', 'n', 'list', '{}')"
 	a.can("save a view", may["views.own"], view, one, me)
 	a.can("delete one's own view", isOwner, "delete from views where owner_id = '%s'", me) // nobody else has one, or may no longer change it
@@ -320,6 +398,32 @@ func askAboutWorkspace(a asker) {
 	for _, table := range []string{"task_types", "roles", "workspace_counters"} {
 		a.sees("read "+table, true, "select 1 from %s", table)
 	}
+	bothEnds := inProject(a.who, "open")["project.read"] && inProject(a.who, "priv")["project.read"]
+	a.sees("read a link between two projects", bothEnds, "select 1 from task_links where from_project_id <> to_project_id")
+	removes := 0
+	for name, p := range projects {
+		if inProject(a.who, name)["tasks.edit"] && !p.Archived && !p.Deleted {
+			removes++
+		}
+	}
+	if bothEnds && (inProject(a.who, "open")["tasks.edit"] || inProject(a.who, "priv")["tasks.edit"]) {
+		removes++
+	}
+	// Without a condition PostgreSQL does not ask the rule for reading as well.
+	a.touches("remove all links", removes, "delete from task_links")
+	if a.who == "both" || a.who == "guest" { // they manage nobody, so these are their own rows
+		memberships, watched := 0, 0
+		for name, p := range projects {
+			if p.Members[a.who] != "" && !p.Deleted {
+				memberships++
+			}
+			if a.who == "both" && name == "open" {
+				watched++
+			}
+		}
+		a.touches("leave all projects", memberships, "delete from project_members")
+		a.touches("stop watching everything", watched, "update task_watchers set stopped = true")
+	}
 	a.counts("search", readable, "select 1 from app.search_tasks('secret'::tsquery, 100)")
 	a.counts("list projects", listed, "select 1 from projects")
 
@@ -327,7 +431,8 @@ func askAboutWorkspace(a asker) {
 		"task_watchers", "comments", "task_links", "files", "custom_fields", "project_fields", "views", "events", "notifications", "notification_settings", "import_items",
 		"webhook_deliveries", "workspace_counters", "exports"} {
 		a.sees("read foreign "+table, false, "select 1 from %s where workspace_id = '%s'", table, two)
-		asker{a.all, a.who, two}.sees("read "+table+" with the foreign workspace chosen", false, "select 1 from %s", table)
+		personal := table == "notifications" || table == "notification_settings" || table == "exports"
+		asker{a.all, a.who, two}.sees("read "+table+" with the foreign workspace chosen", a.who == "both" && !personal, "select 1 from %s", table)
 	}
 }
 
@@ -393,9 +498,7 @@ func askAboutRoles(a asker) {
 				"update roles set permissions = %s where id = '%s'", p.SQL(), id("role "+name))
 		}
 	}
-	a.can("make a role with a right of owners", false, add, one, "workspace", grants("workspace.read", "owners.manage").SQL())
 	a.can("make a role for projects", may["roles.manage"] && may["projects.manage_open"] && may["projects.join"], add, one, "project", grants("project.read").SQL())
-	a.can("delete a role in use", false, "delete from roles where id = '%s'", id("role auditor"))
 	a.can("give a project's role in the workspace", false, "update workspace_members set role = 'member', role_id = '%s' where user_id = '%s'", id("role requester"), id("member"))
 }
 
@@ -406,8 +509,15 @@ func askOutsiders(all *[]question) {
 			a.sees("read "+table+" from outside", false, "select 1 from %s", table)
 		}
 	}
+	for _, a := range []asker{{all, "gone", one}, {all, "other", one}, {all, "", one}, {all, "owner", ""}} {
+		a.can("take a number from outside", false, "select app.next_event_number('%s', 1)", one)
+	}
+	for who, want := range map[string]bool{"other": true, "both": false} { // the owner, and a member who may not
+		asker{all, who, dbtest.Three}.can("create a project where members may not", want, "select app.create_project('NEW', 'n', 'private', 'viewer', array['a', 'b', 'c'])")
+	}
 	asker{all, "gone", one}.sees("see the workspace after removal", false, "select 1 from workspaces")
-	asker{all, "other", one}.counts("see workspaces", 1, "select 1 from workspaces")
+	asker{all, "both", one}.counts("see workspaces", 3, "select 1 from workspaces")
+	asker{all, "other", one}.counts("see workspaces", 2, "select 1 from workspaces")
 	asker{all, "mixed", one}.sees("have rights through a role of the wrong kind", false, "select 1 where cardinality(app.my_permissions()) > 0")
 }
 
@@ -427,6 +537,17 @@ func askOtherRoles(all *[]question) {
 	ask("taskpro_worker", "no", "select password_hash from auth.users", "delete from events where is_audit", "update events set kind = 'x'",
 		"select secret_sealed from auth.totp", "update auth.users set name = 'x'", "create table x (i int)")
 	ask("taskpro_worker", "ok", "update events set ip = null", "delete from events where not is_audit")
+	// Columns that the database or a job sets.
+	for table, columns := range map[string]string{
+		"tasks": "external_author created_at updated_at completed_at version deleted_by deleted_at", "comments": "external_author created_at edited_at",
+		"events": "created_at", "files": "created_at deleted_at has_thumbnail", "exports": "state storage_key created_at expires_at", "imports": "state total done failed created_at finished_at",
+	} {
+		for _, column := range strings.Fields(columns) {
+			ask("taskpro_app", "no", fmt.Sprintf("select 1 where has_column_privilege('%s', '%s', 'insert')", table, column))
+		}
+	}
+	ask("taskpro_app", "no", "select ip from events", "update comments set created_at = now()", "update comments set external_author = 'x'", "update comments set edited_at = null",
+		"update project_members set user_id = app.user_id()", "update project_members set project_id = project_id", "update project_members set created_at = now()")
 	ask("taskpro_app", "no", "create table x (i int)", "create function x() returns int language sql as 'select 1'", "alter table tasks disable row level security",
 		"truncate events", "copy (select 1) to program 'id'", "set role taskpro_auth", "drop policy app_read on tasks", "select app.workspace_sizes()")
 }

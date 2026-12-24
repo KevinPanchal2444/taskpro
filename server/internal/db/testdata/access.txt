@@ -1,0 +1,296 @@
+function app.can(permission text): taskpro_app, taskpro_worker
+function app.comment_edited(): taskpro_app, taskpro_worker
+function app.create_project(new_key text, new_name text, new_visibility text, new_default_role text, status_names text[]): taskpro_app, taskpro_worker, as the owner
+function app.create_workspace(new_name text, new_slug text, type_names text[]): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function app.deleted_projects(): taskpro_app, taskpro_worker, as the owner
+function app.deletion_time(): taskpro_app, taskpro_worker
+function app.fixed_role(role text): taskpro_app, taskpro_worker
+function app.guard_archived(): taskpro_app, taskpro_worker
+function app.guard_change(): taskpro_app, taskpro_worker
+function app.is_full_member(): taskpro_app, taskpro_worker, as the owner
+function app.is_member(person uuid): taskpro_app, taskpro_worker, as the owner
+function app.join_project(target uuid): taskpro_app, taskpro_worker, as the owner
+function app.known_people(): taskpro_app, taskpro_worker, as the owner
+function app.leave_workspace(): taskpro_app, taskpro_worker, as the owner
+function app.may_give(role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
+function app.may_give_in(project uuid, role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
+function app.member_after_change(): taskpro_app, taskpro_worker, as the owner
+function app.my_permissions(): taskpro_app, taskpro_worker, as the owner
+function app.my_workspaces(): taskpro_app, taskpro_worker, as the owner
+function app.next_event_number(target uuid, how_many integer): taskpro_app, taskpro_auth, taskpro_worker
+function app.notification_workspace(target uuid): taskpro_app, taskpro_worker, as the owner
+function app.private_projects(): taskpro_app, taskpro_worker, as the owner
+function app.project_access(): taskpro_app, taskpro_worker, as the owner
+function app.project_member_after_change(): taskpro_app, taskpro_worker, as the owner
+function app.projects_with(permission text, include_archived boolean): taskpro_app, taskpro_worker, as the owner
+function app.replace_webhook_secret(target uuid, new_secret bytea): taskpro_app, taskpro_worker, as the owner
+function app.role_after_change(): taskpro_app, taskpro_worker, as the owner
+function app.search_tasks(wanted tsquery, max_rows integer, only_project uuid): taskpro_app, taskpro_worker, as the owner
+function app.take_event_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner
+function app.take_task_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner
+function app.task_before_write(): taskpro_app, taskpro_worker
+function app.user_id(): taskpro_app, taskpro_auth, taskpro_worker
+function app.workspace_id(): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function app.workspace_sizes(): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+member taskpro_owner of taskpro_app, may add others
+member taskpro_owner of taskpro_auth, may add others
+member taskpro_owner of taskpro_worker, may add others
+policy public.comments app_add: insert to taskpro_app check ((author_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('comments.write'::text) AS projects_with)::uuid[])))
+policy public.comments app_change: update to taskpro_app using ((author_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('comments.write'::text) AS projects_with)::uuid[])))
+policy public.comments app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.comments app_remove: delete to taskpro_app using (((author_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('comments.write'::text) AS projects_with)::uuid[]))) OR (project_id = ANY (( SELECT app.projects_with('comments.moderate'::text) AS projects_with)::uuid[])))
+policy public.comments worker_use: all to taskpro_worker using true
+policy public.custom_fields app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('fields.manage'::text) AS can))
+policy public.custom_fields app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('fields.manage'::text) AS can))
+policy public.custom_fields app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (( SELECT app.is_full_member() AS is_full_member) OR (id IN ( SELECT pf.field_id FROM project_fields pf))))
+policy public.custom_fields worker_use: all to taskpro_worker using true
+policy public.events app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (actor_id = ( SELECT app.user_id() AS user_id)) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.deleted_projects() AS deleted_projects)::uuid[]))))
+policy public.events app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( CASE audience WHEN 'project'::text THEN (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) WHEN 'workspace'::text THEN true WHEN 'members'::text THEN ( SELECT app.is_full_member() AS is_full_member) WHEN 'person'::text THEN (person_id = ( SELECT app.user_id() AS user_id)) ELSE false END OR (is_audit AND ( SELECT app.can('audit.read'::text) AS can))))
+policy public.events auth_use: insert to taskpro_auth check true
+policy public.events worker_add: insert to taskpro_worker check true
+policy public.events worker_blank: update to taskpro_worker using true
+policy public.events worker_purge: delete to taskpro_worker using (NOT is_audit)
+policy public.events worker_read: select to taskpro_worker using true
+policy public.exports app_own: all to taskpro_app using ((user_id = ( SELECT app.user_id() AS user_id)) AND CASE kind WHEN 'personal'::text THEN (workspace_id IS NULL) WHEN 'project'::text THEN ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (project_id = ANY (( SELECT app.projects_with('project.export'::text, true) AS projects_with)::uuid[]))) WHEN 'workspace'::text THEN ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('workspace.export'::text) AS can)) ELSE ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('audit.read'::text) AS can)) END)
+policy public.exports worker_use: all to taskpro_worker using true
+policy public.files app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (uploaded_by = ( SELECT app.user_id() AS user_id)) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('files.write'::text) AS projects_with)::uuid[]))))
+policy public.files app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (((uploaded_by = ( SELECT app.user_id() AS user_id)) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('files.write'::text) AS projects_with)::uuid[])))) OR (project_id = ANY (( SELECT app.projects_with('comments.moderate'::text) AS projects_with)::uuid[]))))
+policy public.files app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ((project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) OR ((project_id IS NULL) AND (uploaded_by = ( SELECT app.user_id() AS user_id)))))
+policy public.files worker_use: all to taskpro_worker using true
+policy public.idempotency_keys app_own: all to taskpro_app using (user_id = ( SELECT app.user_id() AS user_id))
+policy public.idempotency_keys worker_use: all to taskpro_worker using true
+policy public.import_items app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can))
+policy public.import_items worker_use: all to taskpro_worker using true
+policy public.imports app_author: insert restrictive to taskpro_app check (created_by = ( SELECT app.user_id() AS user_id))
+policy public.imports app_use: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can))
+policy public.imports worker_use: all to taskpro_worker using true
+policy public.invitations app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can) AND (invited_by = ( SELECT app.user_id() AS user_id)) AND app.may_give(role, NULL::uuid) AND ((project_id IS NULL) OR app.may_give_in(project_id, project_role, NULL::uuid)))
+policy public.invitations app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can)) check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can) AND ((cancelled_at IS NOT NULL) OR (app.may_give(role, NULL::uuid) AND ((project_id IS NULL) OR app.may_give_in(project_id, project_role, NULL::uuid)))))
+policy public.invitations app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can))
+policy public.invitations auth_use: all to taskpro_auth using true
+policy public.invitations worker_use: all to taskpro_worker using true
+policy public.labels app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('labels.create'::text) AS can))
+policy public.labels app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('labels.manage'::text) AS can))
+policy public.labels app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (( SELECT app.is_full_member() AS is_full_member) OR (id IN ( SELECT tl.label_id FROM task_labels tl))))
+policy public.labels app_remove: delete to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('labels.manage'::text) AS can))
+policy public.labels worker_use: all to taskpro_worker using true
+policy public.notification_settings app_own: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (user_id = ( SELECT app.user_id() AS user_id)))
+policy public.notification_settings worker_use: all to taskpro_worker using true
+policy public.notifications app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (user_id = ( SELECT app.user_id() AS user_id)))
+policy public.notifications app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (user_id = ( SELECT app.user_id() AS user_id)) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))))
+policy public.notifications worker_use: all to taskpro_worker using true
+policy public.project_fields app_add: insert to taskpro_app check (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.project_fields app_change: update to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.project_fields app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.project_fields app_remove: delete to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.project_fields worker_use: all to taskpro_worker using true
+policy public.project_members app_add: insert to taskpro_app check (app.may_give_in(project_id, role, role_id) AND app.is_member(user_id))
+policy public.project_members app_change: update to taskpro_app using app.may_give_in(project_id, role, role_id)
+policy public.project_members app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.project_members app_remove: delete to taskpro_app using (((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))) OR app.may_give_in(project_id, role, role_id))
+policy public.project_members auth_use: insert to taskpro_auth check true
+policy public.project_members worker_use: all to taskpro_worker using true
+policy public.projects app_change: update to taskpro_app using ((id = ANY (( SELECT app.projects_with('project.members'::text, true) AS projects_with)::uuid[])) OR (id = ANY (( SELECT app.projects_with('project.delete'::text, true) AS projects_with)::uuid[])) OR (id = ANY (( SELECT app.projects_with('project.manage'::text, true) AS projects_with)::uuid[])) OR (id = ANY (( SELECT app.deleted_projects() AS deleted_projects)::uuid[])))
+policy public.projects app_read: select to taskpro_app using ((id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) OR (id = ANY (( SELECT app.deleted_projects() AS deleted_projects)::uuid[])))
+policy public.projects auth_use: select to taskpro_auth using true
+policy public.projects worker_use: all to taskpro_worker using true
+policy public.roles app_read: select to taskpro_app using (workspace_id = ( SELECT app.workspace_id() AS workspace_id))
+policy public.roles app_use: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('roles.manage'::text) AS can) AND CASE scope WHEN 'workspace'::text THEN (permissions <@ ( SELECT app.my_permissions() AS my_permissions)) ELSE (( SELECT app.can('projects.manage_open'::text) AS can) AND ( SELECT app.can('projects.join'::text) AS can)) END)
+policy public.roles auth_use: select to taskpro_auth using true
+policy public.roles worker_use: all to taskpro_worker using true
+policy public.statuses app_add: insert to taskpro_app check (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.statuses app_change: update to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.statuses app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.statuses app_remove: delete to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[]))
+policy public.statuses worker_use: all to taskpro_worker using true
+policy public.task_aliases app_add: insert to taskpro_app check ((project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])))
+policy public.task_aliases app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.task_aliases worker_use: all to taskpro_worker using true
+policy public.task_labels app_add: insert to taskpro_app check ((project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])))
+policy public.task_labels app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.task_labels app_remove: delete to taskpro_app using (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[]))
+policy public.task_labels worker_use: all to taskpro_worker using true
+policy public.task_links app_add: insert to taskpro_app check ((created_by = ( SELECT app.user_id() AS user_id)) AND (from_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND (to_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND ((from_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR (to_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[]))))
+policy public.task_links app_read: select to taskpro_app using ((from_project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) AND (to_project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])))
+policy public.task_links app_remove: delete to taskpro_app using ((from_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND (to_project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])) AND ((from_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR (to_project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[]))))
+policy public.task_links worker_use: all to taskpro_worker using true
+policy public.task_types app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('types.manage'::text) AS can))
+policy public.task_types app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('types.manage'::text) AS can))
+policy public.task_types app_read: select to taskpro_app using (workspace_id = ( SELECT app.workspace_id() AS workspace_id))
+policy public.task_types worker_use: all to taskpro_worker using true
+policy public.task_watchers app_add: insert to taskpro_app check ((project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR ((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[]))))
+policy public.task_watchers app_change: update to taskpro_app using ((user_id = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[])))
+policy public.task_watchers app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.task_watchers worker_use: all to taskpro_worker using true
+policy public.tasks app_add: insert to taskpro_app check ((created_by = ( SELECT app.user_id() AS user_id)) AND (project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])))
+policy public.tasks app_change: update to taskpro_app using (project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) check ((project_id = ANY (( SELECT app.projects_with('tasks.edit'::text) AS projects_with)::uuid[])) OR (project_id = ANY (( SELECT app.projects_with('tasks.create'::text) AS projects_with)::uuid[])))
+policy public.tasks app_read: select to taskpro_app using (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[]))
+policy public.tasks worker_use: all to taskpro_worker using true
+policy public.views app_own: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can)) check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (owner_id = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('views.own'::text) AS can) AND ((project_id IS NULL) OR (project_id = ANY (( SELECT app.projects_with('project.read'::text) AS projects_with)::uuid[]))))
+policy public.views app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ((owner_id = ( SELECT app.user_id() AS user_id)) OR (shared AND CASE WHEN (project_id IS NULL) THEN ( SELECT app.is_full_member() AS is_full_member) ELSE (project_id = ANY (( SELECT app.projects_with('project.read'::text, true) AS projects_with)::uuid[])) END)))
+policy public.views worker_use: all to taskpro_worker using true
+policy public.webhook_deliveries app_read: select to taskpro_app using (webhook_id IN ( SELECT w.id FROM webhooks w))
+policy public.webhook_deliveries app_retry: update to taskpro_app using (webhook_id IN ( SELECT w.id FROM webhooks w))
+policy public.webhook_deliveries worker_use: all to taskpro_worker using true
+policy public.webhooks app_author: insert restrictive to taskpro_app check (created_by = ( SELECT app.user_id() AS user_id))
+policy public.webhooks app_use: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND CASE WHEN (project_id IS NULL) THEN ( SELECT app.can('webhooks.manage'::text) AS can) ELSE (project_id = ANY (( SELECT app.projects_with('project.manage'::text) AS projects_with)::uuid[])) END)
+policy public.webhooks worker_use: all to taskpro_worker using true
+policy public.workspace_counters app_read: select to taskpro_app using (workspace_id = ( SELECT app.workspace_id() AS workspace_id))
+policy public.workspace_counters auth_use: all to taskpro_auth using true
+policy public.workspace_counters worker_use: all to taskpro_worker using true
+policy public.workspace_members app_change: update to taskpro_app using ((removed_at IS NULL) AND (workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('members.manage'::text) AS can) AND app.may_give(role, role_id)) check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('members.manage'::text) AS can) AND app.may_give(role, role_id))
+policy public.workspace_members app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (( SELECT app.can('members.read'::text) AS can) OR (user_id = ( SELECT app.user_id() AS user_id))))
+policy public.workspace_members auth_use: all to taskpro_auth using true
+policy public.workspace_members worker_use: all to taskpro_worker using true
+policy public.workspaces app_change: update to taskpro_app using ((id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('workspace.manage'::text) AS can))
+policy public.workspaces app_read: select to taskpro_app using (id = ANY (( SELECT app.my_workspaces() AS my_workspaces)::uuid[]))
+policy public.workspaces auth_restore: update to taskpro_auth using true
+policy public.workspaces auth_use: select to taskpro_auth using true
+policy public.workspaces worker_use: all to taskpro_worker using true
+role postgres: login superuser bypassrls createrole createdb replication
+role taskpro_app: login
+role taskpro_auth: login
+role taskpro_owner: login createrole createdb
+role taskpro_worker: login
+schema app: taskpro_app usage
+schema app: taskpro_auth usage
+schema app: taskpro_worker usage
+schema auth: taskpro_auth usage
+schema auth: taskpro_worker usage
+schema public: EVERYBODY usage
+schema public: taskpro_app usage
+schema public: taskpro_auth usage
+schema public: taskpro_worker usage
+schema river: taskpro_app usage
+schema river: taskpro_auth usage
+schema river: taskpro_worker usage
+table auth.api_tokens: no row level security
+table auth.api_tokens: taskpro_auth delete, insert, select, update
+table auth.auth_codes: no row level security
+table auth.auth_codes: taskpro_auth delete, insert, select, update
+table auth.auth_codes: taskpro_worker delete, select
+table auth.devices: no row level security
+table auth.devices: taskpro_auth delete, insert, select, update
+table auth.devices: taskpro_worker delete, select, update
+table auth.email_tokens: no row level security
+table auth.email_tokens: taskpro_auth delete, insert, select, update
+table auth.email_tokens: taskpro_worker delete, select
+table auth.identity_providers: no row level security
+table auth.identity_providers: taskpro_auth delete, insert, select, update
+table auth.instance_settings: no row level security
+table auth.instance_settings: taskpro_auth delete, insert, select, update
+table auth.instance_settings: taskpro_worker select
+table auth.recovery_codes: no row level security
+table auth.recovery_codes: taskpro_auth delete, insert, select, update
+table auth.refresh_tokens: no row level security
+table auth.refresh_tokens: taskpro_auth delete, insert, select, update
+table auth.refresh_tokens: taskpro_worker delete, select
+table auth.security_events: no row level security
+table auth.security_events: taskpro_auth delete, insert, select, update
+table auth.security_events: taskpro_worker delete, select
+table auth.sessions: no row level security
+table auth.sessions: taskpro_auth delete, insert, select, update
+table auth.sessions: taskpro_worker delete
+table auth.sessions: taskpro_worker select (ended_at, expires_at, id, token_expires_at, user_id)
+table auth.throttles: no row level security
+table auth.throttles: taskpro_auth delete, insert, select, update
+table auth.throttles: taskpro_worker delete, select
+table auth.totp: no row level security
+table auth.totp: taskpro_auth delete, insert, select, update
+table auth.user_identities: no row level security
+table auth.user_identities: taskpro_auth delete, insert, select, update
+table auth.users: no row level security
+table auth.users: taskpro_auth delete, insert, select, update
+table auth.users: taskpro_worker select (deactivated_at, deleted_at, email, id, is_instance_admin, locale, name, timezone)
+table public.comments: taskpro_app delete, select
+table public.comments: taskpro_app insert (author_id, body, id, project_id, task_id, workspace_id)
+table public.comments: taskpro_app update (body)
+table public.comments: taskpro_worker delete, insert, select, update
+table public.custom_fields: taskpro_app insert, select, update
+table public.custom_fields: taskpro_worker delete, insert, select, update
+table public.events: taskpro_app insert (actor_id, audience, data, ip, is_audit, kind, person_id, project_id, request_id, seq, subject_id, subject_version, task_id, via, workspace_id)
+table public.events: taskpro_app select (actor_id, audience, created_at, data, is_audit, kind, person_id, project_id, request_id, seq, subject_id, subject_version, task_id, via, workspace_id)
+table public.events: taskpro_auth insert
+table public.events: taskpro_worker delete, insert, select
+table public.events: taskpro_worker update (ip)
+table public.exports: taskpro_app insert (kind, project_id, user_id, workspace_id)
+table public.exports: taskpro_app select
+table public.exports: taskpro_worker delete, insert, select, update
+table public.files: taskpro_app insert (comment_id, content_type, height, id, name, project_id, sha256, size_bytes, storage_key, task_id, uploaded_by, width, workspace_id)
+table public.files: taskpro_app select
+table public.files: taskpro_app update (comment_id, deleted_at, project_id, task_id)
+table public.files: taskpro_worker delete, insert, select, update
+table public.goose_db_version: no row level security
+table public.goose_db_version: taskpro_worker select
+table public.idempotency_keys: taskpro_app delete, insert, select, update
+table public.idempotency_keys: taskpro_worker delete, insert, select, update
+table public.import_items: taskpro_app select
+table public.import_items: taskpro_worker delete, insert, select, update
+table public.imports: taskpro_app insert (created_by, credentials_sealed, mapping, options, source, workspace_id)
+table public.imports: taskpro_app select (created_at, created_by, done, failed, finished_at, id, mapping, options, source, state, total, workspace_id)
+table public.imports: taskpro_app update (credentials_sealed, mapping, options, state)
+table public.imports: taskpro_worker delete, insert, select, update
+table public.invitations: taskpro_app insert, select
+table public.invitations: taskpro_app update (cancelled_at, expires_at, last_sent_at)
+table public.invitations: taskpro_auth select, update
+table public.invitations: taskpro_worker delete, insert, select, update
+table public.labels: taskpro_app delete, insert, select, update
+table public.labels: taskpro_worker delete, insert, select, update
+table public.notification_settings: taskpro_app delete, insert, select, update
+table public.notification_settings: taskpro_worker delete, insert, select, update
+table public.notifications: taskpro_app select
+table public.notifications: taskpro_app update (read_at)
+table public.notifications: taskpro_worker delete, insert, select, update
+table public.project_fields: taskpro_app delete, insert, select, update
+table public.project_fields: taskpro_worker delete, insert, select, update
+table public.project_members: taskpro_app delete, insert, select
+table public.project_members: taskpro_app update (role, role_id)
+table public.project_members: taskpro_auth insert
+table public.project_members: taskpro_worker delete, insert, select, update
+table public.projects: taskpro_app select
+table public.projects: taskpro_app update (archived_at, default_role, deleted_at, description, name, updated_at, visibility)
+table public.projects: taskpro_auth select
+table public.projects: taskpro_worker delete, insert, select, update
+table public.roles: taskpro_app delete, insert, select, update
+table public.roles: taskpro_auth select
+table public.roles: taskpro_worker delete, insert, select, update
+table public.statuses: taskpro_app delete, insert, select, update
+table public.statuses: taskpro_worker delete, insert, select, update
+table public.task_aliases: taskpro_app insert, select
+table public.task_aliases: taskpro_worker delete, insert, select, update
+table public.task_labels: taskpro_app delete, insert, select
+table public.task_labels: taskpro_worker delete, insert, select, update
+table public.task_links: taskpro_app delete, insert, select
+table public.task_links: taskpro_worker delete, insert, select, update
+table public.task_types: taskpro_app insert, select, update
+table public.task_types: taskpro_worker delete, insert, select, update
+table public.task_watchers: taskpro_app insert, select
+table public.task_watchers: taskpro_app update (stopped)
+table public.task_watchers: taskpro_worker delete, insert, select, update
+table public.tasks: taskpro_app insert (assignee_id, created_by, custom, description, due_date, id, number, parent_id, priority, project_id, rank, start_date, status_id, title, type_id, workspace_id)
+table public.tasks: taskpro_app select
+table public.tasks: taskpro_app update (assignee_id, custom, deleted_at, deleted_by, description, due_date, number, parent_id, priority, project_id, rank, start_date, status_id, title, type_id)
+table public.tasks: taskpro_worker delete, insert, select, update
+table public.views: taskpro_app delete, insert, select, update
+table public.views: taskpro_worker delete, insert, select, update
+table public.webhook_deliveries: taskpro_app select
+table public.webhook_deliveries: taskpro_app update (finished_at, state)
+table public.webhook_deliveries: taskpro_worker delete, insert, select, update
+table public.webhooks: taskpro_app delete, insert
+table public.webhooks: taskpro_app select (created_at, created_by, enabled, event_kinds, failing_since, id, project_id, updated_at, url, workspace_id)
+table public.webhooks: taskpro_app update (enabled, event_kinds, failing_since, project_id, secret_sealed, updated_at, url)
+table public.webhooks: taskpro_worker delete, insert, select, update
+table public.workspace_counters: taskpro_app select
+table public.workspace_counters: taskpro_auth select, update
+table public.workspace_counters: taskpro_worker delete, insert, select, update
+table public.workspace_members: taskpro_app select
+table public.workspace_members: taskpro_app update (removed_at, role, role_id)
+table public.workspace_members: taskpro_auth insert, select, update
+table public.workspace_members: taskpro_worker delete, insert, select, update
+table public.workspaces: taskpro_app select
+table public.workspaces: taskpro_app update (deleted_at, members_create_projects, members_create_tokens, name, slug, updated_at)
+table public.workspaces: taskpro_auth select
+table public.workspaces: taskpro_auth update (deleted_at)
+table public.workspaces: taskpro_worker delete, insert, select, update
+view public.people: taskpro_app select
+view public.people: taskpro_worker delete, insert, select, update

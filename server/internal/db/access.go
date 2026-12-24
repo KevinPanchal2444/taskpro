@@ -12,6 +12,9 @@ import (
 
 // May asks the database whether the person of this transaction has the permission. It answers nil, access.ErrHidden or
 // access.ErrForbidden, or another error if it cannot tell. The project counts only for permissions in a project.
+//
+// In an archived project it says no to project.manage, because it cannot know what for: the database refuses new statuses
+// and names there, but lets project.manage take the project out of the archive.
 func (tx *Tx) May(ctx context.Context, permission access.Permission, project uuid.UUID) error {
 	var answer string
 	var err error

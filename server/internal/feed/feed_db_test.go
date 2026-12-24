@@ -409,6 +409,23 @@ func TestKindsOfEvents(t *testing.T) {
 			t.Errorf("got %s, want %s", text, want)
 		}
 	}
+	// Sign-in and jobs write events too, without a person or a chosen workspace.
+	for i, role := range []string{"taskpro_auth", "taskpro_worker"} {
+		pool, err := open(ctx, url, role, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			seq, err := Add(ctx, tx, space, NewEvent{Kind: "member.joined", Audience: "members", Via: "system"})
+			if want := int64(3 + i); err == nil && seq != want {
+				t.Errorf("%s wrote number %d, not %d", role, seq, want)
+			}
+			return err
+		}); err != nil {
+			t.Errorf("%s: %v", role, err)
+		}
+	}
 	// A person who does not belong here must not be told that there is nothing new.
 	if got, err := since(ctx, app, uuid.New(), 0); !errors.Is(err, pgx.ErrNoRows) {
 		t.Error(got, err)

@@ -56,14 +56,15 @@ type Changes struct {
 
 // Add numbers events and writes them, in the name of app.user_id(). It belongs at the end of a transaction,
 // because from here to the commit every other change of the workspace waits. It answers the number of the last event.
+// A request can add at most 1,000 at a time.
 func Add(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, events ...NewEvent) (int64, error) {
 	var seq int64
 	err := tx.QueryRow(ctx, `
-		with counter as (
-			update workspace_counters set last_seq = last_seq + $2 where workspace_id = $1 returning last_seq
+		with counter as materialized (
+			select app.next_event_number($1, $2) as last_seq
 		), added as (
 			insert into events (workspace_id, seq, actor_id, kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, ip, data)
-			select $1, c.last_seq - $2 + e.place, app.user_id(), kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, case when is_audit then ip end, coalesce(data, '{}')
+			select $1, c.last_seq - $2::int + e.place, app.user_id(), kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, case when is_audit then ip end, coalesce(data, '{}')
 			from counter c, rows from (jsonb_to_recordset($3) as (kind text, audience text, project_id uuid, task_id uuid, person_id uuid, subject_id uuid,
 				subject_version int, is_audit boolean, via text, ip inet, data jsonb)) with ordinality
 				as e (kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, ip, data, place)
@@ -80,7 +81,7 @@ func Since(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, since int64) (Ch
 	rows, err := tx.Query(ctx, `
 		select c.last_seq, e.seq, e.kind, e.created_at, e.actor_id, e.via, e.project_id, e.task_id, e.person_id, e.subject_id, e.subject_version, e.data
 		from workspace_counters c left join lateral (
-			select * from events where workspace_id = c.workspace_id and seq > $2 order by seq limit $3
+			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, data from events where workspace_id = c.workspace_id and seq > $2 order by seq limit $3
 		) e on true
 		where c.workspace_id = $1 order by e.seq`, workspace, since, MaxEvents)
 	if err != nil {

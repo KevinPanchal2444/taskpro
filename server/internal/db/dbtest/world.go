@@ -3,7 +3,7 @@ package dbtest
 import (
 	"cmp"
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- makes ids for tests, protects nothing
 	_ "embed"
 	"fmt"
 	"maps"
@@ -16,7 +16,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
-// The test world: two workspaces, a person for each role, and projects of every kind. The expected answers of all tests
+// The test world: three workspaces, a person for each role and one in all three workspaces, and projects of every kind. The expected answers of all tests
 // about rights are worked out from it and access/permissions.json.
 
 var (
@@ -72,6 +72,8 @@ var (
 		"auditor":   Grants("workspace.read", "members.read", "audit.read"),
 		"rolemaker": Grants("workspace.read", "members.read", "members.manage", "roles.manage", "labels.create"),
 		"newcomer":  Grants("workspace.read"),
+		"opener":    Grants("workspace.read", "projects.manage_open"),
+		"joiner":    Grants("workspace.read", "projects.join"),
 	}
 	OwnProjectRoles = map[string]Permissions{
 		"requester": Grants("project.read", "comments.write", "tasks.create"),
@@ -84,17 +86,21 @@ var (
 		"member": {Role: "member"}, "member2": {Role: "member"}, "guest": {Role: "guest"}, "guest2": {Role: "guest"},
 		"pman": {Role: "member"}, "pcon": {Role: "member"}, "pcom": {Role: "member"}, "pview": {Role: "member"}, "gman": {Role: "guest"},
 		"personnel": {"member", "personnel"}, "auditor": {"member", "auditor"}, "rolemaker": {"member", "rolemaker"}, "newcomer": {"member", "newcomer"},
+		"opener": {"member", "opener"}, "joiner": {"member", "joiner"}, "both": {Role: "member"},
 		"xrequester": {Role: "member"}, "xpeople": {Role: "member"}, "xeditor": {Role: "member"}, "xsettings": {Role: "member"},
 	}
 	Projects = map[string]Project{
 		"open": {Visibility: "workspace", DefaultRole: "contributor", Members: map[string]string{"pman": "manager", "guest": "contributor", "xrequester": "requester"}},
-		"look": {Visibility: "workspace", DefaultRole: "viewer", Members: map[string]string{"guest": "viewer", "xpeople": "people", "pcon": "contributor", "xsettings": "settings"}},
+		"look": {Visibility: "workspace", DefaultRole: "viewer", Members: map[string]string{"guest": "viewer", "xpeople": "people", "pcon": "contributor", "xsettings": "settings", "both": "commenter"}},
 		"priv": {Visibility: "private", DefaultRole: "contributor", Members: map[string]string{"pman": "manager", "pcon": "contributor", "pcom": "commenter",
 			"pview": "viewer", "gman": "manager", "guest": "commenter", "xrequester": "requester", "xpeople": "people", "xeditor": "editor"}},
-		"arch": {Visibility: "workspace", DefaultRole: "contributor", Archived: true, Members: map[string]string{"pman": "manager", "guest": "contributor"}},
-		"dele": {Visibility: "workspace", DefaultRole: "contributor", Deleted: true, Members: map[string]string{"pman": "manager", "guest": "contributor"}},
+		"arch":  {Visibility: "workspace", DefaultRole: "contributor", Archived: true, Members: map[string]string{"pman": "manager", "guest": "contributor"}},
+		"attic": {Visibility: "private", DefaultRole: "contributor", Archived: true, Members: map[string]string{"pman": "manager", "pcon": "contributor", "guest": "viewer"}},
+		"dele":  {Visibility: "workspace", DefaultRole: "contributor", Deleted: true, Members: map[string]string{"pman": "manager", "guest": "contributor"}},
 	}
-	One, Two = ID("one"), ID("two") // the workspace of these people, and a foreign one
+	// The workspace of these people, a foreign one, and one whose members may not create projects. "other" owns the last two;
+	// "both" is an admin in Two and a member in Three.
+	One, Two, Three = ID("one"), ID("two"), ID("three")
 )
 
 func fixedRoles() (workspace, project map[string]Permissions) {
@@ -110,7 +116,9 @@ func fixedRoles() (workspace, project map[string]Permissions) {
 }
 
 // ID makes the id of a person, project or thing from its name. t.id in testdata/probe.sql does the same.
-func ID(name string) string { return uuid.UUID(md5.Sum([]byte(name))).String() }
+func ID(name string) string {
+	return uuid.UUID(md5.Sum([]byte(name))).String() // #nosec G401
+}
 
 // InWorkspace is what somebody may do in the workspace One, apart from projects.
 func InWorkspace(who string) Permissions {
@@ -186,7 +194,7 @@ func Fill(t *testing.T, url string) {
 		add("insert into auth.users (id, email, name, is_instance_admin) values ('%s', '%s@x.test', '%[2]s', %t)", ID(who), who, who == "other")
 	}
 	add("insert into auth.instance_settings default values")
-	add("insert into workspaces (id, name, slug) values ('%s', 'One', 'one'), ('%s', 'Two', 'two')", One, Two)
+	add("insert into workspaces (id, name, slug, members_create_projects) values ('%s', 'One', 'one', true), ('%s', 'Two', 'two', true), ('%s', 'Three', 'three', false)", One, Two, Three)
 	add("insert into workspace_counters (workspace_id, last_seq) select id, 100 from workspaces")
 	role := func(workspace, scope, name string, p Permissions) {
 		add("insert into roles (id, workspace_id, scope, name, permissions) values ('%s', '%s', '%s', '%s', %s)", ID("role "+name), workspace, scope, name, p.SQL())
@@ -209,6 +217,9 @@ func Fill(t *testing.T, url string) {
 	add(member, One, ID("mixed"), "member", "'"+ID("role requester")+"'", "null") // a role for projects, given in the workspace
 	add(member, One, ID("gone"), "admin", "null", "now()")
 	add(member, Two, ID("other"), "owner", "null", "null")
+	add(member, Two, ID("both"), "admin", "null", "null")
+	add(member, Three, ID("other"), "owner", "null", "null")
+	add(member, Three, ID("both"), "member", "null", "null")
 	for i, name := range slices.Sorted(maps.Keys(Projects)) {
 		p := Projects[name]
 		add(`insert into projects (id, workspace_id, key, name, visibility, default_role, created_by, next_number, archived_at, deleted_at)
@@ -219,8 +230,9 @@ func Fill(t *testing.T, url string) {
 			add("insert into project_members (workspace_id, project_id, user_id, role, role_id) values ('%s', '%s', '%s', '%s', %s)", One, ID(name), ID(who), role, roleID)
 		}
 	}
-	add("insert into projects (id, workspace_id, key, name, visibility, default_role, created_by, next_number) values ('%s', '%s', 'PRA', 'theirs', 'workspace', 'contributor', '%s', 3)",
-		ID("theirs"), Two, ID("other"))
+	add("insert into projects (id, workspace_id, key, name, visibility, default_role, created_by, next_number) values ('%s', '%s', 'PRA', 'theirs', 'workspace', 'contributor', '%[3]s', 3), ('%[4]s', '%[5]s', 'PRA', 'hush', 'private', 'contributor', '%[3]s', 3)",
+		ID("theirs"), Two, ID("other"), ID("hush"), Three)
+	add("insert into project_members (workspace_id, project_id, user_id, role) values ('%s', '%s', '%s', 'viewer')", Two, ID("theirs"), ID("both"))
 	conn := Connect(t, url)
 	for _, sql := range []string{probeSQL, s.String(), rightsSQL} {
 		if _, err := conn.Exec(context.Background(), sql); err != nil {

@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -151,5 +152,85 @@ func TestNothingIsForgotten(t *testing.T) {
 				t.Errorf("want %q, found:\n%s", c.want, strings.Join(found, "\n"))
 			}
 		})
+	}
+}
+
+const accessFile = "testdata/access.txt"
+
+// accessSQL lists all that decides who reaches what, one line for each fact. The owner's own rights are left out.
+const accessSQL = `
+	with own as (select oid, nspname, nspowner, nspacl from pg_namespace where nspname <> 'information_schema' and nspname !~ '^pg_'),
+	who as (select oid, rolname::text as name from pg_roles union all select 0, 'EVERYBODY'),
+	things as (
+		select format('%s %I.%I', case c.relkind when 'S' then 'sequence' when 'v' then 'view' when 'm' then 'view' else 'table' end, n.nspname, c.relname) as name, c.oid, c.relowner, c.relacl
+		from pg_class c join own n on n.oid = c.relnamespace where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S'))
+	select format('%s: %s %s', t.name, w.name, string_agg(lower(a.privilege_type), ', ' order by a.privilege_type)) || case when bool_or(a.is_grantable) then ' and may pass it on' else '' end
+		from things t, aclexplode(t.relacl) a join who w on w.oid = a.grantee where a.grantee <> t.relowner group by t.name, w.name
+	union all
+	select format('%s: %s %s (%s)', t.name, w.name, lower(a.privilege_type), string_agg(c.attname, ', ' order by c.attname)) || case when bool_or(a.is_grantable) then ' and may pass it on' else '' end
+		from things t join pg_attribute c on c.attrelid = t.oid and not c.attisdropped, aclexplode(c.attacl) a join who w on w.oid = a.grantee
+		where a.grantee <> t.relowner group by t.name, w.name, a.privilege_type
+	union all
+	select format('schema %s: %s %s', n.nspname, w.name, string_agg(lower(a.privilege_type), ', ' order by a.privilege_type))
+		from own n, aclexplode(n.nspacl) a join who w on w.oid = a.grantee where a.grantee <> n.nspowner group by n.nspname, w.name
+	union all
+	select format('later objects of kind %s in %s: %s %s', d.defaclobjtype, coalesce(n.nspname, 'any schema'), w.name, string_agg(lower(a.privilege_type), ', ' order by a.privilege_type))
+		from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a join who w on w.oid = a.grantee group by d.defaclobjtype, n.nspname, w.name
+	union all
+	select format('policy %s.%s %s: %s%s to %s', schemaname, tablename, policyname, lower(cmd), case permissive when 'RESTRICTIVE' then ' restrictive' else '' end, array_to_string(roles, ', '))
+			|| coalesce(' using ' || qual, '') || coalesce(' check ' || with_check, '') from pg_policies
+	union all
+	select format('table %s.%s: no row level security', n.nspname, c.relname) from pg_class c join own n on n.oid = c.relnamespace where c.relkind in ('r', 'p') and not c.relrowsecurity
+	union all
+	select format('function %s.%s(%s): %s%s', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), string_agg(r.rolname, ', ' order by r.rolname), case when p.prosecdef then ', as the owner' else '' end)
+		from pg_proc p join own n on n.oid = p.pronamespace, pg_roles r
+		where r.rolname in ('taskpro_app', 'taskpro_auth', 'taskpro_worker') and has_function_privilege(r.oid, p.oid, 'execute') group by n.nspname, p.oid, p.proname, p.prosecdef
+	union all
+	select format('role %s:%s%s%s%s%s%s', rolname, case when rolcanlogin then ' login' end, case when rolsuper then ' superuser' end, case when rolbypassrls then ' bypassrls' end,
+		case when rolcreaterole then ' createrole' end, case when rolcreatedb then ' createdb' end, case when rolreplication then ' replication' end) from pg_roles where rolname !~ '^pg_'
+	union all
+	select format('member %s of %s%s', m.member::regrole, m.roleid::regrole, case when m.admin_option then ', may add others' end) from pg_auth_members m
+		where m.member::regrole::text !~ '^pg_'`
+
+// Everything that decides who reaches what stands in one file, so that a change shows there and somebody reads it.
+func TestAccessFile(t *testing.T) {
+	t.Parallel()
+	conn := dbtest.Connect(t, dbtest.New(t, "access_file", db.Migrations()))
+	rows, err := conn.Query(t.Context(), accessSQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, fact := range facts {
+		facts[i] = strings.Join(strings.Fields(fact), " ") // PostgreSQL spreads long conditions over several lines
+	}
+	slices.Sort(facts)
+	if *update {
+		if err := os.WriteFile(accessFile, []byte(strings.Join(facts, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	committed, err := os.ReadFile(accessFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := strings.Split(strings.TrimSpace(string(committed)), "\n")
+	var changed []string
+	for _, fact := range facts {
+		if !slices.Contains(known, fact) {
+			changed = append(changed, "+ "+fact)
+		}
+	}
+	for _, fact := range known {
+		if !slices.Contains(facts, fact) {
+			changed = append(changed, "- "+fact)
+		}
+	}
+	if len(changed) > 0 {
+		t.Errorf("who reaches what has changed. A person must read every one of these lines and find it right. Only then:\n"+
+			"go test ./server/internal/db -run '^TestAccessFile$' -update\n%s", strings.Join(changed, "\n"))
 	}
 }

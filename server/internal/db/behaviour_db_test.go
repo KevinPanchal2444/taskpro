@@ -22,6 +22,17 @@ func remove(who string) string {
 	return fmt.Sprintf("update workspace_members set removed_at = now() where workspace_id = '%s' and user_id = '%s';\n", one, id(who))
 }
 
+// invite sends an invitation in the name of somebody, into a project if one is named. stillOpen counts those that are still open.
+func invite(who, project string) string {
+	place := "null, null"
+	if project != "" {
+		place = "'" + id(project) + "', 'viewer'"
+	}
+	return fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'member', %s, '%s', now());", one, place, id(who))
+}
+
+const stillOpen = "reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null"
+
 // What triggers and references do, beyond who may do what. Each case runs alone and is taken back.
 func TestBehaviour(t *testing.T) {
 	t.Parallel()
@@ -55,10 +66,44 @@ func TestBehaviour(t *testing.T) {
 		{"but not with a higher one", fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'guest', '%s', 'viewer', '%s', now());", one, id("priv"), id("xpeople")) +
 			as("owner", one) + "select app.join_project('" + id("priv") + "'); update project_members set role = 'manager', role_id = null where project_id = '" + id("priv") + "' and user_id = '" + id("xpeople") + "';" +
 			"reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null", "1"},
+		{"no role with a right of owners", as("owner", one) + "insert into roles (workspace_id, scope, name, permissions) values ('" + one + "', 'workspace', 'n', array['workspace.read', 'owners.manage'])", "fault: check constraint"},
+		{"no role in use is deleted", as("owner", one) + "delete from roles where id = '" + id("role auditor") + "'", "fault: foreign key"},
+		{"a role that loses a permission ends the invitations of its people", invite("personnel", "") + as("owner", one) + "update roles set permissions = array_remove(permissions, 'members.manage') where id = '" + id("role personnel") + "';" + stillOpen, "0"},
+		{"but not a role that gets one", invite("personnel", "") + as("owner", one) + "update roles set permissions = permissions || array['audit.read'] where id = '" + id("role personnel") + "';" + stillOpen, "1"},
+		{"nor one that others have", invite("personnel", "") + as("owner", one) + "update roles set permissions = array['workspace.read'] where id = '" + id("role auditor") + "';" + stillOpen, "1"},
+		{"the same with a role in a project", invite("xpeople", "priv") + as("owner", one) + "update roles set permissions = array['project.read', 'project.members'] where id = '" + id("role people") + "';" + stillOpen, "0"},
+		{"but only for that project", invite("xpeople", "open") + as("owner", one) + "update roles set permissions = array['project.read', 'project.members'] where id = '" + id("role people") + "';" + stillOpen, "1"},
+		{"nobody chooses when a task was deleted or by whom", as("pcon", one) + "update tasks set deleted_at = '2020-01-01', deleted_by = '" + id("owner") + "' where id = '" + id("tpriv") + "' returning deleted_at = now() and deleted_by = app.user_id()", "t"},
+		{"also not afterwards", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = '2020-01-01', deleted_by = null where id = '" + id("tpriv") + "' returning deleted_at = now() and deleted_by = app.user_id()", "t"},
+		{"a restored task was deleted by nobody", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning deleted_by is null", "t"},
+		{"nor when a project was deleted", as("owner", one) + "update projects set deleted_at = '2020-01-01' where id = '" + id("open") + "'; reset role; select deleted_at = now() from projects where id = '" + id("open") + "'", "t"},
+		{"nor when a workspace was deleted", as("owner", one) + "update workspaces set deleted_at = '2020-01-01' where id = '" + one + "'; reset role; select deleted_at = now() from workspaces where id = '" + one + "'", "t"},
+		{"nor when a file was deleted", as("owner", one) + "update files set deleted_at = '2020-01-01' where id = '" + id("loose one") + "'; reset role; select deleted_at = now() from files where id = '" + id("loose one") + "'", "t"},
+		{"an archived project can be deleted", as("owner", one) + "update projects set deleted_at = '2020-01-01' where id = '" + id("arch") + "'; reset role; select deleted_at = now() from projects where id = '" + id("arch") + "'", "t"},
+		{"in a private project the default role gives nobody anything", "update projects set default_role = 'viewer' where id = '" + id("priv") + "';" + as("xpeople", one) + "update projects set default_role = 'contributor' where id = '" + id("priv") + "'; reset role; select default_role from projects where id = '" + id("priv") + "'", "contributor"},
+		{"until it is opened", as("xpeople", one) + "update projects set default_role = 'contributor' where id = '" + id("priv") + "'; update projects set visibility = 'workspace' where id = '" + id("priv") + "'", "fault: needs project.members"},
+		{"a changed comment says so", as("owner", one) + "update comments set body = 'new' where id = '" + id("copen") + "' returning edited_at = now()", "t"},
+		{"an unchanged one does not", as("owner", one) + "update comments set body = body where id = '" + id("copen") + "' returning edited_at is null", "t"},
+		{"the event of a deleted project comes afterwards", as("owner", one) + "update projects set deleted_at = now() where id = '" + id("open") + "';" +
+			fmt.Sprintf("insert into events (workspace_id, seq, kind, audience, project_id, actor_id, via) values ('%s', 101, 'project.deleted', 'project', '%s', '%s', 'web'); reset role; select max(seq) from events where kind = 'project.deleted'", one, id("open"), id("owner")), "101"},
+		{"an import begins as a draft and an export waits for a week at most", as("owner", one) + fmt.Sprintf("insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s'); insert into exports (workspace_id, user_id, kind) values ('%[1]s', '%[2]s', 'workspace');", one, id("owner")) +
+			"reset role; select (select count(*) from imports where state = 'draft' and created_at = now()) || ' ' || (select count(*) from exports where state = 'waiting' and expires_at = now() + interval '7 days')", "1 1"},
+		{"nobody joins a deleted project", "update projects set deleted_at = now() where id = '" + id("priv") + "';" + as("owner", one) + "select app.join_project('" + id("priv") + "'); reset role;" +
+			"select count(*) from project_members where project_id = '" + id("priv") + "' and user_id = '" + id("owner") + "'", "0"},
+		{"nobody joins a project of another workspace", as("owner", one) + "select app.join_project('" + id("hush") + "'); reset role; select count(*) from project_members where project_id = '" + id("hush") + "'", "0"},
+		{"a deleted private project is not in the list", "update projects set deleted_at = now() where id = '" + id("priv") + "';" + as("owner", one) + "select string_agg(name, ' ') from app.private_projects()", "attic"},
+		{"leaving ends one membership", as("both", one) + "select app.leave_workspace(); reset role; select string_agg(w.slug || ' ' || (m.user_id = '" + id("both") + "'), ', ') from workspace_members m join workspaces w on w.id = m.workspace_id where m.removed_at = now() and m.user_id <> '" + id("gone") + "'", "one true"},
+		{"nobody creates a workspace after being switched off", "update auth.instance_settings set who_creates_workspaces = 'everyone'; update auth.users set deactivated_at = now() where id = '" + id("member") + "';" +
+			as("member", "") + "select app.create_workspace('N', 'nnn', array['Task', 'Bug'])", "fault: not allowed"},
+		// The check of the table roles keeps the two kinds of role apart as well, so it has to go first.
+		{"a role for projects is not given in the workspace", "alter table roles drop constraint roles_check; update roles set permissions = '{}' where id in ('" + id("role requester") + "', '" + id("role auditor") + "');" +
+			as("owner", one) + "select app.may_give('member', '" + id("role requester") + "') || ' ' || app.may_give('member', '" + id("role auditor") + "')", "false true"},
+		{"nor the other way round", "alter table roles drop constraint roles_check; update roles set permissions = '{}' where id in ('" + id("role requester") + "', '" + id("role auditor") + "');" +
+			as("owner", one) + "select app.may_give_in('" + id("open") + "', 'viewer', '" + id("role auditor") + "') || ' ' || app.may_give_in('" + id("open") + "', 'viewer', '" + id("role requester") + "')", "false true"},
 		{"joining is for private projects", "update roles set permissions = permissions || array['projects.join'] where id = '" + id("role newcomer") + "';" +
 			as("newcomer", one) + "select app.join_project('" + id("open") + "'), app.join_project('" + id("priv") + "'); reset role;" +
 			"select string_agg(p.name, ' ') from project_members m join projects p on p.id = m.project_id where m.user_id = '" + id("newcomer") + "'", "priv"},
-		{"an instance administrator sees sizes", as("other", "") + "set local role taskpro_auth; select count(*) from app.workspace_sizes()", "2"},
+		{"an instance administrator sees sizes", as("other", "") + "set local role taskpro_auth; select count(*) from app.workspace_sizes()", "3"},
 		{"but not when switched off", "update auth.users set deactivated_at = now() where id = '" + id("other") + "';" + as("other", "") + "set local role taskpro_auth; select count(*) from app.workspace_sizes()", "0"},
 		{"a file hangs on a comment of its own task", "update files set comment_id = '" + id("clook") + "' where id = '" + id("fopen") + "'", "fault: foreign key"},
 		{"without the comment the file stays with the task", "update files set comment_id = '" + id("copen") + "' where id = '" + id("fopen") + "'; delete from comments where id = '" + id("copen") + "';" +
@@ -81,12 +126,14 @@ func TestBehaviour(t *testing.T) {
 			`insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
 			select p.workspace_id, p.id, app.take_task_numbers(p.id, 1), (select id from task_types limit 1), s.id, 't', 'V', app.user_id()
 			from projects p join statuses s on s.project_id = p.id and s.position = 1 where p.key = 'NEW' returning number`, "1"},
-		{"a workspace is deleted after its event", as("owner", one) + fmt.Sprintf(`update workspace_counters set last_seq = last_seq + 1;
+		{"a workspace is deleted after its event", as("owner", one) + fmt.Sprintf(`select app.next_event_number('%[1]s', 1);
 			insert into events (workspace_id, seq, kind, audience, is_audit, actor_id, via) values ('%[1]s', 101, 'workspace.deleted', 'members', true, '%s', 'web');
 			update workspaces set deleted_at = now() where id = '%[1]s' returning 'gone'`, one, id("owner")), "gone"},
 		{"into the bin and back", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning version", "3"},
 		{"the old secret of a webhook stays valid for a day", as("pman", one) + "select app.replace_webhook_secret('" + id("hopen") + "', 'new'); reset role;" +
 			"select encode(old_secret_sealed, 'escape') || ' ' || encode(secret_sealed, 'escape') || ' ' || (old_secret_until = now() + interval '24 hours') from webhooks where id = '" + id("hopen") + "'", "old new true"},
+		{"nobody replaces the secret of a project's webhook without managing it", as("pcon", one) + "select app.replace_webhook_secret('" + id("hpriv") + "', 'new'); reset role; select encode(secret_sealed, 'escape') from webhooks where id = '" + id("hpriv") + "'", "old"},
+		{"nor that of the workspace", as("member", one) + "select app.replace_webhook_secret('" + id("hook one") + "', 'new'); reset role; select encode(secret_sealed, 'escape') from webhooks where id = '" + id("hook one") + "'", "old"},
 		{"nobody replaces the secret of a foreign webhook", fmt.Sprintf("insert into webhooks (id, workspace_id, url, secret_sealed, event_kinds, created_by) values ('%s', '%s', 'https://x.test', 'old', array['a'], '%s');", id("hone"), one, id("owner")) +
 			as("other", two) + "select app.replace_webhook_secret('" + id("hone") + "', 'new'); reset role; select encode(secret_sealed, 'escape') from webhooks where id = '" + id("hone") + "'", "old"},
 		{"requests read nothing that is sealed", `select coalesce(string_agg(table_name || '.' || column_name, ', '), 'nothing') from information_schema.columns
