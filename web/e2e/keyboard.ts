@@ -8,9 +8,17 @@ export async function person(browser: Browser, address: string) {
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => m.text().includes('Content Security Policy') && faults.push(m.text()))
 
+  async function isThere(what: Locator) {
+    try {
+      await what.waitFor()
+    } catch {
+      throw new Error(`${what.toString()} is not on the page ${page.url()}, but this:\n${await page.locator('body').innerText()}\n${faults.join('\n')}`)
+    }
+  }
+
   /** Goes on with the tab key, in a menu with an arrow, until this has the focus, as somebody without a mouse has to. */
   async function to(target: Locator, key = 'Tab') {
-    await target.waitFor()
+    await isThere(target)
     // After a timer, because menus move the focus with one, and the next key would go past the target.
     const hasFocus = () => target.evaluate(e => new Promise<boolean>(done => setTimeout(() => done(e === document.activeElement))))
     // After the last element the focus goes to the address bar, and from there to the first one. Firefox has no address bar
@@ -47,12 +55,6 @@ export async function person(browser: Browser, address: string) {
       await to(page.getByRole('link', { name, exact: true }))
       await page.keyboard.press('Enter')
     },
-    async sees(text: string | RegExp) {
-      try {
-        await page.getByText(text).first().waitFor()
-      } catch {
-        throw new Error(`${text} is not on the page ${page.url()}, but this:\n${await page.locator('body').innerText()}`)
-      }
-    },
+    sees: (text: string | RegExp) => isThere(page.getByText(text).first()),
   }
 }
