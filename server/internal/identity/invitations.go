@@ -115,7 +115,7 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 	if i, err = a.Invitation(ctx, c, p.Token); err != nil {
 		return i, "", false, err
 	}
-	proven := i.Mailed
+	proven := i.Mailed || !p.Mails // without a mail server nobody could prove an address, so whoever got the link by hand is trusted
 	switch p.Account {
 	case "new":
 		if i.HasAccount {
@@ -136,7 +136,7 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 		return i, "", false, fmt.Errorf("unknown way to accept: %q", p.Account)
 	}
 	if !proven {
-		return i, "", false, a.mailToConfirm(ctx, i, p.Mails)
+		return i, "", false, a.mailToConfirm(ctx, i)
 	}
 
 	// take runs person, which finds or makes the account, once the invitation is certain.
@@ -214,10 +214,7 @@ func accountExists() error {
 }
 
 // mailToConfirm sends the invitation to its address. Whoever opens the link in the mail has proved the address.
-func (a *Accounts) mailToConfirm(ctx context.Context, i Invitation, mails bool) error {
-	if !mails {
-		return Invalid{{"token", "unconfirmed", "The address must be confirmed by mail first, but this server cannot send mail. Tell " + i.whom()}}
-	}
+func (a *Accounts) mailToConfirm(ctx context.Context, i Invitation) error {
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
 		// Otherwise anybody with a copied link could fill the mailbox.

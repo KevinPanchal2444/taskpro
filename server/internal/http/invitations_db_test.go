@@ -194,9 +194,8 @@ func TestAccepting(t *testing.T) {
 
 	// A copied link does not prove the address.
 	eve := open()
-	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":true`)
-	eve.want("POST", accept, body(copied, "new", newAccount), 422, `{"field":"token","code":"unconfirmed"`)
 	eve.s.Mails = true
+	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":true`)
 	eve.want("POST", accept, body(copied, "new", newAccount), 200, `{"joined":false,"slug":"one"}`)
 	ann.want("POST", accept, body(copied, "signed_in", other), 200, `{"joined":false,"slug":"one"}`)
 	eve.want("POST", accept, body(copied, "new", ""), 200, `"joined":false`)
@@ -205,6 +204,17 @@ func TestAccepting(t *testing.T) {
 	ann.want("GET", inside+dbtest.One, "", 404, "")
 	ann.want("POST", accept, body(mailed, "signed_in", other), 200, joined) // the link from that mail
 	ann.want("GET", inside+dbtest.One, "", 200, `"role":"admin"`)
+
+	// Unless there is no mail server, because then nobody could ever prove one.
+	eve.s.Mails = false
+	copied = signed(t, crypto.LinkInviteCopy, invite("eve@example.com"))
+	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":false`)
+	eve.want("POST", accept, body(copied, "new", newAccount), 200, joined)
+	eve.want("GET", "/api/v1/me", "", 200, isAdmin)
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+	copied = signed(t, crypto.LinkInviteCopy, invite("job@example.com"))
+	ann.want("POST", accept, body(copied, "signed_in", ""), 422, `"code":"other_address"`)
+	ann.want("POST", accept, body(copied, "signed_in", other), 200, joined)
 
 	for _, secret := range []string{"example.com", newPassword, annsPassword, mailed, copied} {
 		if strings.Contains(log.String(), secret) {

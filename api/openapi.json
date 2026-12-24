@@ -949,7 +949,7 @@
             "type": "boolean"
           },
           "confirm": {
-            "description": "True: the link was copied and not mailed. Without an account that has the address, accepting only sends a mail there, and its link goes on",
+            "description": "True: the link was copied and not mailed, and this server can send mail. Without an account that has the address, accepting only sends a mail there, and its link goes on",
             "type": "boolean"
           },
           "email": {

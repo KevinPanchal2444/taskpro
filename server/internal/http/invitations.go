@@ -49,7 +49,7 @@ type shownInvitation struct {
 		Role          string  `json:"role" enum:"admin,member,guest"`
 		AccountExists bool    `json:"account_exists" doc:"True: the address has an account"`
 		SignedInAs    *string `json:"signed_in_as" doc:"The address of the account that is signed in here; null: none. If it is not the one of the invitation, ask which one is meant"`
-		Confirm       bool    `json:"confirm" doc:"True: the link was copied and not mailed. Without an account that has the address, accepting only sends a mail there, and its link goes on"`
+		Confirm       bool    `json:"confirm" doc:"True: the link was copied and not mailed, and this server can send mail. Without an account that has the address, accepting only sends a mail there, and its link goes on"`
 	}
 }
 
@@ -65,7 +65,7 @@ func (s *Server) showInvitation(ctx context.Context, in *linkRequest) (*shownInv
 	}
 	var out shownInvitation
 	b := &out.Body
-	b.Workspace, b.InvitedBy, b.Email, b.Role, b.AccountExists, b.Confirm = i.Workspace, i.Person, i.Email, i.Role, i.HasAccount, !i.Mailed
+	b.Workspace, b.InvitedBy, b.Email, b.Role, b.AccountExists, b.Confirm = i.Workspace, i.Person, i.Email, i.Role, i.HasAccount, !i.Mailed && s.Mails
 	if session != nil {
 		b.SignedInAs = &session.Email
 	}
