@@ -41,6 +41,10 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 			"grant select, insert, update on events to taskpro_app; create policy oops on events for update to taskpro_app using (true);"},
 		{"project roles count in the workspace", "and r.id = m.role_id and r.scope = 'workspace'", "and r.id = m.role_id"},
 		{"everybody exports the audit log", "else workspace_id = (select app.workspace_id()) and (select app.can('audit.read')) end", "else true end"},
+		{"any open invitation may be prolonged", "cancelled_at is not null or app.may_give(role, null)", "true or app.may_give(role, null)"},
+		{"private views open to the project", "or (shared and case", "or (true and case"},
+		{"anybody changes what everybody may do", "new.visibility is distinct from old.visibility or new.default_role is distinct from old.default_role", "new.visibility is distinct from old.visibility"},
+		{"addresses for everybody but guests", "case when (select app.can('members.read')) then u.email", "case when (select app.is_full_member()) then u.email"},
 		{"guests invited with any role", "or app.may_give_in(project_id, project_role, null)", "or true"},
 	} {
 		t.Run(d.name, func(t *testing.T) {

@@ -133,6 +133,7 @@ func TestSignIn(t *testing.T) {
 	if next.Refresh == tokens.Refresh || !f.works(next.Access) || f.works(tokens.Access) {
 		t.Error("renewing must replace both tokens")
 	}
+	f.refused("renewing with an access token", func() error { _, err := f.apps.Renew(t.Context(), next.Access); return err }())
 	// Whoever reads the database must find nothing that works.
 	for _, token := range []string{tokens.Access, tokens.Refresh, next.Access, next.Refresh} {
 		if n := f.count(`select count(*) from auth.sessions s join auth.refresh_tokens r on r.session_id = s.id

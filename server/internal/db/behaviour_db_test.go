@@ -37,6 +37,13 @@ func TestBehaviour(t *testing.T) {
 		{"the last owner cannot leave", as("owner", one) + remove("owner2") + "select app.leave_workspace()", "fault: needs an owner"},
 		{"invitations end with the person who made them", as("owner", one) + remove("admin2") + "reset role;" +
 			"select cancelled_at is not null from invitations where id = '" + id("invitation one") + "'", "t"},
+		{"also those of an owner who leaves", fmt.Sprintf("insert into invitations (workspace_id, email, role, invited_by, expires_at) values ('%s', 'second@x.test', 'admin', '%s', now());", one, id("owner2")) +
+			as("owner2", one) + "select app.leave_workspace(); reset role; select count(*) from invitations where email = 'second@x.test' and cancelled_at is null", "0"},
+		{"invitations stay when somebody becomes an owner", as("owner", one) + fmt.Sprintf("update workspace_members set role = 'owner' where workspace_id = '%s' and user_id = '%s';", one, id("admin2")) +
+			"reset role; select cancelled_at is null from invitations where id = '" + id("invitation one") + "'", "t"},
+		{"roles in projects of another workspace stay", fmt.Sprintf(`insert into workspace_members (workspace_id, user_id, role) values ('%[1]s', '%[2]s', 'member');
+			insert into project_members (workspace_id, project_id, user_id, role) values ('%[1]s', '%[3]s', '%[2]s', 'viewer');`, two, id("pcon"), id("theirs")) +
+			as("owner", one) + remove("pcon") + "reset role; select count(*) from project_members where user_id = '" + id("pcon") + "'", "1"},
 		{"roles in projects end with the membership", as("owner", one) + remove("pcon") + "reset role;" +
 			"select count(*) from project_members where user_id = '" + id("pcon") + "'", "0"},
 		{"done sets the time", as("pcon", one) + "update tasks set status_id = '" + id("dpriv") + "' where id = '" + id("tpriv") + "' returning version || ' ' || (completed_at is not null)", "2 true"},
@@ -61,6 +68,10 @@ func TestBehaviour(t *testing.T) {
 		{"into the bin and back", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning version", "3"},
 		{"the old secret of a webhook stays valid for a day", as("pman", one) + "select app.replace_webhook_secret('" + id("hopen") + "', 'new'); reset role;" +
 			"select encode(old_secret_sealed, 'escape') || ' ' || encode(secret_sealed, 'escape') || ' ' || (old_secret_until = now() + interval '24 hours') from webhooks where id = '" + id("hopen") + "'", "old new true"},
+		{"nobody replaces the secret of a foreign webhook", fmt.Sprintf("insert into webhooks (id, workspace_id, url, secret_sealed, event_kinds, created_by) values ('%s', '%s', 'https://x.test', 'old', array['a'], '%s');", id("hone"), one, id("owner")) +
+			as("other", two) + "select app.replace_webhook_secret('" + id("hone") + "', 'new'); reset role; select encode(secret_sealed, 'escape') from webhooks where id = '" + id("hone") + "'", "old"},
+		{"requests read nothing that is sealed", `select coalesce(string_agg(table_name || '.' || column_name, ', '), 'nothing') from information_schema.columns
+			where table_schema in ('public', 'auth') and column_name ~ '_sealed$|password' and has_column_privilege('taskpro_app', format('%I.%I', table_schema, table_name), column_name, 'select')`, "nothing"},
 		{"a changed role counts at once", as("admin", one) + "update roles set permissions = permissions || array['audit.read'] where id = '" + id("role personnel") + "';" +
 			as("personnel", one) + "select app.can('audit.read')", "t"},
 		{"one default type", as("admin", one) + "insert into task_types (workspace_id, name, icon, color, position, is_default) values ('" + one + "', 'X', 'i', 'red', 2, true)", "fault: duplicate key"},

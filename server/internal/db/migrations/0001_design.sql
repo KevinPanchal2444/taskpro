@@ -932,7 +932,7 @@ create function app.member_after_change() returns trigger
     if new.removed_at is not null and old.removed_at is null then
       delete from public.project_members where workspace_id = new.workspace_id and user_id = new.user_id;
     end if;
-    if new.role <> 'owner' and (new.removed_at is not null or (new.role, new.role_id) is distinct from (old.role, old.role_id)) then
+    if new.removed_at is not null or new.role <> 'owner' and (new.role, new.role_id) is distinct from (old.role, old.role_id) then
       update public.invitations set cancelled_at = now()      -- nobody comes back through an invitation of their own
         where workspace_id = new.workspace_id and invited_by = new.user_id and accepted_at is null and cancelled_at is null;
     end if;
@@ -1139,8 +1139,11 @@ create policy app_add    on invitations for insert to taskpro_app            -- 
   with check (workspace_id = (select app.workspace_id()) and (select app.can('invitations.manage'))
               and invited_by = (select app.user_id()) and app.may_give(role, null)
               and (project_id is null or app.may_give_in(project_id, project_role, null)));
-create policy app_change on invitations for update to taskpro_app
-  using (workspace_id = (select app.workspace_id()) and (select app.can('invitations.manage')));
+create policy app_change on invitations for update to taskpro_app            -- anybody here may cancel; one that stays open
+  using (workspace_id = (select app.workspace_id()) and (select app.can('invitations.manage')))   -- must be theirs to give
+  with check (workspace_id = (select app.workspace_id()) and (select app.can('invitations.manage'))
+              and (cancelled_at is not null or app.may_give(role, null)
+                                               and (project_id is null or app.may_give_in(project_id, project_role, null))));
 
 create policy app_read   on projects for select to taskpro_app
   using (id = any ((select app.projects_with('project.read', true))::uuid[]) or id = any ((select app.deleted_projects())::uuid[]));

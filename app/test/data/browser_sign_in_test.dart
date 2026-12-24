@@ -8,6 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskpro/data/services/browser_sign_in.dart';
 
 void main() {
+  test('no secret comes from numbers that can be guessed', () {
+    final code = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'));
+    expect(code.where((f) => RegExp(r'\bRandom\(').hasMatch(f.readAsStringSync())), isEmpty);
+  });
+
   group('with the browser in front', () {
     Future<SignInCode> start(String Function(String state) answer) => signInInFront(
       server: Uri.parse('https://tasks.example.com'),

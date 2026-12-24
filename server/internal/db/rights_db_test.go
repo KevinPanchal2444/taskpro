@@ -88,22 +88,24 @@ var (
 		"personnel": grants("workspace.read", "members.read", "members.manage", "invitations.manage"),
 		"auditor":   grants("workspace.read", "members.read", "audit.read"),
 		"rolemaker": grants("workspace.read", "members.read", "members.manage", "roles.manage", "labels.create"),
+		"newcomer":  grants("workspace.read"),
 	}
 	ownProjectRoles = map[string]permissions{
 		"requester": grants("project.read", "comments.write", "tasks.create"),
 		"people":    grants("project.read", "comments.write", "project.members"),
 		"editor":    grants("project.read", "tasks.edit"),
+		"settings":  grants("project.read", "tasks.edit", "project.manage"),
 	}
 	people = map[string]person{
 		"owner": {role: "owner"}, "owner2": {role: "owner"}, "admin": {role: "admin"}, "admin2": {role: "admin"},
 		"member": {role: "member"}, "member2": {role: "member"}, "guest": {role: "guest"}, "guest2": {role: "guest"},
 		"pman": {role: "member"}, "pcon": {role: "member"}, "pcom": {role: "member"}, "pview": {role: "member"}, "gman": {role: "guest"},
-		"personnel": {"member", "personnel"}, "auditor": {"member", "auditor"}, "rolemaker": {"member", "rolemaker"},
-		"xrequester": {role: "member"}, "xpeople": {role: "member"}, "xeditor": {role: "member"},
+		"personnel": {"member", "personnel"}, "auditor": {"member", "auditor"}, "rolemaker": {"member", "rolemaker"}, "newcomer": {"member", "newcomer"},
+		"xrequester": {role: "member"}, "xpeople": {role: "member"}, "xeditor": {role: "member"}, "xsettings": {role: "member"},
 	}
 	projects = map[string]project{
 		"open": {visibility: "workspace", defaultRole: "contributor", members: map[string]string{"pman": "manager", "guest": "contributor", "xrequester": "requester"}},
-		"look": {visibility: "workspace", defaultRole: "viewer", members: map[string]string{"guest": "viewer", "xpeople": "people", "pcon": "contributor"}},
+		"look": {visibility: "workspace", defaultRole: "viewer", members: map[string]string{"guest": "viewer", "xpeople": "people", "pcon": "contributor", "xsettings": "settings"}},
 		"priv": {visibility: "private", defaultRole: "contributor", members: map[string]string{"pman": "manager", "pcon": "contributor", "pcom": "commenter",
 			"pview": "viewer", "gman": "manager", "guest": "commenter", "xrequester": "requester", "xpeople": "people", "xeditor": "editor"}},
 		"arch": {visibility: "workspace", defaultRole: "contributor", archived: true, members: map[string]string{"pman": "manager", "guest": "contributor"}},
@@ -340,6 +342,7 @@ func askAboutProject(a asker, name string) {
 	}
 	see("read links", read("project.read"), "select 1 from task_links where from_project_id = '%s'", pid)
 	see("read a shared view", read("project.read") || isOwner, "select 1 from views where project_id = '%s'", pid)
+	see("read a private view", isOwner, "select 1 from views where project_id = '%s' and not shared", pid)
 	see("read the project", read("project.read") || restores, "select 1 from projects where id = '%s'", pid)
 	see("read a webhook", change("project.manage"), "select id from webhooks where project_id = '%s'", pid)
 	see("read a delivery", change("project.manage"), "select 1 from webhook_deliveries where webhook_id = '%s'", id("h"+name))
@@ -367,6 +370,7 @@ func askAboutProject(a asker, name string) {
 
 	do("rename", read("project.manage") || read("project.members") || read("project.delete") || restores, "update projects set name = 'q' where id = '%s'", pid)
 	do("change who sees it", read("project.members"), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
+	do("change what everybody may do", read("project.members"), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
 	do("delete the project", may["project.delete"], "update projects set deleted_at = now() where id = '%s'", pid)
 	do("change the key", false, "update projects set key = 'ZZ' where id = '%s'", pid)
 	if p.deleted {
@@ -443,6 +447,7 @@ func askAboutWorkspace(a asker) {
 	view := "insert into views (workspace_id, owner_id, name, layout, query) values ('%s', '%s', 'n', 'list', '{}')"
 	a.can("save a view", true, view, one, me)
 	a.can("save a view as another person", false, view, one, id("gone"))
+	a.sees("read a private view of the workspace", isOwner, "select 1 from views where project_id is null")
 	a.sees("read passwords", false, "select 1 from auth.users")
 	a.sees("read another person's inbox", isOwner, "select 1 from notifications")
 
@@ -495,12 +500,16 @@ func askAboutRoles(a asker) {
 				"insert into invitations (workspace_id, email, role, invited_by, expires_at) values ('%s', 'a@x.test', '%s', '%s', now())", one, name, me)
 		}
 	}
+	a.can("prolong the invitation of an admin", may["invitations.manage"] && handles("admin", workspaceRoles["admin"]), "update invitations set expires_at = now() where id = '%s'", id("invitation one"))
+	a.can("cancel the invitation of an admin", may["invitations.manage"], "update invitations set cancelled_at = now() where id = '%s'", id("invitation one"))
 	for _, target := range targets {
 		a.can("remove "+target, may["members.manage"] && handlesPerson(target),
 			"update workspace_members set removed_at = now() where workspace_id = '%s' and user_id = '%s'", one, id(target))
 	}
 	for _, name := range []string{"open", "priv"} {
 		e := inProject(a.who, name)
+		a.can("prolong the invitation of a manager to "+name, may["invitations.manage"] && e["project.members"] && projectRoles["manager"].within(e),
+			"update invitations set expires_at = now() where id = '%s'", id("invitation "+name))
 		for _, role := range slices.Sorted(maps.Keys(projectRoles)) {
 			a.can("invite a guest to "+name+" as "+role, may["invitations.manage"] && e["project.members"] && projectRoles[role].within(e),
 				`insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at)

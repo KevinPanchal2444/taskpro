@@ -22,6 +22,7 @@ insert into project_fields (workspace_id, project_id, field_id, position) select
 insert into task_links (workspace_id, from_project_id, from_task_id, to_project_id, to_task_id, kind, created_by)
   select workspace_id, id, t.id('t' || name), id, t.id('u' || name), 'blocks', by from t.p;
 insert into views (workspace_id, project_id, owner_id, name, layout, query, shared) select workspace_id, id, by, 'v', 'list', '{}', true from t.p;
+insert into views (workspace_id, project_id, owner_id, name, layout, query) select workspace_id, id, by, 'private', 'list', '{}' from t.p;
 insert into webhooks (id, workspace_id, project_id, url, secret_sealed, event_kinds, created_by) select t.id('h' || name), workspace_id, id, 'https://x.test', 'old', array['a'], by from t.p;
 insert into webhook_deliveries (workspace_id, webhook_id, event_seq, state) select workspace_id, t.id('h' || name), 1, 'failed' from t.p;
 insert into notifications (workspace_id, user_id, kind, project_id, task_id, dedupe_key) select workspace_id, by, 'assigned', id, t.id('t' || name), 'n' || name from t.p;
@@ -33,6 +34,9 @@ insert into events (workspace_id, seq, kind, audience, is_audit, person_id, acto
   union all select id, 52, 'access.changed', 'person', false, owner, owner, 'web' from t.w union all select id, 53, 'label.created', 'workspace', false, null, owner, 'web' from t.w;
 insert into invitations (id, workspace_id, email, role, invited_by, expires_at)
   select t.id('invitation ' || slug), id, 'new@x.test', case slug when 'one' then 'admin' else 'member' end, case slug when 'one' then t.id('admin2') else owner end, now() from t.w;
+insert into views (workspace_id, owner_id, name, layout, query) select id, owner, 'private', 'list', '{}' from t.w;
+insert into invitations (id, workspace_id, email, role, project_id, project_role, invited_by, expires_at)
+  select t.id('invitation ' || name), workspace_id, name || '@x.test', 'guest', id, 'manager', by, now() from t.p;
 insert into imports (id, workspace_id, source, state, created_by) select t.id('import ' || slug), id, 'csv', 'draft', owner from t.w;
 insert into import_items (import_id, workspace_id, kind, source_id) select t.id('import ' || slug), id, 'task', '1' from t.w;
 insert into exports (workspace_id, user_id, kind, state, expires_at) select id, owner, 'workspace', 'finished', now() from t.w;

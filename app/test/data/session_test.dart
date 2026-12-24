@@ -7,16 +7,24 @@ import 'package:taskpro/data/repositories/session.dart';
 
 class MemoryKeys implements KeyStore {
   final values = <String, String?>{};
+  void Function()? whileWriting;
   @override
   Future<String?> read(String key) async => values[key];
   @override
-  Future<void> write(String key, String? value) async => values[key] = value;
+  Future<void> write(String key, String? value) async {
+    final now = whileWriting;
+    whileWriting = null;
+    now?.call();
+    await Future<void>.delayed(value == null ? Duration.zero : const Duration(milliseconds: 5)); // the slower one must not win
+    values[key] = value;
+  }
 }
 
 /// Answers like the server: a refresh token works once, and a repeated one gets the same answer.
 class FakeServer implements HttpClientAdapter {
   int number = 0, renewals = 0, lostAnswers = 0, lifetime = 900;
   bool ended = false, broken = false;
+  Duration renewalTakes = Duration.zero;
 
   @override
   void close({bool force = false}) {}
@@ -36,6 +44,7 @@ class FakeServer implements HttpClientAdapter {
     final question = jsonDecode(options.data as String) as Map<String, dynamic>;
     if (question.containsKey('refresh_token')) {
       renewals++;
+      await Future<void>.delayed(renewalTakes);
       final old = question['refresh_token'];
       if (ended || (old != 'refresh$number' && old != 'refresh${number - 1}')) return answer(401, 'no');
       if (old == 'refresh$number') number++;
@@ -110,6 +119,38 @@ void main() {
     await expectLater(session.get<dynamic>('/me'), throwsA(isA<SignedOut>()));
     expect(keys.values['session'], isNull);
     await expectLater(session.get<dynamic>('/me'), throwsA(isA<SignedOut>()));
+  });
+
+  test('signing out while the server is asked holds', () async {
+    final session = await signedIn();
+    final renewal = expectLater(session.renew(), throwsA(isA<SignedOut>()));
+    await session.forget();
+    await renewal;
+    expect(keys.values['session'], isNull);
+    await expectLater(session.get<dynamic>('/me'), throwsA(isA<SignedOut>()));
+  });
+
+  test('signing out while the new token is saved holds', () async {
+    final session = await signedIn();
+    late Future<void> gone;
+    keys.whileWriting = () => gone = session.forget();
+    await expectLater(session.renew(), throwsA(isA<SignedOut>()));
+    await gone;
+    expect(keys.values['session'], isNull);
+    await expectLater(session.get<dynamic>('/me'), throwsA(isA<SignedOut>()));
+  });
+
+  test('a late refusal does not end the session of the next person', () async {
+    final session = await signedIn();
+    server.ended = true;
+    server.renewalTakes = const Duration(milliseconds: 50); // later than the next sign-in
+    final renewal = expectLater(session.renew(), throwsA(isA<SignedOut>()));
+    await session.forget();
+    await session.signIn((code: 'c', verifier: 'v', redirectUri: 'r'));
+    await renewal;
+    server.ended = false;
+    expect(keys.values['session'], 'refresh0');
+    expect((await session.get<dynamic>('/me')).statusCode, 200);
   });
 
   test('the next start goes on with the saved token', () async {
