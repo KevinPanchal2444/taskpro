@@ -30,7 +30,7 @@ update workspaces set deleted_at = now() where id = app.workspace_id();
 select last_seq from workspace_counters where workspace_id = app.workspace_id();
 
 -- The view shows guests only the people of their projects, and addresses only to those who may see them. Whoever has left
--- is in it too, because old tasks still name them.
+-- is in it too, without an address, because old tasks still name them.
 -- name: PeopleAfter :many
 select id, name, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
 where id > @after order by id limit @most;
@@ -42,6 +42,9 @@ where p.id > @after order by p.id limit @most;
 
 -- name: RoleOfMember :one
 select role, role_id from workspace_members where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;
+
+-- name: OpenInvitationsBy :one
+select app.open_invitations(@person)::uuid[];
 
 -- name: ChangeRole :execrows
 update workspace_members set role = @role, role_id = null where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;

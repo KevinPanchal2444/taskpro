@@ -37,7 +37,7 @@ func (s *Server) changes(ctx context.Context, tx *db.Tx, in *changesRequest) (*c
 		return nil, err
 	}
 	workspace := uuid.MustParse(answerOf(ctx).r.PathValue("workspace_id")) // workspaceEndpoint has checked it
-	if out.Body.Changes, err = feed.Since(ctx, tx, workspace, in.Since); err != nil {
+	if out.Body.Changes, err = feed.Since(ctx, tx, workspace, in.Since, maxBehind); err != nil {
 		return nil, err
 	}
 	behind := out.Body.Newest - in.Since

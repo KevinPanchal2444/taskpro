@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -348,11 +349,23 @@ func (a *Accounts) Profile(ctx context.Context, user uuid.UUID) (p Profile, err 
 	return p, err
 }
 
-const nameRule = "The name needs 1 to 100 characters, in one line"
+const longestName = 100
 
-func nameFits(name string) bool {
+// CheckName refuses a name of a person or a workspace that others could not read: with more than one line, with nothing
+// to see, or with signs that turn the text around it. Spaces around it are taken away before.
+func (i *Invalid) CheckName(name string, longest int) {
 	n := utf8.RuneCountInString(name)
-	return n > 0 && n <= 100 && !strings.ContainsFunc(name, unicode.IsControl)
+	forbidden := func(r rune) bool {
+		// Without the marks U+061C, U+200E and U+200F, which come along when a Hebrew or Arabic name is copied.
+		return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
+	}
+	// Marks and joiners belong to a letter or an emoji. The last two are letters and a symbol by their class, but empty.
+	visible := func(r rune) bool {
+		return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && r != '\u2800'
+	}
+	if n > longest || strings.ContainsFunc(name, forbidden) || !strings.ContainsFunc(name, visible) {
+		i.Refuse("name", "invalid", fmt.Sprintf("The name needs 1 to %d characters in one line, with something to see and no signs that change the direction of the text", longest))
+	}
 }
 
 // ProfileChange leaves unchanged what is nil.
@@ -362,9 +375,7 @@ func (a *Accounts) ChangeProfile(ctx context.Context, user uuid.UUID, change Pro
 	var faults Invalid
 	if change.Name != nil {
 		name := strings.TrimSpace(*change.Name)
-		if !nameFits(name) {
-			faults.Refuse("name", "invalid", nameRule)
-		}
+		faults.CheckName(name, longestName)
 		change.Name = &name
 	}
 	if change.Language != nil && !slices.Contains(languages, *change.Language) {

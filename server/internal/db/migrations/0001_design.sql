@@ -841,6 +841,16 @@ create function app.is_member(person uuid) returns boolean
                    where m.workspace_id = (select app.workspace_id()) and m.user_id = person and m.removed_at is null)
   $$;
 
+-- The invitations that end when this person leaves or gets another role, for the events about it. Whoever changes or
+-- leaves a membership need not have the right to see invitations.
+create function app.open_invitations(person uuid) returns uuid[]
+  language sql stable security definer set search_path = ''
+  as $$
+    select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
+    where i.workspace_id = (select app.workspace_id()) and i.invited_by = person and i.accepted_at is null and i.cancelled_at is null
+      and (person = (select app.user_id()) or (select app.can('members.manage')))
+  $$;
+
 -- People a guest may know: those who take part in the same projects.
 create function app.known_people() returns uuid[]
   language sql stable security definer set search_path = ''
@@ -928,16 +938,17 @@ create function app.leave_workspace() returns void
     where workspace_id = (select app.workspace_id()) and user_id = (select app.user_id())
   $$;
 
--- Whoever changes a membership: a workspace always keeps an owner, people who leave lose their project roles, and the
--- open invitations of somebody who leaves or gets another role end.
+-- Whoever changes a membership: a workspace always keeps an owner who can sign in, people who leave lose their project
+-- roles, and the open invitations of somebody who leaves or gets another role end.
 create function app.member_after_change() returns trigger
   language plpgsql security definer set search_path = ''
   as $$
   begin
     if old.role = 'owner' and old.removed_at is null and (new.role <> 'owner' or new.removed_at is not null) then
       perform 1 from public.workspaces w where w.id = new.workspace_id for update;   -- two owners cannot leave at once
-      if not exists (select 1 from public.workspace_members m
-                     where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null) then
+      if not exists (select 1 from public.workspace_members m join auth.users u on u.id = m.user_id
+                     where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null
+                       and u.deactivated_at is null and u.deleted_at is null) then
         raise exception 'a workspace needs an owner' using errcode = '23514';
       end if;
     end if;
@@ -1109,13 +1120,18 @@ create function app.task_before_write() returns trigger
 create trigger task_before_write before insert or update on tasks
   for each row execute function app.task_before_write();
 
--- The nightly job deletes for good what was deleted long enough ago, so nobody may choose that moment.
+-- The nightly job deletes for good what was deleted long enough ago, so nobody may choose that moment, and nobody may
+-- restore what it may have begun to delete. The clock is read after waiting for the job, not at the start.
 -- The name of the trigger puts it before the guards.
 create function app.deletion_time() returns trigger
   language plpgsql set search_path = ''
   as $$
   begin
-    if new.deleted_at is not null then new.deleted_at := coalesce(old.deleted_at, now()); end if;
+    if new.deleted_at is not null then
+      new.deleted_at := coalesce(old.deleted_at, now());
+    elsif tg_table_name <> 'files' and old.deleted_at < clock_timestamp() - interval '30 days' then
+      raise exception 'this was deleted more than 30 days ago and cannot be restored' using errcode = '42501';
+    end if;
     if tg_table_name = 'tasks' then
       new.deleted_by := case when new.deleted_at is null then null when old.deleted_at is null then app.user_id() else old.deleted_by end;
     end if;
@@ -1194,9 +1210,10 @@ create trigger guard_move before update on tasks for each row
   when (new.project_id is distinct from old.project_id) execute function app.guard_change('tasks.create');
 
 -- Names of people the reader may know. Guests see only people who take part in their projects, and no addresses.
+-- Whoever has left keeps a name here for old tasks, but their address is no longer the business of this workspace.
 create view people with (security_barrier = true) as
   select u.id, u.name, u.avatar_key, m.role, m.role_id, m.removed_at, u.deactivated_at,
-         case when (select app.can('members.read')) then u.email end as email
+         case when m.removed_at is null and (select app.can('members.read')) then u.email end as email
   from auth.users u
   join workspace_members m on m.user_id = u.id
   where m.workspace_id = (select app.workspace_id())

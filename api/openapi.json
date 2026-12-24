@@ -595,7 +595,7 @@
             "type": "boolean"
           },
           "email": {
-            "description": "null if the person who asks may not see addresses",
+            "description": "null if this person has left, or if the person who asks may not see addresses",
             "type": [
               "string",
               "null"

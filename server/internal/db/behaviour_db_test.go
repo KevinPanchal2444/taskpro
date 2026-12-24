@@ -31,6 +31,11 @@ func invite(who, project string) string {
 	return fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'member', %s, '%s', now());", one, place, id(who))
 }
 
+// binned makes something look as if it had been deleted some days ago, which the triggers let nobody do.
+func binned(table, id string, days int) string {
+	return fmt.Sprintf("alter table %[1]s disable trigger user; update %[1]s set deleted_at = now() - interval '%[3]d days' where id = '%[2]s'; alter table %[1]s enable trigger user;\n", table, id, days)
+}
+
 const stillOpen = "reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null"
 
 // What triggers and references do, beyond who may do what. Each case runs alone and is taken back.
@@ -73,6 +78,21 @@ func TestBehaviour(t *testing.T) {
 		{"nor one that others have", invite("personnel", "") + as("owner", one) + "update roles set permissions = array['workspace.read'] where id = '" + id("role auditor") + "';" + stillOpen, "1"},
 		{"the same with a role in a project", invite("xpeople", "priv") + as("owner", one) + "update roles set permissions = array['project.read', 'project.members'] where id = '" + id("role people") + "';" + stillOpen, "0"},
 		{"but only for that project", invite("xpeople", "open") + as("owner", one) + "update roles set permissions = array['project.read', 'project.members'] where id = '" + id("role people") + "';" + stillOpen, "1"},
+		{"an owner who cannot sign in does not count", "update auth.users set deactivated_at = now() where id = '" + id("owner2") + "';" + as("owner", one) + "select app.leave_workspace()", "fault: needs an owner"},
+		{"nor does one whose account was deleted", "update auth.users set deleted_at = now() where id = '" + id("owner2") + "';" + as("owner", one) + "select app.leave_workspace()", "fault: needs an owner"},
+		{"but can be removed", "update auth.users set deactivated_at = now() where id = '" + id("owner2") + "';" + as("owner", one) + remove("owner2") + "select 'gone'", "gone"},
+		{"whoever manages people learns which invitations of a person are open", invite("personnel", "") + as("admin", one) + "select cardinality(app.open_invitations('" + id("personnel") + "'))", "1"},
+		{"everybody learns it about themselves", invite("member", "") + as("member", one) + "select cardinality(app.open_invitations('" + id("member") + "'))", "1"},
+		{"others do not", invite("personnel", "") + as("member", one) + "select cardinality(app.open_invitations('" + id("personnel") + "'))", "0"},
+		{"nor people of another workspace", invite("personnel", "") + as("other", two) + "select cardinality(app.open_invitations('" + id("personnel") + "'))", "0"},
+		{"a task can be restored on day 29", binned("tasks", id("tpriv"), 29) + as("pcon", one) + "update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning 'back'", "back"},
+		{"but not on day 31", binned("tasks", id("tpriv"), 31) + as("pcon", one) + "update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning 'back'", "fault: more than 30 days ago"},
+		{"nor if the time runs out while the change waits", binned("tasks", id("tpriv"), 30) + "alter table tasks disable trigger user; update tasks set deleted_at = deleted_at + interval '0.2 seconds' where id = '" + id("tpriv") + "'; alter table tasks enable trigger user;" +
+			"do $$ begin perform pg_sleep(0.3); end $$;" + as("pcon", one) + "update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning 'back'", "fault: more than 30 days ago"},
+		{"a project can be restored on day 29", binned("projects", id("open"), 29) + as("owner", one) + "update projects set deleted_at = null where id = '" + id("open") + "' returning 'back'", "back"},
+		{"but a project not on day 31", binned("projects", id("open"), 31) + as("owner", one) + "update projects set deleted_at = null where id = '" + id("open") + "' returning 'back'", "fault: more than 30 days ago"},
+		{"a workspace can be restored on day 29", binned("workspaces", one, 29) + "set local role taskpro_auth; update workspaces set deleted_at = null where id = '" + one + "' returning 'back'", "back"},
+		{"but a workspace not on day 31", binned("workspaces", one, 31) + "set local role taskpro_auth; update workspaces set deleted_at = null where id = '" + one + "' returning 'back'", "fault: more than 30 days ago"},
 		{"nobody chooses when a task was deleted or by whom", as("pcon", one) + "update tasks set deleted_at = '2020-01-01', deleted_by = '" + id("owner") + "' where id = '" + id("tpriv") + "' returning deleted_at = now() and deleted_by = app.user_id()", "t"},
 		{"also not afterwards", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = '2020-01-01', deleted_by = null where id = '" + id("tpriv") + "' returning deleted_at = now() and deleted_by = app.user_id()", "t"},
 		{"a restored task was deleted by nobody", as("pcon", one) + "update tasks set deleted_at = now() where id = '" + id("tpriv") + "'; update tasks set deleted_at = null where id = '" + id("tpriv") + "' returning deleted_by is null", "t"},

@@ -106,7 +106,8 @@ func (a *answer) problem(err error, origin string) *problem {
 	}
 	fault, ok := errors.AsType[Fault](err)
 	if !ok {
-		if fault, ok = meaning(err); fault.Code == ValidationFailed {
+		fault, ok = meaning(err)
+		if state, _ := db.Refused(err); state != "" && fault.Code == ValidationFailed {
 			// Perhaps our own SQL is wrong and not the request.
 			a.log.Warn("the database refused a text", "request_id", a.id, "route", a.r.Pattern, "cause", cause(err), "origin", origin)
 		}

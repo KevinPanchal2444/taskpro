@@ -1,6 +1,10 @@
 -- What the nightly job removes. The moment always comes from the server, so that tests can set it. Each query takes at
 -- most 1,000 rows and answers how many it took, so that no lock is held for long.
 
+-- Two that clean at once would wait for each other's rows. Whoever does not get the lock leaves the work to the other.
+-- name: LockCleaning :one
+select pg_try_advisory_xact_lock(hashtextextended('clean_up', 0));
+
 -- An app is signed in for as long as it has a refresh token; its access token ends every few minutes.
 -- name: DeleteSessions :execrows
 delete from auth.sessions where id in (
@@ -59,10 +63,15 @@ update files set deleted_at = now() where id in (
   select f.id from files f where f.task_id is null and f.deleted_at is null and f.created_at < sqlc.arg(now)::pg_catalog.timestamptz - interval '24 hours'
   limit 1000 for update skip locked);
 
--- The lock keeps the project and its workspace from being restored in the middle.
+-- The locks leave out what is being restored at this moment. A living workspace is not locked, because its changes take
+-- their locks in another order.
 -- name: ProjectsToPurge :many
-select p.id from projects p join workspaces w on w.id = p.workspace_id
-where least(p.deleted_at, w.deleted_at) < sqlc.arg(now)::pg_catalog.timestamptz - interval '30 days' for share skip locked;
+with old as (
+  select w.id from workspaces w where w.deleted_at < sqlc.arg(now)::pg_catalog.timestamptz - interval '30 days' for share skip locked
+)
+select p.id from projects p
+where p.deleted_at < sqlc.arg(now)::pg_catalog.timestamptz - interval '30 days' or p.workspace_id in (select old.id from old)
+for share of p skip locked;
 
 -- Subtasks come before their parents, which would otherwise be missing to them.
 -- name: TasksToPurge :many

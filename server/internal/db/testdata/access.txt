@@ -19,6 +19,7 @@ function app.my_permissions(): taskpro_app, taskpro_worker, as the owner
 function app.my_workspaces(): taskpro_app, taskpro_worker, as the owner
 function app.next_event_number(target uuid, how_many integer): taskpro_app, taskpro_auth, taskpro_worker
 function app.notification_workspace(target uuid): taskpro_app, taskpro_worker, as the owner
+function app.open_invitations(person uuid): taskpro_app, taskpro_worker, as the owner
 function app.private_projects(): taskpro_app, taskpro_worker, as the owner
 function app.project_access(): taskpro_app, taskpro_worker, as the owner
 function app.project_member_after_change(): taskpro_app, taskpro_worker, as the owner

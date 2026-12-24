@@ -117,9 +117,7 @@ func (a *Accounts) SetUp(ctx context.Context, c Client, p FirstPerson, workspace
 // checkNew checks what a new account is made of and returns the password as it is stored.
 func (a *Accounts) checkNew(ctx context.Context, name, email, password string) (stored string, err error) {
 	var faults Invalid
-	if !nameFits(name) {
-		faults.Refuse("name", "invalid", nameRule)
-	}
+	faults.CheckName(name, longestName)
 	if !isAddress(email) {
 		faults.Refuse("email", "invalid", notAddress)
 	}

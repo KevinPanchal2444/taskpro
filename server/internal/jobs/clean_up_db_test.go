@@ -1,13 +1,20 @@
 package jobs
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
 // cleaned is the test world with a cleaner. text answers one value.
@@ -166,6 +173,109 @@ func TestWorkspaceIsPurged(t *testing.T) {
 		if n != others[table] && table != "public.webhook_deliveries" { // these are 30 days old too
 			t.Errorf("%s has %s rows of the other workspaces, before it were %s", table, n, others[table])
 		}
+	}
+}
+
+// binned makes something look as if it had been deleted some days ago, which the triggers let nobody do.
+func binned(table, id string, days int) string {
+	return fmt.Sprintf("alter table %[1]s disable trigger user; update %[1]s set deleted_at = now() - interval '%[3]d days' where id = '%[2]s'; alter table %[1]s enable trigger user", table, id, days)
+}
+
+// slowly makes every delete in a table last.
+func slowly(table, seconds string) string {
+	return fmt.Sprintf(`create function public.slowly() returns trigger language plpgsql as $$ begin perform pg_sleep(%s); return null; end $$;
+		grant execute on function public.slowly() to public;
+		create trigger slowly before delete on %s for each statement execute function public.slowly()`, seconds, table)
+}
+
+// Two servers at three o'clock, or a start shortly before.
+func TestTwoCleanersAtOnce(t *testing.T) {
+	c, exec, text, log := cleaned(t, "clean_twice")
+	exec(slowly("projects", "0.3"))
+	for round := range 3 {
+		exec(`insert into projects (workspace_id, key, name, created_by, deleted_at) select w.id, 'R' || n, 'Old', m.user_id, now() - interval '40 days'
+			from workspaces w join workspace_members m on m.workspace_id = w.id and m.user_id in ('` + dbtest.ID("owner") + `', '` + dbtest.ID("other") + `') and m.role = 'owner', generate_series(1, 9) n`)
+		exec(`insert into statuses (workspace_id, project_id, name, category, color, position) select workspace_id, id, 'x', 'todo', 'gray', 1 from projects where key ~ '^R[0-9]'`)
+		exec(`insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by) select p.workspace_id, p.id, n, y.id, s.id, 'x', 'V', p.created_by
+			from projects p join statuses s on s.project_id = p.id join task_types y on y.workspace_id = p.workspace_id and y.is_default, generate_series(1, 100) n where p.key ~ '^R[0-9]'`)
+		var both sync.WaitGroup
+		for i := range 2 {
+			both.Go(func() {
+				if err := c.clean(t.Context(), time.Now()); err != nil {
+					t.Errorf("round %d, cleaner %d: %v", round, i, err)
+				}
+			})
+		}
+		both.Wait()
+		if left := text("select count(*) from projects where key ~ '^R[0-9]'"); left != "0" {
+			t.Errorf("round %d: %s projects left", round, left)
+		}
+	}
+	if log.String() != "" {
+		t.Error(log)
+	}
+}
+
+// Somebody deletes or leaves a workspace while an old project in it is purged. Neither of the two fails.
+func TestWorkspaceChangesDuringAPurge(t *testing.T) {
+	owner := db.Who{User: uuid.MustParse(dbtest.ID("owner")), Workspace: uuid.MustParse(dbtest.One)}
+	by := workspaces.Actor{User: owner.User, Origin: feed.Origin{Workspace: owner.Workspace, Via: "web"}}
+	for name, do := range map[string]func(context.Context, *db.Tx) error{
+		"delete": func(ctx context.Context, tx *db.Tx) error { return workspaces.Delete(ctx, tx, by, "One") },
+		"leave":  func(ctx context.Context, tx *db.Tx) error { return workspaces.Leave(ctx, tx, by) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, exec, text, _ := cleaned(t, "clean_during_"+name)
+			exec(binned("projects", dbtest.ID("dele"), 31))
+			exec(slowly("tasks", "2"))
+			done := make(chan error, 1)
+			go func() { done <- c.clean(t.Context(), time.Now()) }()
+			for end := time.Now().Add(20 * time.Second); text("select count(*) from pg_stat_activity where datname = current_database() and wait_event = 'PgSleep'") == "0"; time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(end) {
+					t.Fatal("the purge never came to the tasks")
+				}
+			}
+			if err := c.database.Change(t.Context(), owner, func(tx *db.Tx) error { return do(t.Context(), tx) }); err != nil {
+				t.Errorf("the owner: %v", err)
+			}
+			if err := <-done; err != nil {
+				t.Errorf("the purge: %v", err)
+			}
+			if left := text("select count(*) from projects where id = '" + dbtest.ID("dele") + "'"); left != "0" {
+				t.Error("the project is still there")
+			}
+		})
+	}
+}
+
+// Somebody restores a project and a task in the last minute, and the purge comes before their commit.
+func TestPurgeLeavesWhatIsBeingRestored(t *testing.T) {
+	c, exec, text, log := cleaned(t, "clean_restoring")
+	c.limit = 5 * time.Second
+	project, task := dbtest.ID("dele"), dbtest.ID("topen")
+	exec(binned("projects", project, 29))
+	exec(binned("tasks", task, 29))
+	count := "select concat_ws(' ', (select count(*) from tasks where project_id = '" + project + "'), (select count(*) from tasks where id = '" + task + "'))"
+	before := text(count)
+	exec("begin; update projects set deleted_at = null where id = '" + project + "'; update tasks set deleted_at = null where id = '" + task + "'")
+	if err := c.clean(t.Context(), time.Now().AddDate(0, 0, 2)); err != nil {
+		t.Error(err)
+	}
+	exec("commit")
+	if after := text(count); after != before || log.String() != "" {
+		t.Errorf("tasks before %s, after %s %s", before, after, log)
+	}
+
+	exec(binned("workspaces", dbtest.One, 29))
+	count = "select concat_ws(' ', (select count(*) from projects where workspace_id = '" + dbtest.One + "'), (select count(*) from tasks where workspace_id = '" + dbtest.One + "'))"
+	before = text(count)
+	exec("begin; update workspaces set deleted_at = null where id = '" + dbtest.One + "'")
+	if err := c.clean(t.Context(), time.Now().AddDate(0, 0, 2)); err != nil {
+		t.Error(err)
+	}
+	exec("commit")
+	if after := text(count); after != before {
+		t.Errorf("projects and tasks of the workspace before %s, after %s", before, after)
 	}
 }
 

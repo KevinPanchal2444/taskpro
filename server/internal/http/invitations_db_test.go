@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -322,4 +323,88 @@ func TestTwoAcceptAtOnce(t *testing.T) {
 		}
 	}
 	t.Logf("%d were told that the invitation is gone", conflicts)
+}
+
+// The invitations of somebody who leaves or gets another role end, and each of them has its event in the same change.
+func TestInvitationsEndWithTheirPerson(t *testing.T) {
+	as, conn := world(t, "http_end_with")
+	if _, err := conn.Exec(t.Context(), "delete from invitations"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		by, method, path, person, body string
+		invites, end                   int
+	}{
+		{"owner", "PUT", "/owners/", "admin", "", 2, 0},
+		{"owner", "DELETE", "/owners/", "admin", "", 1, 3}, // with the two from before
+		{"owner", "PATCH", "/members/", "admin", `{"role":"member"}`, 2, 2},
+		{"owner", "DELETE", "/members/", "admin2", "", 1001, 1001}, // more numbers than the database gives at once
+		{"personnel", "POST", "/leave", "personnel", "", 2, 2},
+	} {
+		// The first one is too old already, but nobody has cancelled it.
+		if _, err := conn.Exec(t.Context(), `insert into invitations (workspace_id, email, role, invited_by, expires_at)
+			select $1, gen_random_uuid() || '@x.test', 'member', $2, now() + (n - 1.5) * interval '1 day' from generate_series(1, $3::int) n`, dbtest.One, dbtest.ID(c.person), c.invites); err != nil {
+			t.Fatal(err)
+		}
+		before := value[int64](t, conn, "select last_seq from workspace_counters where workspace_id = $1", dbtest.One)
+		path := c.path
+		if path != "/leave" {
+			path += dbtest.ID(c.person)
+		}
+		as(c.by).want(c.method, inside+dbtest.One+path, c.body, 204, "")
+		const ended = `select concat_ws(' ', count(*), count(distinct i.id), count(*) filter (where i.cancelled_at = e.created_at and i.invited_by = $3 and e.actor_id = $4))
+			from events e left join invitations i on i.id = e.subject_id where e.workspace_id = $1 and e.seq > $2 and e.kind = 'invitation.cancelled'`
+		if got, want := value[string](t, conn, ended, dbtest.One, before, dbtest.ID(c.person), dbtest.ID(c.by)), fmt.Sprint(c.end, " ", c.end, " ", c.end); got != want {
+			t.Errorf("%s %s%s: events, invitations, right ones: %s, want %s", c.method, c.path, c.person, got, want)
+		}
+		if open := value[int](t, conn, "select count(*) from invitations where invited_by = $1 and cancelled_at is null", dbtest.ID(c.person)); (open == 0) != (c.end > 0) {
+			t.Errorf("%s %s%s: %d are still open", c.method, c.path, c.person, open)
+		}
+	}
+}
+
+// An admin invites and becomes a member at the same moment. Both wait at the counter of the events, so that they overlap.
+func TestAdminBecomesMemberWhileInviting(t *testing.T) {
+	as, conn := world(t, "http_invite_demoted")
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invite := func() int {
+		return as("admin").send("POST", inside+dbtest.One+"/invitations", `{"emails":["friend@x.test"],"role":"admin"}`).Code
+	}
+	demote := func() int {
+		return as("owner").send("PATCH", inside+dbtest.One+"/members/"+dbtest.ID("admin"), `{"role":"member"}`).Code
+	}
+	for _, c := range []struct {
+		name  string
+		both  [2]func() int
+		codes [2]int
+	}{
+		{"the invitation comes first", [2]func() int{invite, demote}, [2]int{200, 204}},
+		{"the invitation comes second", [2]func() int{demote, invite}, [2]int{204, 403}},
+	} {
+		exec("update workspace_members set role = 'admin' where user_id = '" + dbtest.ID("admin") + "'")
+		exec("begin; select from workspace_counters where workspace_id = '" + dbtest.One + "' for update")
+		var all sync.WaitGroup
+		var codes [2]int
+		for i, do := range c.both {
+			all.Go(func() { codes[i] = do() })
+			for end := time.Now().Add(4 * time.Second); value[int](t, conn, "select count(*) from pg_locks where not granted") <= i; time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(end) {
+					t.Fatalf("%s: request %d does not wait", c.name, i+1)
+				}
+			}
+		}
+		exec("commit")
+		all.Wait()
+		if codes != c.codes {
+			t.Errorf("%s: answers %v, want %v", c.name, codes, c.codes)
+		}
+		if open := value[int](t, conn, "select count(*) from invitations where email = 'friend@x.test' and cancelled_at is null"); open != 0 {
+			t.Errorf("%s: it is still open", c.name)
+		}
+	}
 }

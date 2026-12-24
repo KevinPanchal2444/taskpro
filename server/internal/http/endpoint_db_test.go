@@ -24,6 +24,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -67,6 +68,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 	change(s, "PUT", "/trial", access.WorkspaceManage, rename(broken))
 	change(s, "POST", "/trial/busy", access.WorkspaceManage, rename(db.ErrBusy))
 	change(s, "POST", "/trial/away", access.WorkspaceManage, rename(db.ErrNotThere))
+	change(s, "POST", "/trial/typo", access.WorkspaceManage, rename(identity.Invalid{{Field: "name", Code: "invalid", Message: "Another one"}}))
 	read(s, "/trial", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*name, error) {
 		var out name
 		return &out, tx.QueryRow(ctx, "select name from workspaces where id = app.workspace_id()").Scan(&out.Body.Name)
@@ -106,6 +108,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		{"owner", "PATCH", at(dbtest.One), `{"name":"a\u0000b"}`, 422, "validation_failed"},
 		{"owner", "GET", at(dbtest.One) + "/write", "", 500, "internal"},
 		{"owner", "POST", at(dbtest.One) + "/json", `{"name":"a\u0000b"}`, 422, "validation_failed"},
+		{"owner", "POST", at(dbtest.One) + "/typo", `{"name":"Lost"}`, 422, `"field":"name"`},
 		{"owner", "GET", at(dbtest.One) + "/list", "", 200, `{"items":[]}`},
 		{"owner", "POST", at(dbtest.One) + "/silent", `{"name":"Lost"}`, 500, "internal"},
 		{"owner", "POST", at(dbtest.One) + "/unchanged", `{"name":"Lost"}`, 200, `{"name":"Lost"}`},
@@ -126,7 +129,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		t.Errorf("the log does not say which endpoint is broken, and why: %s", log)
 	}
 	if strings.Count(log.String(), "the database refused a text") != 2 {
-		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log: %s", log)
+		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log, and nothing else does under this name: %s", log)
 	}
 	made, err := json.Marshal(s.api.OpenAPI().Paths[inWorkspace+"/trial/list"])
 	if text := string(made); err != nil || !strings.Contains(text, `"security":[{"cookie":[]}]`) || !strings.Contains(text, `"name":"workspace_id"`) || !strings.Contains(text, `"format":"uuid"`) {

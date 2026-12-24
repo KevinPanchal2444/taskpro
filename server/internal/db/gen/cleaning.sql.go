@@ -208,7 +208,6 @@ func (q *Queries) DeleteSecurityEvents(ctx context.Context, now time.Time) (int6
 }
 
 const deleteSessions = `-- name: DeleteSessions :execrows
-
 delete from auth.sessions where id in (
   select s.id from auth.sessions s
   where least(s.ended_at, s.expires_at) < $1::pg_catalog.timestamptz - interval '30 days'
@@ -217,8 +216,6 @@ delete from auth.sessions where id in (
   limit 1000)
 `
 
-// What the nightly job removes. The moment always comes from the server, so that tests can set it. Each query takes at
-// most 1,000 rows and answers how many it took, so that no lock is held for long.
 // An app is signed in for as long as it has a refresh token; its access token ends every few minutes.
 func (q *Queries) DeleteSessions(ctx context.Context, now time.Time) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteSessions, now)
@@ -278,6 +275,21 @@ func (q *Queries) DetachFiles(ctx context.Context, tasks []uuid.UUID) error {
 	return err
 }
 
+const lockCleaning = `-- name: LockCleaning :one
+
+select pg_try_advisory_xact_lock(hashtextextended('clean_up', 0))
+`
+
+// What the nightly job removes. The moment always comes from the server, so that tests can set it. Each query takes at
+// most 1,000 rows and answers how many it took, so that no lock is held for long.
+// Two that clean at once would wait for each other's rows. Whoever does not get the lock leaves the work to the other.
+func (q *Queries) LockCleaning(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, lockCleaning)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
+}
+
 const markLooseUploads = `-- name: MarkLooseUploads :execrows
 update files set deleted_at = now() where id in (
   select f.id from files f where f.task_id is null and f.deleted_at is null and f.created_at < $1::pg_catalog.timestamptz - interval '24 hours'
@@ -294,11 +306,16 @@ func (q *Queries) MarkLooseUploads(ctx context.Context, now time.Time) (int64, e
 }
 
 const projectsToPurge = `-- name: ProjectsToPurge :many
-select p.id from projects p join workspaces w on w.id = p.workspace_id
-where least(p.deleted_at, w.deleted_at) < $1::pg_catalog.timestamptz - interval '30 days' for share skip locked
+with old as (
+  select w.id from workspaces w where w.deleted_at < $1::pg_catalog.timestamptz - interval '30 days' for share skip locked
+)
+select p.id from projects p
+where p.deleted_at < $1::pg_catalog.timestamptz - interval '30 days' or p.workspace_id in (select old.id from old)
+for share of p skip locked
 `
 
-// The lock keeps the project and its workspace from being restored in the middle.
+// The locks leave out what is being restored at this moment. A living workspace is not locked, because its changes take
+// their locks in another order.
 func (q *Queries) ProjectsToPurge(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, projectsToPurge, now)
 	if err != nil {

@@ -456,12 +456,19 @@ func TestLogOfPostgresHasNoPassword(t *testing.T) {
 	if err := db.SetPasswords(t.Context(), withRole(t, admin, "taskpro_owner", "test"), secretKey); err != nil {
 		t.Fatal(err)
 	}
-	log, err := exec.Command("docker", "logs", container(t, admin)).CombinedOutput()
-	if err != nil {
-		t.Fatal(err)
+	var log string
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(log, "alter role taskpro_worker password 'SCRAM-SHA-256$"); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) { // Docker shows it a moment later
+			t.Fatal("the log has no statement of SetPasswords")
+		}
+		out, err := exec.Command("docker", "logs", container(t, admin)).CombinedOutput()
+		if err != nil {
+			t.Fatal(err)
+		}
+		log = string(out)
 	}
-	if !strings.Contains(string(log), "alter role taskpro_worker password 'SCRAM-SHA-256$") || strings.Contains(string(log), workerPassword(t, secretKey)) {
-		t.Error("the log has no statement of SetPasswords, or a password in it")
+	if strings.Contains(log, workerPassword(t, secretKey)) {
+		t.Error("the log has a password in it")
 	}
 }
 

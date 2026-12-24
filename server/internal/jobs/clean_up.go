@@ -69,14 +69,19 @@ var lines = []struct {
 	{"workspaces", purgeWorkspaces},
 }
 
-// clean goes through all lines, even if one fails.
+// clean goes through all lines, even if one fails. It ends as soon as another one is cleaning, which then does the rest.
 func (c *cleaner) clean(ctx context.Context, now time.Time) error {
 	limited, cancel := context.WithTimeout(ctx, c.limit)
 	defer cancel()
 	var faults []string
+all:
 	for _, line := range lines {
 		for n := int64(1); n > 0; {
+			var alone bool
 			err := c.database.Work(limited, func(tx *db.Tx) (err error) {
+				if alone, err = tx.LockCleaning(limited); err != nil || !alone {
+					return err
+				}
 				n, err = line.batch(tx, limited, now)
 				return err
 			})
@@ -89,6 +94,8 @@ func (c *cleaner) clean(ctx context.Context, now time.Time) error {
 			case err != nil:
 				faults = append(faults, line.what+": "+cause(err))
 				n = 0
+			case !alone:
+				break all
 			}
 		}
 	}

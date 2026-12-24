@@ -145,7 +145,7 @@ func TestOwnProfile(t *testing.T) {
 		{`{"timezone":"Asia/Kolkata"}`, 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`},
 		{`{}`, 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`},
 		{`{"name":null}`, 422, `{"field":"name","code":"required"`},
-		{`{"name":"","timezone":"Mars"}`, 422, `{"field":"name","code":"invalid","message":"The name needs 1 to 100 characters, in one line"},{"field":"timezone","code":"unknown"`},
+		{`{"name":"","timezone":"Mars"}`, 422, `{"field":"name","code":"invalid","message":"The name needs 1 to 100 characters in one line, with something to see and no signs that change the direction of the text"},{"field":"timezone","code":"unknown"`},
 		{`{"locale":"xx"}`, 422, `{"field":"locale","code":"unknown"`},
 		{`{"name":7}`, 422, `{"field":"name"`},
 		{`{"email":"other@example.com"}`, 422, `{"field":"email","code":"unknown"`},

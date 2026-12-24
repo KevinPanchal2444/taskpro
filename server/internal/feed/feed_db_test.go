@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -164,7 +166,7 @@ func since(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID, last int64
 		return Changes{}, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	return Since(ctx, tx, space, last)
+	return Since(ctx, tx, space, last, math.MaxInt64)
 }
 
 // follow lets 16 writers change tasks while three readers fetch without a break, and answers what they missed.
@@ -312,6 +314,53 @@ func markOf(data json.RawMessage) int64 {
 		panic(err)
 	}
 	return d.Mark
+}
+
+// explained lets PostgreSQL say how it ran a query, instead of answering it.
+type explained struct {
+	gen.DBTX
+	plan string
+}
+
+func (e *explained) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	rows, err := e.DBTX.Query(ctx, "explain (analyze, costs off, timing off) "+sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	e.plan = strings.Join(lines, "\n")
+	return nil, errors.Join(err, errPlan)
+}
+
+var errPlan = errors.New("only the plan")
+
+// Whoever is too far behind loads everything again, so the events are not even looked at.
+func TestTooFarBehind(t *testing.T) {
+	t.Parallel()
+	url := dbtest.New(t, "feed_behind", db.Migrations())
+	fill(t, url)
+	if _, err := dbtest.Connect(t, url).Exec(t.Context(), `with c as (update workspace_counters set last_seq = 2001)
+		insert into events (workspace_id, seq, kind, audience, project_id, via) select id, n, 'task.updated', 'project', '`+hidden.String()+`', 'web' from workspaces, generate_series(1, 2001) n`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := begin(t.Context(), appPool(t, url), guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }() // otherwise closing the pool waits for ever after a fault
+	for last, reads := range map[int64]bool{0: false, 1: true} {
+		e := &explained{DBTX: tx}
+		if _, err := Since(t.Context(), e, space, last, 2000); !errors.Is(err, errPlan) {
+			t.Fatal(err)
+		}
+		events := regexp.MustCompile(`(?m)Scan.* on events.*$`).FindString(e.plan)
+		if events == "" || strings.Contains(events, "never executed") == reads {
+			t.Errorf("after number %d of 2001: the events are read: want %t\n%s", last, reads, e.plan)
+		}
+	}
+	if changes, err := Since(t.Context(), tx, space, 0, 2000); err != nil || changes.Newest != 2001 {
+		t.Errorf("the newest number must come in any case: %+v %v", changes, err)
+	}
 }
 
 // Several events of one change keep their order, and a long way back comes in parts.

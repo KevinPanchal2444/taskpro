@@ -162,7 +162,11 @@ CREATE FUNCTION app.deletion_time() RETURNS trigger
     SET search_path TO ''
     AS $$
   begin
-    if new.deleted_at is not null then new.deleted_at := coalesce(old.deleted_at, now()); end if;
+    if new.deleted_at is not null then
+      new.deleted_at := coalesce(old.deleted_at, now());
+    elsif tg_table_name <> 'files' and old.deleted_at < clock_timestamp() - interval '30 days' then
+      raise exception 'this was deleted more than 30 days ago and cannot be restored' using errcode = '42501';
+    end if;
     if tg_table_name = 'tasks' then
       new.deleted_by := case when new.deleted_at is null then null when old.deleted_at is null then app.user_id() else old.deleted_by end;
     end if;
@@ -392,8 +396,9 @@ CREATE FUNCTION app.member_after_change() RETURNS trigger
   begin
     if old.role = 'owner' and old.removed_at is null and (new.role <> 'owner' or new.removed_at is not null) then
       perform 1 from public.workspaces w where w.id = new.workspace_id for update;   -- two owners cannot leave at once
-      if not exists (select 1 from public.workspace_members m
-                     where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null) then
+      if not exists (select 1 from public.workspace_members m join auth.users u on u.id = m.user_id
+                     where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null
+                       and u.deactivated_at is null and u.deleted_at is null) then
         raise exception 'a workspace needs an owner' using errcode = '23514';
       end if;
     end if;
@@ -478,6 +483,22 @@ CREATE FUNCTION app.notification_workspace(target uuid) RETURNS uuid
 
 
 ALTER FUNCTION app.notification_workspace(target uuid) OWNER TO taskpro_owner;
+
+--
+-- Name: open_invitations(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.open_invitations(person uuid) RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
+    where i.workspace_id = (select app.workspace_id()) and i.invited_by = person and i.accepted_at is null and i.cancelled_at is null
+      and (person = (select app.user_id()) or (select app.can('members.manage')))
+  $$;
+
+
+ALTER FUNCTION app.open_invitations(person uuid) OWNER TO taskpro_owner;
 
 --
 -- Name: private_projects(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -1376,7 +1397,7 @@ CREATE VIEW public.people WITH (security_barrier='true') AS
     m.removed_at,
     u.deactivated_at,
         CASE
-            WHEN ( SELECT app.can('members.read'::text) AS can) THEN u.email
+            WHEN ((m.removed_at IS NULL) AND ( SELECT app.can('members.read'::text) AS can)) THEN u.email
             ELSE NULL::text
         END AS email
    FROM (auth.users u
@@ -4758,6 +4779,15 @@ GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO ta
 REVOKE ALL ON FUNCTION app.notification_workspace(target uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.notification_workspace(target uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.notification_workspace(target uuid) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION open_invitations(person uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.open_invitations(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.open_invitations(person uuid) TO taskpro_app;
+GRANT ALL ON FUNCTION app.open_invitations(person uuid) TO taskpro_worker;
 
 
 --

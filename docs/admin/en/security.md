@@ -9,8 +9,8 @@ The server checks everything itself, whatever the page in the browser has checke
 | Input | Rule |
 |---|---|
 | Mail address | One address such as `ann@example.com`, at most 254 bytes. It is stored in small letters |
-| Name of a person | 1 to 100 characters in one line |
-| Name of a workspace | 1 to 80 characters in one line |
+| Name of a person | 1 to 100 characters in one line. At least one can be seen, and none changes the direction of the text |
+| Name of a workspace | 1 to 80 characters in one line, with the same two rules |
 | Address part of a workspace | 2 to 40 characters: small letters, digits, and single hyphens between them. Words that are pages of their own, such as `new` or `settings`, are refused |
 | Password | At least 15 characters of any kind. Refused: common passwords, simple sequences, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
 | Time zone, language | One that the server knows |

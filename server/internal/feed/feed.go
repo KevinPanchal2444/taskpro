@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,8 @@ import (
 
 // MaxEvents is the most that one answer contains.
 const MaxEvents = 500
+
+const maxNumbers = 1000 // that the database gives at once
 
 // ErrUnchanged is for a change that finds everything as it should become. It is taken back, needs no event, and is a success.
 var ErrUnchanged = errors.New("nothing to change")
@@ -70,7 +73,7 @@ type Changes struct {
 }
 
 // Add numbers events and writes them, in the name of app.user_id(). It belongs at the end of a transaction,
-// because from here to the commit every other change of the workspace waits. A request can add at most 1,000 at a time.
+// because from here to the commit every other change of the workspace waits.
 func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 	rows := make([]row, len(events))
 	for i, event := range events {
@@ -80,11 +83,14 @@ func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 			rows[i].IP = &from.IP
 		}
 	}
-	seq, err := add(ctx, tx, from.Workspace, rows...)
-	if err == nil {
+	for some := range slices.Chunk(rows, maxNumbers) {
+		seq, err := add(ctx, tx, from.Workspace, some...)
+		if err != nil {
+			return err
+		}
 		tx.NewestEvent = seq
 	}
-	return err
+	return nil
 }
 
 // add answers the number of the last event.
@@ -105,16 +111,17 @@ func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (
 }
 
 // Since answers the events after a number, as far as the person of the transaction may see them. If the workspace does
-// not exist or the person is not in it, the error is pgx.ErrNoRows.
-func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since int64) (Changes, error) {
+// not exist or the person is not in it, the error is pgx.ErrNoRows. If more than maxBehind events are missing, none is read
+// and the answer has only the newest number: whoever calls must notice that and say that everything must be loaded again.
+func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since, maxBehind int64) (Changes, error) {
 	// One statement, so that the newest number and the events describe the same moment. With two, a change between
 	// them would be skipped for ever.
 	rows, err := tx.Query(ctx, `-- name: EventsSince
 		select c.last_seq, e.seq, e.kind, e.created_at, e.actor_id, e.via, e.project_id, e.task_id, e.person_id, e.subject_id, e.subject_version, e.data
 		from workspace_counters c left join lateral (
-			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, data from events where workspace_id = c.workspace_id and seq > $2 order by seq limit $3
+			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, data from events where workspace_id = c.workspace_id and seq > $2 and c.last_seq - $2 <= $4 order by seq limit $3
 		) e on true
-		where c.workspace_id = $1 order by e.seq`, workspace, since, MaxEvents)
+		where c.workspace_id = $1 order by e.seq`, workspace, since, MaxEvents, maxBehind)
 	if err != nil {
 		return Changes{}, err
 	}

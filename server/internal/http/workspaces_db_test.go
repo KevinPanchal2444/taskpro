@@ -146,7 +146,8 @@ func TestSettingsOfAWorkspace(t *testing.T) {
 		{`{"name":"Uno"}`, 200, `"seq":101}`}, // nothing changed, so nothing is told
 		{`{"slug":"two"}`, 409, `"already_exists","errors":[{"field":"slug","code":"taken"`},
 		{`{"slug":"new"}`, 422, `{"field":"slug","code":"reserved"`},
-		{`{"name":"","slug":"a--b"}`, 422, `[{"field":"name","code":"invalid","message":"The name needs 1 to 80 characters, in one line"},{"field":"slug","code":"invalid"`},
+		{`{"name":"","slug":"a--b"}`, 422, `[{"field":"name","code":"invalid","message":"The name needs 1 to 80 characters in one line, with something to see and no signs that change the direction of the text"},{"field":"slug","code":"invalid"`},
+		{`{"name":"\u200b"}`, 422, `{"field":"name","code":"invalid"`},
 		{`{"slug":"a"}`, 422, `"slug"`},
 		{`{"slug":"Uno"}`, 422, `"slug"`},
 		{`{"slug":"` + strings.Repeat("a", 41) + `"}`, 422, `"slug"`},
@@ -225,6 +226,7 @@ func TestMembers(t *testing.T) {
 	wantEvents(t, conn, slices.Concat(
 		told("admin", "member", "admin", "member"), told("personnel", "member", "guest", "member2"),
 		told("owner", "admin", "owner", "admin2"), told("admin2", "owner", "admin", "admin2"), []string{
+			`admin2 invitation.cancelled admins audit 192.0.2.7 web`, // the one of the test world
 			`admin member.removed members audit 192.0.2.7 both web {"left": false}`,
 			`pman member.removed members audit 192.0.2.7 pman web {"left": true}`,
 			`admin member.removed members audit 192.0.2.7 admin web {"left": true}`,
@@ -268,7 +270,7 @@ func TestLists(t *testing.T) {
 		t.Errorf("%d members on %d pages: %v", len(members), pages, members)
 	}
 	people, _ := list("member", "people")
-	if len(people) != len(members)+1 || people["gone"].Active || !people["owner"].Active || people["owner"].Email == nil {
+	if len(people) != len(members)+1 || people["gone"].Active || people["gone"].Email != nil || !people["owner"].Active || people["owner"].Email == nil {
 		t.Errorf("%d people: %v", len(people), people)
 	}
 	// A guest in no project, and one who meets others in projects.

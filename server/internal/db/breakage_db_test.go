@@ -45,7 +45,7 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"any open invitation may be prolonged", "cancelled_at is not null or app.may_give(role, null)", "true or app.may_give(role, null)"},
 		{"private views open to the project", "or (shared and case", "or (true and case"},
 		{"anybody changes what everybody may do", "new.visibility is distinct from old.visibility or new.default_role is distinct from old.default_role", "new.visibility is distinct from old.visibility"},
-		{"addresses for everybody but guests", "case when (select app.can('members.read')) then u.email", "case when (select app.is_full_member()) then u.email"},
+		{"addresses for everybody but guests", "and (select app.can('members.read')) then u.email", "and (select app.is_full_member()) then u.email"},
 		{"tasks in the name of others", "with check (created_by = (select app.user_id()) and project_id", "with check (project_id"},
 		{"somebody who left is put back", "using (removed_at is null and workspace_id", "using (workspace_id"},
 		{"anybody saves views", " and (select app.can('views.own')))\n  with check", ")\n  with check"},

@@ -175,6 +175,17 @@ func (q *Queries) NewestNumber(ctx context.Context) (int64, error) {
 	return last_seq, err
 }
 
+const openInvitationsBy = `-- name: OpenInvitationsBy :one
+select app.open_invitations($1)::uuid[]
+`
+
+func (q *Queries) OpenInvitationsBy(ctx context.Context, person uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, openInvitationsBy, person)
+	var column_1 []uuid.UUID
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const peopleAfter = `-- name: PeopleAfter :many
 select id, name, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
 where id > $1 order by id limit $2
@@ -193,7 +204,7 @@ type PeopleAfterRow struct {
 }
 
 // The view shows guests only the people of their projects, and addresses only to those who may see them. Whoever has left
-// is in it too, because old tasks still name them.
+// is in it too, without an address, because old tasks still name them.
 func (q *Queries) PeopleAfter(ctx context.Context, arg PeopleAfterParams) ([]PeopleAfterRow, error) {
 	rows, err := q.db.Query(ctx, peopleAfter, arg.After, arg.Most)
 	if err != nil {

@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -74,9 +72,7 @@ func (c *Change) check() error {
 	var faults identity.Invalid
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
-		if n := utf8.RuneCountInString(name); n == 0 || n > 80 || strings.ContainsFunc(name, unicode.IsControl) {
-			faults.Refuse("name", "invalid", "The name needs 1 to 80 characters, in one line")
-		}
+		faults.CheckName(name, 80)
 		c.Name = &name
 	}
 	if c.Slug != nil {
@@ -202,11 +198,27 @@ func member(ctx context.Context, tx *db.Tx, p access.Permission, person uuid.UUI
 	return was, err
 }
 
-func changeRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, was, becomes string) error {
+// withEnded adds the events for the open invitations of a person. The database cancels them together with the change that
+// follows, and the lock lets no other invitation come between.
+func withEnded(ctx context.Context, tx *db.Tx, person uuid.UUID, events ...feed.Kind) ([]feed.Kind, error) {
+	ids, err := tx.OpenInvitationsBy(ctx, person)
+	for _, id := range ids {
+		events = append(events, feed.InvitationCancelled{Invitation: id})
+	}
+	return events, err
+}
+
+func changeRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, was, becomes string) (err error) {
+	events := []feed.Kind{feed.MemberRoleChanged{Person: person, Old: was, New: becomes}, feed.AccessChanged{Person: person}}
+	if becomes != "owner" { // an owner may give everything, so their invitations stay
+		if events, err = withEnded(ctx, tx, person, events...); err != nil {
+			return err
+		}
+	}
 	if err := done(tx.ChangeRole(ctx, gen.ChangeRoleParams{UserID: person, Role: becomes})); err != nil {
 		return err
 	}
-	return feed.Add(ctx, tx, by.Origin, feed.MemberRoleChanged{Person: person, Old: was, New: becomes}, feed.AccessChanged{Person: person})
+	return feed.Add(ctx, tx, by.Origin, events...)
 }
 
 // Remove takes somebody out of the workspace.
@@ -217,10 +229,14 @@ func Remove(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID) error {
 	if _, err := member(ctx, tx, access.MembersManage, person); err != nil {
 		return err
 	}
+	events, err := withEnded(ctx, tx, person, feed.MemberRemoved{Person: person})
+	if err != nil {
+		return err
+	}
 	if err := done(tx.RemoveMember(ctx, person)); err != nil {
 		return err
 	}
-	return feed.Add(ctx, tx, by.Origin, feed.MemberRemoved{Person: person})
+	return feed.Add(ctx, tx, by.Origin, events...)
 }
 
 // Leave takes the person themselves out of the workspace.
@@ -228,8 +244,12 @@ func Leave(ctx context.Context, tx *db.Tx, by Actor) error {
 	if err := lock(ctx, tx, access.WorkspaceRead); err != nil {
 		return err
 	}
-	// The event comes first, because afterwards the database takes nothing more from this person.
-	if err := feed.Add(ctx, tx, by.Origin, feed.MemberRemoved{Person: by.User, Left: true}); err != nil {
+	events, err := withEnded(ctx, tx, by.User, feed.MemberRemoved{Person: by.User, Left: true})
+	if err != nil {
+		return err
+	}
+	// The events come first, because afterwards the database takes nothing more from this person.
+	if err := feed.Add(ctx, tx, by.Origin, events...); err != nil {
 		return err
 	}
 	return done(1, tx.LeaveWorkspace(ctx))

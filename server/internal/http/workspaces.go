@@ -189,7 +189,7 @@ type personList struct {
 type personItem struct {
 	ID     uuid.UUID `json:"id"`
 	Name   string    `json:"name"`
-	Email  *string   `json:"email" doc:"null if the person who asks may not see addresses"`
+	Email  *string   `json:"email" doc:"null if this person has left, or if the person who asks may not see addresses"`
 	Active bool      `json:"active" doc:"False: this person has left, but old tasks still name them"`
 }
 

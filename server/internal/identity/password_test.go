@@ -120,3 +120,18 @@ func TestQueue(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckName(t *testing.T) {
+	for name, fits := range map[string]bool{
+		"A": true, "Änn B.": true, "李": true, "123": true, "?": true, strings.Repeat("ä", 10): true,
+		"👩\u200d💻": true, "❤\ufe0f": true, "e\u0301": true, "می\u200cخواهم": true, "שלום": true, "A\u200bB": true,
+		"": false, strings.Repeat("ä", 11): false, "a\nb": false, "a\x00b": false, "a\u0085b": false, "a\u2028b": false, "a\u2029b": false,
+		" ": false, "\u00a0": false, "\u200b": false, "\u2060\u2060": false, "\u200d": false, "\ufe0f": false, "\u0301": false, "\u3164": false, "\u2800": false, "\U000e0041": false,
+		"\u202egnitset": false, "a\u2066b": false, "\u200fשלום": true, "\u200f": false,
+	} {
+		var faults Invalid
+		if faults.CheckName(name, 10); (faults == nil) != fits {
+			t.Errorf("%+q: %v, want %t", name, faults, fits)
+		}
+	}
+}

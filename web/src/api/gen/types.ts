@@ -147,7 +147,7 @@ export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
 export type PersonItem = {
   /** False: this person has left, but old tasks still name them */
   active: boolean
-  /** null if the person who asks may not see addresses */
+  /** null if this person has left, or if the person who asks may not see addresses */
   email: string | null
   id: string
   name: string
