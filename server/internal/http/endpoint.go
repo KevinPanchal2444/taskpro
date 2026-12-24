@@ -36,6 +36,7 @@ type Parts struct {
 	Proxies  []netip.Prefix
 	Version  string
 	Accounts *identity.Accounts
+	Mails    bool // there is a mail server
 	// Session finds the session of a cookie. The error is identity.ErrRefused if there is none that is alive. New takes
 	// the one of Accounts if it is nil.
 	Session func(ctx context.Context, token string) (Session, error)

@@ -321,19 +321,28 @@ type example struct {
 // The second part of the permission matrix: every endpoint of a workspace, as every person. A new endpoint needs a line here.
 func TestEveryEndpointAsEveryPerson(t *testing.T) {
 	examples := map[string]example{
-		"GET ":                      {status: 200},
-		"PATCH ":                    {body: `{}`, status: 200},
-		"DELETE ":                   {body: `{"name":"Wrong"}`, status: 422},
-		"POST /leave":               {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'"},
-		"GET /changes":              {path: "/changes?since=100", status: 200},
-		"GET /people":               {path: "/people", status: 200},
-		"GET /members":              {path: "/members", status: 200},
-		"PATCH /members/{user_id}":  {path: "/members/" + dbtest.ID("guest2"), body: `{"role":"guest"}`, status: 204},
-		"DELETE /members/{user_id}": {path: "/members/" + dbtest.ID("guest2"), status: 204, undo: "update workspace_members set removed_at = null where user_id = '" + dbtest.ID("guest2") + "'"},
-		"PUT /owners/{user_id}":     {path: "/owners/" + dbtest.ID("owner2"), status: 204},
-		"DELETE /owners/{user_id}":  {path: "/owners/" + dbtest.ID("owner2"), status: 204, undo: "update workspace_members set role = 'owner' where user_id = '" + dbtest.ID("owner2") + "'"},
+		"GET ":                          {status: 200},
+		"PATCH ":                        {body: `{}`, status: 200},
+		"DELETE ":                       {body: `{"name":"Wrong"}`, status: 422},
+		"POST /leave":                   {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'"},
+		"GET /changes":                  {path: "/changes?since=100", status: 200},
+		"GET /people":                   {path: "/people", status: 200},
+		"GET /members":                  {path: "/members", status: 200},
+		"PATCH /members/{user_id}":      {path: "/members/" + dbtest.ID("guest2"), body: `{"role":"guest"}`, status: 204},
+		"DELETE /members/{user_id}":     {path: "/members/" + dbtest.ID("guest2"), status: 204, undo: "update workspace_members set removed_at = null where user_id = '" + dbtest.ID("guest2") + "'"},
+		"PUT /owners/{user_id}":         {path: "/owners/" + dbtest.ID("owner2"), status: 204},
+		"DELETE /owners/{user_id}":      {path: "/owners/" + dbtest.ID("owner2"), status: 204, undo: "update workspace_members set role = 'owner' where user_id = '" + dbtest.ID("owner2") + "'"},
+		"GET /invitations":              {path: "/invitations", status: 200},
+		"POST /invitations":             {path: "/invitations", body: `{"emails":["x"],"role":"member"}`, status: 200},
+		"POST /invitations/{id}/resend": {path: "/invitations/" + dbtest.ID("matrix") + "/resend", status: 200},
+		"DELETE /invitations/{id}":      {path: "/invitations/" + dbtest.ID("matrix"), status: 204, undo: "update invitations set cancelled_at = null where id = '" + dbtest.ID("matrix") + "'"},
 	}
 	as, conn := world(t, "http_matrix")
+	// By somebody who has left, because the invitations of all others end while the endpoints are tried.
+	if _, err := conn.Exec(t.Context(), "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'matrix@x.test', 'member', $3, now())",
+		dbtest.ID("matrix"), dbtest.One, dbtest.ID("gone")); err != nil {
+		t.Fatal(err)
+	}
 	everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
 	asked := 0
 	for pattern := range as("owner").s.endpoints {

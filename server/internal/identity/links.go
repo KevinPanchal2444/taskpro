@@ -264,3 +264,9 @@ func isAddress(email string) bool {
 func normal(email string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(email)), "\x00", "")
 }
+
+// Address returns a mail address as it is stored, and whether it is one.
+func Address(typed string) (email string, ok bool) {
+	email = normal(typed)
+	return email, isAddress(email)
+}

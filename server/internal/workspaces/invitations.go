@@ -1,0 +1,128 @@
+package workspaces
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+)
+
+// Invited is what became of one address.
+type Invited struct {
+	Address   string // as it was typed
+	Result    string // sent, invalid, member or invited; the others are set only for sent
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+// Invite invites those of the addresses that are right and new. Without a mail server nothing is sent, and the caller
+// shows the links. An address that stands there twice is invited once. With feed.ErrUnchanged comes the answer too.
+func Invite(ctx context.Context, tx *db.Tx, by Actor, addresses []string, role string, mails bool) ([]Invited, error) {
+	if err := lock(ctx, tx, access.InvitationsManage); err != nil {
+		return nil, err
+	}
+	emails := make([]string, len(addresses)) // empty: not an address
+	for i, typed := range addresses {
+		if email, ok := identity.Address(typed); ok {
+			emails[i] = email
+		}
+	}
+	old, err := tx.CancelOldInvitations(ctx, emails)
+	if err != nil {
+		return nil, err
+	}
+	var events []feed.Kind
+	for _, id := range old {
+		events = append(events, feed.InvitationCancelled{Invitation: id})
+	}
+	rows, err := tx.TakenAddresses(ctx, emails)
+	if err != nil {
+		return nil, err
+	}
+	taken := map[string]string{"": "invalid"}
+	for _, r := range rows {
+		taken[r.Email] = r.Why
+	}
+	all := make([]Invited, len(addresses))
+	for i, email := range emails {
+		all[i] = Invited{Address: addresses[i], Result: taken[email]}
+		if all[i].Result != "" {
+			continue
+		}
+		row, err := tx.AddInvitation(ctx, gen.AddInvitationParams{Email: email, Role: role, Mailed: mails})
+		if err != nil {
+			return nil, done(0, err)
+		}
+		if err := send(ctx, tx, row.ID, mails); err != nil {
+			return nil, err
+		}
+		taken[email] = "invited"
+		all[i].Result, all[i].ID, all[i].ExpiresAt = "sent", row.ID, row.ExpiresAt
+		events = append(events, feed.InvitationCreated{Invitation: row.ID, Role: role})
+	}
+	if events == nil {
+		return all, feed.ErrUnchanged
+	}
+	return all, feed.Add(ctx, tx, by.Origin, events...)
+}
+
+func send(ctx context.Context, tx *db.Tx, id uuid.UUID, mails bool) error {
+	if !mails {
+		return nil
+	}
+	return tx.Queue(ctx, mail.Job{Mail: mail.Invitation, ID: id})
+}
+
+// Resend sends an open invitation again with a new end date. The database refuses it to those who could not send it.
+func Resend(ctx context.Context, tx *db.Tx, id uuid.UUID, mails bool) (expiresAt time.Time, err error) {
+	if err := lock(ctx, tx, access.InvitationsManage); err != nil {
+		return expiresAt, err
+	}
+	expiresAt, err = tx.ProlongInvitation(ctx, gen.ProlongInvitationParams{ID: id, Mailed: mails})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return expiresAt, access.ErrHidden
+	}
+	if err != nil {
+		return expiresAt, done(1, err)
+	}
+	return expiresAt, send(ctx, tx, id, mails)
+}
+
+// CancelInvitation makes the link of an open invitation stop working.
+func CancelInvitation(ctx context.Context, tx *db.Tx, by Actor, id uuid.UUID) error {
+	if err := lock(ctx, tx, access.InvitationsManage); err != nil {
+		return err
+	}
+	n, err := tx.CancelInvitation(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return access.ErrHidden
+	}
+	return feed.Add(ctx, tx, by.Origin, feed.InvitationCancelled{Invitation: id})
+}
+
+// Join makes the person a member who has accepted an invitation. identity.Accept calls it and holds the lock.
+func Join(ctx context.Context, tx *db.Tx, by Actor, role string) error {
+	n, err := tx.Join(ctx, gen.JoinParams{WorkspaceID: by.Workspace, UserID: by.User, Role: role})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return identity.Invalid{{Field: "account", Code: "member", Message: "This account belongs to the workspace already"}}
+	}
+	if err := tx.ActAs(ctx, gen.ActAsParams{UserID: by.User, WorkspaceID: by.Workspace}); err != nil {
+		return err
+	}
+	return feed.Add(ctx, tx, by.Origin, feed.MemberJoined{Person: by.User, Role: role, How: "invitation"})
+}

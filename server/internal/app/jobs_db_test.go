@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/textproto"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,28 @@ func TestRolesAndNoMailServer(t *testing.T) {
 	}
 }
 
+// takeMail is a mail server for one connection. The texts of the mails go to texts.
+func takeMail(conn net.Conn, texts chan<- string) {
+	fmt.Fprint(conn, "220 ready\r\n")
+	for in := textproto.NewReader(bufio.NewReader(conn)); ; {
+		line, err := in.ReadLine()
+		if err != nil {
+			return
+		}
+		if line != "DATA" {
+			fmt.Fprint(conn, "250 fine\r\n")
+			continue
+		}
+		fmt.Fprint(conn, "354 go on\r\n")
+		text, err := io.ReadAll(in.DotReader())
+		if err != nil {
+			return
+		}
+		texts <- string(text)
+		fmt.Fprint(conn, "250 taken\r\n")
+	}
+}
+
 // A whole server with a mail server: the link leads to this installation, and a stop gives the job back.
 func TestMailAndStop(t *testing.T) {
 	env, owner, admin := emptyDatabase(t, "app_mail")
@@ -92,23 +115,7 @@ func TestMailAndStop(t *testing.T) {
 				silent <- true
 				continue
 			}
-			fmt.Fprint(conn, "220 ready\r\n")
-			var text strings.Builder
-			for lines, inside := bufio.NewScanner(conn), false; lines.Scan(); {
-				switch line := lines.Text(); {
-				case line == ".":
-					inside = false
-					texts <- text.String()
-					fmt.Fprint(conn, "250 taken\r\n")
-				case inside:
-					text.WriteString(line + "\n")
-				case line == "DATA":
-					inside = true
-					fmt.Fprint(conn, "354 go on\r\n")
-				default:
-					fmt.Fprint(conn, "250 fine\r\n")
-				}
-			}
+			takeMail(conn, texts)
 		}
 	}()
 	settings, _, err := Load(append(env, "TASKPRO_SMTP_URL=smtp://"+listener.Addr().String(), "TASKPRO_MAIL_FROM=tasks@example.com"))

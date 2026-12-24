@@ -83,26 +83,8 @@ func (a *Accounts) SetUp(ctx context.Context, c Client, p FirstPerson, workspace
 	if err != nil {
 		return "", err
 	}
-	var faults Invalid
 	name, email := strings.TrimSpace(p.Name), normal(p.Email)
-	if !nameFits(name) {
-		faults.Refuse("name", "invalid", nameRule)
-	}
-	if !isAddress(email) {
-		faults.Refuse("email", "invalid", notAddress)
-	}
-	var shortest int32
-	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) { shortest, err = q.ShortestPassword(ctx); return err })
-	if err != nil {
-		return "", err
-	}
-	if weak, ok := errors.AsType[Invalid](checkPassword(p.Password, int(shortest), name, email)); ok {
-		faults = append(faults, weak...)
-	}
-	if faults != nil {
-		return "", faults
-	}
-	stored, err := a.hashInTurn(ctx, p.Password)
+	stored, err := a.checkNew(ctx, name, email, p.Password)
 	if err != nil {
 		return "", err
 	}
@@ -130,4 +112,27 @@ func (a *Accounts) SetUp(ctx context.Context, c Client, p FirstPerson, workspace
 		return "", err
 	}
 	return token, nil
+}
+
+// checkNew checks what a new account is made of and returns the password as it is stored.
+func (a *Accounts) checkNew(ctx context.Context, name, email, password string) (stored string, err error) {
+	var faults Invalid
+	if !nameFits(name) {
+		faults.Refuse("name", "invalid", nameRule)
+	}
+	if !isAddress(email) {
+		faults.Refuse("email", "invalid", notAddress)
+	}
+	var shortest int32
+	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) { shortest, err = q.ShortestPassword(ctx); return err })
+	if err != nil {
+		return "", err
+	}
+	if weak, ok := errors.AsType[Invalid](checkPassword(password, int(shortest), name, email)); ok {
+		faults = append(faults, weak...)
+	}
+	if faults != nil {
+		return "", faults
+	}
+	return a.hashInTurn(ctx, password)
 }

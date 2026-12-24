@@ -1,0 +1,303 @@
+package http
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+)
+
+const (
+	show   = "/api/v1/invitations/show"
+	accept = "/api/v1/invitations/accept"
+)
+
+func signed(t *testing.T, purpose crypto.Purpose, id string) string {
+	t.Helper()
+	token, err := crypto.SignLink(dbtest.Key, purpose, uuid.MustParse(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+func TestInviting(t *testing.T) {
+	as, conn := world(t, "http_inviting")
+	admin, personnel := as("admin"), as("personnel")
+	admin.s.Mails = true
+	const at = "/invitations"
+	path := inside + dbtest.One + at
+	// "new" has an invitation that is too old but open, and stands here twice.
+	a := admin.want("POST", path, `{"emails":[" New@x.test","nonsense","member@x.test","new@x.test","second@x.test","gone@x.test"],"role":"member"}`, 200, "")
+	var got struct {
+		Items []struct {
+			Email, Result string
+			Invitation    *struct {
+				ID   string
+				Link *string
+			}
+		}
+	}
+	if err := json.Unmarshal(a.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	var results []string
+	for _, i := range got.Items {
+		results = append(results, i.Email+" "+i.Result)
+		if (i.Invitation != nil) != (i.Result == "sent") || i.Invitation != nil && i.Invitation.Link != nil {
+			t.Errorf("%+v", i)
+		}
+	}
+	if want := []string{" New@x.test sent", "nonsense invalid", "member@x.test member", "new@x.test invited", "second@x.test sent", "gone@x.test sent"}; !slices.Equal(results, want) {
+		t.Fatalf("results %q, want %q", results, want)
+	}
+	wantEvents(t, conn, `admin invitation.cancelled admins audit 192.0.2.7 web`, `admin invitation.created admins audit 192.0.2.7 web {"role": "member"}`,
+		`admin invitation.created admins audit 192.0.2.7 web {"role": "member"}`, `admin invitation.created admins audit 192.0.2.7 web {"role": "member"}`)
+	mails := func() int {
+		return value[int](t, conn, "select count(*) from river.river_job where args->>'mail' = 'invitation'")
+	}
+	if n := mails(); n != 3 {
+		t.Errorf("%d mails, want 3", n)
+	}
+	first := got.Items[0].Invitation.ID
+	if s := value[string](t, conn, "select concat_ws(' ', subject_id) from events where workspace_id = $1 and seq = 102", dbtest.One); s != first {
+		t.Errorf("the event is about %s, want %s", s, first)
+	}
+
+	many := func(n int) string { return `{"emails":["x"` + strings.Repeat(`,"x"`, n-1) + `],"role":"member"}` }
+	for _, c := range []struct {
+		by                 *browser
+		method, path, body string
+		status             int
+		part               string
+	}{
+		{admin, "POST", path, many(50), 200, `"invalid"`},
+		{admin, "POST", path, many(51), 422, `"field":"emails"`},
+		{admin, "POST", path, `{"emails":[],"role":"member"}`, 422, `"field":"emails"`},
+		{admin, "POST", path, `{"emails":["a@x.test"],"role":"owner"}`, 422, `"field":"role"`},
+		{admin, "POST", path, `{"emails":["a@x.test"],"role":"guest"}`, 422, `"field":"role"`},
+		{personnel, "POST", path, `{"emails":["a@x.test"],"role":"admin"}`, 403, `"forbidden"`}, // more than they have
+		{personnel, "POST", path, `{"emails":["a@x.test"],"role":"member"}`, 200, `"sent"`},
+		{admin, "POST", path, `{"emails":["boss@x.test"],"role":"admin"}`, 200, `"sent"`},
+		{personnel, "POST", path + "/" + first + "/resend", "", 200, `"link":null`},
+		{as("member"), "POST", path + "/" + first + "/resend", "", 403, `"forbidden"`},
+		{admin, "POST", path + "/" + dbtest.ID("invitation two") + "/resend", "", 404, `"not_found"`}, // of another workspace
+		{admin, "DELETE", path + "/" + dbtest.ID("invitation two"), "", 404, `"not_found"`},
+		{admin, "DELETE", path + "/" + first, "", 204, ""},
+		{admin, "DELETE", path + "/" + first, "", 404, `"not_found"`},
+		{admin, "POST", path + "/" + first + "/resend", "", 404, `"not_found"`},
+		{admin, "GET", path, "", 200, `"email":"boss@x.test","role":"admin","invited_by":"` + dbtest.ID("admin") + `"`},
+	} {
+		c.by.want(c.method, c.path, c.body, c.status, c.part)
+	}
+	wantEvents(t, conn, `personnel invitation.created admins audit 192.0.2.7 web {"role": "member"}`,
+		`admin invitation.created admins audit 192.0.2.7 web {"role": "admin"}`, `admin invitation.cancelled admins audit 192.0.2.7 web`)
+	if list := admin.want("GET", path, "", 200, "").Body.String(); strings.Contains(list, `"new@x.test"`) {
+		t.Errorf("a cancelled one is listed: %s", list)
+	}
+	if n := mails(); n != 6 {
+		t.Errorf("%d mails, want 6", n)
+	}
+
+	// An admin's invitation is prolonged only by somebody who could send it, but everybody here may cancel it.
+	boss := value[string](t, conn, "update invitations set expires_at = now() - interval '1 day' where email = 'boss@x.test' returning id::text")
+	personnel.want("POST", path+"/"+boss+"/resend", "", 403, `"forbidden"`)
+	admin.want("POST", path+"/"+boss+"/resend", "", 200, `"expires_at"`)
+	if days := value[int](t, conn, "select round(extract(epoch from expires_at - now()) / 86400)::int from invitations where id = $1", boss); days != 7 {
+		t.Errorf("sent again for %d days, want 7", days)
+	}
+	personnel.want("DELETE", path+"/"+boss, "", 204, "")
+
+	// Without a mail server there is a link instead, and it is not the one that a mail contains.
+	admin.s.Mails = false
+	before := mails()
+	copied := `"link":"https://tasks.example.com/invite#`
+	admin.want("POST", path, `{"emails":["copy@x.test"],"role":"member"}`, 200, copied)
+	id := value[string](t, conn, "select id::text from invitations where email = 'copy@x.test' and last_sent_at is null")
+	if a := admin.want("POST", path+"/"+id+"/resend", "", 200, copied+signed(t, crypto.LinkInviteCopy, id)); strings.Contains(a.Body.String(), signed(t, crypto.LinkInvite, id)) || mails() != before {
+		t.Errorf("a link that counts as mailed, or a mail: %s", a.Body)
+	}
+}
+
+func TestAccepting(t *testing.T) {
+	open, exec, log := office(t, "http_accepting")
+	ann := open()
+	ann.signIn(annsPassword) // a member of One, which "owner" invites to
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+	exec("update auth.users set name = 'Olga' where id = $1", dbtest.ID("owner"))
+	invite := func(email string) (id string) {
+		t.Helper()
+		id = uuid.NewString()
+		exec("insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, $3, 'admin', $4, now() + interval '7 days')", id, dbtest.One, email, dbtest.ID("owner"))
+		return id
+	}
+	body := func(token, account, more string) string {
+		return fmt.Sprintf(`{"token":%q,"account":%q%s}`, token, account, more)
+	}
+	newAccount := fmt.Sprintf(`,"name":" Bob ","password":%q`, newPassword)
+	withPassword := fmt.Sprintf(`,"password":%q`, annsPassword)
+	const joined, isAdmin = `{"joined":true,"slug":"one"}`, `"slug":"one","role":"admin"`
+
+	// A new account.
+	bob := open()
+	mailed := signed(t, crypto.LinkInvite, invite("bob@example.com"))
+	bob.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `{"workspace":"One","invited_by":"Olga","email":"bob@example.com","role":"admin","account_exists":false,"signed_in_as":null,"confirm":false}`)
+	bob.want("POST", accept, body(mailed, "new", `,"name":"","password":"short"`), 422, `[{"field":"name","code":"invalid"`)
+	bob.want("POST", accept, body(mailed, "password", withPassword), 422, `"field":"password","code":"wrong"`)
+	bob.want("POST", accept, body(mailed, "signed_in", ""), 401, `"not_signed_in"`)
+	bob.want("POST", accept, body(mailed, "new", newAccount), 200, joined)
+	bob.want("GET", "/api/v1/me", "", 200, isAdmin)
+	bob.want("GET", "/api/v1/me/security-events", "", 200, `"kind":"account_created"`)
+	bob.want("GET", inside+dbtest.One+"/members", "", 200, `"name":"Bob","email":"bob@example.com","role":"admin"`)
+
+	// An existing account, signed out. Ann was a member before.
+	phone := open()
+	mailed = signed(t, crypto.LinkInvite, invite("ann@example.com"))
+	phone.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `"account_exists":true`)
+	phone.want("POST", accept, body(mailed, "new", newAccount), 422, `{"field":"account","code":"exists"`)
+	phone.want("POST", accept, body(mailed, "password", `,"password":"guess"`), 422, `"field":"password","code":"wrong"`)
+	if phone.cookie != "" {
+		t.Error("signed in without the password")
+	}
+	phone.want("POST", accept, body(mailed, "password", withPassword), 200, joined)
+	phone.want("GET", "/api/v1/me", "", 200, isAdmin)
+
+	// The limits are those of the sign-in.
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+	mailed = signed(t, crypto.LinkInvite, invite("ann@example.com"))
+	guesser := open()
+	for range 5 {
+		guesser.want("POST", accept, body(mailed, "password", `,"password":"guess"`), 422, `"wrong"`)
+	}
+	guesser.want("POST", accept, body(mailed, "password", withPassword), 429, `"too_many_requests"`)
+
+	// An existing account, signed in. A copied link is enough for the account that has the address.
+	ann.want("POST", accept, body(signed(t, crypto.LinkInviteCopy, mailed[:36]), "signed_in", ""), 200, joined)
+	ann.want("GET", "/api/v1/me", "", 200, isAdmin)
+
+	// Signed in with another address: only if the person says so, and only with the mailed link.
+	id := invite("work@example.com")
+	mailed, copied := signed(t, crypto.LinkInvite, id), signed(t, crypto.LinkInviteCopy, id)
+	const other = `,"other_address":true`
+	ann.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `"signed_in_as":"ann@example.com","confirm":false`)
+	ann.want("POST", accept, body(mailed, "signed_in", ""), 422, `{"field":"account","code":"other_address","message":"You are signed in as ann@example.com, but the invitation is for work@example.com"`)
+	ann.want("POST", accept, body(mailed, "signed_in", other), 422, `{"field":"account","code":"member"`)
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+
+	// A copied link does not prove the address.
+	eve := open()
+	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":true`)
+	eve.want("POST", accept, body(copied, "new", newAccount), 422, `{"field":"token","code":"unconfirmed"`)
+	eve.s.Mails = true
+	eve.want("POST", accept, body(copied, "new", newAccount), 200, `{"joined":false,"slug":"one"}`)
+	ann.want("POST", accept, body(copied, "signed_in", other), 200, `{"joined":false,"slug":"one"}`)
+	eve.want("POST", accept, body(copied, "new", ""), 200, `"joined":false`)
+	eve.want("POST", accept, body(copied, "new", ""), 429, `"too_many_requests"`)
+	eve.want("GET", "/api/v1/me", "", 401, "")
+	ann.want("GET", inside+dbtest.One, "", 404, "")
+	ann.want("POST", accept, body(mailed, "signed_in", other), 200, joined) // the link from that mail
+	ann.want("GET", inside+dbtest.One, "", 200, `"role":"admin"`)
+
+	for _, secret := range []string{"example.com", newPassword, annsPassword, mailed, copied} {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("the log contains %q", secret)
+		}
+	}
+}
+
+func TestInvitationsThatDoNotWork(t *testing.T) {
+	open, exec, _ := office(t, "http_ended")
+	exec("update auth.users set name = 'Olga' where id = $1", dbtest.ID("owner"))
+	id := dbtest.ID("invitation one")
+	reset := fmt.Sprintf("update invitations set accepted_at = null, cancelled_at = null, expires_at = now() + interval '1 day', invited_by = '%s' where id = '%s'", dbtest.ID("owner"), id)
+	set := func(what string) string { return fmt.Sprintf("update invitations set %s where id = '%s'", what, id) }
+	for _, c := range []struct{ change, back, code, message string }{
+		{set("accepted_at = now()"), "", "used", "This invitation was used already. If it was you, sign in. Otherwise ask Olga for a new one"},
+		{set("cancelled_at = now()"), "", "cancelled", "This invitation was cancelled. Ask Olga for a new one"},
+		{set("expires_at = now() - interval '1 minute'"), "", "too_old", "This invitation is too old. Ask Olga for a new one"},
+		{fmt.Sprintf("update workspace_members set removed_at = now() where user_id = '%s'", dbtest.ID("owner")), "update workspace_members set removed_at = null where role = 'owner'",
+			"cancelled", "This invitation was cancelled. Ask somebody who manages One for a new one"},
+		{"update workspaces set deleted_at = now() where slug = 'one'", "update workspaces set deleted_at = null", "workspace_deleted", "The workspace One was deleted. If you still need it, ask Olga"},
+	} {
+		exec(reset)
+		exec(c.change)
+		token := signed(t, crypto.LinkInvite, id)
+		want := fmt.Sprintf(`"errors":[{"field":"token","code":%q,"message":%q}]`, c.code, c.message)
+		b := open()
+		b.want("POST", show, fmt.Sprintf(`{"token":%q}`, token), 422, want)
+		b.want("POST", accept, fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":%q}`, token, newPassword), 422, want)
+		exec(c.back)
+	}
+
+	// A link that was never valid tells nothing, and 20 of them are enough. Right ones do not count.
+	exec(reset)
+	b, right := open(), fmt.Sprintf(`{"token":%q}`, signed(t, crypto.LinkInvite, id))
+	const nothing = `"errors":[{"field":"token","code":"ended","message":"This link does not work any more. Ask for a new one"}]`
+	for i := range 20 {
+		b.want("POST", show, right, 200, `"One"`)
+		token := []string{id, signed(t, crypto.LinkReset, id), signed(t, crypto.LinkInvite, uuid.NewString()), ""}[i%4]
+		path, body := show, fmt.Sprintf(`{"token":%q}`, token)
+		if i%2 == 1 {
+			path, body = accept, fmt.Sprintf(`{"token":%q,"account":"new"}`, token)
+		}
+		b.want("POST", path, body, 422, nothing)
+	}
+	b.want("POST", show, right, 429, `"too_many_requests"`)
+	b.want("POST", accept, strings.TrimSuffix(right, "}")+`,"account":"new"}`, 429, `"too_many_requests"`)
+	open().want("POST", show, right, 200, `"One"`)
+}
+
+// Two people with the same link, again and again, because the moment is short. Also somebody who cancels it meanwhile.
+func TestTwoAcceptAtOnce(t *testing.T) {
+	open, exec, _ := office(t, "http_accept_twice")
+	ann, owner := open(), open()
+	ann.signIn(annsPassword)
+	exec("update auth.users set email = 'boss@example.com', password_hash = (select password_hash from auth.users where id = $1) where id = $2", dbtest.ID("both"), dbtest.ID("owner"))
+	owner.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"boss@example.com","password":%q}`, annsPassword), 200, "")
+	conflicts := 0
+	for i := range 10 {
+		exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+		id := uuid.NewString()
+		exec("insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, $3, 'member', $4, now() + interval '7 days')", id, dbtest.One, fmt.Sprintf("bob%d@example.com", i), dbtest.ID("owner"))
+		token := signed(t, crypto.LinkInvite, id)
+		bob := open()
+		var all sync.WaitGroup
+		answers := make([]*httptest.ResponseRecorder, 3)
+		all.Go(func() {
+			answers[0] = ann.send("POST", accept, fmt.Sprintf(`{"token":%q,"account":"signed_in","other_address":true}`, token))
+		})
+		all.Go(func() {
+			answers[1] = bob.send("POST", accept, fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":%q}`, token, newPassword))
+		})
+		if i%2 == 1 {
+			all.Go(func() { answers[2] = owner.send("DELETE", inside+dbtest.One+"/invitations/"+id, "") })
+		} else {
+			answers[2] = httptest.NewRecorder()
+			answers[2].Code = 404
+		}
+		all.Wait()
+		won := 0
+		for _, a := range answers {
+			switch {
+			case a.Code == 200 || a.Code == 204:
+				won++
+			case a.Code == 422 && (strings.Contains(a.Body.String(), `"used"`) || strings.Contains(a.Body.String(), `"cancelled"`)):
+				conflicts++
+			case a.Code != 404:
+				t.Errorf("answer %d %s", a.Code, a.Body)
+			}
+		}
+		if won != 1 {
+			t.Errorf("round %d: %d won, want 1", i, won)
+		}
+	}
+	t.Logf("%d were told that the invitation is gone", conflicts)
+}

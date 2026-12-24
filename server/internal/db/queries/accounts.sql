@@ -128,3 +128,8 @@ update auth.users set email = @email, updated_at = @now where id = @id;
 -- name: MakeAdmin :one
 update auth.users set is_instance_admin = true, updated_at = @now
 where email = @email and deactivated_at is null and deleted_at is null returning id;
+
+-- Nothing if the address has an account already, also one that somebody made at this moment.
+-- name: AddUser :one
+insert into auth.users (email, name, password_hash, created_at, updated_at) values (@email, @name, @password_hash::text, @now, @now)
+on conflict (email) do nothing returning id;

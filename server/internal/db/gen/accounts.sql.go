@@ -99,6 +99,31 @@ func (q *Queries) AddSecurityEvent(ctx context.Context, arg AddSecurityEventPara
 	return err
 }
 
+const addUser = `-- name: AddUser :one
+insert into auth.users (email, name, password_hash, created_at, updated_at) values ($1, $2, $3::text, $4, $4)
+on conflict (email) do nothing returning id
+`
+
+type AddUserParams struct {
+	Email        string
+	Name         string
+	PasswordHash string
+	Now          time.Time
+}
+
+// Nothing if the address has an account already, also one that somebody made at this moment.
+func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addUser,
+		arg.Email,
+		arg.Name,
+		arg.PasswordHash,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const changeAddress = `-- name: ChangeAddress :exec
 update auth.users set email = $1, updated_at = $2 where id = $3
 `

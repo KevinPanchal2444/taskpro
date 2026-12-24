@@ -35,6 +35,57 @@
         ],
         "type": "object"
       },
+      "AcceptRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "new: makes one with name and password. password: the one that has the address of the invitation. signed_in: the one that is signed in here",
+            "enum": [
+              "new",
+              "password",
+              "signed_in"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "other_address": {
+            "description": "True: the person wants to join with the account that is signed in, although it has another address",
+            "type": "boolean"
+          },
+          "password": {
+            "type": "string"
+          },
+          "token": {
+            "description": "What stands after # in the link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "account"
+        ],
+        "type": "object"
+      },
+      "AcceptedBody": {
+        "additionalProperties": false,
+        "properties": {
+          "joined": {
+            "description": "False: the address must be confirmed first. A mail is on its way there, and its link goes on",
+            "type": "boolean"
+          },
+          "slug": {
+            "description": "Of the workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "joined",
+          "slug"
+        ],
+        "type": "object"
+      },
       "AddressRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -219,6 +270,97 @@
         ],
         "type": "object"
       },
+      "InvitationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Can be over; then only sending it again helps",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invited_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_sent_at": {
+            "description": "null: never sent by mail",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member",
+              "guest"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "last_sent_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "InvitedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "As it was typed",
+            "type": "string"
+          },
+          "invitation": {
+            "$ref": "#/components/schemas/SentInvitation",
+            "description": "null if nothing was sent"
+          },
+          "result": {
+            "description": "invalid: not an address. member: belongs to the workspace already. invited: has an open invitation already",
+            "enum": [
+              "sent",
+              "invalid",
+              "member",
+              "invited"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "result",
+          "invitation"
+        ],
+        "type": "object"
+      },
+      "InvitedListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "One for each address, in the same order",
+            "items": {
+              "$ref": "#/components/schemas/InvitedItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LinkRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -238,6 +380,34 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/EventItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ListInvitationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvitationItem"
             },
             "type": "array"
           },
@@ -457,6 +627,31 @@
         ],
         "type": "object"
       },
+      "Post-api-v1-workspaces-by-workspace-id-invitationsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "emails": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "emails",
+          "role"
+        ],
+        "type": "object"
+      },
       "Post-api-v1-workspacesRequest": {
         "additionalProperties": false,
         "properties": {
@@ -632,6 +827,32 @@
         ],
         "type": "object"
       },
+      "SentInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "link": {
+            "description": "To hand over, because this server sends no mail; null: it was mailed",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "expires_at",
+          "link"
+        ],
+        "type": "object"
+      },
       "SessionItem": {
         "additionalProperties": false,
         "properties": {
@@ -717,6 +938,54 @@
         },
         "required": [
           "open"
+        ],
+        "type": "object"
+      },
+      "ShownInvitationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "account_exists": {
+            "description": "True: the address has an account",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "True: the link was copied and not mailed. Without an account that has the address, accepting only sends a mail there, and its link goes on",
+            "type": "boolean"
+          },
+          "email": {
+            "description": "The address that the invitation is for",
+            "type": "string"
+          },
+          "invited_by": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member",
+              "guest"
+            ],
+            "type": "string"
+          },
+          "signed_in_as": {
+            "description": "The address of the account that is signed in here; null: none. If it is not the one of the invitation, ask which one is meant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace",
+          "invited_by",
+          "email",
+          "role",
+          "account_exists",
+          "signed_in_as",
+          "confirm"
         ],
         "type": "object"
       },
@@ -1056,6 +1325,87 @@
             "cookie": []
           }
         ]
+      }
+    },
+    "/api/v1/invitations/accept": {
+      "post": {
+        "operationId": "post-api-v1-invitations-accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/show": {
+      "post": {
+        "operationId": "post-api-v1-invitations-show",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShownInvitationBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
       }
     },
     "/api/v1/me": {
@@ -1668,6 +2018,219 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangesAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/invitations": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-invitations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInvitationItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-invitations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-invitationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitedListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/invitations/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-invitations-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/invitations/{id}/resend": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-invitations-by-id-resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentInvitation"
                 }
               }
             },

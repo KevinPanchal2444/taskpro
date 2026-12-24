@@ -28,6 +28,7 @@ const (
 	LinkEmail      Purpose = "link:email"
 	LinkEmailStop  Purpose = "link:email-stop" // goes to the old address, which must not be able to confirm the new one
 	LinkInvite     Purpose = "link:invite"
+	LinkInviteCopy Purpose = "link:invite-copy" // shown for copying, so it does not prove that somebody reads the mail of the address
 	LinkSetup      Purpose = "link:setup"
 )
 

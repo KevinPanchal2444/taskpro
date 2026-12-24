@@ -100,6 +100,8 @@ var changing = map[string]changer{
 	"DELETE " + inWorkspace + "/members/{user_id}": {"admin", "/members/" + dbtest.ID("member2"), "", "member2", "member.removed"},
 	"PUT " + inWorkspace + "/owners/{user_id}":     {"owner", "/owners/" + dbtest.ID("admin"), "", "admin", "member.role_changed access.changed"},
 	"DELETE " + inWorkspace + "/owners/{user_id}":  {"owner", "/owners/" + dbtest.ID("owner2"), "", "owner2", "member.role_changed access.changed"},
+	"POST " + inWorkspace + "/invitations":         {"admin", "/invitations", `{"emails":["fresh@x.test"],"role":"member"}`, "", "invitation.created"},
+	"DELETE " + inWorkspace + "/invitations/{id}":  {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 
 // sentTo is the column "Sent to" of the plan.
