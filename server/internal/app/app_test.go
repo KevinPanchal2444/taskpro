@@ -1,0 +1,139 @@
+package app
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	nethttp "net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+)
+
+func TestStopLosesNoRequest(t *testing.T) {
+	const many = 50
+	var running sync.WaitGroup
+	running.Add(many)
+	finish := make(chan struct{})
+	var answered atomic.Int32
+	slow := http.Check{Name: "slow", Run: func(context.Context) error {
+		running.Done()
+		<-finish
+		answered.Add(1)
+		return nil
+	}}
+	ctx, stop := context.WithCancel(t.Context())
+	log, out := io.Pipe()
+	ended := make(chan error, 1)
+	var answeredAtClose int32
+	go func() {
+		err := Serve(ctx, needed("TASKPRO_TLS=off"), out, "127.0.0.1:0", func(context.Context, Settings, *slog.Logger) (Parts, error) {
+			return Parts{Checks: []http.Check{slow}, Close: func() { answeredAtClose = answered.Load() }}, nil
+		})
+		out.Close()
+		ended <- err
+	}()
+	lines := bufio.NewScanner(log)
+	lines.Scan()
+	var started struct{ Listen string }
+	if err := json.Unmarshal(lines.Bytes(), &started); err != nil || started.Listen == "" {
+		t.Fatal(lines.Text(), err)
+	}
+	stopping, finished := make(chan struct{}), make(chan int)
+	go func() {
+		requests := 0
+		for lines.Scan() {
+			if strings.Contains(lines.Text(), `"msg":"stopping"`) {
+				close(stopping)
+			}
+			if strings.Contains(lines.Text(), `"route":"GET /readyz","status":200`) {
+				requests++
+			}
+		}
+		finished <- requests
+	}()
+	if err := Health(t.Context(), started.Listen); err != nil {
+		t.Error(err)
+	}
+
+	answers := make(chan error, many)
+	for range many {
+		go func() {
+			answer, err := nethttp.Get("http://" + started.Listen + "/readyz")
+			if err == nil {
+				var body []byte
+				body, err = io.ReadAll(answer.Body)
+				answer.Body.Close()
+				if err == nil && (answer.StatusCode != 200 || string(body) != "ok\n") {
+					err = errors.New(answer.Status)
+				}
+			}
+			answers <- err
+		}()
+	}
+	running.Wait()
+	stop()
+	<-stopping
+	for deadline := time.Now().Add(5 * time.Second); Health(t.Context(), started.Listen) == nil; { // new requests are refused soon
+		if time.Now().After(deadline) {
+			t.Fatal("still takes new requests")
+		}
+	}
+	close(finish)
+	for range many {
+		if err := <-answers; err != nil {
+			t.Error(err)
+		}
+	}
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+	if n := <-finished; n != many {
+		t.Errorf("%d of %d requests in the log", n, many)
+	}
+	if answeredAtClose != many {
+		t.Errorf("connections were closed after %d of %d requests", answeredAtClose, many)
+	}
+}
+
+func TestServeRefusesToStart(t *testing.T) {
+	broken := errors.New("no database")
+	for name, test := range map[string]struct {
+		env     []string
+		address string
+		want    string
+		opened  bool
+	}{
+		"wrong setting":      {needed("TASKPRO_ROLE=x"), "127.0.0.1:0", "TASKPRO_ROLE: wrong value", false},
+		"without encryption": {needed(), "127.0.0.1:0", "TASKPRO_TLS", false},
+		"part fails":         {needed("TASKPRO_TLS=off"), "127.0.0.1:0", "no database", true},
+		"wrong address":      {needed("TASKPRO_TLS=off"), "127.0.0.1:99999", "listen tcp", true},
+	} {
+		opened, closed := false, false
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		err := Serve(ctx, test.env, io.Discard, test.address, func(context.Context, Settings, *slog.Logger) (Parts, error) {
+			opened = true
+			if name == "part fails" {
+				return Parts{}, broken
+			}
+			return Parts{Close: func() { closed = true }}, nil
+		})
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), test.want) || opened != test.opened || closed != (name == "wrong address") {
+			t.Errorf("%s: %v, opened %v, closed %v", name, err, opened, closed)
+		}
+	}
+}
+
+func TestHealthOfNothing(t *testing.T) {
+	if err := Health(t.Context(), "127.0.0.1:1"); err == nil {
+		t.Error("nothing listens there")
+	}
+}

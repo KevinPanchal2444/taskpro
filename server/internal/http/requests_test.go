@@ -1,0 +1,257 @@
+package http
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func get(s *Server, address string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("GET", address, nil))
+	return w
+}
+
+type entry struct {
+	Msg       string
+	RequestID string `json:"request_id"`
+	Route     string
+	Status    int
+	Aborted   bool
+	Cause     string
+	Origin    string
+}
+
+func entries(t *testing.T, log *lines) (all []entry) {
+	t.Helper()
+	for line := range strings.Lines(log.String()) {
+		var e entry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("not JSON: %s", line)
+		}
+		all = append(all, e)
+	}
+	return all
+}
+
+func TestCodes(t *testing.T) {
+	statuses := map[Code]int{
+		"validation_failed": 422, "filter_invalid": 422, "idempotency_mismatch": 422, "not_signed_in": 401,
+		"confirmation_required": 403, "forbidden": 403, "not_found": 404, "conflict": 409, "already_exists": 409,
+		"still_in_use": 409, "last_owner": 409, "feed_expired": 410, "too_large": 413, "unsupported_media_type": 415,
+		"app_too_old": 426, "too_many_requests": 429, "busy": 503, "storage_full": 507, "internal": 500,
+	}
+	if len(codes) != len(statuses) {
+		t.Errorf("%d codes, not %d", len(codes), len(statuses))
+	}
+	for code, status := range statuses {
+		s, log := newServer()
+		s.mux.HandleFunc("GET /fault", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", "3")
+			Fail(w, r, fmt.Errorf("wrapped: %w", Fault{Code: code, RetryAfter: 1500 * time.Millisecond}))
+		})
+		a := get(s, "/fault")
+		var p map[string]any
+		if err := json.Unmarshal(a.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		all := entries(t, log)
+		if a.Code != status || p["status"] != float64(status) || p["code"] != string(code) || p["title"] == "" ||
+			p["type"] != "https://docs.taskpro.example/errors/"+string(code) || p["request_id"] != all[len(all)-1].RequestID ||
+			a.Header().Get("Content-Type") != "application/problem+json" || a.Header().Get("Content-Length") != "" {
+			t.Errorf("%s: %d %v %v", code, a.Code, a.Header(), p)
+		}
+		wait := ""
+		if code == TooManyRequests || code == Busy {
+			wait = "2"
+		}
+		if got := a.Header().Get("Retry-After"); got != wait {
+			t.Errorf("%s: Retry-After %q", code, got)
+		}
+	}
+}
+
+func TestFieldFaults(t *testing.T) {
+	s, _ := newServer()
+	s.mux.HandleFunc("GET /fault", func(w http.ResponseWriter, r *http.Request) {
+		Fail(w, r, Fault{Code: ValidationFailed, Fields: []FieldFault{{"due_date", "before_start", "The due date is before the start date"}}})
+	})
+	want := `"errors":[{"field":"due_date","code":"before_start","message":"The due date is before the start date"}]`
+	if a := get(s, "/fault"); !strings.Contains(a.Body.String(), want) {
+		t.Error(a.Body)
+	}
+}
+
+func TestUnknownAddress(t *testing.T) {
+	s, _ := newServer()
+	if a := get(s, "/nowhere"); a.Code != 404 || !strings.Contains(a.Body.String(), `"code":"not_found"`) {
+		t.Errorf("%d %s", a.Code, a.Body)
+	}
+}
+
+func TestPanic(t *testing.T) {
+	s, log := newServer()
+	s.mux.HandleFunc("GET /before", func(http.ResponseWriter, *http.Request) {
+		var m map[string]int
+		m["x"] = 1
+	})
+	s.mux.HandleFunc("GET /after", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "10")
+		_, _ = io.WriteString(w, "half")
+		panic("later")
+	})
+	s.mux.HandleFunc("GET /fail-after", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "half")
+		w.(http.Flusher).Flush()
+		Fail(w, r, errors.New("later"))
+	})
+	s.mux.HandleFunc("GET /abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	server := httptest.NewServer(s)
+	defer server.Close()
+	server.Client().Transport.(*http.Transport).DisableKeepAlives = true // on a used connection the client tries again
+	read := func(path string) (int, string, error) {
+		a, err := server.Client().Get(server.URL + path)
+		if err != nil {
+			return 0, "", err
+		}
+		defer a.Body.Close()
+		body, err := io.ReadAll(a.Body)
+		return a.StatusCode, string(body), err
+	}
+	if status, body, err := read("/before"); status != 500 || !strings.Contains(body, `"code":"internal"`) || strings.Contains(body, "map") || err != nil {
+		t.Errorf("before the answer: %d %s %v", status, body, err)
+	}
+	for _, path := range []string{"/after", "/fail-after", "/abort"} {
+		if _, body, err := read(path); err == nil {
+			t.Errorf("%s looks complete to the client: %q", path, body)
+		}
+	}
+	if status, _, err := read("/healthz"); status != 200 || err != nil {
+		t.Errorf("the server does not go on: %d %v", status, err)
+	}
+	server.Close() // waits for the last log line
+
+	all := entries(t, log)
+	want := []entry{
+		{Msg: "panic", Route: "GET /before", Cause: "assignment to entry in nil map"},
+		{Msg: "request", Route: "GET /before", Status: 500},
+		{Msg: "panic", Route: "GET /after", Cause: "string"},
+		{Msg: "request", Route: "GET /after", Status: 200, Aborted: true},
+		{Msg: "unexpected error", Route: "GET /fail-after", Cause: "*errors.errorString"},
+		{Msg: "request", Route: "GET /fail-after", Status: 200, Aborted: true},
+		{Msg: "request", Route: "GET /abort", Aborted: true},
+		{Msg: "request", Route: "GET /healthz", Status: 200},
+	}
+	if len(all) != len(want) {
+		t.Fatalf("%d lines, not %d: %s", len(all), len(want), log)
+	}
+	for i, e := range all {
+		if (e.Msg != "request") != strings.Contains(e.Origin, "requests_test.go:") {
+			t.Errorf("line %d has the origin %q", i, e.Origin)
+		}
+		if e.RequestID == "" {
+			t.Errorf("line %d has no request id", i)
+		}
+		e.Origin, e.RequestID = "", ""
+		if e != want[i] {
+			t.Errorf("line %d is %+v, not %+v", i, e, want[i])
+		}
+	}
+	if all[0].RequestID != all[1].RequestID || all[1].RequestID == all[3].RequestID {
+		t.Error("request ids do not tell the requests apart")
+	}
+}
+
+func TestLogHoldsNothingFromTheRequest(t *testing.T) {
+	const marked = "MARKED"
+	s, log := newServer()
+	s.mux.HandleFunc("/panic/{id}", func(_ http.ResponseWriter, r *http.Request) { panic("cannot open " + r.URL.String()) })
+	s.mux.HandleFunc("/panic-error/{id}", func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		panic(fmt.Errorf("body %s", body))
+	})
+	s.mux.HandleFunc("/fail/{id}", func(w http.ResponseWriter, r *http.Request) {
+		Fail(w, r, fmt.Errorf("cannot read %s: %w", r.PathValue("id"), errors.New(r.Header.Get("Authorization"))))
+	})
+	for _, path := range []string{"/healthz", "/panic/", "/panic-error/", "/fail/", "/nowhere/", "/../", "//"} {
+		if path != "/healthz" {
+			path += marked
+		}
+		r := httptest.NewRequest(marked, "/", strings.NewReader(marked))
+		r.URL.Path, r.URL.RawQuery, r.Host = path, "token="+marked, marked
+		for _, header := range []string{"X-Request-Id", "Authorization", "Cookie", "User-Agent", "Referer", "X-Forwarded-For", "Traceparent"} {
+			r.Header.Set(header, marked)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if strings.Contains(w.Body.String(), marked) && w.Code != http.StatusTemporaryRedirect {
+			t.Errorf("%s: the answer repeats the request: %s", path, w.Body)
+		}
+	}
+	if n := strings.Count(log.String(), `"msg":"request"`); n != 7 {
+		t.Errorf("%d lines for 7 requests", n)
+	}
+	if strings.Contains(log.String(), marked) {
+		t.Errorf("the log repeats the request:\n%s", log)
+	}
+}
+
+type databaseFault struct{}
+
+func (databaseFault) Error() string    { return "Key (email)=(MARKED) already exists" }
+func (databaseFault) SQLState() string { return "23505" }
+
+func TestCauseNamesTheDatabaseFault(t *testing.T) {
+	if got := cause(fmt.Errorf("MARKED: %w", databaseFault{})); got != "*fmt.wrapError: http.databaseFault 23505" {
+		t.Error(got)
+	}
+}
+
+func TestStatusInTheLog(t *testing.T) {
+	for name, test := range map[string]struct {
+		handler http.HandlerFunc
+		status  int
+	}{
+		"nothing written": {func(http.ResponseWriter, *http.Request) {}, 200},
+		"only written":    {func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "x") }, 200},
+		"only flushed":    {func(w http.ResponseWriter, _ *http.Request) { w.(http.Flusher).Flush(); w.WriteHeader(500) }, 200},
+		"hint first":      {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(103); w.WriteHeader(404) }, 404},
+		"written twice":   {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204); w.WriteHeader(500) }, 204},
+		"wrong status":    {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(1) }, 500},
+	} {
+		s, log := newServer()
+		s.mux.HandleFunc("GET /x", test.handler)
+		server := httptest.NewServer(s)
+		a, err := server.Client().Get(server.URL + "/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Body.Close()
+		server.Close()
+		all := entries(t, log)
+		if last := all[len(all)-1]; last.Status != test.status || a.StatusCode != test.status {
+			t.Errorf("%s: %d in the log, %d sent, not %d", name, last.Status, a.StatusCode, test.status)
+		}
+	}
+}
+
+func TestResponseController(t *testing.T) {
+	s, _ := newServer()
+	s.mux.HandleFunc("GET /x", func(w http.ResponseWriter, _ *http.Request) {
+		c := http.NewResponseController(w)
+		if err := errors.Join(c.SetReadDeadline(time.Time{}), c.SetWriteDeadline(time.Time{}), c.Flush()); err != nil {
+			t.Error(err)
+		}
+	})
+	server := httptest.NewServer(s)
+	defer server.Close()
+	if a, err := server.Client().Get(server.URL + "/x"); err != nil || a.StatusCode != 200 {
+		t.Error(a, err)
+	}
+}

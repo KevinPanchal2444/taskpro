@@ -1,0 +1,293 @@
+package app
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"net"
+	"net/mail"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Settings holds what the server needs to start. Load has checked every value.
+type Settings struct {
+	URL            string // without a slash at the end
+	SecretKey      Secret // 32 bytes
+	DB             string
+	TLS            string // auto, files or off
+	TLSCert        string
+	TLSKey         string
+	ACMEEmail      string
+	TrustedProxies []netip.Prefix
+	SMTPURL        Secret // empty: no mail
+	MailFrom       string
+	BackupAt       time.Duration // since midnight
+	BackupDays     int
+	BackupMonths   int
+	BackupKey      string
+	MetricsAddr    string // empty: no measurements
+	LogLevel       slog.Level
+	Role           string // all, web or worker
+}
+
+// Secret is a value that shows itself only through Reveal, so that it cannot get into a log line by mistake.
+type Secret struct{ value string }
+
+func (s Secret) Reveal() string { return s.value }
+
+func (Secret) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "[secret]") }
+
+type setting struct {
+	name     string
+	expected string
+	standard string // used when nothing is set
+	secret   bool
+	required func(Settings) bool // nil: never. It sees the settings above its own.
+	set      func(*Settings, string) bool
+}
+
+func always(Settings) bool      { return true }
+func withFiles(s Settings) bool { return s.TLS == "files" }
+
+var known = []setting{
+	{name: "TASKPRO_URL", required: always, set: setURL,
+		expected: "the address as people type it, such as https://tasks.example.com, without a path. http:// only for localhost"},
+	{name: "TASKPRO_SECRET_KEY", required: always, secret: true, set: setSecretKey,
+		expected: "32 random bytes in base64, for example made with: openssl rand -base64 32"},
+	{name: "TASKPRO_DB", required: always, set: setDB,
+		expected: "an address such as postgres://db:5432/taskpro, without a name and password"},
+	{name: "TASKPRO_DB_OWNER", secret: true, set: func(*Settings, string) bool { return false },
+		expected: "nothing, because only migrate and backup may know the owner's password"},
+	{name: "TASKPRO_TLS", standard: "auto", expected: "auto, files or off",
+		set: func(s *Settings, v string) bool { return oneOf(&s.TLS, v, "auto", "files", "off") }},
+	{name: "TASKPRO_TLS_CERT", required: withFiles, expected: "the path of a certificate file that the server can read, for TASKPRO_TLS=files",
+		set: func(s *Settings, v string) bool { s.TLSCert = v; return readable(v) }},
+	{name: "TASKPRO_TLS_KEY", required: withFiles, expected: "the path of the certificate's key file that the server can read, for TASKPRO_TLS=files",
+		set: func(s *Settings, v string) bool { s.TLSKey = v; return readable(v) }},
+	{name: "TASKPRO_ACME_EMAIL", expected: "a mail address such as admin@example.com",
+		set: func(s *Settings, v string) bool {
+			s.ACMEEmail = v
+			address, err := mail.ParseAddress(v)
+			return err == nil && address.Address == v
+		}},
+	{name: "TASKPRO_TRUSTED_PROXIES", set: setTrustedProxies,
+		expected: "networks separated by commas, such as 10.0.0.0/8,192.168.1.5/32"},
+	{name: "TASKPRO_SMTP_URL", secret: true, set: setSMTPURL,
+		expected: "an address such as smtps://name:password@mail.example.com:465, with special characters in the password written as %40"},
+	{name: "TASKPRO_MAIL_FROM", required: func(s Settings) bool { return s.SMTPURL.value != "" },
+		expected: "the sender of mails, such as taskpro@example.com, whenever TASKPRO_SMTP_URL is set",
+		set: func(s *Settings, v string) bool {
+			s.MailFrom = v
+			_, err := mail.ParseAddress(v)
+			return err == nil
+		}},
+	{name: "TASKPRO_BACKUP_AT", standard: "02:30", set: setBackupAt, expected: "a time from 00:00 to 23:59, such as 02:30"},
+	{name: "TASKPRO_BACKUP_KEEP", standard: "14d,6m", set: setBackupKeep,
+		expected: "how many daily and monthly backups to keep, such as 14d,6m, with at least one daily"},
+	{name: "TASKPRO_BACKUP_KEY", expected: "a public key of age: age1 and 58 more characters",
+		set: func(s *Settings, v string) bool { s.BackupKey = v; return ageKey.MatchString(v) }},
+	{name: "TASKPRO_METRICS_ADDR", expected: "an address and port such as :9464",
+		set: func(s *Settings, v string) bool {
+			s.MetricsAddr = v
+			_, port, err := net.SplitHostPort(v)
+			return err == nil && isPort(port)
+		}},
+	{name: "TASKPRO_LOG_LEVEL", standard: "info", expected: "debug, info, warn or error", set: setLogLevel},
+	{name: "TASKPRO_ROLE", standard: "all", expected: "all, web or worker",
+		set: func(s *Settings, v string) bool { return oneOf(&s.Role, v, "all", "web", "worker") }},
+}
+
+// Load reads the settings from lines like NAME=value. The error names all problems at once.
+// No message contains a value, because a wrong value can be a secret in the wrong place.
+func Load(env []string) (settings Settings, warnings []string, err error) {
+	values := map[string]string{}
+	for _, line := range env {
+		if name, value, _ := strings.Cut(line, "="); strings.HasPrefix(name, "TASKPRO_") {
+			values[name] = value
+		}
+	}
+	var problems, names []string
+	for _, k := range known {
+		names = append(names, k.name, k.name+"_FILE")
+		value, file := values[k.name], values[k.name+"_FILE"]
+		delete(values, k.name)
+		delete(values, k.name+"_FILE")
+		if value != "" && file != "" {
+			problems = append(problems, fmt.Sprintf("%s and %s_FILE: both are set. Expected: only one of them", k.name, k.name))
+			continue
+		}
+		if file != "" {
+			var public bool
+			if value, public, err = readValue(file); err != nil {
+				problems = append(problems, fmt.Sprintf("%s_FILE: %v. Expected: the path of a file that contains %s", k.name, err, k.expected))
+				continue
+			}
+			if public && k.secret {
+				warnings = append(warnings, k.name+"_FILE: every user of this machine can read the file. Change its rights, for example with chmod o-r")
+			}
+		}
+		if value == "" {
+			value = k.standard
+		}
+		switch {
+		case value != "":
+			if !k.set(&settings, value) {
+				problems = append(problems, fmt.Sprintf("%s: wrong value. Expected: %s", k.name, k.expected))
+			}
+		case k.required != nil && k.required(settings):
+			problems = append(problems, fmt.Sprintf("%s: missing. Expected: %s", k.name, k.expected))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		problem := name + ": unknown setting. Expected: only names from the guide"
+		nearest := slices.MinFunc(names, func(a, b string) int { return distance(name, a) - distance(name, b) })
+		if distance(name, nearest) <= 2 {
+			problem += ". Is it meant to be " + nearest + "?"
+		}
+		problems = append(problems, problem)
+	}
+	if problems != nil {
+		return Settings{}, nil, errors.New("The server does not start, because of its settings:\n  " + strings.Join(problems, "\n  "))
+	}
+	return settings, warnings, nil
+}
+
+// readValue reads a secret file. Editors and echo put a line break at the end, which is not part of the value.
+func readValue(path string) (value string, public bool, err error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		// The full message contains the path, and that can be a secret written into the wrong variable.
+		if inner, ok := errors.AsType[*fs.PathError](err); ok {
+			err = inner.Err
+		}
+		return "", false, fmt.Errorf("the file cannot be read (%w)", err)
+	}
+	value = strings.TrimRight(string(content), "\r\n")
+	if value == "" {
+		return "", false, errors.New("the file is empty")
+	}
+	info, err := os.Stat(path)
+	// Windows has other rights, which Go does not show here.
+	return value, err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o004 != 0, nil
+}
+
+func setURL(s *Settings, v string) bool {
+	u, err := url.Parse(v)
+	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.Port() != "" && !isPort(u.Port()) {
+		return false
+	}
+	s.URL = u.Scheme + "://" + strings.ToLower(u.Host)
+	// Comparing refuses a path, a query, a name and everything else that does not belong here.
+	return strings.EqualFold(s.URL, strings.TrimSuffix(v, "/")) &&
+		(u.Scheme == "https" || u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost"))
+}
+
+func setSecretKey(s *Settings, v string) bool {
+	key, err := base64.StdEncoding.Strict().DecodeString(v)
+	s.SecretKey = Secret{string(key)}
+	return err == nil && len(key) == 32
+}
+
+func setDB(s *Settings, v string) bool {
+	s.DB = v
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || len(u.Path) < 2 || u.User != nil {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	return err == nil && !query.Has("user") && !query.Has("password")
+}
+
+func setTrustedProxies(s *Settings, v string) bool {
+	for network := range strings.SplitSeq(v, ",") {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(network))
+		if err != nil {
+			return false
+		}
+		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
+	}
+	return true
+}
+
+func setSMTPURL(s *Settings, v string) bool {
+	s.SMTPURL = Secret{v}
+	u, err := url.Parse(v)
+	return err == nil && u.Scheme == "smtps" && u.Hostname() != "" && isPort(u.Port()) &&
+		u.Path == "" && u.RawQuery == "" && u.Fragment == ""
+}
+
+func setBackupAt(s *Settings, v string) bool {
+	at, err := time.Parse("15:04", v)
+	s.BackupAt = time.Duration(at.Hour())*time.Hour + time.Duration(at.Minute())*time.Minute
+	return err == nil && len(v) == 5
+}
+
+var (
+	backupKeep = regexp.MustCompile(`^([1-9]\d{0,3})d,(\d{1,3})m$`)
+	ageKey     = regexp.MustCompile(`^age1[02-9ac-hj-np-z]{58}$`)
+)
+
+func setBackupKeep(s *Settings, v string) bool {
+	parts := backupKeep.FindStringSubmatch(v)
+	if parts == nil {
+		return false
+	}
+	s.BackupDays, _ = strconv.Atoi(parts[1])
+	s.BackupMonths, _ = strconv.Atoi(parts[2])
+	return true
+}
+
+func setLogLevel(s *Settings, v string) bool {
+	levels := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
+	level, ok := levels[v]
+	s.LogLevel = level
+	return ok
+}
+
+func oneOf(target *string, v string, allowed ...string) bool {
+	*target = v
+	return slices.Contains(allowed, v)
+}
+
+func readable(path string) bool {
+	content, err := os.ReadFile(path)
+	return err == nil && len(content) > 0
+}
+
+func isPort(v string) bool {
+	port, err := strconv.ParseUint(v, 10, 16)
+	return err == nil && port > 0
+}
+
+// distance counts the letters to add, remove or replace to get from a to b.
+func distance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := range len(a) {
+		diagonal := row[0]
+		row[0] = i + 1
+		for j := range len(b) {
+			replace := diagonal
+			if a[i] != b[j] {
+				replace++
+			}
+			diagonal = row[j+1]
+			row[j+1] = min(replace, diagonal+1, row[j]+1)
+		}
+	}
+	return row[len(b)]
+}

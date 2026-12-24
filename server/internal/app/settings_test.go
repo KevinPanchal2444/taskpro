@@ -1,0 +1,207 @@
+package app
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+var key = base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+
+// needed are the settings without which nothing starts.
+func needed(more ...string) []string {
+	return append([]string{"TASKPRO_URL=https://tasks.example.com", "TASKPRO_SECRET_KEY=" + key, "TASKPRO_DB=postgres://db:5432/taskpro", "PATH=/bin"}, more...)
+}
+
+func file(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "value")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDefaults(t *testing.T) {
+	s, warnings, err := Load(needed())
+	if err != nil || warnings != nil {
+		t.Fatal(err, warnings)
+	}
+	if s.URL != "https://tasks.example.com" || len(s.SecretKey.Reveal()) != 32 || s.TLS != "auto" || s.BackupAt != 150*time.Minute ||
+		s.BackupDays != 14 || s.BackupMonths != 6 || s.LogLevel != 0 || s.Role != "all" || s.SMTPURL.Reveal() != "" {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestRightValues(t *testing.T) {
+	path := file(t, "x")
+	s, _, err := Load([]string{
+		"TASKPRO_URL=http://LOCALHOST:8080/", "TASKPRO_SECRET_KEY=" + key, "TASKPRO_DB=postgres://db/taskpro?sslmode=disable",
+		"TASKPRO_TLS=files", "TASKPRO_TLS_CERT=" + path, "TASKPRO_TLS_KEY=" + path, "TASKPRO_ACME_EMAIL=admin@example.com",
+		"TASKPRO_TRUSTED_PROXIES=10.1.2.3/8, fd00::/8", "TASKPRO_SMTP_URL=smtps://name:p%40ss@mail.example.com:465",
+		"TASKPRO_MAIL_FROM=Tasks <tasks@example.com>", "TASKPRO_BACKUP_AT=23:59", "TASKPRO_BACKUP_KEEP=7d,0m",
+		"TASKPRO_BACKUP_KEY=age1" + strings.Repeat("q", 58), "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8]" || s.TLSCert != path || s.TLSKey != path ||
+		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.LogLevel != -4 {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestMissing(t *testing.T) {
+	needs := map[string][]string{ // what makes the setting necessary
+		"TASKPRO_URL": nil, "TASKPRO_SECRET_KEY": nil, "TASKPRO_DB": nil,
+		"TASKPRO_TLS_CERT": {"TASKPRO_TLS=files"}, "TASKPRO_TLS_KEY": {"TASKPRO_TLS=files"},
+		"TASKPRO_MAIL_FROM": {"TASKPRO_SMTP_URL=smtps://mail.example.com:465"},
+	}
+	for _, k := range known {
+		more, found := needs[k.name]
+		if found != (k.required != nil) {
+			t.Errorf("%s: needed or not?", k.name)
+		}
+		if !found {
+			continue
+		}
+		for _, empty := range []string{"", k.name + "="} {
+			env := append(needed(more...), empty)
+			for i := range env[:3] {
+				if strings.HasPrefix(env[i], k.name+"=") {
+					env[i] = ""
+				}
+			}
+			if _, _, err := Load(env); err == nil || !strings.Contains(err.Error(), k.name+": missing. Expected: "+k.expected) {
+				t.Errorf("%s: %v", k.name, err)
+			}
+		}
+	}
+}
+
+func TestWrong(t *testing.T) {
+	wrong := map[string][]string{
+		"TASKPRO_URL": {"tasks.example.com", "http://tasks.example.com", "ftp://tasks.example.com", "https://", "https://tasks.example.com/MARKED",
+			"https://a:MARKED@tasks.example.com", "https://tasks.example.com?MARKED", "https://tasks.example.com:99999", "https://tasks.example.com:", "https://%zzMARKED"},
+		"TASKPRO_SECRET_KEY": {"MARKED", key[:20] + "MARKED", base64.StdEncoding.EncodeToString(make([]byte, 31)), base64.StdEncoding.EncodeToString(make([]byte, 33))},
+		"TASKPRO_DB": {"MARKED", "mysql://db/taskpro", "postgres://db:5432", "postgres://db:5432/", "postgres:///taskpro", "postgres://name:MARKED@db/taskpro",
+			"postgres://db/taskpro?password=MARKED", "postgres://db/taskpro?user=MARKED", "postgres://db:MARKED/taskpro"},
+		"TASKPRO_DB_OWNER":        {"postgres://owner:MARKED@db/taskpro"},
+		"TASKPRO_TLS":             {"on", "AUTO", "MARKED"},
+		"TASKPRO_TLS_CERT":        {"/nowhere/MARKED", "."},
+		"TASKPRO_TLS_KEY":         {"-----BEGIN PRIVATE KEY----- MARKED"},
+		"TASKPRO_ACME_EMAIL":      {"MARKED", "Admin <MARKED@example.com>"},
+		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16"},
+		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com",
+			"smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
+		"TASKPRO_MAIL_FROM":    {"MARKED"},
+		"TASKPRO_BACKUP_AT":    {"24:00", "2:30", "02:60", "MARKED"},
+		"TASKPRO_BACKUP_KEEP":  {"14", "0d,6m", "6m,14d", "MARKED"},
+		"TASKPRO_BACKUP_KEY":   {"AGE-SECRET-KEY-1MARKED", "age1MARKED"},
+		"TASKPRO_METRICS_ADDR": {"9464", ":0", ":65536", "MARKED:x"},
+		"TASKPRO_LOG_LEVEL":    {"INFO", "MARKED"},
+		"TASKPRO_ROLE":         {"both", "MARKED"},
+	}
+	for _, k := range known {
+		if len(wrong[k.name]) == 0 {
+			t.Errorf("%s: no wrong value is tried", k.name)
+		}
+		for _, value := range wrong[k.name] {
+			_, _, err := Load(append(needed(), k.name+"="+value))
+			if err == nil || !strings.Contains(err.Error(), k.name+": wrong value. Expected: "+k.expected) {
+				t.Errorf("%s=%s: %v", k.name, value, err)
+			} else if strings.Contains(err.Error(), "MARKED") {
+				t.Errorf("%s: the message repeats the value: %v", k.name, err)
+			}
+		}
+		// One value from a file is enough: it goes the same way afterwards.
+		_, _, err := Load(needed(k.name+"=", k.name+"_FILE="+file(t, "MARKED")))
+		if err == nil || !strings.Contains(err.Error(), k.name+": wrong value.") || strings.Contains(err.Error(), "MARKED") {
+			t.Errorf("%s_FILE: %v", k.name, err)
+		}
+	}
+}
+
+func TestAllProblemsAtOnce(t *testing.T) {
+	_, _, err := Load([]string{"TASKPRO_SECRET_KEY=short", "TASKPRO_ROLE=x", "TASKPRO_SMTP_URL=x", "TASKPRO_COLOUR=x", "taskpro_other=x"})
+	if err == nil {
+		t.Fatal("started")
+	}
+	for _, name := range []string{"TASKPRO_URL: missing", "TASKPRO_SECRET_KEY: wrong", "TASKPRO_DB: missing", "TASKPRO_SMTP_URL: wrong",
+		"TASKPRO_MAIL_FROM: missing", "TASKPRO_ROLE: wrong", "TASKPRO_COLOUR: unknown"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%s is not reported", name)
+		}
+	}
+	if n := strings.Count(err.Error(), "\n"); n != 7 {
+		t.Errorf("%d problems, not 7: %v", n, err)
+	}
+}
+
+func TestUnknownNames(t *testing.T) {
+	for name, nearest := range map[string]string{
+		"TASKPRO_SMTP_ULR": "TASKPRO_SMTP_URL", "TASKPRO_SECRETKEY_FILE": "TASKPRO_SECRET_KEY_FILE", "TASKPRO_LOGLEVEL": "TASKPRO_LOG_LEVEL",
+		"TASKPRO_COMPLETELY_ELSE": "", "TASKPRO_S3_BUCKET": "",
+	} {
+		_, _, err := Load(needed(name + "=MARKED"))
+		if err == nil || !strings.Contains(err.Error(), name+": unknown setting") || strings.Contains(err.Error(), "MARKED") {
+			t.Errorf("%s: %v", name, err)
+		} else if hint := strings.Contains(err.Error(), "Is it meant to be "+nearest+"?"); hint != (nearest != "") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	for _, end := range []string{"", "\n", "\r\n"} {
+		s, _, err := Load(needed("TASKPRO_SMTP_URL_FILE="+file(t, "smtps://a:b@mail.example.com:465"+end), "TASKPRO_MAIL_FROM=a@example.com"))
+		if err != nil || s.SMTPURL.Reveal() != "smtps://a:b@mail.example.com:465" {
+			t.Errorf("end %q: %q %v", end, s.SMTPURL.Reveal(), err)
+		}
+	}
+	for name, test := range map[string]struct{ env, want string }{
+		"both":     {"TASKPRO_SECRET_KEY_FILE=" + file(t, key), "TASKPRO_SECRET_KEY and TASKPRO_SECRET_KEY_FILE: both are set"},
+		"not here": {"TASKPRO_SMTP_URL_FILE=/nowhere/MARKED", "TASKPRO_SMTP_URL_FILE: the file cannot be read"},
+		"empty":    {"TASKPRO_SMTP_URL_FILE=" + file(t, "\n"), "TASKPRO_SMTP_URL_FILE: the file is empty"},
+	} {
+		if _, _, err := Load(needed(test.env)); err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "MARKED") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, _, err := Load(needed("TASKPRO_ROLE_FILE=", "TASKPRO_ROLE=web")); err != nil {
+		t.Errorf("an empty name of a file counts as not set: %v", err)
+	}
+}
+
+func TestWarnsAboutPublicFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("rights work differently on Windows")
+	}
+	path := file(t, "smtps://mail.example.com:465")
+	env := needed("TASKPRO_SMTP_URL_FILE="+path, "TASKPRO_MAIL_FROM=a@example.com")
+	if _, warnings, err := Load(env); err != nil || len(warnings) != 0 {
+		t.Error(warnings, err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, warnings, err := Load(env); err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "TASKPRO_SMTP_URL_FILE") {
+		t.Error(warnings, err)
+	}
+}
+
+func TestSecretsStayHidden(t *testing.T) {
+	s := Settings{SecretKey: Secret{"MARKED"}, SMTPURL: Secret{"MARKED"}}
+	asJSON, _ := json.Marshal(s)
+	for _, text := range []string{fmt.Sprintf("%v %+v %#v", s, s, s), fmt.Sprintf("%s %q %x %d", s.SMTPURL, s.SMTPURL, s.SMTPURL, s.SMTPURL), string(asJSON)} {
+		if strings.Contains(text, "MARKED") || strings.Contains(strings.ToLower(text), "4d41524b") {
+			t.Error(text)
+		}
+	}
+}
