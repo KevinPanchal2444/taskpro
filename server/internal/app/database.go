@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
@@ -88,4 +90,27 @@ func Migrate(ctx context.Context, env []string, out io.Writer) error {
 	}
 	log.Info("the database is up to date")
 	return nil
+}
+
+// PasswordLink writes a link for a new password to out, for when mail does not work.
+func PasswordLink(ctx context.Context, env []string, address string, out io.Writer) error {
+	settings, warnings, err := Load(env)
+	if err != nil {
+		return err
+	}
+	installation, err := url.Parse(settings.URL)
+	if err != nil {
+		return err
+	}
+	database, err := openDatabase(ctx, settings, newLog(out, settings, warnings))
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	token, err := identity.NewAccounts(database, []byte(settings.SecretKey.Reveal())).PasswordLink(ctx, address)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "This link sets a new password for %s, once and within an hour:\n%s\n", address, mail.Link(installation, mail.ResetPassword, token))
+	return err
 }

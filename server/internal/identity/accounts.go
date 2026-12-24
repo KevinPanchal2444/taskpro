@@ -44,14 +44,16 @@ var languages = []string{"en"}
 
 // Accounts signs people in with a password and looks after their accounts and sessions.
 type Accounts struct {
-	db     *db.DB
-	queue  queue
-	nobody string           // compared when there is no password, so that this takes as long
-	now    func() time.Time // all moments in the database come from here; tests set it
+	db        *db.DB
+	secretKey []byte
+	queue     queue
+	nobody    string           // compared when there is no password, so that this takes as long
+	now       func() time.Time // all moments in the database come from here; tests set it
 }
 
-func NewAccounts(database *db.DB) *Accounts {
-	return &Accounts{database, newQueue(), noPassword(), time.Now}
+// NewAccounts needs the secret key of the installation for the links in mails.
+func NewAccounts(database *db.DB, secretKey []byte) *Accounts {
+	return &Accounts{database, secretKey, newQueue(), noPassword(), time.Now}
 }
 
 // Client is where a request comes from.
@@ -113,8 +115,7 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 		return err
 	}
 	defer leave()
-	// PostgreSQL refuses the character 0 in a text.
-	email = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(email)), "\x00", "")
+	email = normal(email)
 	now, tries := a.now(), triesOf(email, c.IP)
 	var who gen.PasswordOfRow
 	var inARow int32
@@ -246,7 +247,7 @@ func (a *Accounts) EndOtherSessions(ctx context.Context, c Client, s Session) er
 	})
 }
 
-// ChangePassword sets a new password and ends all sessions except the one in use.
+// ChangePassword sets a new password and ends all sessions except the one in use, and all links that were mailed before.
 func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, password string) error {
 	if err := a.Confirmed(s); err != nil {
 		return err
@@ -267,12 +268,10 @@ func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, pass
 	if err := checkPassword(password, int(shortest), name, s.Email); err != nil {
 		return err
 	}
-	leave, err := a.queue.enter(ctx)
+	stored, err := a.hashInTurn(ctx, password)
 	if err != nil {
 		return err
 	}
-	stored := hashPassword(password)
-	leave()
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
 		// This comes first, because it makes other changes and new sessions of this person wait.
@@ -287,11 +286,23 @@ func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, pass
 		if !alive {
 			return ErrRefused
 		}
+		if err := tx.EndLinks(ctx, gen.EndLinksParams{UserID: s.UserID, Now: &now}); err != nil {
+			return err
+		}
 		if _, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now}); err != nil {
 			return err
 		}
 		return record(ctx, tx, c, now, "password_changed", &s.UserID, nil)
 	})
+}
+
+func (a *Accounts) hashInTurn(ctx context.Context, password string) (string, error) {
+	leave, err := a.queue.enter(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer leave()
+	return hashPassword(password), nil
 }
 
 // Profile is what somebody sees about their own account.

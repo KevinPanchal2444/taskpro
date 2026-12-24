@@ -11,8 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"golang.org/x/crypto/argon2"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
@@ -78,7 +80,7 @@ func office(t *testing.T, name string) (open func() *browser, exec func(string, 
 	exec("update auth.users set email = 'ann@example.com', name = 'Ann', password_hash = $2 where id = $1", dbtest.ID("both"),
 		fmt.Sprintf("$argon2id$v=19$m=8,t=1,p=1$%s$%s", encode(salt), encode(argon2.IDKey([]byte(annsPassword), salt, 1, 8, 1, 32))))
 	log = &lines{}
-	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Accounts: identity.NewAccounts(d)})
+	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key)})
 	networks := 0
 	return func() *browser { networks++; return &browser{t, s, fmt.Sprintf("192.0.2.%d", networks), ""} }, exec, log
 }
@@ -243,5 +245,62 @@ func TestOwnSessions(t *testing.T) {
 	}
 	for query, part := range map[string]string{"limit=0": `"field":"limit"`, "limit=201": `"field":"limit"`, "cursor=x": `"field":"cursor"`, "page=2": `"field":"page"`} {
 		ann.want("GET", "/api/v1/me/security-events?"+query, "", 422, part)
+	}
+}
+
+func TestMailedLinks(t *testing.T) {
+	open, exec, log := office(t, "http_links")
+	ann, stranger := open(), open()
+	exec("update auth.users set email = 'taken@example.com' where id = $1", dbtest.ID("owner"))
+	var secrets []string
+	// link gives the row of a mail an id that the test knows, and signs it as the worker does.
+	link := func(purpose string, key crypto.Purpose) string {
+		t.Helper()
+		id := uuid.New()
+		exec("update auth.email_tokens set id = $1 where purpose = $2 and used_at is null", id, purpose)
+		token, err := crypto.SignLink(dbtest.Key, key, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secrets = append(secrets, token)
+		return fmt.Sprintf(`{"token":%q}`, token)
+	}
+	const forgot, reset, email, confirm, stop = "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/api/v1/me/email", "/api/v1/auth/email/confirm", "/api/v1/auth/email/stop"
+	const ended = `"errors":[{"field":"token","code":"ended"`
+	for _, who := range []string{"nobody", "ann"} {
+		for range 3 {
+			if a := stranger.want("POST", forgot, `{"email":"`+who+`@example.com"}`, 204, ""); a.Body.Len() != 0 {
+				t.Errorf("%s: %s", who, a.Body)
+			}
+		}
+		stranger.want("POST", forgot, `{"email":"`+who+`@example.com"}`, 429, `"too_many_requests"`)
+	}
+	ann.signIn(annsPassword)
+	body := strings.TrimSuffix(link("reset_password", crypto.LinkReset), "}") + `,"password":%q}`
+	stranger.want("POST", reset, fmt.Sprintf(body, "short"), 422, `{"field":"password","code":"too_short"`)
+	stranger.want("POST", confirm, `{"token":"x"}`, 422, ended)
+	if a := stranger.want("POST", reset, fmt.Sprintf(body, newPassword), 204, ""); len(a.Result().Cookies()) != 0 {
+		t.Error("a new password signs in")
+	}
+	stranger.want("POST", reset, fmt.Sprintf(body, newPassword), 422, ended)
+	ann.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+	stranger.want("POST", email, `{"email":"new@example.com"}`, 401, `"not_signed_in"`)
+
+	ann.signIn(newPassword)
+	exec("update auth.sessions set confirmed_at = now() - interval '11 minutes'")
+	ann.want("POST", email, `{"email":"new@example.com"}`, 403, `"confirmation_required"`)
+	exec("update auth.sessions set confirmed_at = now()")
+	ann.want("POST", email, `{"email":"new"}`, 422, `{"field":"email","code":"invalid"`)
+	ann.want("POST", email, `{"email":"taken@example.com"}`, 204, "")
+	stranger.want("POST", confirm, link("change_email", crypto.LinkEmail), 409, `"already_exists"`)
+	stranger.want("POST", stop, link("stop_email_change", crypto.LinkEmailStop), 204, "")
+	ann.want("POST", email, `{"email":"new@example.com"}`, 204, "")
+	stranger.want("POST", confirm, link("change_email", crypto.LinkEmail), 204, "")
+	stranger.want("POST", stop, link("stop_email_change", crypto.LinkEmailStop), 422, ended)
+	ann.want("GET", "/api/v1/me", "", 200, `"email":"new@example.com"`)
+	for _, secret := range append(secrets, "example.com", newPassword) {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("the log contains %q", secret)
+		}
 	}
 }

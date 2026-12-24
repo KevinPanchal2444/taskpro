@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	nethttp "net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -166,5 +168,42 @@ func TestDoesNotWaitForever(t *testing.T) {
 	start = time.Now()
 	if err := Serve(ctx, needed("TASKPRO_TLS=off", "TASKPRO_DB=postgres://127.0.0.1:1/taskpro"), io.Discard, "127.0.0.1:0", Open); err == nil || time.Since(start) > 5*time.Second {
 		t.Errorf("a stop while waiting: %v after %v", err, time.Since(start))
+	}
+}
+
+// For an administrator who is locked out while no mail works.
+func TestPasswordLink(t *testing.T) {
+	env, owner, admin := emptyDatabase(t, "password_link")
+	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	conn := dbtest.Connect(t, admin)
+	if _, err := conn.Exec(t.Context(), "insert into auth.users (email, name) values ('ann@example.com', 'Ann')"); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := PasswordLink(t.Context(), env, "nobody@example.com", &out); err == nil || strings.Contains(out.String(), "#") {
+		t.Errorf("without an account: %v %s", err, &out)
+	}
+	if err := PasswordLink(t.Context(), env, "Ann@example.com", &out); err != nil {
+		t.Fatal(err)
+	}
+	_, token, _ := strings.Cut(strings.TrimSpace(out.String()), "https://tasks.example.com/reset#")
+	settings, _, err := Load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	database, err := db.Open(t.Context(), settings.DB, []byte(settings.SecretKey.Reveal()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	client := identity.Client{IP: netip.MustParseAddr("192.0.2.1")}
+	if err := identity.NewAccounts(database, []byte(settings.SecretKey.Reveal())).ResetPassword(t.Context(), client, token, "violet harbour ladder"); err != nil {
+		t.Errorf("the link does not work: %v\n%s", err, &out)
+	}
+	var origin string
+	if err := conn.QueryRow(t.Context(), "select user_agent from auth.security_events where kind = 'password_link' and ip is null").Scan(&origin); err != nil || origin != "command line" {
+		t.Errorf("the security log names %q as the origin, %v", origin, err)
 	}
 }

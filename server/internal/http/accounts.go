@@ -18,10 +18,15 @@ import (
 func (s *Server) accountEndpoints() {
 	account(s, "POST", "/api/v1/auth/sign-in", access.Public, s.signIn)
 	account(s, "POST", "/api/v1/auth/sign-out", access.Self, s.signOut)
+	account(s, "POST", "/api/v1/auth/password/forgot", access.Public, s.forgotPassword)
+	account(s, "POST", "/api/v1/auth/password/reset", access.Public, s.resetPassword)
+	account(s, "POST", "/api/v1/auth/email/confirm", access.Public, s.confirmAddress)
+	account(s, "POST", "/api/v1/auth/email/stop", access.Public, s.stopAddressChange)
 	account(s, "GET", "/api/v1/me", access.Self, s.me)
 	account(s, "PATCH", "/api/v1/me", access.Self, s.changeMe)
 	account(s, "POST", "/api/v1/me/confirm", access.Self, s.confirm)
 	account(s, "POST", "/api/v1/me/password", access.Self, s.changePassword)
+	account(s, "POST", "/api/v1/me/email", access.Self, s.changeAddress)
 	account(s, "GET", "/api/v1/me/sessions", access.Self, s.sessions)
 	account(s, "DELETE", "/api/v1/me/sessions", access.Self, s.endOtherSessions)
 	account(s, "DELETE", "/api/v1/me/sessions/{id}", access.Self, s.endSession)
@@ -100,6 +105,48 @@ func (s *Server) confirm(ctx context.Context, in *passwordRequest) (*struct{}, e
 func (s *Server) changePassword(ctx context.Context, in *passwordRequest) (*struct{}, error) {
 	client, session := s.from(ctx)
 	return nil, s.Accounts.ChangePassword(ctx, client, session, in.Body.Password)
+}
+
+type addressRequest struct {
+	Body struct {
+		Email string `json:"email"`
+	}
+}
+
+func (s *Server) forgotPassword(ctx context.Context, in *addressRequest) (*struct{}, error) {
+	client, _ := s.from(ctx)
+	return nil, s.Accounts.ForgotPassword(ctx, client, in.Body.Email)
+}
+
+func (s *Server) changeAddress(ctx context.Context, in *addressRequest) (*struct{}, error) {
+	client, session := s.from(ctx)
+	return nil, s.Accounts.ChangeAddress(ctx, client, session, in.Body.Email)
+}
+
+func (s *Server) resetPassword(ctx context.Context, in *struct {
+	Body struct {
+		Token    string `json:"token" doc:"What stands after # in the mailed link"`
+		Password string `json:"password"`
+	}
+}) (*struct{}, error) {
+	client, _ := s.from(ctx)
+	return nil, s.Accounts.ResetPassword(ctx, client, in.Body.Token, in.Body.Password)
+}
+
+type linkRequest struct {
+	Body struct {
+		Token string `json:"token" doc:"What stands after # in the mailed link"`
+	}
+}
+
+func (s *Server) confirmAddress(ctx context.Context, in *linkRequest) (*struct{}, error) {
+	client, _ := s.from(ctx)
+	return nil, s.Accounts.ConfirmAddress(ctx, client, in.Body.Token)
+}
+
+func (s *Server) stopAddressChange(ctx context.Context, in *linkRequest) (*struct{}, error) {
+	client, _ := s.from(ctx)
+	return nil, s.Accounts.StopAddressChange(ctx, client, in.Body.Token)
 }
 
 type profile struct {

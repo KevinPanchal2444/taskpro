@@ -39,7 +39,7 @@ func quick(password string) string {
 func people(t *testing.T, name string) *accounts {
 	t.Helper()
 	f := setup(t, name)
-	a := &accounts{f, NewAccounts(f.apps.db), quick(password), time.Date(2027, 3, 1, 9, 30, 0, 0, time.UTC)}
+	a := &accounts{f, NewAccounts(f.apps.db, secretKey), quick(password), time.Date(2027, 3, 1, 9, 30, 0, 0, time.UTC)}
 	a.now = func() time.Time { return a.clock }
 	a.nobody = quick(newToken())
 	f.exec(`update auth.users set password_hash = $1`, a.stored)

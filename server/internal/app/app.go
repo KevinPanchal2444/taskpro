@@ -55,7 +55,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	if err != nil {
 		return err
 	}
-	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB), URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}

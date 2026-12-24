@@ -13,6 +13,65 @@ import (
 	"github.com/google/uuid"
 )
 
+const addAddressChange = `-- name: AddAddressChange :exec
+insert into auth.email_tokens (id, user_id, purpose, new_email, created_at, expires_at) values
+  ($1, $2, 'change_email', $3::text, $4, $5),
+  ($6, $2, 'stop_email_change', $3, $4, $5)
+`
+
+type AddAddressChangeParams struct {
+	ConfirmID uuid.UUID
+	UserID    uuid.UUID
+	NewEmail  *string
+	Now       time.Time
+	ExpiresAt time.Time
+	StopID    uuid.UUID
+}
+
+func (q *Queries) AddAddressChange(ctx context.Context, arg AddAddressChangeParams) error {
+	_, err := q.db.Exec(ctx, addAddressChange,
+		arg.ConfirmID,
+		arg.UserID,
+		arg.NewEmail,
+		arg.Now,
+		arg.ExpiresAt,
+		arg.StopID,
+	)
+	return err
+}
+
+const addResetLink = `-- name: AddResetLink :one
+with person as (
+  select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null
+), older as (
+  update auth.email_tokens t set used_at = $2 from person
+  where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null
+)
+insert into auth.email_tokens (id, user_id, purpose, created_at, expires_at)
+select $1, person.id, 'reset_password', $2, $3 from person
+returning user_id
+`
+
+type AddResetLinkParams struct {
+	ID        uuid.UUID
+	Now       time.Time
+	ExpiresAt time.Time
+	Email     string
+}
+
+// In one statement, so that an address without an account takes as many trips.
+func (q *Queries) AddResetLink(ctx context.Context, arg AddResetLinkParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addResetLink,
+		arg.ID,
+		arg.Now,
+		arg.ExpiresAt,
+		arg.Email,
+	)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const addSecurityEvent = `-- name: AddSecurityEvent :exec
 insert into auth.security_events (created_at, kind, user_id, actor_id, ip, user_agent, data)
 values ($1, $2, $3, $3, $4, $5,
@@ -37,6 +96,21 @@ func (q *Queries) AddSecurityEvent(ctx context.Context, arg AddSecurityEventPara
 		arg.UserAgent,
 		arg.Session,
 	)
+	return err
+}
+
+const changeAddress = `-- name: ChangeAddress :exec
+update auth.users set email = $1, updated_at = $2 where id = $3
+`
+
+type ChangeAddressParams struct {
+	Email string
+	Now   time.Time
+	ID    uuid.UUID
+}
+
+func (q *Queries) ChangeAddress(ctx context.Context, arg ChangeAddressParams) error {
+	_, err := q.db.Exec(ctx, changeAddress, arg.Email, arg.Now, arg.ID)
 	return err
 }
 
@@ -91,6 +165,35 @@ func (q *Queries) ConfirmSession(ctx context.Context, arg ConfirmSessionParams) 
 	return result.RowsAffected(), nil
 }
 
+const endAddressChange = `-- name: EndAddressChange :exec
+update auth.email_tokens set used_at = $1
+where user_id = $2 and purpose in ('change_email', 'stop_email_change') and used_at is null
+`
+
+type EndAddressChangeParams struct {
+	Now    *time.Time
+	UserID uuid.UUID
+}
+
+func (q *Queries) EndAddressChange(ctx context.Context, arg EndAddressChangeParams) error {
+	_, err := q.db.Exec(ctx, endAddressChange, arg.Now, arg.UserID)
+	return err
+}
+
+const endLinks = `-- name: EndLinks :exec
+update auth.email_tokens set used_at = $1 where user_id = $2 and used_at is null
+`
+
+type EndLinksParams struct {
+	Now    *time.Time
+	UserID uuid.UUID
+}
+
+func (q *Queries) EndLinks(ctx context.Context, arg EndLinksParams) error {
+	_, err := q.db.Exec(ctx, endLinks, arg.Now, arg.UserID)
+	return err
+}
+
 const endOtherSessions = `-- name: EndOtherSessions :execrows
 update auth.sessions set ended_at = $1 where user_id = $2 and id <> $3 and ended_at is null
 `
@@ -125,6 +228,17 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockPerson = `-- name: LockPerson :one
+select email from auth.users where id = $1 for update
+`
+
+func (q *Queries) LockPerson(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockPerson, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
 }
 
 const lockThrottle = `-- name: LockThrottle :one
@@ -167,6 +281,39 @@ func (q *Queries) PasswordOf(ctx context.Context, email string) (PasswordOfRow, 
 	row := q.db.QueryRow(ctx, passwordOf, email)
 	var i PasswordOfRow
 	err := row.Scan(&i.ID, &i.PasswordHash)
+	return i, err
+}
+
+const personOfLink = `-- name: PersonOfLink :one
+select u.id, u.email, u.name, t.new_email from auth.email_tokens t join auth.users u on u.id = t.user_id
+where t.id = $1 and t.purpose = $2 and t.used_at is null and t.expires_at > $3
+  and u.deactivated_at is null and u.deleted_at is null
+for update of u
+`
+
+type PersonOfLinkParams struct {
+	ID      uuid.UUID
+	Purpose string
+	Now     time.Time
+}
+
+type PersonOfLinkRow struct {
+	ID       uuid.UUID
+	Email    string
+	Name     string
+	NewEmail *string
+}
+
+// The lock makes all other uses of this person's links wait. UseLink then sees whether one of them was first.
+func (q *Queries) PersonOfLink(ctx context.Context, arg PersonOfLinkParams) (PersonOfLinkRow, error) {
+	row := q.db.QueryRow(ctx, personOfLink, arg.ID, arg.Purpose, arg.Now)
+	var i PersonOfLinkRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.NewEmail,
+	)
 	return i, err
 }
 
@@ -466,6 +613,23 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.Now, arg.TokenExpiresAt, arg.ID)
 	return err
+}
+
+const useLink = `-- name: UseLink :execrows
+update auth.email_tokens set used_at = $1 where id = $2 and used_at is null
+`
+
+type UseLinkParams struct {
+	Now *time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) UseLink(ctx context.Context, arg UseLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useLink, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const workspacesOf = `-- name: WorkspacesOf :many

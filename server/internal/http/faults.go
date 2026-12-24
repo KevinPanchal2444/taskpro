@@ -138,6 +138,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: NotSignedIn}, true
 	case errors.Is(err, identity.ErrUnconfirmed):
 		return Fault{Code: ConfirmationRequired}, true
+	case errors.Is(err, identity.ErrTaken):
+		return Fault{Code: AlreadyExists}, true
 	case errors.Is(err, access.ErrHidden):
 		return Fault{Code: NotFound}, true
 	case errors.Is(err, access.ErrForbidden):

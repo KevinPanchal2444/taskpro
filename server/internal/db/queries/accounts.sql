@@ -84,3 +84,43 @@ update auth.users set password_hash = @password_hash::text, updated_at = @now wh
 
 -- name: StopPassword :execrows
 update auth.users set password_hash = null, updated_at = @now where id = @id and password_hash = @password_hash::text;
+
+-- In one statement, so that an address without an account takes as many trips.
+-- name: AddResetLink :one
+with person as (
+  select id from auth.users where email = @email and deactivated_at is null and deleted_at is null
+), older as (
+  update auth.email_tokens t set used_at = @now from person
+  where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null
+)
+insert into auth.email_tokens (id, user_id, purpose, created_at, expires_at)
+select @id, person.id, 'reset_password', @now, @expires_at from person
+returning user_id;
+
+-- name: AddAddressChange :exec
+insert into auth.email_tokens (id, user_id, purpose, new_email, created_at, expires_at) values
+  (@confirm_id, @user_id, 'change_email', @new_email::text, @now, @expires_at),
+  (@stop_id, @user_id, 'stop_email_change', @new_email, @now, @expires_at);
+
+-- The lock makes all other uses of this person's links wait. UseLink then sees whether one of them was first.
+-- name: PersonOfLink :one
+select u.id, u.email, u.name, t.new_email from auth.email_tokens t join auth.users u on u.id = t.user_id
+where t.id = @id and t.purpose = @purpose and t.used_at is null and t.expires_at > @now
+  and u.deactivated_at is null and u.deleted_at is null
+for update of u;
+
+-- name: UseLink :execrows
+update auth.email_tokens set used_at = @now where id = @id and used_at is null;
+
+-- name: EndLinks :exec
+update auth.email_tokens set used_at = @now where user_id = @user_id and used_at is null;
+
+-- name: EndAddressChange :exec
+update auth.email_tokens set used_at = @now
+where user_id = @user_id and purpose in ('change_email', 'stop_email_change') and used_at is null;
+
+-- name: LockPerson :one
+select email from auth.users where id = @id for update;
+
+-- name: ChangeAddress :exec
+update auth.users set email = @email, updated_at = @now where id = @id;

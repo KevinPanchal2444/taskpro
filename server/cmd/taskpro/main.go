@@ -39,5 +39,8 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "init" && args[1] == "--url" {
 		return app.Init(".", args[2], os.Stdout)
 	}
-	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version")
+	if len(args) == 3 && args[0] == "admin" && args[1] == "password-link" {
+		return app.PasswordLink(ctx, os.Environ(), args[2], os.Stdout)
+	}
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version | admin password-link ann@example.com")
 }

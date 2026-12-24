@@ -62,17 +62,7 @@ func (t tries) count(ctx context.Context, tx *db.Tx, now time.Time) (inARow int3
 	if err != nil {
 		return 0, err
 	}
-	// shortcut: a window with fixed ends, so around the end of one 59 tries fit into 15 minutes; if that is too many, count each minute.
-	_, err = add(ctx, tx, t.network, now, func(c *gen.LockThrottleRow) {
-		if !now.Before(c.WindowStart.Add(window)) {
-			c.Hits, c.WindowStart = 0, now
-		}
-		c.Hits++
-		if c.Hits >= wrongPerNetwork {
-			until := c.WindowStart.Add(window)
-			c.BlockedUntil = &until
-		}
-	})
+	_, err = add(ctx, tx, t.network, now, upTo(wrongPerNetwork, window, now))
 	if err != nil {
 		return 0, err
 	}
@@ -80,6 +70,21 @@ func (t tries) count(ctx context.Context, tx *db.Tx, now time.Time) (inARow int3
 		c.Hits++
 		c.WindowStart = now // the nightly cleaning takes counters that nobody has used for a day
 	})
+}
+
+// upTo allows so many in the time that begins with the first of them.
+// shortcut: fixed ends, so around the end of one 59 wrong passwords fit into 15 minutes instead of 30; if that is too many, count each minute.
+func upTo(most int32, length time.Duration, now time.Time) func(*gen.LockThrottleRow) {
+	return func(c *gen.LockThrottleRow) {
+		if !now.Before(c.WindowStart.Add(length)) {
+			c.Hits, c.WindowStart = 0, now
+		}
+		c.Hits++
+		if c.Hits >= most {
+			until := c.WindowStart.Add(length)
+			c.BlockedUntil = &until
+		}
+	}
 }
 
 func add(ctx context.Context, tx *db.Tx, key string, now time.Time, change func(*gen.LockThrottleRow)) (int32, error) {
