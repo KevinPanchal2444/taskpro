@@ -19,3 +19,6 @@ dist/
 build/
 .dart_tool/
 *.exe
+
+# Notes and plans that stay on this computer
+/planning/
