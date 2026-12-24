@@ -24,6 +24,21 @@ var mayHoldSQL = []string{
 
 var sql = regexp.MustCompile("(?i)[\"`]\\s*(select\\s[^\"`]*\\sfrom|insert\\s+into|update\\s+[\\w.]+(\\s+\\w+)?\\s+set|delete\\s+from|(create|alter|drop)\\s+(table|role|index))\\s")
 
+// A job is queued only by Tx.Queue of the package db, inside the transaction of the change. Everything else of River
+// that queues, or that leads to a client or a connection, is refused.
+var besideTheQueue = regexp.MustCompile(`"github\.com/riverqueue/river|\bClientFromContext|\bNewClient\b|\.Driver\(|\.Worker\(|\.Insert(Many|ManyFast)?(Tx)?\b`)
+
+// mayQueue tells whether River may appear like this in a package.
+func mayQueue(folder, found string) bool {
+	switch folder {
+	case "server/internal/db":
+		return found == `"github.com/riverqueue/river` || found == "NewClient" || found == ".InsertTx"
+	case "server/internal/jobs":
+		return found == `"github.com/riverqueue/river` || found == ".Worker("
+	}
+	return found == "NewClient" // of something else, because River itself cannot be imported
+}
+
 // mayUse tells whether the first package may use the second. Both are folders of the repository.
 func mayUse(from, to string) bool {
 	if strings.Split(from, "/")[0] != strings.Split(to, "/")[0] || strings.HasSuffix(to, "test") {
@@ -63,6 +78,14 @@ func checkImports(root string) error {
 			}
 			if !slices.ContainsFunc(mayHoldSQL, func(p string) bool { return strings.HasPrefix(folder+"/", p) }) && sql.Match(text) {
 				faults = append(faults, fmt.Errorf("%s/%s: SQL belongs to server/internal/db", folder, name))
+			}
+			if !strings.HasPrefix(folder, "server/") {
+				continue
+			}
+			for _, found := range besideTheQueue.FindAllString(string(text), -1) {
+				if !mayQueue(folder, found) {
+					faults = append(faults, fmt.Errorf("%s/%s: %s goes past Tx.Queue of server/internal/db, which queues a job with the change that causes it", folder, name, found))
+				}
 			}
 		}
 	}

@@ -5,10 +5,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
 
 // After a restart of the machine Docker starts the containers in any order. Tests shorten it.
@@ -20,7 +23,35 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	if err != nil {
 		return Parts{}, err
 	}
-	return Parts{Checks: []http.Check{{Name: "database", Run: database.CheckVersion}}, Close: database.Close}, nil
+	parts := Parts{Checks: []http.Check{{Name: "database", Run: database.CheckVersion}}, Close: database.Close}
+	sender, err := newSender(settings, log)
+	if err == nil && settings.Role != "web" {
+		var stop func()
+		if stop, err = jobs.Start(ctx, database, sender, []byte(settings.SecretKey.Reveal()), log); err == nil {
+			parts.Close = func() { stop(); database.Close() }
+		}
+	}
+	if err != nil {
+		database.Close()
+		return Parts{}, err
+	}
+	if state, err := jobs.ReadMailState(ctx, database, sender); err == nil {
+		log.Info("mail", "server", state.Server, "works", state.Works(), "waiting", state.Waiting, "failed", state.Failed, "last_fault", state.LastFault)
+	}
+	return parts, nil
+}
+
+// newSender returns nil if there is no mail server. Everything else works without one.
+func newSender(settings Settings, log *slog.Logger) (*mail.Sender, error) {
+	if settings.SMTPURL.Reveal() == "" {
+		log.Warn("no mail server: no mail is sent until TASKPRO_SMTP_URL is set")
+		return nil, nil
+	}
+	installation, err := url.Parse(settings.URL)
+	if err != nil {
+		return nil, err
+	}
+	return mail.NewSender(settings.SMTPURL.Reveal(), settings.MailFrom, installation)
 }
 
 func openDatabase(ctx context.Context, settings Settings, log *slog.Logger) (*db.DB, error) {

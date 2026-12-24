@@ -1,0 +1,155 @@
+// Package jobs runs what the server does in the background: at the moment, sending mails.
+package jobs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+)
+
+const (
+	jobTime = 2 * time.Minute // for one try; more than the minute that mail.Sender takes at most
+	// If the server is killed, its jobs still count as running. After this time another one takes them over. It must be
+	// longer than jobTime, or a job would run twice at once. A kind of job with a longer Timeout of its own is left alone.
+	rescueTime = jobTime + time.Minute
+	// When the server stops, running jobs may finish for this long. It passes while requests end, so nobody waits longer.
+	finishTime = 10 * time.Second
+	keepFailed = 7 * 24 * time.Hour // for the administrator
+)
+
+// Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
+// Without a sender, mails fail with a reason instead of waiting for a mail server.
+func Start(ctx context.Context, database *db.DB, sender *mail.Sender, secretKey []byte, log *slog.Logger) (stop func(), err error) {
+	workers := river.NewWorkers()
+	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
+	client, err := database.Worker(&river.Config{
+		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 4}, "slow": {MaxWorkers: 2}},
+		Workers: workers,
+		// Asking every second needs no connection of its own. Listening would hold one of the ten all the time.
+		PollOnly:                    true,
+		JobTimeout:                  jobTime,
+		RescueStuckJobsAfter:        rescueTime,
+		SoftStopTimeout:             finishTime,
+		CancelledJobRetentionPeriod: keepFailed,
+		DiscardedJobRetentionPeriod: keepFailed,
+		RetryPolicy:                 pauses{},
+		Middleware:                  []rivertype.Middleware{river.WorkerMiddlewareFunc(watch(log))},
+		Logger:                      slog.New(onlyWarnings{log.Handler()}),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	if err := client.Start(ctx); err != nil {
+		cancel()
+		return nil, err
+	}
+	return func() {
+		cancel()
+		select {
+		case <-client.Stopped():
+		case <-time.After(finishTime + 5*time.Second):
+			log.Warn("not all jobs stopped in time; they run again later")
+		}
+	}, nil
+}
+
+// pauses replaces River's own times between two tries.
+type pauses struct{}
+
+func (pauses) NextRetry(job *rivertype.JobRow) time.Time { return time.Now().Add(pause(job.Attempt)) }
+
+// pause grows from a minute to four hours: 1, 2, 4 … 128 minutes, then 4 hours each time.
+func pause(attempt int) time.Duration {
+	return min(time.Minute<<min(max(attempt, 1)-1, 8), 4*time.Hour)
+}
+
+// fault is an error whose text may be stored and logged. Of all others only the kind is shown, because their texts can
+// repeat an address or a link.
+type fault struct {
+	text  string
+	final bool // another try is useless
+}
+
+func (f fault) Error() string { return f.text }
+
+// watch gives every try a log line, and lets no foreign text into the log or the table of the queue.
+func watch(log *slog.Logger) func(context.Context, *rivertype.JobRow, func(context.Context) error) error {
+	return func(ctx context.Context, job *rivertype.JobRow, run func(context.Context) error) (err error) {
+		start := time.Now()
+		line := log.With("job", job.Kind, "job_id", job.ID, "attempt", job.Attempt)
+		defer func() {
+			if thrown := recover(); thrown != nil {
+				line.Error("panic", "cause", cause(thrown), "origin", origin())
+				err = fault{text: "a panic: " + cause(thrown)}
+			}
+			line = line.With("duration_ms", float64(time.Since(start).Microseconds())/1000)
+			f, known := errors.AsType[fault](err)
+			switch {
+			case err == nil:
+				line.Info("job")
+				return
+			case errors.Is(ctx.Err(), context.Canceled): // The server stops. With this error River puts the job back without counting the try.
+				line.Info("job", "stopped", true)
+				err = ctx.Err()
+				return
+			case !known:
+				f = fault{text: cause(err)}
+			}
+			line.Warn("job", "error", f.text, "final", f.final)
+			if err = f; f.final {
+				err = river.JobCancel(f)
+			}
+		}()
+		return run(ctx)
+	}
+}
+
+// cause describes an error or the value of a panic without its text, unless the text is from Go or this program.
+func cause(v any) string {
+	err, _ := v.(error)
+	var state interface{ SQLState() string }
+	if inner, ok := errors.AsType[runtime.Error](err); ok {
+		return inner.Error()
+	}
+	switch {
+	case errors.As(err, &state):
+		return "the database refused, code " + state.SQLState()
+	case errors.Is(err, db.ErrBusy):
+		return db.ErrBusy.Error()
+	case errors.Is(err, context.DeadlineExceeded):
+		return "it took too long"
+	}
+	return fmt.Sprintf("%T", v)
+}
+
+// origin lists the places that led to a panic, the nearest first. Unlike debug.Stack it shows no arguments.
+func origin() string {
+	callers := make([]uintptr, 32)
+	frames := runtime.CallersFrames(callers[:runtime.Callers(3, callers)])
+	var places []string
+	for {
+		frame, more := frames.Next()
+		places = append(places, fmt.Sprintf("%s %s:%d", frame.Function, frame.File, frame.Line))
+		if !more {
+			return strings.Join(places, "\n")
+		}
+	}
+}
+
+// onlyWarnings leaves out what River tells about its daily work. The line of each job comes from watch.
+type onlyWarnings struct{ slog.Handler }
+
+func (h onlyWarnings) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= slog.LevelWarn && h.Handler.Enabled(ctx, level)
+}

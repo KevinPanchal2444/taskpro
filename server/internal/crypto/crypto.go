@@ -10,6 +10,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
 )
 
 // Purpose keeps keys apart: a key that leaks in one place does not help in another.
@@ -21,6 +24,9 @@ const (
 	DatabaseWorker Purpose = "db:taskpro_worker"
 	TokenRefresh   Purpose = "token:refresh"
 	TokenAccess    Purpose = "token:access"
+	LinkReset      Purpose = "link:reset"
+	LinkEmail      Purpose = "link:email"
+	LinkInvite     Purpose = "link:invite"
 )
 
 // Derive works out the 32 bytes for a purpose. The same secret key always gives the same.
@@ -56,4 +62,35 @@ func sign(key []byte, text string) []byte {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(text))
 	return mac.Sum(nil)
+}
+
+// SignLink makes the secret part of a mailed link: the id of a row and a signature. It is made when the mail is sent
+// and stored nowhere, so whoever reads the database or the queue has no link.
+func SignLink(secretKey []byte, purpose Purpose, id uuid.UUID) (string, error) {
+	key, err := Derive(secretKey, purpose)
+	if err != nil {
+		return "", err
+	}
+	return id.String() + "." + base64.RawURLEncoding.EncodeToString(sign(key, id.String())), nil
+}
+
+// ErrLink means that a link was not made by SignLink with this key, purpose and id.
+var ErrLink = errors.New("the link is not valid")
+
+// OpenLink returns the id in what SignLink made. Whether the link was used or is too old stands in the row.
+func OpenLink(secretKey []byte, purpose Purpose, token string) (uuid.UUID, error) {
+	text, _, _ := strings.Cut(token, ".")
+	id, err := uuid.Parse(text)
+	if err != nil {
+		return uuid.Nil, ErrLink
+	}
+	// Comparing the whole text refuses every other way to write the same id or signature.
+	right, err := SignLink(secretKey, purpose, id)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !hmac.Equal([]byte(token), []byte(right)) {
+		return uuid.Nil, ErrLink
+	}
+	return id, nil
 }

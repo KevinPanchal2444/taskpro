@@ -41,3 +41,36 @@ func TestSQL(t *testing.T) {
 		}
 	}
 }
+
+func TestMayQueue(t *testing.T) {
+	for _, c := range []struct {
+		folder, text string
+		ok           bool
+	}{
+		{"server/internal/db", "queue.InsertTx(ctx, tx, job, nil)", true},
+		{"server/internal/db", "river.NewClient(driver, config)", true},
+		{"server/internal/db", "client.Insert(ctx, job, nil)", false},
+		{"server/internal/db", "client.InsertMany(ctx, all)", false},
+		{"server/internal/db", "client.InsertManyFast(ctx, all)", false},
+		{"server/internal/jobs", `import "github.com/riverqueue/river/rivertype"`, true},
+		{"server/internal/jobs", "database.Worker(config)", true},
+		{"server/internal/jobs", "insert := client.Insert", false},
+		{"server/internal/jobs", "client.InsertTx(ctx, tx, job, nil)", false},
+		{"server/internal/jobs", "river.ClientFromContext[pgx.Tx](ctx)", false},
+		{"server/internal/jobs", "river.ClientFromContextSafely[pgx.Tx](ctx)", false},
+		{"server/internal/jobs", "river.NewClient(driver, config)", false},
+		{"server/internal/jobs", "client.Driver().GetExecutor()", false},
+		{"server/internal/tasks", `import q "github.com/riverqueue/river"`, false},
+		{"server/internal/tasks", "database.Worker(nil)", false},
+		{"server/internal/mail", "smtp.NewClient(conn, host)", true},
+		{"server/internal/tasks", "tx.InsertTask(ctx, task)", true},
+	} {
+		ok := true
+		for _, found := range besideTheQueue.FindAllString(c.text, -1) {
+			ok = ok && mayQueue(c.folder, found)
+		}
+		if ok != c.ok {
+			t.Errorf("%s in %s: want %t", c.text, c.folder, c.ok)
+		}
+	}
+}

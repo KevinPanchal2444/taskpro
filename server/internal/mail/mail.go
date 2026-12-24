@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
 	gomail "github.com/wneessen/go-mail"
 )
 
@@ -47,6 +48,15 @@ var pages = map[Kind]struct {
 	PasswordStopped:   {"/forgot-password", false},
 	Test:              {"/", false},
 }
+
+// Job asks for one mail. The worker finds the recipient, the names and the link with the id when it sends.
+type Job struct {
+	Mail Kind      `json:"mail"`
+	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, or of the person for a mail without a secret link
+}
+
+func (Job) Kind() string  { return "send_mail" }
+func (Job) Queue() string { return "now" }
 
 type Mail struct {
 	Kind     Kind
@@ -145,7 +155,9 @@ func render(m Mail, installation *url.URL) (rendered, error) {
 	}
 	// A Replacer goes through the text once, so a workspace called "{person}" stays what it is.
 	plain, rich := strings.NewReplacer(places...), strings.NewReplacer(safe...)
-	toHTML := func(s string) template.HTML { return template.HTML(rich.Replace(html.EscapeString(s))) }
+	toHTML := func(s string) template.HTML {
+		return template.HTML(rich.Replace(html.EscapeString(s))) // #nosec G203 -- the text and every name in safe are escaped
+	}
 
 	page := struct {
 		Language, Title    string

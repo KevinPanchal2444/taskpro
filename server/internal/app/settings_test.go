@@ -101,8 +101,8 @@ func TestWrong(t *testing.T) {
 		"TASKPRO_TLS_KEY":         {"-----BEGIN PRIVATE KEY----- MARKED"},
 		"TASKPRO_ACME_EMAIL":      {"MARKED", "Admin <MARKED@example.com>"},
 		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16", "::ffff:10.0.0.0/104"},
-		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com",
-			"smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
+		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com?tls=off",
+			"smtp://name:MARKED@mail.example.com:587?tls=off", "smtp://mail.example.com?tls=MARKED", "smtps://MARKED@mail.example.com", "smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
 		"TASKPRO_MAIL_FROM":    {"MARKED"},
 		"TASKPRO_BACKUP_AT":    {"24:00", "2:30", "02:60", "MARKED"},
 		"TASKPRO_BACKUP_KEEP":  {"14", "0d,6m", "6m,14d", "MARKED"},
@@ -133,6 +133,15 @@ func TestWrong(t *testing.T) {
 		_, _, err := Load(needed(k.name+"=", k.name+"_FILE="+file(t, "MARKED")))
 		if err == nil || !strings.Contains(err.Error(), k.name+": wrong value.") || strings.Contains(err.Error(), "MARKED") {
 			t.Errorf("%s_FILE: %v", k.name, err)
+		}
+	}
+}
+
+func TestMailServers(t *testing.T) {
+	for _, address := range []string{"smtps://name:p%40ss@mail.example.com:465", "smtps://mail.example.com", "smtp://name:word@mail.example.com:587",
+		"smtp://relay:25?tls=off", "smtp://name:word@localhost:1025?tls=off"} {
+		if s, _, err := Load(needed("TASKPRO_SMTP_URL="+address, "TASKPRO_MAIL_FROM=Tasks <tasks@example.com>")); err != nil || s.SMTPURL.Reveal() != address {
+			t.Errorf("%s: %v", address, err)
 		}
 	}
 }

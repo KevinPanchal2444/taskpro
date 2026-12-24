@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
-	"net/mail"
+	netmail "net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
 
 // Settings holds what the server needs to start. Load has checked every value.
@@ -81,18 +83,24 @@ var known = []setting{
 	{name: "TASKPRO_ACME_EMAIL", expected: "a mail address such as admin@example.com",
 		set: func(s *Settings, v string) bool {
 			s.ACMEEmail = v
-			address, err := mail.ParseAddress(v)
+			address, err := netmail.ParseAddress(v)
 			return err == nil && address.Address == v
 		}},
 	{name: "TASKPRO_TRUSTED_PROXIES", set: setTrustedProxies,
 		expected: "networks separated by commas, such as 10.0.0.0/8,192.168.1.5/32"},
-	{name: "TASKPRO_SMTP_URL", secret: true, set: setSMTPURL,
-		expected: "an address such as smtps://name:password@mail.example.com:465, with special characters in the password written as %40"},
+	{name: "TASKPRO_SMTP_URL", secret: true,
+		expected: "an address such as smtps://name:password@mail.example.com:465, or smtp:// with port 587 and STARTTLS, with special characters " +
+			"in the name and password written as %40. ?tls=off only after smtp://, and with a password only for a mail server on this computer",
+		set: func(s *Settings, v string) bool {
+			s.SMTPURL = Secret{v}
+			_, err := mail.NewSender(v, "any@example.com", nil)
+			return err == nil
+		}},
 	{name: "TASKPRO_MAIL_FROM", required: func(s Settings) bool { return s.SMTPURL.value != "" },
 		expected: "the sender of mails, such as taskpro@example.com, whenever TASKPRO_SMTP_URL is set",
 		set: func(s *Settings, v string) bool {
 			s.MailFrom = v
-			_, err := mail.ParseAddress(v)
+			_, err := mail.NewSender("smtp://localhost", v, nil)
 			return err == nil
 		}},
 	{name: "TASKPRO_BACKUP_AT", standard: "02:30", set: setBackupAt, expected: "a time from 00:00 to 23:59, such as 02:30"},
@@ -275,13 +283,6 @@ func setTrustedProxies(s *Settings, v string) bool {
 		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
 	}
 	return true
-}
-
-func setSMTPURL(s *Settings, v string) bool {
-	s.SMTPURL = Secret{v}
-	u, err := url.Parse(v)
-	return err == nil && u.Scheme == "smtps" && u.Hostname() != "" && isPort(u.Port()) &&
-		u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
 
 func setBackupAt(s *Settings, v string) bool {

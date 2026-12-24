@@ -40,6 +40,10 @@ var breakages = []breakage{
 	{"imports", "a lower part that uses a higher one, and SQL outside the database", write("server/internal/access/broken.go",
 		"package access\n\nimport _ \""+module+"server/internal/identity\"\n\nconst broken = \"delete from tasks where true\"\n"),
 		[]string{"server/internal/access may not use server/internal/identity", "broken.go: SQL"}},
+	{"imports", "a job that is queued without the change", write("server/internal/jobs/broken.go",
+		"package jobs\n\nimport (\n\t\"context\"\n\n\t\"github.com/jackc/pgx/v5\"\n\t\"github.com/riverqueue/river\"\n)\n\n"+
+			"func broken(ctx context.Context) { _, _ = river.ClientFromContext[pgx.Tx](ctx).Insert(ctx, nil, nil) }\n"),
+		[]string{"broken.go: ClientFromContext", "broken.go: .Insert"}},
 	{"go test", "a failing Go test", write("server/internal/access/broken_test.go",
 		"package access\n\nimport \"testing\"\n\nfunc TestBroken(t *testing.T) { t.Fatal(\"on purpose\") }\n"), []string{"TestBroken"}},
 
