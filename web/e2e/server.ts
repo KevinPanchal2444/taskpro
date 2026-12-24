@@ -22,7 +22,7 @@ function queue() {
  * Starts the real server with the built web app inside, an empty database, a mail server and a browser. A test of one of
  * the main paths begins with this, and ends with `stop`. It needs Go and Docker, as the tests of the server do.
  */
-export async function start() {
+export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
   const folder = mkdtempSync(join(tmpdir(), 'taskpro-e2e-'))
   const outDir = join(folder, 'web')
   process.env.NODE_ENV = 'production' // else the build would be one for development
@@ -37,7 +37,7 @@ export async function start() {
 
   const server = spawn(program, ['-test.run=^TestForBrowser$', '-test.timeout=10m'], {
     cwd: folder,
-    env: { ...process.env, TASKPRO_FOR_BROWSER: '1' },
+    env: { ...process.env, TASKPRO_FOR_BROWSER: mail },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   const ended = new Promise<void>(done => server.once('exit', () => done()))
@@ -63,7 +63,7 @@ export async function start() {
     /** The next mail: whole, and the path of the link in it. */
     async mail() {
       const text = await mails.take()
-      return { text, path: /https:\/\/tasks\.example\.com(\/\S+)/.exec(text)![1]! }
+      return { text, path: /http:\/\/localhost(\/\S+)/.exec(text)![1]! }
     },
     /** Asks the database. The question stands on one line and gives one text. */
     ask(question: string) {

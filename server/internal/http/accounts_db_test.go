@@ -155,23 +155,115 @@ func TestOwnProfile(t *testing.T) {
 	ann.want("GET", "/api/v1/me", "", 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`)
 }
 
-func TestNewPasswordEndsOtherSessions(t *testing.T) {
+// Also right after signing in, because somebody else can sit at a computer that was left open.
+func TestChangePasswordNeedsThePresentOne(t *testing.T) {
 	open, exec, _ := office(t, "http_password")
 	ann, phone := open(), open()
 	ann.signIn(annsPassword)
 	phone.signIn(annsPassword)
-	exec("update auth.sessions set confirmed_at = now() - interval '11 minutes'")
-	change := fmt.Sprintf(`{"password":%q}`, newPassword)
-	ann.want("POST", "/api/v1/me/password", change, 403, `"confirmation_required"`)
-	ann.want("POST", "/api/v1/me/confirm", `{"password":"guess"}`, 422, `{"field":"password","code":"wrong","message":"This is not your password"}`)
-	ann.want("POST", "/api/v1/me/password", change, 403, `"confirmation_required"`)
-	ann.want("POST", "/api/v1/me/confirm", fmt.Sprintf(`{"password":%q}`, annsPassword), 204, "")
-	ann.want("POST", "/api/v1/me/password", `{"password":"short"}`, 422, `{"field":"password","code":"too_short"`)
-	ann.want("POST", "/api/v1/me/password", change, 204, "")
+	const path = "/api/v1/me/password"
+	change := func(present, next string) string {
+		return fmt.Sprintf(`{"present_password":%q,"password":%q}`, present, next)
+	}
+	ann.want("POST", path, fmt.Sprintf(`{"password":%q}`, newPassword), 422, `{"field":"present_password","code":"required"`)
+	ann.want("POST", path, change(annsPassword, "short"), 422, `{"field":"password","code":"too_short"`)
+	for range 5 {
+		ann.want("POST", path, change("guess", newPassword), 422, `{"field":"present_password","code":"wrong","message":"This is not your password"}`)
+	}
+	ann.want("POST", path, change(annsPassword, newPassword), 429, `"too_many_requests"`)
+	phone.want("GET", "/api/v1/me", "", 200, "")
+	exec("delete from auth.throttles")
+	exec("update auth.sessions set confirmed_at = now() - interval '11 minutes'") // no confirmation is needed beside it
+	old := ann.cookie
+	ann.want("POST", path, change(annsPassword, newPassword), 204, "")
+	if ann.cookie == old {
+		t.Error("the session goes on with the same token")
+	}
 	ann.want("GET", "/api/v1/me", "", 200, "")
 	phone.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
 	phone.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"ann@example.com","password":%q}`, annsPassword), 422, `"wrong"`)
 	phone.signIn(newPassword)
+}
+
+func TestConfirmingReplacesTheToken(t *testing.T) {
+	open, exec, _ := office(t, "http_confirm")
+	ann, old := open(), open()
+	ann.signIn(annsPassword)
+	session := func() string {
+		_, id, _ := strings.Cut(ann.want("GET", "/api/v1/me/sessions", "", 200, `"items":[{"id":"`).Body.String(), `"id":"`)
+		return id[:36]
+	}
+	before := session()
+	exec("update auth.sessions set confirmed_at = now() - interval '11 minutes'")
+	const email, confirm = "/api/v1/me/email", "/api/v1/me/confirm"
+	ann.want("POST", email, `{"email":"new@example.com"}`, 403, `"confirmation_required"`)
+	old.cookie = ann.cookie
+	if a := ann.want("POST", confirm, `{"password":"guess"}`, 422, `{"field":"password","code":"wrong","message":"This is not your password"}`); len(a.Result().Cookies()) != 0 {
+		t.Error("a wrong password changes the cookie")
+	}
+	a := ann.want("POST", confirm, fmt.Sprintf(`{"password":%q}`, annsPassword), 204, "")
+	if got, want := a.Header().Get("Set-Cookie"), "__Host-taskpro="+ann.cookie+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"; got != want || ann.cookie == old.cookie {
+		t.Errorf("cookie %q, want a new one like %q", got, want)
+	}
+	old.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+	ann.want("POST", email, `{"email":"new@example.com"}`, 204, "")
+	if after := session(); after != before {
+		t.Errorf("the session was %s and is %s", before, after)
+	}
+}
+
+// Whoever gets a new session gives back the one that their browser had, also if it was somebody else's.
+func TestSigningInEndsTheSessionBefore(t *testing.T) {
+	open, exec, _ := office(t, "http_session_before")
+	signIn := fmt.Sprintf(`{"email":"ann@example.com","password":%q}`, annsPassword)
+	invite := func(email string) string {
+		id := uuid.NewString()
+		exec("insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, $3, 'member', $4, now() + interval '7 days')", id, dbtest.One, email, dbtest.ID("owner"))
+		return signed(t, crypto.LinkInvite, id)
+	}
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+	elsewhere := open() // must live through all of it
+	elsewhere.signIn(annsPassword)
+	for _, c := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/api/v1/auth/sign-in", signIn, 200},
+		{accept, fmt.Sprintf(`{"token":%q,"account":"password","password":%q}`, invite("ann@example.com"), annsPassword), 200},
+		{accept, fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":%q}`, invite("bob@example.com"), newPassword), 200},
+	} {
+		b, old := open(), open()
+		b.signIn(annsPassword)
+		old.cookie = b.cookie
+		b.want("POST", "/api/v1/auth/sign-in", `{"email":"ann@example.com","password":"guess"}`, 422, `"wrong"`)
+		old.want("GET", "/api/v1/me", "", 200, "")
+		b.want("POST", c.path, c.body, c.status, "")
+		old.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+		b.want("GET", "/api/v1/me", "", 200, "")
+		elsewhere.want("GET", "/api/v1/me", "", 200, "")
+	}
+	// Only the cookie says which session ends.
+	open().want("POST", "/api/v1/auth/sign-in", strings.TrimSuffix(signIn, "}")+fmt.Sprintf(`,"token":%q}`, elsewhere.cookie), 422, `"unknown"`)
+	elsewhere.want("GET", "/api/v1/me", "", 200, "")
+}
+
+// Two tabs of one browser share the cookie. The page of one person does nothing in the name of another.
+func TestPageOfSomebodyElse(t *testing.T) {
+	open, _, _ := office(t, "http_two_tabs")
+	ann := open()
+	ann.signIn(annsPassword)
+	for _, c := range []struct {
+		page   string
+		status int
+	}{{dbtest.ID("owner"), 401}, {dbtest.ID("both"), 200}, {"", 200}} {
+		r := httptest.NewRequest("PATCH", "/api/v1/me", strings.NewReader(`{"name":"Ann Lee"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Taskpro-Person", c.page)
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: ann.cookie})
+		if a := send(ann.s, r); a.Code != c.status || c.status == 401 && !strings.Contains(a.Body.String(), `"not_signed_in"`) {
+			t.Errorf("from the page of %q: %d %s", c.page, a.Code, a.Body)
+		}
+	}
 }
 
 func TestOwnSessions(t *testing.T) {

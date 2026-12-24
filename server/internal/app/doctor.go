@@ -186,9 +186,9 @@ func checkAddress(ctx context.Context, i installation) finding {
 			"If it opens on a phone outside your network, only this machine cannot reach its own address"}
 }
 
-// ask opens the address as a browser would.
+// ask opens the address as a browser would. Not /healthz, which also answers under a wrong name.
 func ask(ctx context.Context, address string) error {
-	request, err := nethttp.NewRequestWithContext(ctx, "GET", address+"/healthz", nil)
+	request, err := nethttp.NewRequestWithContext(ctx, "GET", address+"/", nil)
 	if err != nil {
 		return err
 	}
@@ -205,8 +205,11 @@ func ask(ctx context.Context, address string) error {
 		return err
 	}
 	defer answer.Body.Close()
-	if answer.StatusCode != nethttp.StatusOK || answer.Header.Get("Taskpro-Request-Id") == "" {
+	if answer.Header.Get("Taskpro-Request-Id") == "" {
 		return fmt.Errorf("something else than Taskpro answers, with status %d", answer.StatusCode)
+	}
+	if answer.StatusCode == nethttp.StatusMisdirectedRequest {
+		return errors.New("the server is asked for another name. The proxy must pass on Host, and the server needs a restart after a change of TASKPRO_URL")
 	}
 	return nil
 }

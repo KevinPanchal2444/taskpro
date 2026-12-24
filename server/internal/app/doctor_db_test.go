@@ -135,6 +135,9 @@ func TestDoctor(t *testing.T) {
 	encryptedAddress = freeAddress(t)
 	envExpired := with(expired, expiredKey)
 	serve(t, envExpired)()
+	encryptedAddress = freeAddress(t)
+	envNamed := with(certificate, secret)
+	serve(t, append(envNamed, "TASKPRO_URL=https://other.example.com"))()
 	encryptedAddress = healthy
 	soon, soonKey := certificateFiles(t, now.Add(-day), now.Add(5*day))
 	early, earlyKey := certificateFiles(t, now.Add(day), now.Add(50*day))
@@ -217,6 +220,7 @@ $`; !regexp.MustCompile(want).MatchString(out) {
 		}, env, "ok    Rights "},
 		{"closed port", "address", nil, append(env, "TASKPRO_URL=https://127.0.0.1:1"), "The server runs, but not under this address"},
 		{"somebody else", "address", nil, append(env, "TASKPRO_URL="+stranger.URL), "something else than Taskpro answers, with status 200"},
+		{"another name in the server", "address", nil, envNamed, "the server is asked for another name"},
 		{"expired, address", "address", nil, envExpired, "certificate has expired"},
 		{"expired", "certificate", nil, envExpired, "FAIL  Certificate     It ended on "},
 		{"ends soon", "certificate", nil, with(soon, soonKey), "warn  Certificate     It ends soon"},

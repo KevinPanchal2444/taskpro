@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
@@ -74,11 +75,11 @@ func (s *Server) showInvitation(ctx context.Context, in *linkRequest) (*shownInv
 
 type acceptRequest struct {
 	Body struct {
-		Token        string `json:"token" doc:"What stands after # in the link"`
-		Account      string `json:"account" enum:"new,password,signed_in" doc:"new: makes one with name and password. password: the one that has the address of the invitation. signed_in: the one that is signed in here"`
-		Name         string `json:"name,omitempty"`
-		Password     string `json:"password,omitempty"`
-		OtherAddress bool   `json:"other_address,omitempty" doc:"True: the person wants to join with the account that is signed in, although it has another address"`
+		Token      string `json:"token" doc:"What stands after # in the link"`
+		Account    string `json:"account" enum:"new,password,signed_in" doc:"new: makes one with name and password. password: the one that has the address of the invitation. signed_in: the one that is signed in here"`
+		Name       string `json:"name,omitempty"`
+		Password   string `json:"password,omitempty"`
+		SignedInAs string `json:"signed_in_as,omitempty" doc:"Only with account signed_in: the address that the person was shown. If somebody else is signed in by now, nobody joins"`
 	}
 }
 
@@ -93,7 +94,7 @@ type accepted struct {
 func (s *Server) acceptInvitation(ctx context.Context, in *acceptRequest) (*accepted, error) {
 	client, _ := s.from(ctx)
 	b := in.Body
-	p := identity.Acceptance{Token: b.Token, Account: b.Account, Name: b.Name, Password: b.Password, OtherAddress: b.OtherAddress, Mails: s.Mails}
+	p := identity.Acceptance{Token: b.Token, Account: b.Account, Name: b.Name, Password: b.Password, SignedInAs: b.SignedInAs, Mails: s.Mails}
 	if b.Account == "signed_in" {
 		var err error
 		if p.Session, err = s.visitor(ctx); err != nil {
@@ -104,7 +105,7 @@ func (s *Server) acceptInvitation(ctx context.Context, in *acceptRequest) (*acce
 		return workspaces.Join(ctx, tx, workspaces.Actor{User: user, Origin: feed.Origin{Workspace: i.WorkspaceID, Via: "web", IP: client.IP}}, i.Role)
 	})
 	if err != nil {
-		return nil, wrongPassword(err, "This is not the password of the account with this address")
+		return nil, wrongPassword(err, "password", "This is not the password of the account with this address")
 	}
 	var out accepted
 	out.Body.Joined, out.Body.Slug = joined, i.Slug
@@ -187,6 +188,13 @@ type invitedItem struct {
 	Email      string          `json:"email" doc:"As it was typed"`
 	Result     string          `json:"result" enum:"sent,invalid,member,invited" doc:"invalid: not an address. member: belongs to the workspace already. invited: has an open invitation already"`
 	Invitation *sentInvitation `json:"invitation" doc:"null if nothing was sent"`
+}
+
+// TransformSchema says that invitation can be null, which huma cannot say of an object.
+func (*invitedItem) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	sent := s.Properties["invitation"]
+	s.Properties["invitation"] = &huma.Schema{AnyOf: []*huma.Schema{{Ref: sent.Ref}, {Type: "null"}}, Description: sent.Description}
+	return s
 }
 
 func (s *Server) invite(ctx context.Context, tx *db.Tx, in *struct {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
 	"runtime"
 	"strconv"
@@ -118,6 +119,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler) // net/http cuts the connection and logs nothing
 		}
 	}()
+	// The health check inside the container knows only the address of the machine.
+	if r.URL.Path != "/healthz" && nameIn(r.Host) != s.name {
+		a.WriteHeader(http.StatusMisdirectedRequest)
+		return
+	}
 	if at := r.URL.EscapedPath(); r.Method == http.MethodConnect || !strings.HasPrefix(at, "/") || strings.Contains(at, "//") || at != "/" && strings.TrimSuffix(at, "/") != path.Clean(at) {
 		// For CONNECT the mux takes the path as the pattern, and the path does not belong in the log. A path like
 		// /a//b or * it would answer itself, in another form than all our errors.
@@ -129,6 +135,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mux.ServeHTTP(a, r)
+}
+
+// nameIn takes the name out of a host. The port does not count, because proxies and containers change it.
+func nameIn(host string) string {
+	address := url.URL{Host: host}
+	return strings.ToLower(strings.TrimSuffix(address.Hostname(), "."))
 }
 
 func (s *Server) measure(a *answer, r *http.Request, took time.Duration) {

@@ -53,6 +53,7 @@ func TestInvitationArrivesByMail(t *testing.T) {
 		if body != "" {
 			r.Header.Set("Content-Type", "application/json")
 		}
+		r.Host = "tasks.example.com"
 		r.Header.Set("Cookie", cookie)
 		a, err := nethttp.DefaultClient.Do(r)
 		if err != nil {

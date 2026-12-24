@@ -24,6 +24,14 @@ func get(s *Server, address string) *httptest.ResponseRecorder {
 	return getWith(context.Background(), s, address)
 }
 
+// listen starts s on an address of this computer, and gives every request the name in the settings.
+func listen(s *Server) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = "example.com"
+		s.ServeHTTP(w, r)
+	}))
+}
+
 func getWith(ctx context.Context, s *Server, address string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", address, nil))
@@ -142,7 +150,7 @@ func TestPanic(t *testing.T) {
 		Fail(w, r, errors.New("later"))
 	})
 	s.mux.HandleFunc("GET /abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
-	server := httptest.NewServer(s)
+	server := listen(s)
 	defer server.Close()
 	server.Client().Transport.(*http.Transport).DisableKeepAlives = true // on a used connection the client tries again
 	read := func(path string) (int, string, error) {
@@ -214,7 +222,7 @@ func TestLogHoldsNothingFromTheRequest(t *testing.T) {
 			path += marked
 		}
 		r := httptest.NewRequest(marked, "/", strings.NewReader(marked))
-		r.URL.Path, r.URL.RawQuery, r.Host = path, "token="+marked, marked
+		r.URL.Path, r.URL.RawQuery = path, "token="+marked
 		for _, header := range []string{"X-Request-Id", "Authorization", "Cookie", "User-Agent", "Referer", "X-Forwarded-For", "Traceparent"} {
 			r.Header.Set(header, marked)
 		}
@@ -257,7 +265,7 @@ func TestStatusInTheLog(t *testing.T) {
 	} {
 		s, log := newServer()
 		s.mux.HandleFunc("GET /x", test.handler)
-		server := httptest.NewServer(s)
+		server := listen(s)
 		a, err := server.Client().Get(server.URL + "/x")
 		if err != nil {
 			t.Fatal(err)
@@ -279,7 +287,7 @@ func TestResponseController(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	server := httptest.NewServer(s)
+	server := listen(s)
 	defer server.Close()
 	if a, err := server.Client().Get(server.URL + "/x"); err != nil || a.StatusCode != 200 {
 		t.Error(a, err)
@@ -342,5 +350,46 @@ func TestMeasurements(t *testing.T) {
 	}
 	if text := measured(); strings.Contains(text, "MARKED") || !strings.Contains(text, `reason="too_many_requests"`) {
 		t.Error("something that was typed is a label, or a reason is missing")
+	}
+}
+
+func TestOnlyOurName(t *testing.T) {
+	s, log := newServer()
+	for _, c := range []struct {
+		host, path string
+		status     int
+	}{
+		{"example.com", "/readyz", 200},
+		{"example.com:18443", "/readyz", 200}, // a container or a proxy with another port
+		{"EXAMPLE.com.", "/readyz", 200},
+		{"attacker.test", "/", 421},
+		{"attacker.test", "/readyz", 421},
+		{"attacker.test", "/api/v1/me", 421},
+		{"attacker.test", "/healthz/", 421},
+		{"attacker.test", "//healthz", 421},
+		{"example.com.attacker.test", "/readyz", 421},
+		{"example.com@attacker.test", "/readyz", 421},
+		{"sub.example.com", "/readyz", 421},
+		{"127.0.0.1:8080", "/readyz", 421},
+		{"", "/readyz", 421},
+		{"127.0.0.1:8080", "/healthz", 200}, // inside the container
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host, r.URL.Path = c.host, c.path
+		r.Header.Set("X-Forwarded-Host", "example.com")
+		if a := send(s, r); a.Code != c.status || a.Code == 421 && a.Body.Len() != 0 {
+			t.Errorf("%q %s: %d %s", c.host, c.path, a.Code, a.Body)
+		}
+	}
+	if strings.Contains(log.String(), "attacker") {
+		t.Errorf("the log contains what a client has sent: %s", log)
+	}
+	local, err := New(Parts{Log: s.Log, URL: "http://localhost:8080"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/readyz", nil)
+	if r.Host = "localhost:5173"; send(local, r).Code != 200 {
+		t.Error("localhost is refused")
 	}
 }

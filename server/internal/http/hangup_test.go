@@ -19,15 +19,15 @@ func TestClientHangsUp(t *testing.T) {
 		cause func(*http.Request) error
 		fault bool
 	}{
-		"while the server works": {"GET /work HTTP/1.1\r\nHost: test\r\n\r\n", func(r *http.Request) error {
+		"while the server works": {"GET /work HTTP/1.1\r\nHost: example.com\r\n\r\n", func(r *http.Request) error {
 			<-r.Context().Done()
 			return fmt.Errorf("asking the database: %w", r.Context().Err())
 		}, false},
-		"in the middle of the body": {"GET /work HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nab", func(r *http.Request) error {
+		"in the middle of the body": {"GET /work HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nab", func(r *http.Request) error {
 			_, err := io.ReadAll(r.Body)
 			return err
 		}, false},
-		"during a real fault": {"GET /work HTTP/1.1\r\nHost: test\r\n\r\n", func(r *http.Request) error {
+		"during a real fault": {"GET /work HTTP/1.1\r\nHost: example.com\r\n\r\n", func(r *http.Request) error {
 			<-r.Context().Done()
 			return broken
 		}, true},

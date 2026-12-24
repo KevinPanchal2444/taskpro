@@ -1,12 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { ask, needs, recognise } from '../../api/ask'
+import { ask, leaving, needs, recognise, signOut } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
 import { queries } from '../../api/queries'
 import { request } from '../../api/request'
 import type { ProfileBody } from '../../api/gen/types'
+import { Button, endsClass } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { PasswordField } from '../../ui/fields'
+import { usePageTitle } from '../../ui/usePageTitle'
 import { SignInForm, Whose } from './fields'
 
 /** The dialogs for what the server wants before it goes on. */
@@ -66,5 +69,28 @@ function Confirm({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
         {...fieldOf(form, 'password', formatMessage({ id: 'field.password.missing' }))}
       />
     </Form>
+  )
+}
+
+/** Instead of every page while somebody signs out. It is loaded here, because the server may be gone. */
+export function SignOut() {
+  const title = useIntl().formatMessage({ id: 'sign_out.action' })
+  const isFailed = leaving.use() === 'failed'
+  usePageTitle(title)
+  useEffect(() => history.replaceState(null, '', '/sign-in'), []) // The old address can name a workspace.
+  return (
+    <main className="min-h-dvh bg-sheet">
+      <div className="mx-auto w-full max-w-[24.5rem] px-4 pt-[min(16dvh,9rem)] pb-12">
+        <h1>{title}</h1>
+        <div role="alert" className="mt-3">
+          {isFailed && <FormattedMessage id="sign_out.failed" />}
+        </div>
+        <div className={endsClass}>
+          <Button kind="main" working={!isFailed} onClick={signOut}>
+            <FormattedMessage id={isFailed ? 'action.try_again' : 'sign_out.action'} />
+          </Button>
+        </div>
+      </div>
+    </main>
   )
 }

@@ -29,6 +29,15 @@ func signed(t *testing.T, purpose crypto.Purpose, id string) string {
 	return token
 }
 
+// The answer to an address that got no invitation holds null, and clients trust the description.
+func TestDescriptionOfInvitedItem(t *testing.T) {
+	s, _ := newServer()
+	description, err := json.Marshal(s.api.OpenAPI().Components.Schemas.Map()["InvitedItem"].Properties["invitation"])
+	if want := `"anyOf":[{"$ref":"#/components/schemas/SentInvitation"},{"type":"null"}]`; err != nil || !strings.Contains(string(description), want) {
+		t.Errorf("%s, %v, want %s", description, err, want)
+	}
+}
+
 func TestInviting(t *testing.T) {
 	as, conn := world(t, "http_inviting")
 	admin, personnel := as("admin"), as("personnel")
@@ -119,7 +128,7 @@ func TestInviting(t *testing.T) {
 	// Without a mail server there is a link instead, and it is not the one that a mail contains.
 	admin.s.Mails = false
 	before := mails()
-	copied := `"link":"https://tasks.example.com/invite#`
+	copied := `"link":"https://example.com/invite#`
 	admin.want("POST", path, `{"emails":["copy@x.test"],"role":"member"}`, 200, copied)
 	id := value[string](t, conn, "select id::text from invitations where email = 'copy@x.test' and last_sent_at is null")
 	if a := admin.want("POST", path+"/"+id+"/resend", "", 200, copied+signed(t, crypto.LinkInviteCopy, id)); strings.Contains(a.Body.String(), signed(t, crypto.LinkInvite, id)) || mails() != before {
@@ -179,17 +188,20 @@ func TestAccepting(t *testing.T) {
 	}
 	guesser.want("POST", accept, body(mailed, "password", withPassword), 429, `"too_many_requests"`)
 
+	const asAnn = `,"signed_in_as":"ann@example.com"`
 	// An existing account, signed in. A copied link is enough for the account that has the address.
-	ann.want("POST", accept, body(signed(t, crypto.LinkInviteCopy, mailed[:36]), "signed_in", ""), 200, joined)
+	copied := signed(t, crypto.LinkInviteCopy, mailed[:36])
+	// The page showed somebody else, and the session has changed since in another tab.
+	ann.want("POST", accept, body(copied, "signed_in", `,"signed_in_as":"work@example.com"`), 422, `"code":"other_address"`)
+	ann.want("POST", accept, body(copied, "signed_in", asAnn), 200, joined)
 	ann.want("GET", "/api/v1/me", "", 200, isAdmin)
 
 	// Signed in with another address: only if the person says so, and only with the mailed link.
 	id := invite("work@example.com")
-	mailed, copied := signed(t, crypto.LinkInvite, id), signed(t, crypto.LinkInviteCopy, id)
-	const other = `,"other_address":true`
+	mailed, copied = signed(t, crypto.LinkInvite, id), signed(t, crypto.LinkInviteCopy, id)
 	ann.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `"signed_in_as":"ann@example.com","confirm":false`)
-	ann.want("POST", accept, body(mailed, "signed_in", ""), 422, `{"field":"account","code":"other_address","message":"You are signed in as ann@example.com, but the invitation is for work@example.com"`)
-	ann.want("POST", accept, body(mailed, "signed_in", other), 422, `{"field":"account","code":"member"`)
+	ann.want("POST", accept, body(mailed, "signed_in", ""), 422, `{"field":"account","code":"other_address","message":"You are signed in as ann@example.com, and the invitation is for work@example.com. Open its link again to choose"`)
+	ann.want("POST", accept, body(mailed, "signed_in", asAnn), 422, `{"field":"account","code":"member"`)
 	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
 
 	// A copied link does not prove the address.
@@ -197,12 +209,12 @@ func TestAccepting(t *testing.T) {
 	eve.s.Mails = true
 	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":true`)
 	eve.want("POST", accept, body(copied, "new", newAccount), 200, `{"joined":false,"slug":"one"}`)
-	ann.want("POST", accept, body(copied, "signed_in", other), 200, `{"joined":false,"slug":"one"}`)
+	ann.want("POST", accept, body(copied, "signed_in", asAnn), 200, `{"joined":false,"slug":"one"}`)
 	eve.want("POST", accept, body(copied, "new", ""), 200, `"joined":false`)
 	eve.want("POST", accept, body(copied, "new", ""), 429, `"too_many_requests"`)
 	eve.want("GET", "/api/v1/me", "", 401, "")
 	ann.want("GET", inside+dbtest.One, "", 404, "")
-	ann.want("POST", accept, body(mailed, "signed_in", other), 200, joined) // the link from that mail
+	ann.want("POST", accept, body(mailed, "signed_in", asAnn), 200, joined) // the link from that mail
 	ann.want("GET", inside+dbtest.One, "", 200, `"role":"admin"`)
 
 	// Unless there is no mail server, because then nobody could ever prove one.
@@ -214,7 +226,7 @@ func TestAccepting(t *testing.T) {
 	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
 	copied = signed(t, crypto.LinkInviteCopy, invite("job@example.com"))
 	ann.want("POST", accept, body(copied, "signed_in", ""), 422, `"code":"other_address"`)
-	ann.want("POST", accept, body(copied, "signed_in", other), 200, joined)
+	ann.want("POST", accept, body(copied, "signed_in", asAnn), 200, joined)
 
 	for _, secret := range []string{"example.com", newPassword, annsPassword, mailed, copied} {
 		if strings.Contains(log.String(), secret) {
@@ -282,7 +294,7 @@ func TestTwoAcceptAtOnce(t *testing.T) {
 		var all sync.WaitGroup
 		answers := make([]*httptest.ResponseRecorder, 3)
 		all.Go(func() {
-			answers[0] = ann.send("POST", accept, fmt.Sprintf(`{"token":%q,"account":"signed_in","other_address":true}`, token))
+			answers[0] = ann.send("POST", accept, fmt.Sprintf(`{"token":%q,"account":"signed_in","signed_in_as":"ann@example.com"}`, token))
 		})
 		all.Go(func() {
 			answers[1] = bob.send("POST", accept, fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":%q}`, token, newPassword))

@@ -36,7 +36,11 @@ func (s *Server) accountEndpoints() {
 // from is who sends this request, and from where.
 func (s *Server) from(ctx context.Context) (identity.Client, Session) {
 	a := answerOf(ctx)
-	return identity.Client{IP: s.client(a.r), UserAgent: a.r.UserAgent()}, a.session
+	client := identity.Client{IP: s.client(a.r), UserAgent: a.r.UserAgent()}
+	if cookie, err := a.r.Cookie(cookieName); err == nil {
+		client.Token = cookie.Value
+	}
+	return client, a.session
 }
 
 // sessionCookie holds the token of a session. Without a token it makes the browser forget the one it has.
@@ -48,10 +52,10 @@ func sessionCookie(token string) http.Cookie {
 	return c
 }
 
-// wrongPassword marks the field. Only the two endpoints that ask for the present password use it.
-func wrongPassword(err error, message string) error {
+// wrongPassword marks the field. Only the endpoints that ask for the present password use it.
+func wrongPassword(err error, field, message string) error {
 	if errors.Is(err, identity.ErrWrongPassword) {
-		return Fault{Code: ValidationFailed, Fields: []FieldFault{{"password", "wrong", message}}}
+		return Fault{Code: ValidationFailed, Fields: []FieldFault{{field, "wrong", message}}}
 	}
 	return err
 }
@@ -74,21 +78,22 @@ func (s *Server) signIn(ctx context.Context, in *signInRequest) (*signedIn, erro
 	client, _ := s.from(ctx)
 	token, err := s.Accounts.SignIn(ctx, client, in.Body.Email, in.Body.Password)
 	if err != nil {
-		return nil, wrongPassword(err, "The address or the password is wrong")
+		return nil, wrongPassword(err, "password", "The address or the password is wrong")
 	}
 	return &signedIn{SetCookie: sessionCookie(token)}, nil
 }
 
-type signedOut struct {
+// newCookie is the answer of what only changes the cookie.
+type newCookie struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 }
 
-func (s *Server) signOut(ctx context.Context, _ *struct{}) (*signedOut, error) {
+func (s *Server) signOut(ctx context.Context, _ *struct{}) (*newCookie, error) {
 	_, session := s.from(ctx)
 	if err := s.Accounts.SignOut(ctx, session); err != nil {
 		return nil, err
 	}
-	return &signedOut{sessionCookie("")}, nil
+	return &newCookie{sessionCookie("")}, nil
 }
 
 type passwordRequest struct {
@@ -97,14 +102,29 @@ type passwordRequest struct {
 	}
 }
 
-func (s *Server) confirm(ctx context.Context, in *passwordRequest) (*struct{}, error) {
+const notYours = "This is not your password"
+
+func (s *Server) confirm(ctx context.Context, in *passwordRequest) (*newCookie, error) {
 	client, session := s.from(ctx)
-	return nil, wrongPassword(s.Accounts.Confirm(ctx, client, session, in.Body.Password), "This is not your password")
+	token, err := s.Accounts.Confirm(ctx, client, session, in.Body.Password)
+	if err != nil {
+		return nil, wrongPassword(err, "password", notYours)
+	}
+	return &newCookie{sessionCookie(token)}, nil
 }
 
-func (s *Server) changePassword(ctx context.Context, in *passwordRequest) (*struct{}, error) {
+func (s *Server) changePassword(ctx context.Context, in *struct {
+	Body struct {
+		Present  string `json:"present_password" doc:"Always needed, also right after a confirmation"`
+		Password string `json:"password" doc:"The new one"`
+	}
+}) (*newCookie, error) {
 	client, session := s.from(ctx)
-	return nil, s.Accounts.ChangePassword(ctx, client, session, in.Body.Password)
+	token, err := s.Accounts.ChangePassword(ctx, client, session, in.Body.Present, in.Body.Password)
+	if err != nil {
+		return nil, wrongPassword(err, "present_password", notYours)
+	}
+	return &newCookie{sessionCookie(token)}, nil
 }
 
 type addressRequest struct {

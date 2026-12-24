@@ -108,7 +108,7 @@ function SignedIn({
   return (
     <Form
       form={form}
-      onSend={() => onAccept({ account: 'signed_in', other_address: isOther })}
+      onSend={() => onAccept({ account: 'signed_in', signed_in_as: address })}
       action={<FormattedMessage id={isOther ? 'invitation.join_as' : 'invitation.join'} values={{ address, workspace: invitation.workspace }} />}
     >
       <p className={entranceTextClass}>

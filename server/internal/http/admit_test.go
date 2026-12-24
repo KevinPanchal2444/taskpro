@@ -92,7 +92,7 @@ func TestChecks(t *testing.T) {
 	}{
 		"nothing wrong":               {body: goodOne, want: "204"},
 		"length unknown":              {body: goodOne, change: unknownLength, want: "204"},
-		"our own origin":              {body: goodOne, change: header("Origin", "https://tasks.example.com"), want: "204"},
+		"our own origin":              {body: goodOne, change: header("Origin", "https://example.com"), want: "204"},
 		"foreign origin":              {body: goodOne, change: header("Origin", "https://evil.example"), want: "forbidden"},
 		"foreign origin, new browser": {body: goodOne, change: header("Sec-Fetch-Site", "cross-site"), want: "forbidden"},
 		"text":                        {body: goodOne, change: header("Content-Type", "text/plain"), want: "unsupported_media_type"},
@@ -236,7 +236,7 @@ func TestTooManyAtOnce(t *testing.T) {
 	account(s, "POST", "/api/v1/auth/slow", access.Public, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
 	_, client, stop := run(t, s) // Windows would refuse so many real connections by itself
 	do := func(path string, person int) int {
-		r := post("http://test"+path, goodOne, header("Cookie", fmt.Sprintf("%s=%d", cookieName, person)))
+		r := post("http://example.com"+path, goodOne, header("Cookie", fmt.Sprintf("%s=%d", cookieName, person)))
 		r.RequestURI = ""
 		a, err := client.Do(r)
 		if err != nil {
@@ -323,7 +323,7 @@ func TestSlowBody(t *testing.T) {
 				}
 				start := time.Now()
 				go func() {
-					_, err := fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: test\r\nCookie: %s=%s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", aNote, cookieName, c.cookie, c.length)
+					_, err := fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: example.com\r\nCookie: %s=%s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", aNote, cookieName, c.cookie, c.length)
 					for err == nil {
 						time.Sleep(time.Second)
 						_, err = conn.Write([]byte(" "))
@@ -364,7 +364,7 @@ func TestSlowReader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := io.WriteString(conn, "GET /api/v1/large HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+		if _, err := io.WriteString(conn, "GET /api/v1/large HTTP/1.1\r\nHost: example.com\r\n\r\n"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

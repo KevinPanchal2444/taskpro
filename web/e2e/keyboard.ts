@@ -6,10 +6,7 @@ export async function person(browser: Browser, address: string) {
   const page = await (await browser.newContext({ baseURL: address, viewport: { width: 320, height: 640 } })).newPage()
   const faults: string[] = []
   page.on('pageerror', e => faults.push(e.message))
-  // The server refuses the style with which dialogs stop the page below from scrolling. Our page does not scroll as a whole,
-  // so nothing is missing. This line can go when the server sends its random value for styles.
-  const isKnown = (text: string) => text.startsWith("Applying inline style violates the following Content Security Policy directive 'style-src")
-  page.on('console', m => m.text().includes('Content Security Policy') && !isKnown(m.text()) && faults.push(m.text()))
+  page.on('console', m => m.text().includes('Content Security Policy') && faults.push(m.text()))
 
   /** Goes on with the tab key, in a menu with an arrow, until this has the focus, as somebody without a mouse has to. */
   async function to(target: Locator, key = 'Tab') {

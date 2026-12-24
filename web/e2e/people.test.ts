@@ -67,13 +67,13 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await bob.sees('You are signed in only here.')
   expect(await server.ask(sessionsOf('Bob Ray'))).toBe('1')
 
-  // More than ten minutes later the password is asked for once more, and then the change goes on by itself.
-  expect(await server.ask(change("confirmed_at = now() - interval '11 minutes'", 'Bob Ray'))).not.toBe('0')
+  // A new password always needs the present one, however short ago he signed in.
   await bob.link('Security')
+  await bob.field('Current password', second)
   await bob.field('New password', second)
   await bob.press('Enter')
-  await bob.sees('Confirm that it is you')
-  await bob.field('Password', first)
+  await bob.sees('This is not your password')
+  await bob.field('Current password', first)
   await bob.press('Enter')
   await bob.sees('Password changed. You are signed out everywhere else')
 
@@ -126,10 +126,18 @@ test('a new password and a new address by mailed links', { timeout: 120_000 }, a
   await ann.press('Enter')
   await ann.page.waitForURL('**/w/blue-door')
 
+  // More than ten minutes later the password is asked for once more, and then the change goes on by itself, with a new token.
   await ann.page.goto('/account')
+  expect(await server.ask(change("confirmed_at = now() - interval '11 minutes'", 'Ann Lee'))).not.toBe('0')
+  const tokenOf = async () => (await ann.page.context().cookies())[0]!.value
+  const old = await tokenOf()
   await ann.field('New address', 'lee@example.com')
   await ann.press('Enter')
+  await ann.sees('Confirm that it is you')
+  await ann.field('Password', second)
+  await ann.press('Enter')
   await ann.sees('A mail is on its way to lee@example.com')
+  expect(await tokenOf()).not.toBe(old)
   const mails = [await server.mail(), await server.mail()]
   await ann.page.goto(mails.find(m => m.path.startsWith('/confirm-email'))!.path)
   await ann.button('Confirm this address')
@@ -156,4 +164,66 @@ test('whoever signs in as somebody else over a page gets a fresh one, and what t
   await page.sees('bob@example.com')
   expect(await server.ask(`select string_agg(name, ', ' order by name) from auth.users`)).toBe('Ann Lee, Robert Ray')
   expect(page.faults).toEqual([])
+})
+
+test('the page of one person does nothing for somebody who signed in in another tab', { timeout: 60_000 }, async () => {
+  const ann = await person(server.browser, server.address)
+  const signIn = async (address: string) => {
+    await ann.field('Mail address', address)
+    await ann.field('Password', second)
+    await ann.press('Enter')
+  }
+  await ann.page.goto('/sign-in?to=/account/profile')
+  await signIn('lee@example.com')
+  await ann.field('Your name', 'Ann Lee-Ray')
+
+  const tab = await ann.page.context().newPage()
+  await tab.goto('/account/profile')
+  await tab.getByRole('button', { name: 'Account and appearance' }).click()
+  await tab.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await tab.getByLabel('Mail address').fill('bob@example.com')
+  await tab.getByLabel('Password', { exact: true }).fill(second)
+  await tab.getByLabel('Password', { exact: true }).press('Enter')
+  await tab.waitForURL('**/w/blue-door')
+
+  await ann.press('Enter')
+  await ann.sees('You were signed out')
+  const names = `select string_agg(name, ', ' order by name) from auth.users`
+  expect(await server.ask(names)).toBe('Ann Lee, Robert Ray')
+  await signIn('lee@example.com')
+  await ann.sees('Profile saved')
+  expect(await server.ask(names)).toBe('Ann Lee-Ray, Robert Ray')
+  expect(ann.faults).toEqual([])
+})
+
+test('signing out leaves nothing behind, also without the server', { timeout: 60_000 }, async () => {
+  const ann = await person(server.browser, server.address)
+  await ann.page.goto('/sign-in?to=/account/profile')
+  await ann.field('Mail address', 'lee@example.com')
+  await ann.field('Password', second)
+  await ann.press('Enter')
+  await ann.sees('You sign in with')
+  await ann.link('Security') // so that the way back leads to a page of hers
+  await ann.sees('What happened')
+  const alive = await server.ask(sessionsOf('Ann Lee-Ray'))
+  await ann.button('Account and appearance')
+  await ann.page.context().setOffline(true)
+  await ann.button('Sign out')
+
+  // The page says that the server does not know of it, because the session is still alive.
+  await ann.sees('The server did not confirm that you are signed out')
+  const left = () =>
+    ann.page.evaluate(() => [location.href, document.title, document.documentElement.outerHTML, JSON.stringify([{ ...localStorage }, { ...sessionStorage }])].join())
+  expect(await left()).not.toMatch(/Ann|lee@|blue-door|Blue Door/i)
+  await ann.page.goBack()
+  expect(await left()).not.toMatch(/Ann|lee@|Blue Door/i)
+  expect(await server.ask(sessionsOf('Ann Lee-Ray'))).toBe(alive)
+
+  await ann.page.context().setOffline(false)
+  await ann.button('Try again')
+  await ann.page.waitForURL('**/sign-in')
+  await ann.sees('Forgot your password?')
+  expect(await server.ask(sessionsOf('Ann Lee-Ray'))).toBe(String(Number(alive) - 1))
+  expect(await ann.page.context().cookies()).toEqual([])
+  expect(ann.faults).toEqual([])
 })

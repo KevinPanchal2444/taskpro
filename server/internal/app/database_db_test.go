@@ -70,9 +70,19 @@ func serve(t *testing.T, env []string) (started func() string) {
 	return func() string { return <-address }
 }
 
+// getReady asks under the name in the settings, as a proxy does.
+func getReady(address string) (*nethttp.Response, error) {
+	request, err := nethttp.NewRequest("GET", "http://"+address+"/readyz", nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Host = "tasks.example.com"
+	return nethttp.DefaultClient.Do(request)
+}
+
 func ready(t *testing.T, address string) int {
 	t.Helper()
-	answer, err := nethttp.Get("http://" + address + "/readyz")
+	answer, err := getReady(address)
 	if err != nil {
 		t.Fatal(err)
 	}

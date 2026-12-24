@@ -19,8 +19,11 @@ import (
 
 const (
 	cookieName = "__Host-taskpro"
-	maxBody    = 1 << 20
-	smallBody  = 16 << 10
+	// personHeader names the person whose page sends the request. The web app sends it as soon as it knows them. The apps
+	// need none, because each of their tokens belongs to one account.
+	personHeader = "Taskpro-Person"
+	maxBody      = 1 << 20
+	smallBody    = 16 << 10
 
 	// The last of 256 requests waits about 0.8 seconds for one of the 16 connections to the database.
 	maxInProgress = 256
@@ -84,6 +87,10 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		person := session.UserID.String()
 		if err := s.limits.count(person, 1); err != nil {
 			return err
+		}
+		// Two tabs share the cookie. After somebody else has signed in in one, the other still shows the first person.
+		if page := r.Header.Get(personHeader); page != "" && page != person {
+			return Fault{Code: NotSignedIn}
 		}
 		if !s.limits.enter(person) {
 			return Fault{Code: Busy}

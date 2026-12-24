@@ -51,7 +51,7 @@ func (a *accounts) add(email string, stored *string) {
 	a.exec(`insert into auth.users (email, name, password_hash) values ($1, 'Somebody', $2)`, email, stored)
 }
 
-func from(ip string) Client { return Client{netip.MustParseAddr(ip), firefox} }
+func from(ip string) Client { return Client{IP: netip.MustParseAddr(ip), UserAgent: firefox} }
 
 func (a *accounts) try(ip, email, password string) error {
 	_, err := a.SignIn(a.Context(), from(ip), email, password)
@@ -74,6 +74,14 @@ func (a *accounts) session(token string) Session {
 		a.Fatal(err)
 	}
 	return s
+}
+
+// confirm asks for the password again, and gives the token that the session goes on with.
+func (a *accounts) confirm(token, password string) (string, error) {
+	a.Helper()
+	c := from("192.0.2.1")
+	c.Token = token
+	return a.Confirm(a.Context(), c, a.session(token), password)
 }
 
 // want compares the answers of tries that follow each other: "wrong", "ok" or how long to wait.
@@ -175,7 +183,8 @@ func TestLimitInARow(t *testing.T) {
 	guess("ann@example.com", 99)
 	a.want("right after 99", a.try("192.0.2.1", "ann@example.com", password), "ok")
 	guess("ann@example.com", 99)
-	a.want("wrong confirmations count too", a.Confirm(t.Context(), from("192.0.2.1"), s, "guess"), "wrong")
+	_, err := a.Confirm(t.Context(), from("192.0.2.1"), s, "guess")
+	a.want("wrong confirmations count too", err, "wrong")
 	guess("nobody@example.com", 100)
 	for _, wait := range []time.Duration{0, 48 * time.Hour} {
 		a.clock = a.clock.Add(wait)
@@ -352,37 +361,54 @@ func TestSession(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	a := people(t, "change_password")
 	const next = "violet harbour ladder"
-	change := func(s Session, password string) error {
-		return a.ChangePassword(t.Context(), from("192.0.2.1"), s, password)
+	c := from("192.0.2.1")
+	change := func(s Session, present, next string) (err error) {
+		c.Token, err = a.ChangePassword(t.Context(), c, s, present, next)
+		return err
 	}
 	mine, s := a.enter("192.0.2.1")
 	other, otherSession := a.enter("192.0.2.2")
 	a.exec(`insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at) values ($1, 'app', 'x', '2028-01-01', '2028-01-01')`, a.user)
 
 	a.clock = a.clock.Add(10*time.Minute + time.Second)
-	if err := change(s, next); err != ErrUnconfirmed {
-		t.Errorf("without a confirmation: %v", err)
+	if a.Confirmed(s) != ErrUnconfirmed {
+		t.Error("the first password still counts as a confirmation")
 	}
-	a.want("wrong confirmation", a.Confirm(t.Context(), from("192.0.2.1"), s, "guess"), "wrong")
+	_, err := a.confirm(mine, "guess")
+	a.want("wrong confirmation", err, "wrong")
 	if a.Confirmed(a.session(mine)) == nil {
 		t.Error("a wrong password confirmed")
 	}
-	a.want("confirmation", a.Confirm(t.Context(), from("192.0.2.1"), s, password), "ok")
-	s = a.session(mine)
-	a.clock = a.clock.Add(10 * time.Minute)
-	if _, ok := errors.AsType[Invalid](change(s, "too short")); !ok {
+	old := mine
+	mine, err = a.confirm(old, password)
+	a.want("confirmation", err, "ok")
+	if again := a.session(mine); again.ID != s.ID || a.Confirmed(again) != nil {
+		t.Errorf("the session after the confirmation: %+v", again)
+	}
+	// Two confirmations at the same moment: the second one comes with a token that has just ended.
+	c.Token = old
+	if _, err := a.Confirm(t.Context(), c, s, password); !errors.Is(err, ErrRefused) {
+		t.Errorf("a confirmation with the old token: %v", err)
+	}
+	c.Token, s = mine, a.session(mine)
+	if _, ok := errors.AsType[Invalid](change(s, password, "too short")); !ok {
 		t.Error("a short password was accepted")
 	}
 	a.exec(`insert into auth.instance_settings (min_password_length) values (22)`)
-	if _, ok := errors.AsType[Invalid](change(s, next)); !ok {
+	c.Token = mine
+	if _, ok := errors.AsType[Invalid](change(s, password, next)); !ok {
 		t.Error("the length from the settings does not count")
 	}
 	a.exec(`update auth.instance_settings set min_password_length = 8`)
-	if err := change(s, next); err != nil {
+	c.Token = mine
+	if err := change(s, password, next); err != nil {
 		t.Fatal(err)
 	}
 
-	a.session(mine) // goes on
+	a.session(c.Token) // goes on
+	if _, err := a.Session(t.Context(), mine); !errors.Is(err, ErrRefused) {
+		t.Errorf("the token from before: %v", err)
+	}
 	if _, err := a.Session(t.Context(), other); !errors.Is(err, ErrRefused) {
 		t.Errorf("the other session: %v", err)
 	}
@@ -392,8 +418,8 @@ func TestChangePassword(t *testing.T) {
 	a.want("old password", a.try("192.0.2.1", "ann@example.com", password), "wrong")
 	a.want("new password", a.try("192.0.2.1", "ann@example.com", next), "ok")
 	// Its request was under way when the session ended.
-	otherSession.ConfirmedAt = a.clock
-	if err := change(otherSession, "back to the thief again"); !errors.Is(err, ErrRefused) {
+	c.Token = other
+	if err := change(otherSession, next, "back to the thief again"); !errors.Is(err, ErrRefused) {
 		t.Errorf("a session that has ended changed the password: %v", err)
 	}
 	a.want("new password still", a.try("192.0.2.1", "ann@example.com", next), "ok")
@@ -478,8 +504,10 @@ func TestOwnAccount(t *testing.T) {
 	}
 
 	a.want("wrong", a.try("192.0.2.1", "ann@example.com", "guess"), "wrong")
-	a.want("wrong confirmation", a.Confirm(ctx, here, s, "guess"), "wrong")
-	if err := a.ChangePassword(ctx, here, s, "violet harbour ladder"); err != nil {
+	_, err = a.Confirm(ctx, here, s, "guess")
+	a.want("wrong confirmation", err, "wrong")
+	here.Token = tokens[0]
+	if _, err := a.ChangePassword(ctx, here, s, password, "violet harbour ladder"); err != nil {
 		t.Fatal(err)
 	}
 	var kinds []string

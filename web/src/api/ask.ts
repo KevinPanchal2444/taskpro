@@ -15,13 +15,13 @@ const meet = (need: Need) =>
     needs.set(old => ({ ...old, [need]: undefined }))
   }))
 
-/** Whose data this page holds. */
-let person: ProfileBody | undefined
+/** The id of the one whose data this page holds. */
+let person: string | undefined
 
 /** Notes who is signed in. If that is somebody else than before, the page begins anew, and this never ends. */
 export function recognise(now: ProfileBody) {
-  if (person && person.id !== now.id) return startAnew('/')
-  person = now
+  if (person && person !== now.id) return startAnew('/')
+  person = now.id
   return Promise.resolve(now)
 }
 
@@ -29,6 +29,35 @@ export function recognise(now: ProfileBody) {
 export function startAnew(address: string) {
   location.replace(address)
   return new Promise<never>(() => {})
+}
+
+const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_signed_in'
+
+/** Sends something for the person of this page, and for nobody else. */
+async function send(method: string, address: string, options: { body?: unknown; signal?: AbortSignal } = {}) {
+  const once = () => request(method, address, { ...options, person })
+  try {
+    return await once()
+  } catch (e) {
+    if (!person || !isSignedOut(e)) throw e
+    // Whoever confirms the password, here or in another tab, gets a new token. What was on its way with the old one is
+    // refused, and goes again when the browser has the new one.
+    await new Promise(done => setTimeout(done, 500))
+    return once()
+  }
+}
+
+/** How far signing out is. From its beginning main.tsx shows nothing else, so that nothing of the person is left, also without the server. */
+export const leaving = createStore<'' | 'asked' | 'failed'>('')
+
+export async function signOut() {
+  leaving.set(() => 'asked')
+  try {
+    await send('POST', '/auth/sign-out')
+  } catch (e) {
+    if (!isSignedOut(e)) return leaving.set(() => 'failed')
+  }
+  return startAnew('/sign-in')
 }
 
 type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & { signal?: AbortSignal }
@@ -45,10 +74,11 @@ export async function ask<E extends keyof Endpoints>(endpoint: E, ...given: obje
   const address = pattern.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name]!)) + (asked && `?${asked}`)
   for (;;) {
     try {
-      return (await request(method, address, { body, signal })) as Endpoints[E]['answer']
+      // Who is signed in is the one question that is not asked for somebody.
+      return (await (endpoint === 'GET /me' ? request : send)(method, address, { body, signal })) as Endpoints[E]['answer']
     } catch (e) {
-      const code = e instanceof RequestFault ? e.code : ''
-      const need = code === 'confirmation_required' ? 'password' : code === 'not_signed_in' && person ? 'sign_in' : undefined
+      const needsPassword = e instanceof RequestFault && e.code === 'confirmation_required'
+      const need = needsPassword ? 'password' : person && isSignedOut(e) ? 'sign_in' : undefined
       if (!need || !(await meet(need))) throw e
     }
   }

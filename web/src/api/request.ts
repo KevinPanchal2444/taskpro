@@ -17,13 +17,15 @@ export class RequestFault extends Error {
   }
 }
 
-type Options = { body?: unknown; idempotencyKey?: string; signal?: AbortSignal }
+/** `person`: the id of the one whose page asks. If somebody else is signed in by now, the server says "not signed in". */
+type Options = { body?: unknown; idempotencyKey?: string; person?: string; signal?: AbortSignal }
 
 /** Asks the API. Who creates something makes one `idempotencyKey` for it and sends the same one when trying again. */
-export async function request(method: string, path: string, { body, idempotencyKey, signal }: Options = {}): Promise<unknown> {
+export async function request(method: string, path: string, { body, idempotencyKey, person, signal }: Options = {}): Promise<unknown> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
+  if (person) headers.set('Taskpro-Person', person)
   // Without a key nobody knows whether a change was made before the server gave up, so it is not sent twice.
   const repeats = method === 'GET' || idempotencyKey ? 3 : 0
   for (let repeated = 0; ; repeated++) {

@@ -50,11 +50,11 @@
           "name": {
             "type": "string"
           },
-          "other_address": {
-            "description": "True: the person wants to join with the account that is signed in, although it has another address",
-            "type": "boolean"
-          },
           "password": {
+            "type": "string"
+          },
+          "signed_in_as": {
+            "description": "Only with account signed_in: the address that the person was shown. If somebody else is signed in by now, nobody joins",
             "type": "string"
           },
           "token": {
@@ -324,7 +324,14 @@
             "type": "string"
           },
           "invitation": {
-            "$ref": "#/components/schemas/SentInvitation",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentInvitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "null if nothing was sent"
           },
           "result": {
@@ -623,6 +630,24 @@
         },
         "required": [
           "token",
+          "password"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-me-passwordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "The new one",
+            "type": "string"
+          },
+          "present_password": {
+            "description": "Always needed, also right after a confirmation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "present_password",
           "password"
         ],
         "type": "object"
@@ -1495,7 +1520,14 @@
         },
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -1557,7 +1589,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordRequestBody"
+                "$ref": "#/components/schemas/Post-api-v1-me-passwordRequest"
               }
             }
           },
@@ -1565,7 +1597,14 @@
         },
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {

@@ -250,7 +250,7 @@ func TestStreams(t *testing.T) {
 		}
 		return lines
 	}
-	unwatched := httptest.NewServer(s) // without Run, so only the change itself can wake the stream
+	unwatched := listen(s) // without Run, so only the change itself can wake the stream
 	t.Cleanup(unwatched.CloseClientConnections)
 	lines := open(unwatched.Client(), unwatched.URL+"/stream")
 	if a := ask("owner", "POST", "/touch", ""); a.Code != 204 {
@@ -273,7 +273,7 @@ func TestStreams(t *testing.T) {
 	for name, start := range map[string]func(*Server) (*http.Client, func() error, string){
 		"plain": func(s *Server) (*http.Client, func() error, string) {
 			_, client, stop := run(t, s)
-			return client, stop, "http://test/stream"
+			return client, stop, "http://example.com/stream"
 		},
 		"encrypted": func(s *Server) (*http.Client, func() error, string) {
 			_, _, client, stop := runEncrypted(t, s, nil)

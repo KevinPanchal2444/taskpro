@@ -65,6 +65,7 @@ func NewAccounts(database *db.DB, secretKey []byte) *Accounts {
 type Client struct {
 	IP        netip.Addr // behind a proxy that is trusted, the forwarded one
 	UserAgent string
+	Token     string // of the session that the browser has; a new one takes its place
 }
 
 // Session is a signed-in browser, as the database knew it when the request began.
@@ -97,18 +98,35 @@ func start(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UU
 	if err != nil {
 		return "", err
 	}
+	if c.Token != "" {
+		if err := tx.EndSessionOfToken(ctx, gen.EndSessionOfTokenParams{TokenHash: hash(c.Token), Now: &now}); err != nil {
+			return "", err
+		}
+	}
 	return token, record(ctx, tx, c, now, kind, &user, &session)
 }
 
-// Confirm asks for the password again and is valid for ten minutes. Wrong ones count like those at the sign-in.
-func (a *Accounts) Confirm(ctx context.Context, c Client, s Session, password string) error {
-	return a.check(ctx, c, s.Email, password, "confirm_failed", func(tx *db.Tx, now time.Time, _ gen.PasswordOfRow) error {
-		n, err := tx.ConfirmSession(ctx, gen.ConfirmSessionParams{ID: s.ID, Now: now})
-		if err == nil && n == 0 {
-			return ErrRefused
-		}
+// Confirm asks for the password again and is valid for ten minutes. Wrong ones count like those at the sign-in. The
+// session goes on with the token that this returns, and the old one stops at once.
+func (a *Accounts) Confirm(ctx context.Context, c Client, s Session, password string) (token string, err error) {
+	err = a.check(ctx, c, s.Email, password, "confirm_failed", func(tx *db.Tx, now time.Time, _ gen.PasswordOfRow) (err error) {
+		token, err = renew(ctx, tx, c, now, s)
 		return err
 	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// renew gives a session a new token after its person has entered the password.
+func renew(ctx context.Context, tx *db.Tx, c Client, now time.Time, s Session) (string, error) {
+	token := newToken()
+	n, err := tx.RenewSession(ctx, gen.RenewSessionParams{ID: s.ID, OldTokenHash: hash(c.Token), TokenHash: hash(token), Now: now})
+	if err == nil && n == 0 {
+		err = ErrRefused // it has ended, or another request has just renewed it
+	}
+	return token, err
 }
 
 // Confirmed returns ErrUnconfirmed if a sensitive action needs the password first.
@@ -259,13 +277,11 @@ func (a *Accounts) EndOtherSessions(ctx context.Context, c Client, s Session) er
 }
 
 // ChangePassword sets a new password and ends all sessions except the one in use, and all links that were mailed before.
-func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, password string) error {
-	if err := a.Confirmed(s); err != nil {
-		return err
-	}
+// It always asks for the present password. As after Confirm, the session goes on with the token that this returns.
+func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, present, password string) (token string, err error) {
 	var shortest int32
 	var name string
-	err := a.db.Auth(ctx, func(tx *db.Tx) (err error) {
+	err = a.db.Auth(ctx, func(tx *db.Tx) (err error) {
 		if shortest, err = tx.ShortestPassword(ctx); err != nil {
 			return err
 		}
@@ -274,28 +290,23 @@ func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, pass
 		return err
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := checkPassword(password, int(shortest), name, s.Email); err != nil {
-		return err
+		return "", err
 	}
 	stored, err := a.hashInTurn(ctx, password)
 	if err != nil {
-		return err
+		return "", err
 	}
-	now := a.now()
-	return a.db.Auth(ctx, func(tx *db.Tx) error {
+	err = a.check(ctx, c, s.Email, present, "confirm_failed", func(tx *db.Tx, now time.Time, _ gen.PasswordOfRow) (err error) {
 		// This comes first, because it makes other changes and new sessions of this person wait.
 		if err := tx.SetPassword(ctx, gen.SetPasswordParams{ID: s.UserID, PasswordHash: stored, Now: now}); err != nil {
 			return err
 		}
 		// Somebody who was thrown out by a change a moment ago must not change it back.
-		alive, err := tx.SessionAlive(ctx, s.ID)
-		if err != nil {
+		if token, err = renew(ctx, tx, c, now, s); err != nil {
 			return err
-		}
-		if !alive {
-			return ErrRefused
 		}
 		if err := tx.EndLinks(ctx, gen.EndLinksParams{UserID: s.UserID, Now: &now}); err != nil {
 			return err
@@ -305,6 +316,10 @@ func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, pass
 		}
 		return record(ctx, tx, c, now, "password_changed", &s.UserID, nil)
 	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 func (a *Accounts) hashInTurn(ctx context.Context, password string) (string, error) {

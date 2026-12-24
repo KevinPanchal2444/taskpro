@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,7 @@ type Server struct {
 		yes   bool
 	}
 	origins *http.CrossOriginProtection
+	name    string // of the address in the settings, without a port
 }
 
 func New(parts Parts) (*Server, error) {
@@ -62,6 +64,11 @@ func New(parts Parts) (*Server, error) {
 	if err := s.origins.AddTrustedOrigin(parts.URL); err != nil {
 		return nil, err
 	}
+	address, err := url.Parse(parts.URL)
+	if err != nil {
+		return nil, err
+	}
+	s.name = nameIn(address.Host)
 	if s.Session == nil && s.Accounts != nil {
 		s.Session = s.Accounts.Session
 	}

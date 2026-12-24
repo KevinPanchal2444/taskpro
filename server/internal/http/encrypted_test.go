@@ -123,7 +123,7 @@ func TestEncrypted(t *testing.T) {
 
 // The limits of TestTimeLimits hold on both ports.
 func TestTimeLimitsOfBothPorts(t *testing.T) {
-	const slow, half = "GET /healthz HTTP/1.1\r\nHost: test\r\n", "POST /body HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nab"
+	const slow, half = "GET /healthz HTTP/1.1\r\nHost: example.com\r\n", "POST /body HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nab"
 	for name, test := range map[string]struct {
 		encrypted, shaken bool
 		send              string

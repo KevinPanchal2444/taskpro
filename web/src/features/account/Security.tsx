@@ -2,9 +2,10 @@ import { useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tan
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
-import { Form, useFields } from '../../api/Form'
+import { fieldOf, Form, useFields } from '../../api/Form'
 import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
+import { PasswordField } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { Moment } from '../../ui/Moment'
 import { formClass, MarginPart } from '../../ui/small'
@@ -32,8 +33,8 @@ function ChangePassword() {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const { email } = useSuspenseQuery(queries.me).data
-  const form = useFields({ password: '' })
-  const send = async (body: { password: string }) => {
+  const form = useFields({ present_password: '', password: '' })
+  const send = async (body: { present_password: string; password: string }) => {
     await ask('POST /me/password', { body })
     form.reset()
     say(<FormattedMessage id="password.changed" />)
@@ -43,6 +44,11 @@ function ChangePassword() {
     <div className={formClass}>
       <Form form={form} onSend={send} action={<FormattedMessage id="password.change" />}>
         <Whose email={email} />
+        <PasswordField
+          label={formatMessage({ id: 'field.password.present' })}
+          autoComplete="current-password"
+          {...fieldOf(form, 'present_password', formatMessage({ id: 'field.password.missing' }))}
+        />
         <NewPassword form={form} name="password" label={formatMessage({ id: 'field.password.new' })} />
       </Form>
     </div>

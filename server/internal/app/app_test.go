@@ -63,7 +63,7 @@ func TestStopLosesNoRequest(t *testing.T) {
 	answers := make(chan error, many)
 	for range many {
 		go func() {
-			answer, err := nethttp.Get("http://" + started.Listen + "/readyz")
+			answer, err := getReady(started.Listen)
 			if err == nil {
 				var body []byte
 				body, err = io.ReadAll(answer.Body)

@@ -6,6 +6,7 @@ type Schema = {
   type?: string | string[]
   enum?: string[]
   items?: Schema
+  anyOf?: Schema[]
   properties?: Record<string, Schema>
   required?: string[]
 }
@@ -16,6 +17,7 @@ const nameOf = (written: string) => written.replace(/[^A-Za-z0-9]+(.)/g, (_, let
 
 function typeOf(s: Schema, indent = ''): string {
   if (s.$ref) return nameOf(s.$ref.split('/').at(-1)!)
+  if (s.anyOf) return s.anyOf.map(one => typeOf(one, indent)).join(' | ')
   const kinds = [s.type ?? 'unknown'].flat().map(kind => {
     if (kind === 'string' && s.enum) return s.enum.map(e => `'${e}'`).join(' | ')
     if (kind === 'integer') return 'number'

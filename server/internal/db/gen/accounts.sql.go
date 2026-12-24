@@ -173,23 +173,6 @@ func (q *Queries) ClearThrottle(ctx context.Context, key string) error {
 	return err
 }
 
-const confirmSession = `-- name: ConfirmSession :execrows
-update auth.sessions set confirmed_at = $1 where id = $2 and ended_at is null
-`
-
-type ConfirmSessionParams struct {
-	Now time.Time
-	ID  uuid.UUID
-}
-
-func (q *Queries) ConfirmSession(ctx context.Context, arg ConfirmSessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmSession, arg.Now, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const endAddressChange = `-- name: EndAddressChange :exec
 update auth.email_tokens set used_at = $1
 where user_id = $2 and purpose in ('change_email', 'stop_email_change') and used_at is null
@@ -253,6 +236,20 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endSessionOfToken = `-- name: EndSessionOfToken :exec
+update auth.sessions set ended_at = $1 where token_hash = $2 and ended_at is null
+`
+
+type EndSessionOfTokenParams struct {
+	Now       *time.Time
+	TokenHash []byte
+}
+
+func (q *Queries) EndSessionOfToken(ctx context.Context, arg EndSessionOfTokenParams) error {
+	_, err := q.db.Exec(ctx, endSessionOfToken, arg.Now, arg.TokenHash)
+	return err
 }
 
 const lockPerson = `-- name: LockPerson :one
@@ -384,6 +381,32 @@ func (q *Queries) ProfileOf(ctx context.Context, id uuid.UUID) (ProfileOfRow, er
 		&i.IsInstanceAdmin,
 	)
 	return i, err
+}
+
+const renewSession = `-- name: RenewSession :execrows
+update auth.sessions set token_hash = $1, confirmed_at = $2
+where id = $3 and token_hash = $4 and ended_at is null
+`
+
+type RenewSessionParams struct {
+	TokenHash    []byte
+	Now          time.Time
+	ID           uuid.UUID
+	OldTokenHash []byte
+}
+
+// Of two confirmations at the same moment only the first finds the old token.
+func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewSession,
+		arg.TokenHash,
+		arg.Now,
+		arg.ID,
+		arg.OldTokenHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveThrottle = `-- name: SaveThrottle :exec

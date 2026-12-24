@@ -26,7 +26,7 @@ export function Invite({ workspaceId, open, onClose }: { workspaceId: string; op
     onSuccess: ({ items }) => {
       void client.invalidateQueries({ queryKey: queries.invitations(workspaceId).queryKey })
       form.reset()
-      if (items.some(i => i.result !== 'sent' || i.invitation.link)) return setResults(items)
+      if (items.some(i => i.result !== 'sent' || i.invitation?.link)) return setResults(items)
       onClose()
       say(<FormattedMessage id="invite.sent" values={{ count: items.length, address: items[0]?.email }} />)
     },
@@ -69,7 +69,7 @@ function Results({ items, onClose }: { items: InvitedItem[]; onClose: () => void
       <ul className="mt-2">
         {items.map(i => (
           <li key={i.email} className="pt-2">
-            {i.result === 'sent' && i.invitation.link ? (
+            {i.invitation?.link ? (
               <LinkToCopy address={i.email} link={i.invitation.link} />
             ) : (
               <FormattedMessage id={`invite.result.${i.result}`} values={{ address: <strong>{i.email}</strong> }} />

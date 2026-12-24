@@ -38,8 +38,13 @@ where s.token_hash = @token_hash and s.kind = 'web' and s.ended_at is null and n
 update auth.sessions set last_seen_at = @now, token_expires_at = @token_expires_at
 where id = @id;
 
--- name: ConfirmSession :execrows
-update auth.sessions set confirmed_at = @now where id = @id and ended_at is null;
+-- Of two confirmations at the same moment only the first finds the old token.
+-- name: RenewSession :execrows
+update auth.sessions set token_hash = @token_hash, confirmed_at = @now
+where id = @id and token_hash = @old_token_hash and ended_at is null;
+
+-- name: EndSessionOfToken :exec
+update auth.sessions set ended_at = @now where token_hash = @token_hash and ended_at is null;
 
 -- name: EndSession :execrows
 update auth.sessions set ended_at = @now where id = @id and user_id = @user_id and ended_at is null;

@@ -54,7 +54,7 @@ test('if another account is signed in, the person decides which one joins', asyn
   const accepted = open({ signed_in_as: 'ann@example.com', account_exists: true })
   await expect.element(page.getByText('Ann Lee invites you to work in Blue Door as an admin.')).toBeVisible()
   await button('Join as ann@example.com').click()
-  await expect.poll(() => accepted).toHaveBeenCalledWith({ account: 'signed_in', other_address: true, token: 'secret' })
+  await expect.poll(() => accepted).toHaveBeenCalledWith({ account: 'signed_in', signed_in_as: 'ann@example.com', token: 'secret' })
 
   const other = open({ signed_in_as: 'ann@example.com', account_exists: true })
   await button('Use bob@example.com').click()

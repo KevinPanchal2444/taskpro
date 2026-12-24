@@ -207,7 +207,7 @@ func TestChangeAddress(t *testing.T) {
 	a := people(t, "address")
 	a.add("taken@example.com", &a.stored)
 	ctx, here := t.Context(), from("192.0.2.1")
-	_, s := a.enter("192.0.2.1")
+	token, s := a.enter("192.0.2.1")
 	change := func(email string) error { return a.ChangeAddress(ctx, here, s, email) }
 	address := func() (email string) {
 		if err := a.admin.QueryRow(ctx, `select email from auth.users where id = $1`, a.user).Scan(&email); err != nil {
@@ -274,7 +274,11 @@ func TestChangeAddress(t *testing.T) {
 	}
 
 	// A new password ends a change that somebody else has begun.
-	if err := errors.Join(change("thief@example.com"), a.ChangePassword(ctx, here, s, nextPassword)); err != nil {
+	if err := change("thief@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	here.Token = token
+	if _, err := a.ChangePassword(ctx, here, a.session(token), password, nextPassword); err != nil {
 		t.Fatal(err)
 	}
 	if got := code(a.ConfirmAddress(ctx, here, a.mailed(confirmLink))); got != "token ended" {

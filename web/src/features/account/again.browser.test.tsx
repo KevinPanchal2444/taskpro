@@ -1,8 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { ask } from '../../api/ask'
+import { ask, recognise } from '../../api/ask'
 import { createClient } from '../../api/client'
+import type { ProfileBody } from '../../api/gen/types'
 import { show } from '../../show'
 import { Again } from './Again'
 
@@ -32,4 +33,24 @@ test('two sensitive changes at once ask for the password once, and without it ne
   await userEvent.keyboard('{Enter}')
   expect(await done).toEqual(['fulfilled', 'fulfilled'])
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('what was on its way with the token from before a confirmation goes again, and only for the person of the page', async () => {
+  const headers = { 'Taskpro-Request-Id': 'r1', 'Content-Type': 'application/problem+json' }
+  const people: (string | null)[] = []
+  vi.spyOn(window, 'fetch').mockImplementation(async (_, init) => {
+    people.push((init!.headers as Headers).get('Taskpro-Person'))
+    if (people.length === 1) return Response.json({ code: 'not_signed_in' }, { status: 401, headers })
+    return new Response(null, { status: 204, headers })
+  })
+  show(
+    <QueryClientProvider client={createClient()}>
+      <Again />
+    </QueryClientProvider>,
+  )
+  await recognise({ id: 'ann' } as ProfileBody)
+  await ask('DELETE /me/sessions')
+  await ask('GET /me')
+  expect(people).toEqual(['ann', 'ann', null])
+  expect(page.getByRole('dialog').elements()).toEqual([])
 })

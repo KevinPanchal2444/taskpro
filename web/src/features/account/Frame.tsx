@@ -1,10 +1,9 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { startAnew } from '../../api/ask'
+import { signOut } from '../../api/ask'
 import { queries } from '../../api/queries'
-import { request, RequestFault } from '../../api/request'
 import { Icon } from '../../ui/Icon'
 import { itemClass } from '../../ui/menuLooks'
 import { Face } from '../../ui/small'
@@ -14,15 +13,6 @@ const itemLooks = `${itemClass} w-full text-inherit no-underline focus-visible:b
 const symbolClass = 'text-[1.125rem] text-muted'
 const spineButtonClass =
   'flex min-h-[2.5rem] w-full items-center gap-3 rounded-control px-2 [transition:background_var(--time-quick)] hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:hidden'
-
-async function signOut() {
-  try {
-    await request('POST', '/auth/sign-out')
-  } catch (e) {
-    if (!(e instanceof RequestFault && e.code === 'not_signed_in')) throw e
-  }
-  return startAnew('/sign-in')
-}
 
 function WorkspaceLinks() {
   const { workspaces } = useSuspenseQuery(queries.me).data
@@ -43,14 +33,13 @@ function WorkspaceLinks() {
 }
 
 function PersonLinks() {
-  const leaving = useMutation({ mutationFn: signOut })
   return (
     <>
       <Link to="/account/profile" className={itemLooks}>
         <Icon name="user" className={symbolClass} />
         <FormattedMessage id="account.title" />
       </Link>
-      <button type="button" className={itemLooks} aria-busy={leaving.isPending || undefined} onClick={() => leaving.isPending || leaving.mutate()}>
+      <button type="button" className={itemLooks} onClick={signOut}>
         <Icon name="sign-out" className={symbolClass} />
         <FormattedMessage id="sign_out.action" />
       </button>

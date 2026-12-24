@@ -1,6 +1,8 @@
 package http
 
 import (
+	"bytes"
+	"crypto/rand"
 	"io"
 	"io/fs"
 	"net/http"
@@ -30,13 +32,34 @@ func webApp(files fs.FS) http.HandlerFunc {
 		case !found:
 			name = "index.html"
 		}
+		if name == "index.html" {
+			indexPage(w, r, files)
+			return
+		}
 		file, err := files.Open(name)
-		if err != nil { // a program that was built without the web app
-			Fail(w, r, Fault{Code: NotFound})
+		if err != nil {
+			Fail(w, r, err)
 			return
 		}
 		defer file.Close()
 		w.Header().Set("Cache-Control", keep)
+		if strings.HasSuffix(name, ".svg") {
+			w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8") // Go names no character set here
+		}
 		http.ServeContent(w, r, name, time.Time{}, file.(io.ReadSeeker)) // files of embed and os can do this
 	}
+}
+
+// indexPage sends index.html with a new random value for the styles that dialogs create, in the policy and in the page.
+// http.ServeContent could answer a condition with "not modified", and an old value would be used again.
+func indexPage(w http.ResponseWriter, r *http.Request, files fs.FS) {
+	html, err := fs.ReadFile(files, "index.html")
+	if err != nil { // a program that was built without the web app
+		Fail(w, r, Fault{Code: NotFound})
+		return
+	}
+	nonce := rand.Text()
+	w.Header().Set("Content-Security-Policy", strings.Replace(headers["Content-Security-Policy"], "style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'", 1))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(bytes.Replace(html, []byte(`nonce=""`), []byte(`nonce="`+nonce+`"`), 1)) // fails only when the client is gone
 }

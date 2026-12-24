@@ -72,7 +72,7 @@ func TestStop(t *testing.T) {
 				network, client, stop := run(t, s)
 				work := make(chan error, 1)
 				go func() {
-					answer, err := client.Get("http://test/work")
+					answer, err := client.Get("http://example.com/work")
 					if err == nil {
 						answer.Body.Close()
 					}
@@ -101,9 +101,9 @@ func TestTimeLimits(t *testing.T) {
 		send string
 		end  time.Duration
 	}{
-		"slow header": {"GET /healthz HTTP/1.1\r\nHost: test\r\n", 5 * time.Second},
-		"slow body":   {"POST /body HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nab", 30 * time.Second},
-		"no request":  {"GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n", 2 * time.Minute},
+		"slow header": {"GET /healthz HTTP/1.1\r\nHost: example.com\r\n", 5 * time.Second},
+		"slow body":   {"POST /body HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nab", 30 * time.Second},
+		"no request":  {"GET /healthz HTTP/1.1\r\nHost: example.com\r\n\r\n", 2 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -141,7 +141,7 @@ func TestClientThatDoesNotRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+		if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: example.com\r\n\r\n"); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(61 * time.Second)
@@ -172,7 +172,7 @@ func TestStreamOutlivesTheTimeLimits(t *testing.T) {
 			}
 		})
 		_, client, stop := run(t, s)
-		answer, err := client.Get("http://test/stream")
+		answer, err := client.Get("http://example.com/stream")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestHeaderIsLimited(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := newServer()
 		_, client, stop := run(t, s)
-		request, _ := http.NewRequest("GET", "http://test/healthz", nil)
+		request, _ := http.NewRequest("GET", "http://example.com/healthz", nil)
 		request.Header.Set("X-Large", strings.Repeat("a", 21<<10))
 		if answer, err := client.Do(request); err != nil || answer.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
 			t.Errorf("%v %v", answer, err)
@@ -208,7 +208,7 @@ func TestOddRequests(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := io.WriteString(conn, line+" HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n"); err != nil {
+			if _, err := io.WriteString(conn, line+" HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"); err != nil {
 				t.Fatal(err)
 			}
 			answer, err := io.ReadAll(conn)
@@ -235,7 +235,7 @@ func TestLibraryUsesOurLog(t *testing.T) {
 		s, log := newServer()
 		s.mux.HandleFunc("GET /twice", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204); w.WriteHeader(204) })
 		_, client, stop := run(t, s)
-		if _, err := client.Get("http://test/twice"); err != nil {
+		if _, err := client.Get("http://example.com/twice"); err != nil {
 			t.Error(err)
 		}
 		_ = stop()
@@ -279,7 +279,7 @@ func newServer(checks ...Check) (*Server, *lines) {
 }
 
 func newServerWith(parts Parts) *Server {
-	parts.URL = "https://tasks.example.com"
+	parts.URL = "https://example.com"
 	s, err := New(parts)
 	if err != nil {
 		panic(err)

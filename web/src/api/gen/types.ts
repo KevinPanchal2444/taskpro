@@ -13,9 +13,9 @@ export type AcceptRequestBody = {
   /** new: makes one with name and password. password: the one that has the address of the invitation. signed_in: the one that is signed in here */
   account: 'new' | 'password' | 'signed_in'
   name?: string
-  /** True: the person wants to join with the account that is signed in, although it has another address */
-  other_address?: boolean
   password?: string
+  /** Only with account signed_in: the address that the person was shown. If somebody else is signed in by now, nobody joins */
+  signed_in_as?: string
   /** What stands after # in the link */
   token: string
 }
@@ -81,7 +81,7 @@ export type InvitedItem = {
   /** As it was typed */
   email: string
   /** null if nothing was sent */
-  invitation: SentInvitation
+  invitation: SentInvitation | null
   /** invalid: not an address. member: belongs to the workspace already. invited: has an open invitation already */
   result: 'sent' | 'invalid' | 'member' | 'invited'
 }
@@ -156,6 +156,12 @@ export type PostApiV1AuthPasswordResetRequest = {
   password: string
   /** What stands after # in the mailed link */
   token: string
+}
+export type PostApiV1MePasswordRequest = {
+  /** The new one */
+  password: string
+  /** Always needed, also right after a confirmation */
+  present_password: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
@@ -280,7 +286,7 @@ export type Endpoints = {
   'PATCH /me': { body: ProfileChangeBody; answer: ProfileBody }
   'POST /me/confirm': { body: PasswordRequestBody; answer: undefined }
   'POST /me/email': { body: AddressRequestBody; answer: undefined }
-  'POST /me/password': { body: PasswordRequestBody; answer: undefined }
+  'POST /me/password': { body: PostApiV1MePasswordRequest; answer: undefined }
   'GET /me/security-events': { query?: { limit?: number; cursor?: string }; answer: ListEventItem }
   'DELETE /me/sessions': { answer: undefined }
   'GET /me/sessions': { answer: ListSessionItem }

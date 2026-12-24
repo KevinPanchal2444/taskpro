@@ -104,7 +104,7 @@ type Acceptance struct {
 
 	Name, Password string
 	Session        *Session // nil: not signed in
-	OtherAddress   bool     // the person knows that their account has another address than the invitation
+	SignedInAs     string   // the address of the account that the person means, because another tab can have changed the session
 	Mails          bool     // there is a mail server
 }
 
@@ -126,8 +126,8 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 			return i, "", false, ErrRefused
 		}
 		same := p.Session.Email == i.Email
-		if !same && !p.OtherAddress {
-			return i, "", false, Invalid{{"account", "other_address", fmt.Sprintf("You are signed in as %s, but the invitation is for %s", p.Session.Email, i.Email)}}
+		if p.SignedInAs != p.Session.Email {
+			return i, "", false, Invalid{{"account", "other_address", fmt.Sprintf("You are signed in as %s, and the invitation is for %s. Open its link again to choose", p.Session.Email, i.Email)}}
 		}
 		proven = proven || same
 	case "password": // the account has the address
