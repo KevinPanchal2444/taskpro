@@ -1,4 +1,46 @@
 {
+  "permissions": [
+    {"name": "workspace.read", "scope": "workspace", "allows": "Open the workspace; see one's projects, search, receive changes"},
+    {"name": "members.read", "scope": "workspace", "allows": "See everybody in the workspace, with address"},
+    {"name": "views.own", "scope": "workspace", "allows": "Save filters, share them with people who can see the same"},
+    {"name": "labels.create", "scope": "workspace", "allows": "Add a label"},
+    {"name": "projects.create", "scope": "workspace", "allows": "Create a project"},
+    {"name": "labels.manage", "scope": "workspace", "allows": "Rename and delete labels"},
+    {"name": "types.manage", "scope": "workspace", "allows": "Change task types"},
+    {"name": "fields.manage", "scope": "workspace", "allows": "Define extra fields"},
+    {"name": "invitations.manage", "scope": "workspace", "allows": "Invite people; into a project only with `project.members` there"},
+    {"name": "members.manage", "scope": "workspace", "allows": "Change roles, remove people (not owners)"},
+    {"name": "roles.manage", "scope": "workspace", "allows": "Make and change own roles, never with more than one has oneself"},
+    {"name": "projects.manage_open", "scope": "workspace", "allows": "Is manager in every open project"},
+    {"name": "projects.join", "scope": "workspace", "allows": "Join a private project, with an audit entry"},
+    {"name": "imports.run", "scope": "workspace", "allows": "Import from CSV or Jira"},
+    {"name": "workspace.export", "scope": "workspace", "allows": "Export everything one can see"},
+    {"name": "webhooks.manage", "scope": "workspace", "allows": "Webhooks for all open projects"},
+    {"name": "audit.read", "scope": "workspace", "allows": "Read and export the audit log"},
+    {"name": "workspace.manage", "scope": "workspace", "allows": "Name, address part, switches"},
+    {"name": "owners.manage", "scope": "workspace", "allows": "Make or remove owners"},
+    {"name": "workspace.delete", "scope": "workspace", "allows": "Delete the workspace. An instance administrator can restore it for 30 days"},
+    {"name": "project.read", "scope": "project", "allows": "Read everything in the project"},
+    {"name": "comments.write", "scope": "project", "allows": "Comment, change and delete own comments"},
+    {"name": "files.write", "scope": "project", "allows": "Upload, delete own uploads"},
+    {"name": "tasks.create", "scope": "project", "allows": "Create tasks"},
+    {"name": "tasks.edit", "scope": "project", "allows": "Change, move, link"},
+    {"name": "tasks.delete", "scope": "project", "allows": "Delete to the bin, restore"},
+    {"name": "comments.moderate", "scope": "project", "allows": "Delete comments and files of others"},
+    {"name": "tasks.purge", "scope": "project", "allows": "Delete from the bin for good"},
+    {"name": "project.export", "scope": "project", "allows": "Export the project"},
+    {"name": "project.members", "scope": "project", "allows": "Who takes part with which role; open or private; default role"},
+    {"name": "project.manage", "scope": "project", "allows": "Name, statuses, fields, webhooks, archive"},
+    {"name": "project.delete", "scope": "project", "allows": "Delete the project, restore it"},
+    {"name": "public", "scope": "public", "allows": "Anybody. Used only for signing in, invitations and set-up, always with a limit on attempts"},
+    {"name": "self", "scope": "self", "allows": "A signed-in person, for their own account only"},
+    {"name": "device", "scope": "device", "allows": "A phone fetching the text of one notification, with a key that can do nothing else"},
+    {"name": "instance", "scope": "instance", "allows": "An instance administrator: accounts, single sign-on, settings, state of the server. This role does **not** open any workspace. They can make a member of a workspace its owner, because otherwise a workspace whose only owner has left could never be managed again; all its owners and admins get a mail, and it stands in the audit log"}
+  ],
+  "endpoints": {
+    "GET /healthz": ["public"],
+    "GET /readyz": ["public"]
+  },
   "workspace": {
     "owner": [
       "workspace.read",
@@ -57,6 +99,20 @@
     "member": [
       "projects.create"
     ]
+  },
+  "in_projects": {
+    "workspace": {
+      "owner": "manager",
+      "admin": "manager",
+      "member": "default",
+      "guest": "given"
+    },
+    "private": {
+      "owner": "given",
+      "admin": "given",
+      "member": "given",
+      "guest": "given"
+    }
   },
   "project": {
     "manager": [

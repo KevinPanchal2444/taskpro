@@ -1,27 +1,100 @@
-// Package access knows what each role may do.
+// Package access knows the permissions, what each role may do, and what each endpoint needs.
 package access
 
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
+	"sync"
 )
+
+// What db.Tx.May answers besides yes. The package http turns them into 404 and 403.
+var (
+	ErrHidden    = errors.New("this does not exist, or the person may not know about it")
+	ErrForbidden = errors.New("the person sees this, but may not do it")
+)
+
+// Permission is one name from permissions.json. A test compares the two lists.
+type Permission string
+
+const (
+	WorkspaceRead      Permission = "workspace.read"
+	MembersRead        Permission = "members.read"
+	ViewsOwn           Permission = "views.own"
+	LabelsCreate       Permission = "labels.create"
+	ProjectsCreate     Permission = "projects.create"
+	LabelsManage       Permission = "labels.manage"
+	TypesManage        Permission = "types.manage"
+	FieldsManage       Permission = "fields.manage"
+	InvitationsManage  Permission = "invitations.manage"
+	MembersManage      Permission = "members.manage"
+	RolesManage        Permission = "roles.manage"
+	ProjectsManageOpen Permission = "projects.manage_open"
+	ProjectsJoin       Permission = "projects.join"
+	ImportsRun         Permission = "imports.run"
+	WorkspaceExport    Permission = "workspace.export"
+	WebhooksManage     Permission = "webhooks.manage"
+	AuditRead          Permission = "audit.read"
+	WorkspaceManage    Permission = "workspace.manage"
+	OwnersManage       Permission = "owners.manage"
+	WorkspaceDelete    Permission = "workspace.delete"
+
+	ProjectRead      Permission = "project.read"
+	CommentsWrite    Permission = "comments.write"
+	FilesWrite       Permission = "files.write"
+	TasksCreate      Permission = "tasks.create"
+	TasksEdit        Permission = "tasks.edit"
+	TasksDelete      Permission = "tasks.delete"
+	CommentsModerate Permission = "comments.moderate"
+	TasksPurge       Permission = "tasks.purge"
+	ProjectExport    Permission = "project.export"
+	ProjectMembers   Permission = "project.members"
+	ProjectManage    Permission = "project.manage"
+	ProjectDelete    Permission = "project.delete"
+
+	Public   Permission = "public"
+	Self     Permission = "self"
+	Device   Permission = "device"
+	Instance Permission = "instance"
+)
+
+// Scope says where a permission is held: "workspace", "project", or its own name for the four that no role contains.
+func (p Permission) Scope() string {
+	for _, known := range All().Permissions {
+		if known.Name == p {
+			return known.Scope
+		}
+	}
+	return ""
+}
 
 //go:embed permissions.json
 var source []byte
 
-// Roles lists the permissions of the fixed roles.
-type Roles struct {
+// Rules is the content of permissions.json.
+type Rules struct {
+	Permissions []struct {
+		Name   Permission `json:"name"`
+		Scope  string     `json:"scope"`
+		Allows string     `json:"allows"`
+	} `json:"permissions"`
+	// Endpoints maps method and pattern to what a request needs. With several, the handler decides which one counts.
+	Endpoints map[string][]Permission `json:"endpoints"`
+	// Workspace and Project list the permissions of the fixed roles.
 	Workspace map[string][]string `json:"workspace"`
 	// WorkspaceIfAllowed holds what a workspace can switch on for a role.
 	WorkspaceIfAllowed map[string][]string `json:"workspace_if_allowed"`
-	Project            map[string][]string `json:"project"`
+	// InProjects says for both kinds of project (open to the workspace, private) what a role in the workspace is in it:
+	// "manager", "default" (the project's default role) or "given" (only what somebody gave them there).
+	InProjects map[string]map[string]string `json:"in_projects"`
+	Project    map[string][]string          `json:"project"`
 }
 
-// Fixed returns the fixed roles from permissions.json.
-func Fixed() Roles {
-	var r Roles
+// All returns what permissions.json says. Nobody may change it.
+var All = sync.OnceValue(func() Rules {
+	var r Rules
 	if err := json.Unmarshal(source, &r); err != nil {
 		panic(err) // the file is part of the program
 	}
 	return r
-}
+})

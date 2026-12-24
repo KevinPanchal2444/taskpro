@@ -2,8 +2,6 @@ package db_test
 
 import (
 	"context"
-	"crypto/md5"
-	_ "embed"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -11,20 +9,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 )
 
+// Short names for the test world, because the questions use them in every line.
 var (
-	//go:embed testdata/probe.sql
-	probeSQL string
-	//go:embed testdata/rights.sql
-	rightsSQL string
+	id, one, two                      = dbtest.ID, dbtest.One, dbtest.Two
+	people, projects                  = dbtest.People, dbtest.Projects
+	workspaceRoles, ownWorkspaceRoles = dbtest.WorkspaceRoles, dbtest.OwnWorkspaceRoles
+	projectRoles, ownProjectRoles     = dbtest.ProjectRoles, dbtest.OwnProjectRoles
+	inWorkspace, inProject            = dbtest.InWorkspace, dbtest.InProject
+	grants, projectRole, roleColumns  = dbtest.Grants, dbtest.ProjectRole, dbtest.RoleColumns
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -33,7 +32,7 @@ func TestMain(m *testing.M) { dbtest.Main(m) }
 func TestRights(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "rights", db.Migrations())
-	fillRights(t, url)
+	dbtest.Fill(t, url)
 	questions := rightsQuestions()
 	allowed, differences := askRights(t, url, questions)
 	t.Logf("%d questions, %d allowed", len(questions), allowed)
@@ -46,173 +45,6 @@ func TestRights(t *testing.T) {
 			break
 		}
 		t.Error(d)
-	}
-}
-
-type permissions map[string]bool
-
-func grants(names ...string) permissions {
-	p := permissions{}
-	for _, n := range names {
-		p[n] = true
-	}
-	return p
-}
-
-func (p permissions) within(all permissions) bool {
-	for n := range p {
-		if !all[n] {
-			return false
-		}
-	}
-	return true
-}
-
-func (p permissions) sql() string {
-	return "array['" + strings.Join(slices.Sorted(maps.Keys(p)), "','") + "']::text[]"
-}
-
-type person struct{ role, own string } // own: name of an own role that replaces what a member may do
-
-type project struct {
-	visibility, defaultRole string
-	archived, deleted       bool
-	members                 map[string]string // person → fixed or own role
-}
-
-// Everything the expected answers are worked out from.
-var (
-	workspaceRoles, projectRoles = fixedRoles()
-
-	ownWorkspaceRoles = map[string]permissions{
-		"personnel": grants("workspace.read", "members.read", "members.manage", "invitations.manage"),
-		"auditor":   grants("workspace.read", "members.read", "audit.read"),
-		"rolemaker": grants("workspace.read", "members.read", "members.manage", "roles.manage", "labels.create"),
-		"newcomer":  grants("workspace.read"),
-	}
-	ownProjectRoles = map[string]permissions{
-		"requester": grants("project.read", "comments.write", "tasks.create"),
-		"people":    grants("project.read", "comments.write", "project.members"),
-		"editor":    grants("project.read", "tasks.edit"),
-		"settings":  grants("project.read", "tasks.edit", "project.manage"),
-	}
-	people = map[string]person{
-		"owner": {role: "owner"}, "owner2": {role: "owner"}, "admin": {role: "admin"}, "admin2": {role: "admin"},
-		"member": {role: "member"}, "member2": {role: "member"}, "guest": {role: "guest"}, "guest2": {role: "guest"},
-		"pman": {role: "member"}, "pcon": {role: "member"}, "pcom": {role: "member"}, "pview": {role: "member"}, "gman": {role: "guest"},
-		"personnel": {"member", "personnel"}, "auditor": {"member", "auditor"}, "rolemaker": {"member", "rolemaker"}, "newcomer": {"member", "newcomer"},
-		"xrequester": {role: "member"}, "xpeople": {role: "member"}, "xeditor": {role: "member"}, "xsettings": {role: "member"},
-	}
-	projects = map[string]project{
-		"open": {visibility: "workspace", defaultRole: "contributor", members: map[string]string{"pman": "manager", "guest": "contributor", "xrequester": "requester"}},
-		"look": {visibility: "workspace", defaultRole: "viewer", members: map[string]string{"guest": "viewer", "xpeople": "people", "pcon": "contributor", "xsettings": "settings"}},
-		"priv": {visibility: "private", defaultRole: "contributor", members: map[string]string{"pman": "manager", "pcon": "contributor", "pcom": "commenter",
-			"pview": "viewer", "gman": "manager", "guest": "commenter", "xrequester": "requester", "xpeople": "people", "xeditor": "editor"}},
-		"arch": {visibility: "workspace", defaultRole: "contributor", archived: true, members: map[string]string{"pman": "manager", "guest": "contributor"}},
-		"dele": {visibility: "workspace", defaultRole: "contributor", deleted: true, members: map[string]string{"pman": "manager", "guest": "contributor"}},
-	}
-	one, two = id("one"), id("two") // the workspace of these people, and a foreign one
-)
-
-func fixedRoles() (workspace, project map[string]permissions) {
-	workspace, project = map[string]permissions{}, map[string]permissions{}
-	fixed := access.Fixed()
-	for role, names := range fixed.Workspace {
-		workspace[role] = grants(append(names, fixed.WorkspaceIfAllowed[role]...)...)
-	}
-	for role, names := range fixed.Project {
-		project[role] = grants(names...)
-	}
-	return workspace, project
-}
-
-func id(name string) string { return uuid.UUID(md5.Sum([]byte(name))).String() }
-
-func inWorkspace(who string) permissions {
-	if p := people[who]; p.own != "" {
-		return ownWorkspaceRoles[p.own]
-	}
-	return workspaceRoles[people[who].role]
-}
-
-func projectRole(name string) permissions {
-	if p, ok := ownProjectRoles[name]; ok {
-		return p
-	}
-	return projectRoles[name]
-}
-
-func inProject(who, name string) permissions {
-	p, all := projects[name], permissions{}
-	if role := p.members[who]; role != "" {
-		maps.Copy(all, projectRole(role))
-	}
-	if p.visibility == "workspace" && people[who].role != "guest" {
-		role := p.defaultRole
-		if inWorkspace(who)["projects.manage_open"] {
-			role = "manager"
-		}
-		maps.Copy(all, projectRoles[role])
-	}
-	return all
-}
-
-// roleColumns turns the name of a role into the columns role and role_id. Own roles stand on the base role.
-func roleColumns(name, base string, own map[string]permissions) (role, roleID string) {
-	if _, ok := own[name]; ok {
-		return base, "'" + id("role "+name) + "'"
-	}
-	return name, "null"
-}
-
-func fillRights(t *testing.T, url string) {
-	t.Helper()
-	var s strings.Builder
-	add := func(format string, args ...any) { fmt.Fprintf(&s, format+";\n", args...) }
-	for _, who := range append(slices.Sorted(maps.Keys(people)), "gone", "other", "mixed") {
-		add("insert into auth.users (id, email, name, is_instance_admin) values ('%s', '%s@x.test', '%[2]s', %t)", id(who), who, who == "other")
-	}
-	add("insert into auth.instance_settings default values")
-	add("insert into workspaces (id, name, slug) values ('%s', 'One', 'one'), ('%s', 'Two', 'two')", one, two)
-	add("insert into workspace_counters (workspace_id, last_seq) select id, 100 from workspaces")
-	role := func(workspace, scope, name string, p permissions) {
-		add("insert into roles (id, workspace_id, scope, name, permissions) values ('%s', '%s', '%s', '%s', %s)", id("role "+name), workspace, scope, name, p.sql())
-	}
-	for name, p := range ownWorkspaceRoles {
-		role(one, "workspace", name, p)
-	}
-	for name, p := range ownProjectRoles {
-		role(one, "project", name, p)
-	}
-	role(two, "workspace", "theirs", workspaceRoles["admin"])
-	member := "insert into workspace_members (workspace_id, user_id, role, role_id, removed_at) values ('%s', '%s', '%s', %s, %s)"
-	for who, p := range people {
-		roleID := "null"
-		if p.own != "" {
-			_, roleID = roleColumns(p.own, "member", ownWorkspaceRoles)
-		}
-		add(member, one, id(who), p.role, roleID, "null")
-	}
-	add(member, one, id("mixed"), "member", "'"+id("role requester")+"'", "null") // a role for projects, given in the workspace
-	add(member, one, id("gone"), "admin", "null", "now()")
-	add(member, two, id("other"), "owner", "null", "null")
-	for i, name := range slices.Sorted(maps.Keys(projects)) {
-		p := projects[name]
-		add(`insert into projects (id, workspace_id, key, name, visibility, default_role, created_by, next_number, archived_at, deleted_at)
-			values ('%s', '%s', 'PR%c', '%s', '%s', '%s', '%s', 3, case when %t then now() end, case when %t then now() end)`,
-			id(name), one, 'A'+i, name, p.visibility, p.defaultRole, id("owner"), p.archived, p.deleted)
-		for who, r := range p.members {
-			role, roleID := roleColumns(r, "viewer", ownProjectRoles)
-			add("insert into project_members (workspace_id, project_id, user_id, role, role_id) values ('%s', '%s', '%s', '%s', %s)", one, id(name), id(who), role, roleID)
-		}
-	}
-	add("insert into projects (id, workspace_id, key, name, visibility, default_role, created_by, next_number) values ('%s', '%s', 'PRA', 'theirs', 'workspace', 'contributor', '%s', 3)",
-		id("theirs"), two, id("other"))
-	conn := dbtest.Connect(t, url)
-	for _, sql := range []string{probeSQL, s.String(), rightsSQL} {
-		if _, err := conn.Exec(context.Background(), sql); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 
@@ -325,11 +157,11 @@ func rightsQuestions() []question {
 func askAboutProject(a asker, name string) {
 	p, may, pid, me := projects[name], inProject(a.who, name), id(name), id(a.who)
 	// Reading ends with deletion, changing already with archiving.
-	read := func(permission string) bool { return may[permission] && !p.deleted }
-	change := func(permission string) bool { return read(permission) && !p.archived }
+	read := func(permission string) bool { return may[permission] && !p.Deleted }
+	change := func(permission string) bool { return read(permission) && !p.Archived }
 	task, other, status := id("t"+name), id("u"+name), id("s"+name)
 	isOwner := a.who == "owner" // wrote the comment, the file and the view
-	restores := p.deleted && may["project.delete"]
+	restores := p.Deleted && may["project.delete"]
 	see := func(what string, want bool, format string, args ...any) {
 		a.sees(what+" in "+name, want, format, args...)
 	}
@@ -358,7 +190,7 @@ func askAboutProject(a asker, name string) {
 	do("change what a file contains", false, "update files set storage_key = 'other' where id = '%s'", id("f"+name))
 	for _, target := range slices.Sorted(maps.Keys(projects)) {
 		if there := projects[target]; target != name {
-			do("move a task to "+target, change("tasks.edit") && inProject(a.who, target)["tasks.create"] && !there.archived && !there.deleted,
+			do("move a task to "+target, change("tasks.edit") && inProject(a.who, target)["tasks.create"] && !there.Archived && !there.Deleted,
 				"update tasks set project_id = '%s', number = 99, status_id = '%s', parent_id = null where id = '%s'", id(target), id("s"+target), task)
 		}
 	}
@@ -389,10 +221,10 @@ func askAboutProject(a asker, name string) {
 	do("change what everybody may do", read("project.members"), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
 	do("delete the project", may["project.delete"], "update projects set deleted_at = now() where id = '%s'", pid)
 	do("change the key", false, "update projects set key = 'ZZ' where id = '%s'", pid)
-	if p.deleted {
+	if p.Deleted {
 		do("restore", restores, "update projects set deleted_at = null where id = '%s'", pid)
 	}
-	if p.archived {
+	if p.Archived {
 		do("take out of the archive", read("project.manage"), "update projects set archived_at = null where id = '%s'", pid)
 	}
 	do("add a status", change("project.manage"), "insert into statuses (workspace_id, project_id, name, category, color, position) values ('%s', '%s', 'N', 'todo', 'red', 9)", one, pid)
@@ -402,24 +234,24 @@ func askAboutProject(a asker, name string) {
 
 	roles := append(slices.Sorted(maps.Keys(projectRoles)), slices.Sorted(maps.Keys(ownProjectRoles))...)
 	for _, role := range roles {
-		gives := change("project.members") && projectRole(role).within(may)
+		gives := change("project.members") && projectRole(role).Within(may)
 		column, roleID := roleColumns(role, "viewer", ownProjectRoles)
 		do("add somebody as "+role, gives, "insert into project_members (workspace_id, project_id, user_id, role, role_id) values ('%s', '%s', '%s', '%s', %s)",
 			one, pid, id("member2"), column, roleID)
-		for target, now := range p.members {
-			do("change "+target+" to "+role, gives && projectRole(now).within(may),
+		for target, now := range p.Members {
+			do("change "+target+" to "+role, gives && projectRole(now).Within(may),
 				"update project_members set role = '%s', role_id = %s where project_id = '%s' and user_id = '%s'", column, roleID, pid, id(target))
 		}
 	}
-	for target, now := range p.members {
-		do("take out "+target, target == a.who && read("project.read") || change("project.members") && projectRole(now).within(may),
+	for target, now := range p.Members {
+		do("take out "+target, target == a.who && read("project.read") || change("project.members") && projectRole(now).Within(may),
 			"delete from project_members where project_id = '%s' and user_id = '%s'", pid, id(target))
 	}
 }
 
 func askAboutWorkspace(a asker) {
 	may, me := inWorkspace(a.who), id(a.who)
-	full, isOwner := people[a.who].role != "guest", a.who == "owner"
+	full, isOwner := people[a.who].Role != "guest", a.who == "owner"
 
 	a.can("rename the workspace", may["workspace.manage"], "update workspaces set name = 'n' where id = '%s'", one)
 	a.can("delete the workspace", may["workspace.delete"], "update workspaces set deleted_at = now() where id = '%s'", one)
@@ -470,22 +302,30 @@ func askAboutWorkspace(a asker) {
 	a.sees("read a private view of the workspace", isOwner, "select 1 from views where project_id is null and owner_id = '%s'", id("owner"))
 	a.sees("read passwords", false, "select 1 from auth.users")
 	a.sees("read another person's inbox", isOwner, "select 1 from notifications")
+	a.sees("read another person's settings", isOwner, "select 1 from notification_settings")
+	a.sees("read another person's export", isOwner, "select 1 from exports")
+	a.sees("read another person's stored answers", isOwner, "select 1 from idempotency_keys")
+	a.sees("read stored answers from the foreign workspace", false, "select 1 from idempotency_keys where key like 'key-two-%%'")
 
 	readable, listed := 0, 0
 	for name, p := range projects {
-		if e := inProject(a.who, name); e["project.read"] && !p.deleted {
+		if e := inProject(a.who, name); e["project.read"] && !p.Deleted {
 			readable++
 			listed++
-		} else if e["project.delete"] && p.deleted {
+		} else if e["project.delete"] && p.Deleted {
 			listed++
 		}
+	}
+	a.sees("read the extra fields", full || readable > 0, "select 1 from custom_fields")
+	for _, table := range []string{"task_types", "roles", "workspace_counters"} {
+		a.sees("read "+table, true, "select 1 from %s", table)
 	}
 	a.counts("search", readable, "select 1 from app.search_tasks('secret'::tsquery, 100)")
 	a.counts("list projects", listed, "select 1 from projects")
 
 	for _, table := range []string{"roles", "workspace_members", "invitations", "projects", "project_members", "statuses", "task_types", "tasks", "task_aliases", "labels", "task_labels",
 		"task_watchers", "comments", "task_links", "files", "custom_fields", "project_fields", "views", "events", "notifications", "notification_settings", "import_items",
-		"webhook_deliveries", "workspace_counters"} {
+		"webhook_deliveries", "workspace_counters", "exports"} {
 		a.sees("read foreign "+table, false, "select 1 from %s where workspace_id = '%s'", table, two)
 		asker{a.all, a.who, two}.sees("read "+table+" with the foreign workspace chosen", false, "select 1 from %s", table)
 	}
@@ -494,8 +334,10 @@ func askAboutWorkspace(a asker) {
 func askAboutRoles(a asker) {
 	may, me := inWorkspace(a.who), id(a.who)
 	// Everybody who manages people may handle plain members and guests; for the rest one needs all that it contains.
-	handles := func(role string, p permissions) bool { return role == "member" || role == "guest" || p.within(may) }
-	byName := func(name string) (string, permissions) {
+	handles := func(role string, p dbtest.Permissions) bool {
+		return role == "member" || role == "guest" || p.Within(may)
+	}
+	byName := func(name string) (string, dbtest.Permissions) {
 		if p, ok := ownWorkspaceRoles[name]; ok {
 			return "", p
 		}
@@ -503,10 +345,10 @@ func askAboutRoles(a asker) {
 	}
 	targets := slices.Sorted(maps.Keys(people))
 	handlesPerson := func(target string) bool {
-		if own := people[target].own; own != "" {
-			return ownWorkspaceRoles[own].within(may)
+		if own := people[target].Own; own != "" {
+			return ownWorkspaceRoles[own].Within(may)
 		}
-		return handles(people[target].role, inWorkspace(target))
+		return handles(people[target].Role, inWorkspace(target))
 	}
 	for _, name := range append(slices.Sorted(maps.Keys(workspaceRoles)), slices.Sorted(maps.Keys(ownWorkspaceRoles))...) {
 		gives := handles(byName(name))
@@ -528,10 +370,10 @@ func askAboutRoles(a asker) {
 	}
 	for _, name := range []string{"open", "priv"} {
 		e := inProject(a.who, name)
-		a.can("prolong the invitation of a manager to "+name, may["invitations.manage"] && e["project.members"] && projectRoles["manager"].within(e),
+		a.can("prolong the invitation of a manager to "+name, may["invitations.manage"] && e["project.members"] && projectRoles["manager"].Within(e),
 			"update invitations set expires_at = now() where id = '%s'", id("invitation "+name))
 		for _, role := range slices.Sorted(maps.Keys(projectRoles)) {
-			a.can("invite a guest to "+name+" as "+role, may["invitations.manage"] && e["project.members"] && projectRoles[role].within(e),
+			a.can("invite a guest to "+name+" as "+role, may["invitations.manage"] && e["project.members"] && projectRoles[role].Within(e),
 				`insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at)
 				values ('%s', 'a@x.test', 'guest', '%s', '%s', '%s', now())`, one, id(name), role, me)
 		}
@@ -545,14 +387,14 @@ func askAboutRoles(a asker) {
 		for range random.IntN(7) {
 			p[pool[random.IntN(len(pool))]] = true
 		}
-		a.can("make a role with "+p.sql(), may["roles.manage"] && p.within(may), add, one, "workspace", p.sql())
+		a.can("make a role with "+p.SQL(), may["roles.manage"] && p.Within(may), add, one, "workspace", p.SQL())
 		for _, name := range []string{"personnel", "rolemaker"} {
-			a.can("turn "+name+" into "+p.sql(), may["roles.manage"] && p.within(may) && ownWorkspaceRoles[name].within(may),
-				"update roles set permissions = %s where id = '%s'", p.sql(), id("role "+name))
+			a.can("turn "+name+" into "+p.SQL(), may["roles.manage"] && p.Within(may) && ownWorkspaceRoles[name].Within(may),
+				"update roles set permissions = %s where id = '%s'", p.SQL(), id("role "+name))
 		}
 	}
-	a.can("make a role with a right of owners", false, add, one, "workspace", grants("workspace.read", "owners.manage").sql())
-	a.can("make a role for projects", may["roles.manage"] && may["projects.manage_open"] && may["projects.join"], add, one, "project", grants("project.read").sql())
+	a.can("make a role with a right of owners", false, add, one, "workspace", grants("workspace.read", "owners.manage").SQL())
+	a.can("make a role for projects", may["roles.manage"] && may["projects.manage_open"] && may["projects.join"], add, one, "project", grants("project.read").SQL())
 	a.can("delete a role in use", false, "delete from roles where id = '%s'", id("role auditor"))
 	a.can("give a project's role in the workspace", false, "update workspace_members set role = 'member', role_id = '%s' where user_id = '%s'", id("role requester"), id("member"))
 }

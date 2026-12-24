@@ -48,6 +48,9 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"tasks in the name of others", "with check (created_by = (select app.user_id()) and project_id", "with check (project_id"},
 		{"somebody who left is put back", "using (removed_at is null and workspace_id", "using (workspace_id"},
 		{"anybody saves views", " and (select app.can('views.own')))\n  with check", ")\n  with check"},
+		{"exports of others", "for all to taskpro_app                      -- who loses the right loses the finished file too\n  using (user_id = (select app.user_id())",
+			"for all to taskpro_app\n  using (true"},
+		{"stored answers of others", "on idempotency_keys for all to taskpro_app\n  using (user_id = (select app.user_id()))", "on idempotency_keys for all to taskpro_app\n  using (true)"},
 		{"guests invited with any role", "or app.may_give_in(project_id, project_role, null)", "or true"},
 	} {
 		t.Run(d.name, func(t *testing.T) {
@@ -57,7 +60,7 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 			}
 			damaged := strings.Replace(string(source), d.old, d.new, 1)
 			url := dbtest.New(t, fmt.Sprintf("damaged_%d", i), fstest.MapFS{file: {Data: []byte(damaged)}})
-			fillRights(t, url)
+			dbtest.Fill(t, url)
 			if _, differences := askRights(t, url, questions); len(differences) == 0 {
 				t.Error("TestRights does not notice this")
 			}

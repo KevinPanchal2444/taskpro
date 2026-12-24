@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strconv"
 	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
 // Code is one meaning of an error. Clients decide by it what to do.
@@ -77,14 +79,21 @@ type FieldFault struct {
 	Message string `json:"message"`
 }
 
-// Fail answers with err. Whatever is not a Fault is a mistake in the server: the client gets the request id,
-// and the log says where it came from. The handler returns after it.
+// Fail answers with err. Whatever is neither a Fault nor the answer of a permission check is a mistake in the server:
+// the client gets the request id, and the log says where it came from. The handler returns after it.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	a := r.Context().Value(answerKey{}).(*answer)
 	if r.Context().Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, io.ErrUnexpectedEOF)) {
 		panic(http.ErrAbortHandler) // the client has hung up: nobody reads the answer, and nothing is broken
 	}
 	fault, ok := errors.AsType[Fault](err)
+	switch {
+	case ok:
+	case errors.Is(err, access.ErrHidden):
+		fault, ok = Fault{Code: NotFound}, true
+	case errors.Is(err, access.ErrForbidden):
+		fault, ok = Fault{Code: Forbidden}, true
+	}
 	if _, exists := codes[fault.Code]; !ok || !exists || fault.Code == Internal {
 		_, file, line, _ := runtime.Caller(1)
 		a.log.Error("unexpected error", "request_id", a.id, "route", r.Pattern, "cause", cause(err), "origin", fmt.Sprintf("%s:%d", file, line))

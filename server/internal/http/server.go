@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
 const (
@@ -29,17 +31,25 @@ type Check struct {
 }
 
 type Server struct {
-	log    *slog.Logger
-	mux    *http.ServeMux
-	checks []Check
+	log       *slog.Logger
+	mux       *http.ServeMux
+	checks    []Check
+	endpoints map[string][]access.Permission // what handle has registered
 }
 
 func New(log *slog.Logger, checks []Check) *Server {
-	s := &Server{log, http.NewServeMux(), checks}
-	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
-	s.mux.HandleFunc("GET /readyz", s.ready)
-	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) })
+	s := &Server{log, http.NewServeMux(), checks, map[string][]access.Permission{}}
+	s.handle("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") }, access.Public)
+	s.handle("GET /readyz", s.ready, access.Public)
+	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else
 	return s
+}
+
+// handle is the only way to an endpoint. It does not check the permissions; it notes them, and a test compares them
+// with access/permissions.json.
+func (s *Server) handle(pattern string, handler http.HandlerFunc, permission access.Permission, others ...access.Permission) {
+	s.mux.HandleFunc(pattern, handler)
+	s.endpoints[pattern] = append([]access.Permission{permission}, others...)
 }
 
 // ready tells the outside only yes or no. What is wrong stands in the log.

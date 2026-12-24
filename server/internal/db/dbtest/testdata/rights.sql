@@ -1,4 +1,4 @@
--- Something of everything in each project of both workspaces. The people, roles and projects come from rights_db_test.go.
+-- Something of everything in each project of both workspaces. The people, roles and projects come from world.go.
 -- Ids are made from names: t.id('t' || project) is the first task, 'u' the second, 's' the open status, 'd' the done one,
 -- 'c' the comment, 'f' the file, 'h' the webhook.
 insert into task_types (id, workspace_id, name, icon, color, position, is_default) select t.id('type ' || slug), id, 'Task', 'check', 'blue', 1, true from workspaces;

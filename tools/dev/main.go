@@ -14,7 +14,7 @@ const usage = `usage: go run ./tools/dev <command>
 
   up      start the example and show where it runs
   check   run every check that needs no network
-  gen     make schema.sql and the Go code of the queries again
+  gen     make schema.sql, the Go code of the queries and the guide's page about permissions again
   holes   look for known holes and forbidden licences, needs a network
   prove   break each check on purpose, in a copy, and see that it refuses`
 
@@ -36,9 +36,12 @@ func run(args []string) error {
 	return errors.New(usage)
 }
 
-// generate makes the committed files that come from others: schema.sql from the migrations, Go code from both and the
-// queries. A test compares them.
+// generate makes the committed files that come from others: the guide's page about permissions from permissions.json,
+// schema.sql from the migrations, and Go code from schema.sql and the queries. Tests compare them.
 func generate() error {
+	if _, err := output(".", "go", "test", "./server/internal/access", "-count=1", "-run", "^TestGuide$", "-update"); err != nil {
+		return err
+	}
 	if _, err := output(".", "go", "test", "./server/internal/db", "-count=1", "-run", "^TestSchema$", "-update"); err != nil {
 		return err
 	}

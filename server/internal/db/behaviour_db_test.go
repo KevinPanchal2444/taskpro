@@ -26,7 +26,7 @@ func remove(who string) string {
 func TestBehaviour(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "behaviour", db.Migrations())
-	fillRights(t, url)
+	dbtest.Fill(t, url)
 	conn := dbtest.Connect(t, url)
 
 	for _, c := range []struct {
@@ -150,7 +150,7 @@ func lastValue(t *testing.T, conn *pgx.Conn, sql string) (string, error) {
 func TestLastTwoOwnersLeaveAtOnce(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "owners", db.Migrations())
-	fillRights(t, url)
+	dbtest.Fill(t, url)
 	ctx := context.Background()
 	first, second := dbtest.Connect(t, url), dbtest.Connect(t, url)
 	watcher := dbtest.Connect(t, url)
