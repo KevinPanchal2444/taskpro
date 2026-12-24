@@ -1,0 +1,107 @@
+package identity
+
+import (
+	"context"
+	"encoding/hex"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+)
+
+// TooMany means that a limit on guessing is reached.
+type TooMany struct{ RetryAfter time.Duration }
+
+func (t TooMany) Error() string { return fmt.Sprintf("too many wrong tries, wait %s", t.RetryAfter) }
+
+const (
+	window          = 15 * time.Minute
+	wrongHere       = 5   // for an account and a network
+	wrongPerNetwork = 30  // for all accounts
+	wrongInARow     = 100 // for an account, from anywhere
+)
+
+// tries are the counters of one try to sign in. They count what was typed, not the account, so that an address without
+// an account meets the same limits.
+type tries struct{ here, network, account string }
+
+func triesOf(email string, ip netip.Addr) tries {
+	account, from := hex.EncodeToString(hash(email)), network(ip)
+	return tries{"password:" + account + ":" + from, "password-network:" + from, "password-row:" + account}
+}
+
+// network is an IPv4 address, or the 64 bits of an IPv6 address that one customer of a provider gets.
+func network(ip netip.Addr) string {
+	ip = ip.Unmap()
+	if ip.Is6() {
+		return netip.PrefixFrom(ip, 64).Masked().String()
+	}
+	return ip.String()
+}
+
+// count counts a try as wrong before the password is checked, and forgive takes that back. Otherwise many tries at the
+// same moment would all pass before the first of them is counted. Both lock the counters in the same order.
+func (t tries) count(ctx context.Context, tx *db.Tx, now time.Time) (inARow int32, err error) {
+	_, err = add(ctx, tx, t.here, now, func(c *gen.LockThrottleRow) {
+		end := c.WindowStart
+		if c.BlockedUntil != nil {
+			end = *c.BlockedUntil
+		}
+		if !now.Before(end.Add(window)) {
+			c.Hits, c.BlockedUntil = 0, nil
+		}
+		c.Hits++
+		c.WindowStart = now
+		if c.Hits >= wrongHere {
+			until := now.Add(min(time.Minute<<min(c.Hits-wrongHere, 4), 15*time.Minute))
+			c.BlockedUntil = &until
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	// shortcut: a window with fixed ends, so around the end of one 59 tries fit into 15 minutes; if that is too many, count each minute.
+	_, err = add(ctx, tx, t.network, now, func(c *gen.LockThrottleRow) {
+		if !now.Before(c.WindowStart.Add(window)) {
+			c.Hits, c.WindowStart = 0, now
+		}
+		c.Hits++
+		if c.Hits >= wrongPerNetwork {
+			until := c.WindowStart.Add(window)
+			c.BlockedUntil = &until
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return add(ctx, tx, t.account, now, func(c *gen.LockThrottleRow) {
+		c.Hits++
+		c.WindowStart = now // the nightly cleaning takes counters that nobody has used for a day
+	})
+}
+
+func add(ctx context.Context, tx *db.Tx, key string, now time.Time, change func(*gen.LockThrottleRow)) (int32, error) {
+	c, err := tx.LockThrottle(ctx, gen.LockThrottleParams{Key: key, Now: now})
+	if err != nil {
+		return 0, err
+	}
+	if c.BlockedUntil != nil && now.Before(*c.BlockedUntil) {
+		return 0, TooMany{c.BlockedUntil.Sub(now)}
+	}
+	change(&c)
+	return c.Hits, tx.SaveThrottle(ctx, gen.SaveThrottleParams{Key: key, Hits: c.Hits, WindowStart: c.WindowStart, BlockedUntil: c.BlockedUntil})
+}
+
+// forgive runs after the right password. The network keeps its other wrong tries: somebody with an account could
+// otherwise guess those of others without end.
+func (t tries) forgive(ctx context.Context, tx *db.Tx) error {
+	if err := tx.ClearThrottle(ctx, t.here); err != nil {
+		return err
+	}
+	if err := tx.TakeBackThrottle(ctx, t.network); err != nil {
+		return err
+	}
+	return tx.ClearThrottle(ctx, t.account)
+}

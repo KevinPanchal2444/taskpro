@@ -1,0 +1,386 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+	_ "time/tzdata" // the container has no list of time zones
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+)
+
+var (
+	// ErrWrongPassword does not say whether the account exists. The session, if there is one, goes on.
+	ErrWrongPassword = errors.New("wrong address or password")
+	// ErrUnconfirmed asks for the password again before something sensitive.
+	ErrUnconfirmed = errors.New("the last confirmation is too old")
+)
+
+// Invalid names the fields that need another look.
+type Invalid []struct{ Field, Code, Message string }
+
+func (Invalid) Error() string { return "a field is not valid" }
+
+const (
+	// SessionLength is how long a browser stays signed in at most.
+	SessionLength = 30 * 24 * time.Hour
+	unusedLength  = 7 * 24 * time.Hour
+	confirmLength = 10 * time.Minute
+	writeEvery    = 5 * time.Minute // otherwise every request would be a write
+)
+
+var languages = []string{"en"}
+
+// Accounts signs people in with a password and looks after their accounts and sessions.
+type Accounts struct {
+	db     *db.DB
+	queue  queue
+	nobody string           // compared when there is no password, so that this takes as long
+	now    func() time.Time // all moments in the database come from here; tests set it
+}
+
+func NewAccounts(database *db.DB) *Accounts {
+	return &Accounts{database, newQueue(), noPassword(), time.Now}
+}
+
+// Client is where a request comes from.
+type Client struct {
+	IP        netip.Addr // behind a proxy that is trusted, the forwarded one
+	UserAgent string
+}
+
+// Session is a signed-in browser, as the database knew it when the request began.
+type Session = gen.SessionOfTokenRow
+
+// SignIn starts a session and returns the token for the cookie. The answer to a wrong password is ErrWrongPassword,
+// the same and after the same time as for an address without an account.
+func (a *Accounts) SignIn(ctx context.Context, c Client, email, password string) (token string, err error) {
+	token = newToken()
+	err = a.check(ctx, c, email, password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) error {
+		agent := c.agent()
+		session, err := tx.StartSession(ctx, gen.StartSessionParams{
+			TokenHash: hash(token), Now: now, TokenExpiresAt: now.Add(unusedLength), ExpiresAt: now.Add(SessionLength),
+			Ip: c.ip(), UserAgent: agent, DeviceName: Device(agent), UserID: who.ID, PasswordHash: *who.PasswordHash,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrWrongPassword // it was changed at this moment
+		}
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, c, now, "sign_in", &who.ID, &session)
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// Confirm asks for the password again and is valid for ten minutes. Wrong ones count like those at the sign-in.
+func (a *Accounts) Confirm(ctx context.Context, c Client, s Session, password string) error {
+	return a.check(ctx, c, s.Email, password, "confirm_failed", func(tx *db.Tx, now time.Time, _ gen.PasswordOfRow) error {
+		n, err := tx.ConfirmSession(ctx, gen.ConfirmSessionParams{ID: s.ID, Now: now})
+		if err == nil && n == 0 {
+			return ErrRefused
+		}
+		return err
+	})
+}
+
+// Confirmed returns ErrUnconfirmed if a sensitive action needs the password first.
+func (a *Accounts) Confirmed(s Session) error {
+	if a.now().Sub(s.ConfirmedAt) > confirmLength {
+		return ErrUnconfirmed
+	}
+	return nil
+}
+
+// check compares a password and runs then if it is right.
+func (a *Accounts) check(ctx context.Context, c Client, email, password, failure string, then func(*db.Tx, time.Time, gen.PasswordOfRow) error) error {
+	leave, err := a.queue.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	// PostgreSQL refuses the character 0 in a text.
+	email = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(email)), "\x00", "")
+	now, tries := a.now(), triesOf(email, c.IP)
+	var who gen.PasswordOfRow
+	var inARow int32
+	err = a.db.Auth(ctx, func(tx *db.Tx) (err error) {
+		if inARow, err = tries.count(ctx, tx, now); err != nil {
+			return err
+		}
+		who, err = tx.PasswordOf(ctx, email)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	exists := who.PasswordHash != nil
+	stored := a.nobody
+	if exists {
+		stored = *who.PasswordHash
+	}
+	right, err := fits(password, stored)
+	if err != nil {
+		return err
+	}
+	if right && exists {
+		return a.db.Auth(ctx, func(tx *db.Tx) error {
+			if err := tries.forgive(ctx, tx); err != nil {
+				return err
+			}
+			return then(tx, now, who)
+		})
+	}
+	// Also for somebody who has hung up already. Otherwise a guesser could keep the tries out of the list.
+	ctx = context.WithoutCancel(ctx)
+	err = a.db.Auth(ctx, func(tx *db.Tx) error {
+		var user *uuid.UUID
+		if exists {
+			user = &who.ID
+		}
+		if inARow >= wrongInARow {
+			if err := tx.ClearThrottle(ctx, tries.account); err != nil {
+				return err
+			}
+			if exists {
+				// Not in the counters, because those are lost after a crash and cleaned away after a day.
+				n, err := tx.StopPassword(ctx, gen.StopPasswordParams{ID: who.ID, PasswordHash: stored, Now: now})
+				if err != nil {
+					return err
+				}
+				if n == 1 {
+					if err := record(ctx, tx, c, now, "password_stopped", user, nil); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return record(ctx, tx, c, now, failure, user, nil)
+	})
+	if err != nil {
+		return err
+	}
+	return ErrWrongPassword
+}
+
+// Session finds the session of a cookie. Every request calls it. ErrRefused means that nobody is signed in.
+func (a *Accounts) Session(ctx context.Context, token string) (s Session, err error) {
+	now := a.now()
+	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		if s, err = q.SessionOfToken(ctx, gen.SessionOfTokenParams{TokenHash: hash(token), Now: now}); err != nil {
+			return err
+		}
+		if now.Sub(s.LastSeenAt) < writeEvery {
+			return nil
+		}
+		return q.TouchSession(ctx, gen.TouchSessionParams{ID: s.ID, Now: now, TokenExpiresAt: now.Add(unusedLength)})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrRefused
+	}
+	return s, err
+}
+
+// SignOut ends the session that is in use.
+func (a *Accounts) SignOut(ctx context.Context, s Session) error {
+	now := a.now()
+	return a.db.AuthQuery(ctx, func(q *gen.Queries) error {
+		_, err := q.EndSession(ctx, gen.EndSessionParams{ID: s.ID, UserID: s.UserID, Now: &now})
+		return err
+	})
+}
+
+// Sessions lists where the account is signed in, in browsers and apps.
+func (a *Accounts) Sessions(ctx context.Context, s Session) (list []gen.SessionsOfRow, err error) {
+	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		list, err = q.SessionsOf(ctx, gen.SessionsOfParams{UserID: s.UserID, Current: s.ID, Now: a.now()})
+		return err
+	})
+	return list, err
+}
+
+// EndSession ends one session of the same person. The answer for one of somebody else is access.ErrHidden.
+func (a *Accounts) EndSession(ctx context.Context, c Client, s Session, id uuid.UUID) error {
+	now := a.now()
+	return a.db.Auth(ctx, func(tx *db.Tx) error {
+		n, err := tx.EndSession(ctx, gen.EndSessionParams{ID: id, UserID: s.UserID, Now: &now})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return access.ErrHidden
+		}
+		return record(ctx, tx, c, now, "session_ended", &s.UserID, &id)
+	})
+}
+
+// EndOtherSessions ends all sessions of the person except the one in use.
+func (a *Accounts) EndOtherSessions(ctx context.Context, c Client, s Session) error {
+	now := a.now()
+	return a.db.Auth(ctx, func(tx *db.Tx) error {
+		n, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now})
+		if err != nil || n == 0 {
+			return err
+		}
+		return record(ctx, tx, c, now, "sessions_ended", &s.UserID, nil)
+	})
+}
+
+// ChangePassword sets a new password and ends all sessions except the one in use.
+func (a *Accounts) ChangePassword(ctx context.Context, c Client, s Session, password string) error {
+	if err := a.Confirmed(s); err != nil {
+		return err
+	}
+	var shortest int32
+	var name string
+	err := a.db.Auth(ctx, func(tx *db.Tx) (err error) {
+		if shortest, err = tx.ShortestPassword(ctx); err != nil {
+			return err
+		}
+		p, err := tx.ProfileOf(ctx, s.UserID)
+		name = p.Name
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := checkPassword(password, int(shortest), name, s.Email); err != nil {
+		return err
+	}
+	leave, err := a.queue.enter(ctx)
+	if err != nil {
+		return err
+	}
+	stored := hashPassword(password)
+	leave()
+	now := a.now()
+	return a.db.Auth(ctx, func(tx *db.Tx) error {
+		// This comes first, because it makes other changes and new sessions of this person wait.
+		if err := tx.SetPassword(ctx, gen.SetPasswordParams{ID: s.UserID, PasswordHash: stored, Now: now}); err != nil {
+			return err
+		}
+		// Somebody who was thrown out by a change a moment ago must not change it back.
+		alive, err := tx.SessionAlive(ctx, s.ID)
+		if err != nil {
+			return err
+		}
+		if !alive {
+			return ErrRefused
+		}
+		if _, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now}); err != nil {
+			return err
+		}
+		return record(ctx, tx, c, now, "password_changed", &s.UserID, nil)
+	})
+}
+
+// Profile is what somebody sees about their own account.
+type Profile struct {
+	gen.ProfileOfRow
+	Workspaces []gen.WorkspacesOfRow
+}
+
+func (a *Accounts) Profile(ctx context.Context, user uuid.UUID) (p Profile, err error) {
+	err = a.db.Auth(ctx, func(tx *db.Tx) (err error) {
+		if p.ProfileOfRow, err = tx.ProfileOf(ctx, user); err != nil {
+			return err
+		}
+		p.Workspaces, err = tx.WorkspacesOf(ctx, user)
+		return err
+	})
+	return p, err
+}
+
+// ProfileChange leaves unchanged what is nil.
+type ProfileChange struct{ Name, Language, TimeZone *string }
+
+func (a *Accounts) ChangeProfile(ctx context.Context, user uuid.UUID, change ProfileChange) error {
+	var faults Invalid
+	refuse := func(field, code, message string) {
+		faults = append(faults, struct{ Field, Code, Message string }{field, code, message})
+	}
+	if change.Name != nil {
+		name := strings.TrimSpace(*change.Name)
+		if n := utf8.RuneCountInString(name); n == 0 || n > 100 || strings.ContainsFunc(name, unicode.IsControl) {
+			refuse("name", "invalid", "The name needs 1 to 100 characters, in one line")
+		}
+		change.Name = &name
+	}
+	if change.Language != nil && !slices.Contains(languages, *change.Language) {
+		refuse("locale", "unknown", "This language does not exist here")
+	}
+	if z := change.TimeZone; z != nil {
+		// Go also knows "" and "Local", which mean something else on each computer.
+		if _, err := time.LoadLocation(*z); err != nil || *z == "" || *z == "Local" {
+			refuse("timezone", "unknown", "This time zone does not exist; expected a name like Europe/Berlin")
+		}
+	}
+	if faults != nil {
+		return faults
+	}
+	return a.db.AuthQuery(ctx, func(q *gen.Queries) error {
+		return q.ChangeProfile(ctx, gen.ChangeProfileParams{ID: user, Name: change.Name, Locale: change.Language, Timezone: change.TimeZone, Now: a.now()})
+	})
+}
+
+// SecurityEvents lists what happened to the account, the newest first. For the next page, before is the last id of the
+// one before; for the first page it is uuid.Max.
+func (a *Accounts) SecurityEvents(ctx context.Context, user, before uuid.UUID, limit int32) (list []gen.SecurityEventsOfRow, err error) {
+	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		list, err = q.SecurityEventsOf(ctx, gen.SecurityEventsOfParams{UserID: user, Before: before, Most: limit})
+		return err
+	})
+	return list, err
+}
+
+func record(ctx context.Context, tx *db.Tx, c Client, now time.Time, kind string, user, session *uuid.UUID) error {
+	agent := c.agent()
+	return tx.AddSecurityEvent(ctx, gen.AddSecurityEventParams{Now: now, Kind: kind, UserID: user, Session: session, Ip: c.ip(), UserAgent: &agent})
+}
+
+func (c Client) ip() *netip.Addr {
+	ip := c.IP.Unmap().WithZone("")
+	return &ip
+}
+
+// agent is what the browser says about itself. It can be long and need not be text.
+func (c Client) agent() string {
+	return strings.ToValidUTF8(c.UserAgent[:min(len(c.UserAgent), 300)], "")
+}
+
+// Device makes a name like "Firefox on Windows" from what a browser says about itself.
+func Device(userAgent string) string {
+	// The order counts: most browsers also name those whose pages they understand.
+	first := func(names ...string) string {
+		for i := 0; i < len(names); i += 2 {
+			if strings.Contains(userAgent, names[i]) {
+				return names[i+1]
+			}
+		}
+		return ""
+	}
+	browser := first("Edg", "Edge", "OPR/", "Opera", "SamsungBrowser/", "Samsung Internet", "Firefox/", "Firefox",
+		"FxiOS/", "Firefox", "CriOS/", "Chrome", "Chrome/", "Chrome", "Safari/", "Safari")
+	system := first("iPhone", "iPhone", "iPad", "iPad", "Android", "Android", "Windows", "Windows", "Macintosh", "Mac",
+		"CrOS", "ChromeOS", "Linux", "Linux")
+	if browser != "" && system != "" {
+		return browser + " on " + system
+	}
+	return browser + system
+}

@@ -4,7 +4,6 @@ package identity
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -226,9 +225,7 @@ func addEvent(ctx context.Context, tx *db.Tx, kind string, user, session uuid.UU
 }
 
 func newToken() string {
-	random := make([]byte, 32)
-	_, _ = rand.Read(random) // never fails, it stops the program instead
-	return base64.RawURLEncoding.EncodeToString(random)
+	return base64.RawURLEncoding.EncodeToString(random(32))
 }
 
 func derive(key []byte, token string) string {

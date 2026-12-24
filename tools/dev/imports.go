@@ -18,8 +18,8 @@ var layers = []string{"access", "crypto", "db", "feed", "feature", "jobs", "http
 
 var mayHoldSQL = []string{
 	"server/internal/db/", "server/internal/feed/", "relay/", "tools/",
-	"server/internal/identity/", // written before the queries have their folder in db
-	"server/cmd/trysignin/",     // makes the one invented person
+	"server/internal/identity/apps.go", // written before the queries have their folder in db
+	"server/cmd/trysignin/",            // makes the one invented person
 }
 
 var sql = regexp.MustCompile("(?i)[\"`]\\s*(select\\s[^\"`]*\\sfrom|insert\\s+into|update\\s+[\\w.]+(\\s+\\w+)?\\s+set|delete\\s+from|(create|alter|drop)\\s+(table|role|index))\\s")
@@ -76,7 +76,7 @@ func checkImports(root string) error {
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(mayHoldSQL, func(p string) bool { return strings.HasPrefix(folder+"/", p) }) && sql.Match(text) {
+			if !slices.ContainsFunc(mayHoldSQL, func(p string) bool { return strings.HasPrefix(folder+"/"+name, p) }) && sql.Match(text) {
 				faults = append(faults, fmt.Errorf("%s/%s: SQL belongs to server/internal/db", folder, name))
 			}
 			if !strings.HasPrefix(folder, "server/") {

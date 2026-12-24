@@ -1,0 +1,86 @@
+-- The moment always comes from the server as @now, so that tests can set it.
+
+-- name: LockThrottle :one
+insert into auth.throttles as t (key, hits, window_start) values (@key, 0, @now)
+on conflict (key) do update set hits = t.hits
+returning hits, window_start, blocked_until;
+
+-- name: SaveThrottle :exec
+update auth.throttles set hits = @hits, window_start = @window_start, blocked_until = @blocked_until where key = @key;
+
+-- name: ClearThrottle :exec
+delete from auth.throttles where key = @key;
+
+-- name: TakeBackThrottle :exec
+update auth.throttles set hits = greatest(hits - 1, 0), blocked_until = null where key = @key;
+
+-- name: PasswordOf :one
+select id, password_hash from auth.users
+where email = @email and password_hash is not null and deactivated_at is null and deleted_at is null;
+
+-- The lock waits for a change of the password that is under way. The old one then starts no session any more.
+-- name: StartSession :one
+insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at, confirmed_at, created_at, last_seen_at, ip, user_agent, device_name)
+select u.id, 'web', @token_hash, @token_expires_at, @expires_at, @now::timestamptz, @now, @now,
+       sqlc.narg(ip)::inet, @user_agent::text, @device_name::text
+from auth.users u where u.id = @user_id and u.password_hash = @password_hash::text and u.deactivated_at is null and u.deleted_at is null
+for share of u
+returning id;
+
+-- name: SessionOfToken :one
+select s.id, s.user_id, u.email, u.is_instance_admin, s.confirmed_at, s.last_seen_at
+from auth.sessions s join auth.users u on u.id = s.user_id
+where s.token_hash = @token_hash and s.kind = 'web' and s.ended_at is null and not s.needs_totp
+  and s.token_expires_at > @now and s.expires_at > @now::timestamptz
+  and u.deactivated_at is null and u.deleted_at is null;
+
+-- name: TouchSession :exec
+update auth.sessions set last_seen_at = @now, token_expires_at = @token_expires_at
+where id = @id;
+
+-- name: ConfirmSession :execrows
+update auth.sessions set confirmed_at = @now where id = @id and ended_at is null;
+
+-- name: EndSession :execrows
+update auth.sessions set ended_at = @now where id = @id and user_id = @user_id and ended_at is null;
+
+-- name: EndOtherSessions :execrows
+update auth.sessions set ended_at = @now where user_id = @user_id and id <> @keep and ended_at is null;
+
+-- name: SessionAlive :one
+select exists (select 1 from auth.sessions where id = @id and ended_at is null);
+
+-- name: SessionsOf :many
+select id, kind, device_name, ip, created_at, last_seen_at, (id = @current)::bool as current from auth.sessions
+where user_id = @user_id and ended_at is null and expires_at > @now and (kind = 'app' or token_expires_at > @now)
+order by last_seen_at desc, id;
+
+-- name: AddSecurityEvent :exec
+insert into auth.security_events (created_at, kind, user_id, actor_id, ip, user_agent, data)
+values (@now, @kind, sqlc.narg(user_id), sqlc.narg(user_id), sqlc.narg(ip), sqlc.narg(user_agent),
+        jsonb_strip_nulls(jsonb_build_object('session', sqlc.narg(session)::uuid)));
+
+-- name: SecurityEventsOf :many
+select id, created_at, kind, ip, user_agent from auth.security_events
+where user_id = @user_id::uuid and id < @before order by id desc limit @most;
+
+-- name: ProfileOf :one
+select id, email, name, locale, timezone, is_instance_admin from auth.users where id = @id;
+
+-- name: WorkspacesOf :many
+select w.id, w.name, w.slug, m.role from workspace_members m join workspaces w on w.id = m.workspace_id
+where m.user_id = @user_id and m.removed_at is null and w.deleted_at is null order by lower(w.name), w.id;
+
+-- name: ChangeProfile :exec
+update auth.users set name = coalesce(sqlc.narg(name), name), locale = coalesce(sqlc.narg(locale), locale),
+  timezone = coalesce(sqlc.narg(timezone), timezone), updated_at = @now
+where id = @id;
+
+-- name: ShortestPassword :one
+select coalesce((select min_password_length from auth.instance_settings), 15)::int;
+
+-- name: SetPassword :exec
+update auth.users set password_hash = @password_hash::text, updated_at = @now where id = @id;
+
+-- name: StopPassword :execrows
+update auth.users set password_hash = null, updated_at = @now where id = @id and password_hash = @password_hash::text;
