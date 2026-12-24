@@ -267,6 +267,23 @@ func (q *Queries) LockThrottle(ctx context.Context, arg LockThrottleParams) (Loc
 	return i, err
 }
 
+const makeAdmin = `-- name: MakeAdmin :one
+update auth.users set is_instance_admin = true, updated_at = $1
+where email = $2 and deactivated_at is null and deleted_at is null returning id
+`
+
+type MakeAdminParams struct {
+	Now   time.Time
+	Email string
+}
+
+func (q *Queries) MakeAdmin(ctx context.Context, arg MakeAdminParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, makeAdmin, arg.Now, arg.Email)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const passwordOf = `-- name: PasswordOf :one
 select id, password_hash from auth.users
 where email = $1 and password_hash is not null and deactivated_at is null and deleted_at is null

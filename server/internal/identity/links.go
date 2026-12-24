@@ -77,7 +77,7 @@ func (a *Accounts) PasswordLink(ctx context.Context, email string) (token string
 		if err != nil {
 			return err
 		}
-		return record(ctx, tx, Client{UserAgent: "command line"}, now, "password_link", &user, nil)
+		return record(ctx, tx, commandLine, now, "password_link", &user, nil)
 	})
 	if err != nil {
 		return "", err
@@ -144,8 +144,8 @@ func (a *Accounts) ChangeAddress(ctx context.Context, c Client, s Session, email
 	}
 	email = normal(email)
 	refuse := func(code, message string) error { return Invalid{{"email", code, message}} }
-	if parsed, err := netmail.ParseAddress(email); err != nil || parsed.Address != email || len(email) > 254 {
-		return refuse("invalid", "This is not an address; expected something like ann@example.com")
+	if !isAddress(email) {
+		return refuse("invalid", notAddress)
 	}
 	now, confirm, stop := a.now(), uuid.New(), uuid.New()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
@@ -183,11 +183,7 @@ func (a *Accounts) ChangeAddress(ctx context.Context, c Client, s Session, email
 func (a *Accounts) ConfirmAddress(ctx context.Context, c Client, token string) error {
 	return a.withLink(ctx, confirmLink, token, func(tx *db.Tx, now time.Time, who gen.PersonOfLinkRow) error {
 		err := tx.ChangeAddress(ctx, gen.ChangeAddressParams{ID: who.ID, Email: *who.NewEmail, Now: now})
-		const unique = "23505"
-		if fault, ok := errors.AsType[interface {
-			error
-			SQLState() string
-		}](err); ok && fault.SQLState() == unique {
+		if code, _ := db.Refused(err); code == "23505" { // not unique
 			return ErrTaken
 		}
 		if err != nil {
@@ -255,6 +251,13 @@ func use(ctx context.Context, tx *db.Tx, l link, id uuid.UUID, now time.Time) (g
 		return who, linkEnded()
 	}
 	return who, err
+}
+
+const notAddress = "This is not a mail address; expected something like ann@example.com"
+
+func isAddress(email string) bool {
+	parsed, err := netmail.ParseAddress(email)
+	return err == nil && parsed.Address == email && len(email) <= 254
 }
 
 // normal is how addresses are stored. PostgreSQL refuses the character 0 in a text.

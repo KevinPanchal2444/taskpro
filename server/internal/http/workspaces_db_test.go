@@ -1,0 +1,372 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+const inside = "/api/v1/workspaces/" // the id follows
+
+// world is a server with the test world, in which the name of a person is their cookie.
+func world(t *testing.T, name string) (as func(who string) *browser, conn *pgx.Conn) {
+	d, admin := dbtest.Open(t, name)
+	dbtest.Fill(t, admin)
+	s := newServerWith(Parts{Log: slog.New(slog.DiscardHandler), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key),
+		Session: func(_ context.Context, token string) (Session, error) {
+			who, old := strings.CutSuffix(token, " an hour ago")
+			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now()}
+			if old {
+				session.ConfirmedAt = time.Now().Add(-time.Hour)
+			}
+			return session, nil
+		}})
+	return func(who string) *browser { return &browser{t, s, "192.0.2.7", who} }, dbtest.Connect(t, admin)
+}
+
+func value[T any](t *testing.T, conn *pgx.Conn, sql string, args ...any) (v T) {
+	t.Helper()
+	if err := conn.QueryRow(t.Context(), sql, args...).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// events lists the newest n events of the workspace One, with names instead of ids.
+func events(t *testing.T, conn *pgx.Conn, n int) string {
+	t.Helper()
+	return value[string](t, conn, `select string_agg(concat_ws(' ', a.name, kind, audience, case when is_audit then 'audit ' || host(ip) end, p.name, via, nullif(data, '{}')), E'\n' order by seq)
+		from (select * from events where workspace_id = $1 order by seq desc limit $2) e
+		left join auth.users a on a.id = actor_id left join auth.users p on p.id = person_id`, dbtest.One, n)
+}
+
+func wantEvents(t *testing.T, conn *pgx.Conn, want ...string) {
+	t.Helper()
+	if got := events(t, conn, len(want)); got != strings.Join(want, "\n") {
+		t.Errorf("events:\n%s\nwant:\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
+func setupBody(token, email, password, slug string) string {
+	return fmt.Sprintf(`{"token":%q,"name":" Ann Lee ","email":%q,"password":%q,"workspace":{"name":"Example","slug":%q}}`, token, email, password, slug)
+}
+
+func TestSetUp(t *testing.T) {
+	d, admin := dbtest.Open(t, "http_setup")
+	conn, log := dbtest.Connect(t, admin), &lines{}
+	accounts := identity.NewAccounts(d, dbtest.Key)
+	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Accounts: accounts})
+	ann, bob := &browser{t, s, "192.0.2.1", ""}, &browser{t, s, "192.0.2.2", ""}
+	token, err := accounts.SetupToken(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann.want("GET", "/api/v1/setup", "", 200, `{"open":true}`)
+	id, _, _ := strings.Cut(token, ".")
+	reset, _ := crypto.SignLink(dbtest.Key, crypto.LinkReset, uuid.MustParse(id))
+	other, _ := crypto.SignLink(dbtest.Key, crypto.LinkSetup, uuid.New())
+	for _, c := range []struct {
+		body   string
+		status int
+		part   string
+	}{
+		{setupBody("", "ann@example.com", newPassword, "example"), 404, `"not_found"`},
+		{setupBody(reset, "ann@example.com", newPassword, "example"), 404, `"not_found"`},
+		{setupBody(other, "ann@example.com", newPassword, "example"), 404, `"not_found"`}, // of another installation with the same key
+		{setupBody(token, "ann", "short", "example"), 422, `"errors":[{"field":"email","code":"invalid","message":"This is not a mail address; expected something like ann@example.com"},{"field":"password","code":"too_short"`},
+		{setupBody(token, "ann@example.com", "Ann Lee Ann Lee Ann", "example"), 422, `{"field":"password","code":"contains_name"`},
+		{setupBody(token, "ann@example.com", newPassword, "new"), 422, `{"field":"workspace.slug","code":"reserved"`},
+	} {
+		ann.want("POST", "/api/v1/setup", c.body, c.status, c.part)
+	}
+	if n := value[int](t, conn, "select count(*) from auth.users"); n != 0 || ann.cookie != "" {
+		t.Fatalf("%d accounts after refusals, cookie %q", n, ann.cookie)
+	}
+
+	// Two at the same moment, one after the other in the database.
+	var both sync.WaitGroup
+	answers := make([]*httptest.ResponseRecorder, 2)
+	for i, b := range []*browser{ann, bob} {
+		both.Go(func() {
+			answers[i] = b.send("POST", "/api/v1/setup", setupBody(token, []string{"Ann@example.com", "bob@example.com"}[i], newPassword, []string{"ann", "bob"}[i]))
+		})
+	}
+	both.Wait()
+	first := ann
+	if answers[1].Code == 204 {
+		first = bob
+	}
+	if codes := []int{answers[0].Code, answers[1].Code}; slices.Max(codes) != 404 || slices.Min(codes) != 204 {
+		t.Fatalf("two at once: %d %s, %d %s", answers[0].Code, answers[0].Body, answers[1].Code, answers[1].Body)
+	}
+	if got := value[string](t, conn, `select concat_ws(' ', (select count(*) from auth.users), (select count(*) from workspaces), (select count(*) from auth.sessions),
+		(select string_agg(kind || ' ' || audience || ' ' || data, ',') from events), (select string_agg(kind, ',') from auth.security_events))`); got != `1 1 1 member.joined members {"how": "created", "role": "owner"} setup_completed` {
+		t.Errorf("made: %s", got)
+	}
+	first.want("GET", "/api/v1/me", "", 200, `"is_instance_admin":true`)
+	first.want("GET", "/api/v1/me", "", 200, `"role":"owner"`)
+	first.want("GET", "/api/v1/setup", "", 200, `{"open":false}`)
+	first.want("POST", "/api/v1/setup", setupBody(token, "eve@example.com", newPassword, "eve"), 404, `"not_found"`)
+	if again, err := accounts.SetupToken(t.Context()); again != "" || err != nil {
+		t.Errorf("an address after the set-up: %q %v", again, err)
+	}
+	for _, secret := range []string{"example.com", "quiet", token} {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("the log contains %q", secret)
+		}
+	}
+}
+
+func TestSettingsOfAWorkspace(t *testing.T) {
+	as, conn := world(t, "http_workspace")
+	owner := as("owner")
+	as("guest").want("GET", inside+dbtest.One, "", 200, `"name":"One","slug":"one","members_create_projects":true,"members_create_tokens":true,"role":"guest","permissions":["workspace.read","views.own"],"seq":100}`)
+	for _, c := range []struct {
+		body   string
+		status int
+		part   string
+	}{
+		{`{"name":" Uno ","members_create_projects":false}`, 200, `"name":"Uno","slug":"one","members_create_projects":false`},
+		{`{"name":"Uno"}`, 200, `"seq":101}`}, // nothing changed, so nothing is told
+		{`{"slug":"two"}`, 409, `"already_exists","errors":[{"field":"slug","code":"taken"`},
+		{`{"slug":"new"}`, 422, `{"field":"slug","code":"reserved"`},
+		{`{"name":"","slug":"a--b"}`, 422, `[{"field":"name","code":"invalid","message":"The name needs 1 to 80 characters, in one line"},{"field":"slug","code":"invalid"`},
+		{`{"slug":"a"}`, 422, `"slug"`},
+		{`{"slug":"Uno"}`, 422, `"slug"`},
+		{`{"slug":"` + strings.Repeat("a", 41) + `"}`, 422, `"slug"`},
+		{`{"name":null}`, 422, `{"field":"name","code":"required"`},
+		{`{"slug":"` + strings.Repeat("a", 40) + `"}`, 200, `"seq":102}`},
+	} {
+		owner.want("PATCH", inside+dbtest.One, c.body, c.status, c.part)
+	}
+	wantEvents(t, conn,
+		`owner workspace.updated workspace audit 192.0.2.7 web {"changes": {"name": ["One", "Uno"], "members_create_projects": [true, false]}}`,
+		`owner workspace.updated workspace audit 192.0.2.7 web {"changes": {"slug": ["one", "`+strings.Repeat("a", 40)+`"]}}`)
+
+	// Only an instance administrator makes workspaces, until the setting says everyone.
+	owner.want("POST", "/api/v1/workspaces", `{"name":"Four","slug":"four"}`, 403, `"forbidden"`)
+	as("other").want("POST", "/api/v1/workspaces", `{"name":"Four","slug":"four"}`, 200, `"role":"owner"`)
+	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set who_creates_workspaces = 'everyone'"); err != nil {
+		t.Fatal(err)
+	}
+	owner.want("POST", "/api/v1/workspaces", `{"name":"Five","slug":"four"}`, 409, `"already_exists"`)
+	owner.want("POST", "/api/v1/workspaces", `{"name":"Five","slug":"five"}`, 200, `"seq":1}`)
+
+	as("owner an hour ago").want("DELETE", inside+dbtest.One, `{"name":"Uno"}`, 403, `"confirmation_required"`)
+	owner.want("DELETE", inside+dbtest.One, `{"name":"uno"}`, 422, `{"field":"name","code":"wrong"`)
+	owner.want("DELETE", inside+dbtest.One, `{"name":"Uno"}`, 204, "")
+	wantEvents(t, conn, `owner workspace.deleted members audit 192.0.2.7 web`)
+	for _, who := range []string{"owner", "owner2", "member", "guest"} { // everybody loses it with the next request
+		as(who).want("GET", inside+dbtest.One, "", 404, `"not_found"`)
+	}
+}
+
+func TestMembers(t *testing.T) {
+	as, conn := world(t, "http_members")
+	owner, admin := as("owner"), as("admin")
+	at := func(kind, who string) string { return inside + dbtest.One + "/" + kind + "/" + dbtest.ID(who) }
+	role := func(name string) string { return fmt.Sprintf(`{"role":%q}`, name) }
+	for _, c := range []struct {
+		by                 *browser
+		method, path, body string
+		status             int
+		part               string
+	}{
+		{admin, "PATCH", at("members", "member"), role("admin"), 204, ""},
+		{admin, "PATCH", at("members", "member"), role("admin"), 204, ""},
+		{admin, "PATCH", at("members", "owner"), role("member"), 403, `"forbidden"`},
+		{admin, "DELETE", at("members", "owner"), "", 403, `"forbidden"`},
+		{admin, "PATCH", at("members", "member"), role("owner"), 422, `{"field":"role"`},
+		{as("personnel"), "PATCH", at("members", "member2"), role("admin"), 403, `"forbidden"`}, // more than they have
+		{as("personnel"), "DELETE", at("members", "admin2"), "", 403, `"forbidden"`},
+		{as("personnel"), "PATCH", at("members", "auditor"), role("guest"), 403, `"forbidden"`},
+		{as("personnel"), "PATCH", at("members", "member2"), role("guest"), 204, ""},
+		{admin, "DELETE", at("members", "gone"), "", 404, `"not_found"`},
+		{admin, "PATCH", at("members", "other"), role("guest"), 404, `"not_found"`},
+		{admin, "DELETE", inside + dbtest.One + "/members/x", "", 404, `"not_found"`},
+		{owner, "DELETE", at("owners", "admin"), "", 404, `"not_found"`},
+		{owner, "PUT", at("owners", "admin2"), "", 204, ""},
+		{as("admin2"), "DELETE", at("owners", "admin2"), "", 204, ""}, // themselves
+		{as("both"), "GET", inside + dbtest.One, "", 200, ""},
+		{admin, "DELETE", at("members", "both"), "", 204, ""},
+		{as("both"), "GET", inside + dbtest.One, "", 404, `"not_found"`},
+		{as("both"), "GET", inside + dbtest.Two, "", 200, ""},
+		{as("pman"), "POST", inside + dbtest.One + "/leave", "", 204, ""},
+		{as("pman"), "GET", inside + dbtest.One, "", 404, `"not_found"`},
+		{admin, "DELETE", at("members", "admin"), "", 204, ""}, // themselves
+		{admin, "GET", inside + dbtest.One, "", 404, `"not_found"`},
+		{as("owner2"), "POST", inside + dbtest.One + "/leave", "", 204, ""},
+		{owner, "POST", inside + dbtest.One + "/leave", "", 409, `"last_owner"`},
+		{owner, "DELETE", at("members", "owner"), "", 409, `"last_owner"`},
+		{owner, "PATCH", at("members", "owner"), role("admin"), 409, `"last_owner"`},
+		{owner, "DELETE", at("owners", "owner"), "", 409, `"last_owner"`},
+	} {
+		c.by.want(c.method, c.path, c.body, c.status, c.part)
+	}
+	told := func(by, was, becomes, who string) []string {
+		return []string{fmt.Sprintf(`%s member.role_changed members audit 192.0.2.7 %s web {"changes": {"role": [%q, %q]}}`, by, who, was, becomes), fmt.Sprintf("%s access.changed person %s web", by, who)}
+	}
+	wantEvents(t, conn, slices.Concat(
+		told("admin", "member", "admin", "member"), told("personnel", "member", "guest", "member2"),
+		told("owner", "admin", "owner", "admin2"), told("admin2", "owner", "admin", "admin2"), []string{
+			`admin member.removed members audit 192.0.2.7 both web {"how": "removed"}`,
+			`pman member.removed members audit 192.0.2.7 pman web {"how": "left"}`,
+			`admin member.removed members audit 192.0.2.7 admin web {"how": "left"}`,
+			`owner2 member.removed members audit 192.0.2.7 owner2 web {"how": "left"}`})...)
+	if left := value[int](t, conn, "select count(*) from project_members where user_id = any($1)", []string{dbtest.ID("both"), dbtest.ID("pman")}); left != 1 { // in Two
+		t.Errorf("%d roles in projects are left", left)
+	}
+}
+
+func TestLists(t *testing.T) {
+	as, _ := world(t, "http_lists")
+	type item struct {
+		ID, Name, Role string
+		Email          *string
+		Active         bool
+	}
+	list := func(who, kind string) (all map[string]item, pages int) {
+		all = map[string]item{}
+		for cursor := ""; pages == 0 || cursor != ""; pages++ {
+			var page struct {
+				Items      []item
+				NextCursor *string `json:"next_cursor"`
+			}
+			if err := json.Unmarshal(as(who).want("GET", inside+dbtest.One+"/"+kind+"?limit=10"+cursor, "", 200, `"seq":100}`).Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			for _, i := range page.Items {
+				if _, twice := all[i.Name]; twice || len(page.Items) > 10 {
+					t.Errorf("%s twice, or %d on a page", i.Name, len(page.Items))
+				}
+				all[i.Name] = i
+			}
+			if cursor = ""; page.NextCursor != nil {
+				cursor = "&cursor=" + *page.NextCursor
+			}
+		}
+		return all, pages
+	}
+	members, pages := list("member", "members")
+	if want := append(slices.Collect(maps.Keys(dbtest.People)), "mixed"); len(members) != len(want) || pages != 3 || members["owner"].Role != "owner" || *members["guest"].Email != "guest@x.test" {
+		t.Errorf("%d members on %d pages: %v", len(members), pages, members)
+	}
+	people, _ := list("member", "people")
+	if len(people) != len(members)+1 || people["gone"].Active || !people["owner"].Active || people["owner"].Email == nil {
+		t.Errorf("%d people: %v", len(people), people)
+	}
+	// A guest in no project, and one who meets others in projects.
+	if alone, _ := list("guest2", "people"); len(alone) != 1 || alone["guest2"].Email != nil {
+		t.Errorf("a guest without a project sees %v", alone)
+	}
+	if known, _ := list("guest", "people"); known["pman"].ID == "" || known["pman"].Email != nil || known["member2"].ID != "" || known["auditor"].ID != "" {
+		t.Errorf("a guest sees %v", known)
+	}
+	as("member").want("GET", inside+dbtest.One+"/people?cursor=x", "", 422, `"field":"cursor"`)
+}
+
+// Two owners at the same moment, again and again, because the moment is short.
+func TestTwoOwnersAtOnce(t *testing.T) {
+	as, conn := world(t, "http_owners")
+	at := func(kind, who string) string { return inside + dbtest.One + "/" + kind + "/" + dbtest.ID(who) }
+	for name, paths := range map[string][2][2]string{
+		"remove each other":     {{"DELETE", at("members", "owner2")}, {"DELETE", at("members", "owner")}},
+		"make each other admin": {{"DELETE", at("owners", "owner2")}, {"DELETE", at("owners", "owner")}},
+		"leave":                 {{"POST", inside + dbtest.One + "/leave"}, {"POST", inside + dbtest.One + "/leave"}},
+		"leave and remove":      {{"POST", inside + dbtest.One + "/leave"}, {"DELETE", at("members", "owner")}},
+	} {
+		for range 10 {
+			if _, err := conn.Exec(t.Context(), "update workspace_members set role = 'owner', removed_at = null where user_id = any($1) and workspace_id = $2", []string{dbtest.ID("owner"), dbtest.ID("owner2")}, dbtest.One); err != nil {
+				t.Fatal(err)
+			}
+			var both sync.WaitGroup
+			var codes [2]int
+			for i, who := range []string{"owner", "owner2"} {
+				both.Go(func() { codes[i] = as(who).send(paths[i][0], paths[i][1], "").Code })
+			}
+			both.Wait()
+			// The second one is refused: not a member any more, not allowed any more, or the last owner.
+			refused := []int{403, 404, 409}
+			if owners := value[int](t, conn, "select count(*) from workspace_members where workspace_id = $1 and role = 'owner' and removed_at is null", dbtest.One); owners != 1 ||
+				!(codes[0] == 204 && slices.Contains(refused, codes[1]) || codes[1] == 204 && slices.Contains(refused, codes[0])) {
+				t.Errorf("%s: %d owners, answers %v", name, owners, codes)
+			}
+		}
+	}
+}
+
+// example is one request that is right in everything, so that only the permission decides.
+type example struct {
+	path, body string // path stands after the workspace, with ids instead of names
+	status     int    // for those who may
+	undo       string // SQL that takes back what the request did, before the next person asks
+}
+
+// The second part of the permission matrix: every endpoint of a workspace, as every person. A new endpoint needs a line here.
+func TestEveryEndpointAsEveryPerson(t *testing.T) {
+	examples := map[string]example{
+		"GET ":                      {status: 200},
+		"PATCH ":                    {body: `{}`, status: 200},
+		"DELETE ":                   {body: `{"name":"Wrong"}`, status: 422},
+		"POST /leave":               {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'"},
+		"GET /people":               {path: "/people", status: 200},
+		"GET /members":              {path: "/members", status: 200},
+		"PATCH /members/{user_id}":  {path: "/members/" + dbtest.ID("guest2"), body: `{"role":"guest"}`, status: 204},
+		"DELETE /members/{user_id}": {path: "/members/" + dbtest.ID("guest2"), status: 204, undo: "update workspace_members set removed_at = null where user_id = '" + dbtest.ID("guest2") + "'"},
+		"PUT /owners/{user_id}":     {path: "/owners/" + dbtest.ID("owner2"), status: 204},
+		"DELETE /owners/{user_id}":  {path: "/owners/" + dbtest.ID("owner2"), status: 204, undo: "update workspace_members set role = 'owner' where user_id = '" + dbtest.ID("owner2") + "'"},
+	}
+	as, conn := world(t, "http_matrix")
+	everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
+	asked := 0
+	for pattern := range as("owner").s.endpoints {
+		method, path, _ := strings.Cut(pattern, " ")
+		path, ours := strings.CutPrefix(path, inWorkspace)
+		if !ours {
+			continue
+		}
+		e, ok := examples[method+" "+path]
+		if !ok {
+			t.Errorf("no example for the endpoint %s", pattern)
+			continue
+		}
+		delete(examples, method+" "+path)
+		permission := access.All().Endpoints[pattern][0]
+		for _, who := range everybody {
+			status, code := e.status, ""
+			switch dbtest.Expected(who, permission, "") {
+			case access.ErrForbidden:
+				status, code = 403, `"code":"forbidden"`
+			case access.ErrHidden:
+				status, code = 404, `"code":"not_found"`
+			}
+			if a := as(who).send(method, inside+dbtest.One+e.path, e.body); a.Code != status || !strings.Contains(a.Body.String(), code) {
+				t.Errorf("%s as %s: %d %s, want %d %s", pattern, who, a.Code, a.Body, status, code)
+			}
+			if _, err := conn.Exec(t.Context(), e.undo); err != nil {
+				t.Fatal(err)
+			}
+			asked++
+		}
+	}
+	for left := range examples {
+		t.Errorf("an example for %q, which the server does not have", left)
+	}
+	t.Logf("%d requests", asked)
+}

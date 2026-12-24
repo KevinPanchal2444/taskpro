@@ -124,3 +124,7 @@ select email from auth.users where id = @id for update;
 
 -- name: ChangeAddress :exec
 update auth.users set email = @email, updated_at = @now where id = @id;
+
+-- name: MakeAdmin :one
+update auth.users set is_instance_admin = true, updated_at = @now
+where email = @email and deactivated_at is null and deleted_at is null returning id;

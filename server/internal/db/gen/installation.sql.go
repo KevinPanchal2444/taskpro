@@ -7,6 +7,9 @@ package gen
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 const aboutInstallation = `-- name: AboutInstallation :one
@@ -25,6 +28,52 @@ func (q *Queries) AboutInstallation(ctx context.Context) (AboutInstallationRow, 
 	return i, err
 }
 
+const addFirstUser = `-- name: AddFirstUser :one
+insert into auth.users (email, name, password_hash, is_instance_admin, created_at, updated_at)
+values ($1, $2, $3::text, true, $4, $4) returning id
+`
+
+type AddFirstUserParams struct {
+	Email        string
+	Name         string
+	PasswordHash string
+	Now          time.Time
+}
+
+func (q *Queries) AddFirstUser(ctx context.Context, arg AddFirstUserParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addFirstUser,
+		arg.Email,
+		arg.Name,
+		arg.PasswordHash,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const addInstallation = `-- name: AddInstallation :exec
+insert into auth.instance_settings default values on conflict do nothing
+`
+
+func (q *Queries) AddInstallation(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, addInstallation)
+	return err
+}
+
+const completeSetup = `-- name: CompleteSetup :execrows
+update auth.instance_settings set setup_completed_at = $1::timestamptz, updated_at = $1 where setup_completed_at is null
+`
+
+// Of two at the same moment, the second waits for the first and then changes nothing.
+func (q *Queries) CompleteSetup(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, completeSetup, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const schemaVersion = `-- name: SchemaVersion :one
 select coalesce(max(version_id), 0)::bigint from goose_db_version where is_applied
 `
@@ -34,4 +83,20 @@ func (q *Queries) SchemaVersion(ctx context.Context) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setupState = `-- name: SetupState :one
+select feed_epoch, (setup_completed_at is null)::bool as open from auth.instance_settings
+`
+
+type SetupStateRow struct {
+	FeedEpoch uuid.UUID
+	Open      bool
+}
+
+func (q *Queries) SetupState(ctx context.Context) (SetupStateRow, error) {
+	row := q.db.QueryRow(ctx, setupState)
+	var i SetupStateRow
+	err := row.Scan(&i.FeedEpoch, &i.Open)
+	return i, err
 }

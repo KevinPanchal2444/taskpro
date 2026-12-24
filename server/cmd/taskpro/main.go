@@ -36,11 +36,17 @@ func run(args []string) error {
 			return nil
 		}
 	}
+	if len(args) == 2 && args[0] == "admin" && args[1] == "setup-link" {
+		return app.SetupLink(ctx, os.Environ(), os.Stdout)
+	}
+	if len(args) == 3 && args[0] == "admin" && args[1] == "make-admin" {
+		return app.MakeAdmin(ctx, os.Environ(), args[2], os.Stdout)
+	}
 	if len(args) == 3 && args[0] == "init" && args[1] == "--url" {
 		return app.Init(".", args[2], os.Stdout)
 	}
 	if len(args) == 3 && args[0] == "admin" && args[1] == "password-link" {
 		return app.PasswordLink(ctx, os.Environ(), args[2], os.Stdout)
 	}
-	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version | admin password-link ann@example.com")
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
 }

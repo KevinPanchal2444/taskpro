@@ -53,7 +53,20 @@ for _ in $(seq 60); do
   sleep 2
 done
 [ "$(ask https://tasks.example.com:18443/readyz)" = ok ] || fail "the server is not ready"
-# P1-08 adds the last command here, docker compose logs server | grep /setup, and opens that address.
+
+# The last command of the guide shows the address for the set-up. It makes one account, and is worth nothing afterwards.
+link=$(docker compose logs server | grep /setup | grep -o 'https://tasks\.example\.com/setup#[A-Za-z0-9._-]*' | tail -n 1) || fail "the log shows no address for the set-up"
+[ "$(docker compose exec -T server taskpro admin setup-link)" = "$link" ] || fail "setup-link shows another address than the log"
+api=https://tasks.example.com:18443/api/v1
+send() { ask -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$2" "$api/$1"; }
+person='"email":"ann@example.com","password":"seven quiet harbours"'
+setup="{\"token\":\"${link#*#}\",\"name\":\"Ann\",$person,\"workspace\":{\"name\":\"Example\",\"slug\":\"example\"}}"
+[ "$(ask "$api/setup")" = '{"open":true}' ] || fail "the set-up is not open"
+[ "$(send setup "$setup")" = 204 ] || fail "the set-up does not work"
+[ "$(send setup "$setup")" = 404 ] || fail "the set-up works twice"
+[ "$(ask "$api/setup")" = '{"open":false}' ] || fail "the set-up is still open"
+! docker compose exec -T server taskpro admin setup-link || fail "setup-link still shows an address"
+[ "$(send auth/sign-in "{$person}")" = 200 ] || fail "the first person cannot sign in"
 
 [ "$(curl -sS http://127.0.0.1:18080/healthz)" = ok ] || fail "/healthz without encryption"
 [ "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:18080/a)" = "308 https://tasks.example.com/a" ] \

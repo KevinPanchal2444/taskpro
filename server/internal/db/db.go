@@ -203,3 +203,11 @@ func with(ctx context.Context, pool *pgxpool.Pool, fn func(*pgxpool.Conn) error)
 	}
 	return err
 }
+
+// Refused says with which code PostgreSQL refused a statement, and by which constraint. Both are empty for other errors.
+func Refused(err error) (code, constraint string) {
+	if fault, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return fault.Code, fault.ConstraintName
+	}
+	return "", ""
+}

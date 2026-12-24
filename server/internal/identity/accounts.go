@@ -32,6 +32,11 @@ type Invalid []struct{ Field, Code, Message string }
 
 func (Invalid) Error() string { return "a field is not valid" }
 
+// Refuse adds a field.
+func (i *Invalid) Refuse(field, code, message string) {
+	*i = append(*i, struct{ Field, Code, Message string }{field, code, message})
+}
+
 const (
 	// SessionLength is how long a browser stays signed in at most.
 	SessionLength = 30 * 24 * time.Hour
@@ -68,25 +73,31 @@ type Session = gen.SessionOfTokenRow
 // SignIn starts a session and returns the token for the cookie. The answer to a wrong password is ErrWrongPassword,
 // the same and after the same time as for an address without an account.
 func (a *Accounts) SignIn(ctx context.Context, c Client, email, password string) (token string, err error) {
-	token = newToken()
-	err = a.check(ctx, c, email, password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) error {
-		agent := c.agent()
-		session, err := tx.StartSession(ctx, gen.StartSessionParams{
-			TokenHash: hash(token), Now: now, TokenExpiresAt: now.Add(unusedLength), ExpiresAt: now.Add(SessionLength),
-			Ip: c.ip(), UserAgent: agent, DeviceName: Device(agent), UserID: who.ID, PasswordHash: *who.PasswordHash,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrWrongPassword // it was changed at this moment
-		}
-		if err != nil {
-			return err
-		}
-		return record(ctx, tx, c, now, "sign_in", &who.ID, &session)
+	err = a.check(ctx, c, email, password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) (err error) {
+		token, err = start(ctx, tx, c, now, who.ID, *who.PasswordHash, "sign_in")
+		return err
 	})
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// start begins a session for somebody whose password was right, and records why under the name kind.
+func start(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID, passwordHash, kind string) (token string, err error) {
+	token = newToken()
+	agent := c.agent()
+	session, err := tx.StartSession(ctx, gen.StartSessionParams{
+		TokenHash: hash(token), Now: now, TokenExpiresAt: now.Add(unusedLength), ExpiresAt: now.Add(SessionLength),
+		Ip: c.ip(), UserAgent: agent, DeviceName: Device(agent), UserID: user, PasswordHash: passwordHash,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrWrongPassword // it was changed at this moment
+	}
+	if err != nil {
+		return "", err
+	}
+	return token, record(ctx, tx, c, now, kind, &user, &session)
 }
 
 // Confirm asks for the password again and is valid for ten minutes. Wrong ones count like those at the sign-in.
@@ -322,28 +333,32 @@ func (a *Accounts) Profile(ctx context.Context, user uuid.UUID) (p Profile, err 
 	return p, err
 }
 
+const nameRule = "The name needs 1 to 100 characters, in one line"
+
+func nameFits(name string) bool {
+	n := utf8.RuneCountInString(name)
+	return n > 0 && n <= 100 && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
 // ProfileChange leaves unchanged what is nil.
 type ProfileChange struct{ Name, Language, TimeZone *string }
 
 func (a *Accounts) ChangeProfile(ctx context.Context, user uuid.UUID, change ProfileChange) error {
 	var faults Invalid
-	refuse := func(field, code, message string) {
-		faults = append(faults, struct{ Field, Code, Message string }{field, code, message})
-	}
 	if change.Name != nil {
 		name := strings.TrimSpace(*change.Name)
-		if n := utf8.RuneCountInString(name); n == 0 || n > 100 || strings.ContainsFunc(name, unicode.IsControl) {
-			refuse("name", "invalid", "The name needs 1 to 100 characters, in one line")
+		if !nameFits(name) {
+			faults.Refuse("name", "invalid", nameRule)
 		}
 		change.Name = &name
 	}
 	if change.Language != nil && !slices.Contains(languages, *change.Language) {
-		refuse("locale", "unknown", "This language does not exist here")
+		faults.Refuse("locale", "unknown", "This language does not exist here")
 	}
 	if z := change.TimeZone; z != nil {
 		// Go also knows "" and "Local", which mean something else on each computer.
 		if _, err := time.LoadLocation(*z); err != nil || *z == "" || *z == "Local" {
-			refuse("timezone", "unknown", "This time zone does not exist; expected a name like Europe/Berlin")
+			faults.Refuse("timezone", "unknown", "This time zone does not exist; expected a name like Europe/Berlin")
 		}
 	}
 	if faults != nil {

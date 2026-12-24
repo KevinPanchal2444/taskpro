@@ -28,6 +28,7 @@ const (
 	LinkEmail      Purpose = "link:email"
 	LinkEmailStop  Purpose = "link:email-stop" // goes to the old address, which must not be able to confirm the new one
 	LinkInvite     Purpose = "link:invite"
+	LinkSetup      Purpose = "link:setup"
 )
 
 // Derive works out the 32 bytes for a purpose. The same secret key always gives the same.

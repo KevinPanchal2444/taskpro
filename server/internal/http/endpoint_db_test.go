@@ -49,19 +49,19 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 			return in, after
 		}
 	}
-	change(s, "PATCH", "", access.WorkspaceManage, rename(nil))
-	change(s, "PUT", "", access.WorkspaceManage, rename(broken))
-	change(s, "POST", "/busy", access.WorkspaceManage, rename(db.ErrBusy))
-	change(s, "POST", "/away", access.WorkspaceManage, rename(db.ErrNotThere))
-	read(s, "", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*name, error) {
+	change(s, "PATCH", "/trial", access.WorkspaceManage, rename(nil))
+	change(s, "PUT", "/trial", access.WorkspaceManage, rename(broken))
+	change(s, "POST", "/trial/busy", access.WorkspaceManage, rename(db.ErrBusy))
+	change(s, "POST", "/trial/away", access.WorkspaceManage, rename(db.ErrNotThere))
+	read(s, "/trial", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*name, error) {
 		var out name
 		return &out, tx.QueryRow(ctx, "select name from workspaces where id = app.workspace_id()").Scan(&out.Body.Name)
 	})
-	read(s, "/write", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
+	read(s, "/trial/write", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
 		_, err := tx.Exec(ctx, "update workspaces set name = 'Never' where id = app.workspace_id()")
 		return nil, err
 	})
-	change(s, "POST", "/json", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, in *name) (*struct{}, error) {
+	change(s, "POST", "/trial/json", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, in *name) (*struct{}, error) {
 		_, err := tx.Exec(ctx, "select $1::jsonb", in.Body)
 		return nil, err
 	})
@@ -70,8 +70,8 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 			Items []string `json:"items"`
 		}
 	}
-	read(s, "/list", access.WorkspaceRead, func(context.Context, *db.Tx, *struct{}) (*list, error) { return &list{}, nil })
-	at := func(workspace string) string { return "/api/v1/workspaces/" + workspace }
+	read(s, "/trial/list", access.WorkspaceRead, func(context.Context, *db.Tx, *struct{}) (*list, error) { return &list{}, nil })
+	at := func(workspace string) string { return "/api/v1/workspaces/" + workspace + "/trial" }
 	for _, c := range []struct {
 		who, method, path, body string
 		status                  int
@@ -110,7 +110,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 	if strings.Count(log.String(), "the database refused a text") != 2 {
 		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log: %s", log)
 	}
-	made, err := json.Marshal(s.api.OpenAPI().Paths[inWorkspace+"/list"])
+	made, err := json.Marshal(s.api.OpenAPI().Paths[inWorkspace+"/trial/list"])
 	if text := string(made); err != nil || !strings.Contains(text, `"security":[{"cookie":[]}]`) || !strings.Contains(text, `"name":"workspace_id"`) || !strings.Contains(text, `"format":"uuid"`) {
 		t.Errorf("the description of an endpoint in a workspace: %s %v", text, err)
 	}
@@ -128,8 +128,8 @@ func TestPermissionInTheSameTransaction(t *testing.T) {
 		begun++
 		return d.Change(ctx, who, fn)
 	}
-	workspaceEndpoint(s, "DELETE", "", access.WorkspaceManage, transaction, func(context.Context, *db.Tx, *struct{}) (*struct{}, error) { ran = true; return nil, nil })
-	r := httptest.NewRequest("DELETE", "/api/v1/workspaces/"+dbtest.One, nil)
+	workspaceEndpoint(s, "DELETE", "/trial", access.WorkspaceManage, transaction, func(context.Context, *db.Tx, *struct{}) (*struct{}, error) { ran = true; return nil, nil })
+	r := httptest.NewRequest("DELETE", "/api/v1/workspaces/"+dbtest.One+"/trial", nil)
 	r.Header.Set("Cookie", cookieName+"=x")
 	if a := send(s, r); a.Code != 403 || begun != 1 || ran {
 		t.Errorf("%d, %d transactions, the change ran: %v", a.Code, begun, ran)

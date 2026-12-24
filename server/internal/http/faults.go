@@ -18,6 +18,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
 // Code is one meaning of an error. Clients decide by it what to do.
@@ -144,6 +145,10 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: NotFound}, true
 	case errors.Is(err, access.ErrForbidden):
 		return Fault{Code: Forbidden}, true
+	case errors.Is(err, workspaces.ErrLastOwner):
+		return Fault{Code: LastOwner}, true
+	case errors.Is(err, workspaces.ErrSlugTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
 	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere):
 		return Fault{Code: Busy}, true
 	case state != nil && (state.SQLState() == "22021" || state.SQLState() == "22P05"): // a character that PostgreSQL cannot store, such as \x00

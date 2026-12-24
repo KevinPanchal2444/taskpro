@@ -261,16 +261,10 @@ type eventItem struct {
 	IP        string    `json:"ip"`
 }
 
-func (s *Server) securityEvents(ctx context.Context, in *struct {
-	Limit  int32  `query:"limit" minimum:"1" maximum:"200" default:"50"`
-	Cursor string `query:"cursor" doc:"next_cursor of the page before"`
-}) (*eventList, error) {
-	before := uuid.Max
-	if in.Cursor != "" {
-		var err error
-		if before, err = uuid.Parse(in.Cursor); err != nil {
-			return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{"cursor", "invalid", "This is not a cursor from this list"}}}
-		}
+func (s *Server) securityEvents(ctx context.Context, in *struct{ Page }) (*eventList, error) {
+	before, err := in.after(uuid.Max)
+	if err != nil {
+		return nil, err
 	}
 	_, session := s.from(ctx)
 	rows, err := s.Accounts.SecurityEvents(ctx, session.UserID, before, in.Limit)
@@ -288,17 +282,44 @@ func (s *Server) securityEvents(ctx context.Context, in *struct {
 		}
 		out.Body.Items = append(out.Body.Items, item)
 	}
-	if len(rows) == int(in.Limit) { // perhaps the next page is empty
-		next := rows[len(rows)-1].ID.String()
-		out.Body.NextCursor = &next
+	if len(rows) > 0 {
+		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
 	}
 	return &out, nil
+}
+
+// Page is what every list with several pages takes. The lists are sorted by id, so the last one is the cursor. The name
+// has a capital letter because huma skips other fields.
+type Page struct {
+	Limit  int32  `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	Cursor string `query:"cursor" doc:"next_cursor of the page before"`
+}
+
+// after is the id where the page before ended, or start for the first page.
+func (p Page) after(start uuid.UUID) (uuid.UUID, error) {
+	if p.Cursor == "" {
+		return start, nil
+	}
+	id, err := uuid.Parse(p.Cursor)
+	if err != nil {
+		return id, Fault{Code: ValidationFailed, Fields: []FieldFault{{"cursor", "invalid", "This is not a cursor from this list"}}}
+	}
+	return id, nil
+}
+
+func (p Page) next(rows int, last uuid.UUID) *string {
+	if rows < int(p.Limit) {
+		return nil
+	}
+	next := last.String() // perhaps the next page is empty
+	return &next
 }
 
 // list is the answer of every endpoint that lists something.
 type list[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"next_cursor" doc:"For the next page; null: this is the last one"`
+	Seq        int64   `json:"seq,omitzero" doc:"Only in a workspace: number of the newest event that this answer contains"`
 }
 
 // sent is a field of a change. Not sent means unchanged, and null means empty. A pointer could not tell them apart.

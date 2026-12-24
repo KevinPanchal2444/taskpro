@@ -66,6 +66,7 @@ func New(parts Parts) (*Server, error) {
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else
 	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
 	s.accountEndpoints()
+	s.workspaceEndpoints()
 	return s, nil
 }
 
