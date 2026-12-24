@@ -177,10 +177,10 @@ test('the page of one person does nothing for somebody who signed in in another 
   await signIn('lee@example.com')
   await ann.field('Your name', 'Ann Lee-Ray')
 
+  // Her session ends without a word to this tab, and in another one somebody else signs in.
+  await ann.page.context().clearCookies()
   const tab = await ann.page.context().newPage()
-  await tab.goto('/account/profile')
-  await tab.getByRole('button', { name: 'Account and appearance' }).click()
-  await tab.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await tab.goto('/sign-in')
   await tab.getByLabel('Mail address').fill('bob@example.com')
   await tab.getByLabel('Password', { exact: true }).fill(second)
   await tab.getByLabel('Password', { exact: true }).press('Enter')
@@ -205,6 +205,9 @@ test('signing out leaves nothing behind, also without the server', { timeout: 60
   await ann.sees('You sign in with')
   await ann.link('Security') // so that the way back leads to a page of hers
   await ann.sees('What happened')
+  const tab = await ann.page.context().newPage()
+  await tab.goto('/account/profile')
+  await tab.getByText('You sign in with').waitFor()
   const alive = await server.ask(sessionsOf('Ann Lee-Ray'))
   await ann.button('Account and appearance')
   await ann.page.context().setOffline(true)
@@ -212,9 +215,11 @@ test('signing out leaves nothing behind, also without the server', { timeout: 60
 
   // The page says that the server does not know of it, because the session is still alive.
   await ann.sees('The server did not confirm that you are signed out')
-  const left = () =>
-    ann.page.evaluate(() => [location.href, document.title, document.documentElement.outerHTML, JSON.stringify([{ ...localStorage }, { ...sessionStorage }])].join())
+  const left = (page = ann.page) =>
+    page.evaluate(() => [location.href, document.title, document.documentElement.outerHTML, JSON.stringify([{ ...localStorage }, { ...sessionStorage }])].join())
   expect(await left()).not.toMatch(/Ann|lee@|blue-door|Blue Door/i)
+  await tab.getByText('The server did not confirm that you are signed out').waitFor()
+  expect(await left(tab)).not.toMatch(/Ann|lee@|blue-door|Blue Door/i)
   await ann.page.goBack()
   expect(await left()).not.toMatch(/Ann|lee@|Blue Door/i)
   expect(await server.ask(sessionsOf('Ann Lee-Ray'))).toBe(alive)
@@ -222,6 +227,7 @@ test('signing out leaves nothing behind, also without the server', { timeout: 60
   await ann.page.context().setOffline(false)
   await ann.button('Try again')
   await ann.page.waitForURL('**/sign-in')
+  await tab.waitForURL('**/sign-in')
   await ann.sees('Forgot your password?')
   expect(await server.ask(sessionsOf('Ann Lee-Ray'))).toBe(String(Number(alive) - 1))
   expect(await ann.page.context().cookies()).toEqual([])

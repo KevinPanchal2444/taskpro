@@ -50,14 +50,29 @@ async function send(method: string, address: string, options: { body?: unknown; 
 /** How far signing out is. From its beginning main.tsx shows nothing else, so that nothing of the person is left, also without the server. */
 export const leaving = createStore<'' | 'asked' | 'failed'>('')
 
+/** All tabs share the sign-in, so they also leave together. */
+const tabs = new BroadcastChannel('signing-out')
+type Step = 'asked' | 'failed' | 'done'
+tabs.onmessage = ({ data }: MessageEvent<{ person: string; step: Step }>) => void (person && person === data.person && leave(data.step))
+
+function leave(step: Step) {
+  if (step === 'done') return startAnew('/sign-in')
+  leaving.set(() => step)
+}
+
+function leaveEverywhere(step: Step) {
+  tabs.postMessage({ person, step })
+  return leave(step)
+}
+
 export async function signOut() {
-  leaving.set(() => 'asked')
+  await leaveEverywhere('asked')
   try {
     await send('POST', '/auth/sign-out')
   } catch (e) {
-    if (!isSignedOut(e)) return leaving.set(() => 'failed')
+    if (!isSignedOut(e)) return leaveEverywhere('failed')
   }
-  return startAnew('/sign-in')
+  return leaveEverywhere('done')
 }
 
 type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & { signal?: AbortSignal }
