@@ -92,7 +92,7 @@ func checkLicences(root string) error {
 			}
 		}
 	}
-	for folder, packages := range map[string]string{".": "./...", "tools/checks": "tool"} {
+	for folder, packages := range map[string]string{".": "./...", "tools/checks": "tool", "tools/sqlc": "tool"} {
 		out, err := output(filepath.Join(root, folder), "go", "list", "-deps", "-test", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}|{{.Dir}}{{end}}{{end}}", packages)
 		if err != nil {
 			return err

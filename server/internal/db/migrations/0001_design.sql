@@ -1455,6 +1455,7 @@ grant select, insert, update on workspace_members to taskpro_auth;
 grant insert on project_members, events to taskpro_auth;
 
 grant select, insert, update, delete on all tables in schema public to taskpro_worker;
+revoke insert, update, delete on goose_db_version from taskpro_worker; -- it only reads the version
 revoke update on events from taskpro_worker;
 grant update (ip) on events to taskpro_worker;                               -- blanked after security_log_days
 grant select (id, email, name, locale, timezone, is_instance_admin, deactivated_at, deleted_at) on auth.users to taskpro_worker;

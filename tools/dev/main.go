@@ -14,6 +14,7 @@ const usage = `usage: go run ./tools/dev <command>
 
   up      start the example and show where it runs
   check   run every check that needs no network
+  gen     make schema.sql and the Go code of the queries again
   holes   look for known holes and forbidden licences, needs a network
   prove   break each check on purpose, in a copy, and see that it refuses`
 
@@ -25,7 +26,7 @@ func main() {
 }
 
 func run(args []string) error {
-	commands := map[string]func() error{"up": up, "check": checkAll, "holes": holes, "prove": prove}
+	commands := map[string]func() error{"up": up, "check": checkAll, "holes": holes, "prove": prove, "gen": generate}
 	switch {
 	case len(args) == 1 && commands[args[0]] != nil:
 		return commands[args[0]]()
@@ -33,6 +34,16 @@ func run(args []string) error {
 		return checkNewCommit(args[1])
 	}
 	return errors.New(usage)
+}
+
+// generate makes the committed files that come from others: schema.sql from the migrations, Go code from both and the
+// queries. A test compares them.
+func generate() error {
+	if _, err := output(".", "go", "test", "./server/internal/db", "-count=1", "-run", "^TestSchema$", "-update"); err != nil {
+		return err
+	}
+	_, err := output(".", "go", "-C", "tools/sqlc", "tool", "sqlc", "generate", "-f", "../../server/sqlc.yaml")
+	return err
 }
 
 // output runs a program in dir and returns its answer. A fault contains the answer and what else the program said.

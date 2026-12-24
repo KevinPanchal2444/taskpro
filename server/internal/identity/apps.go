@@ -3,7 +3,6 @@ package identity
 
 import (
 	"context"
-	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -17,7 +16,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 // ErrRefused is the only answer to a wrong code or token. The reason is not told, because it would help an attacker.
@@ -25,20 +27,20 @@ var ErrRefused = errors.New("sign-in refused")
 
 // Apps signs in the phone and desktop apps: the browser hands them a one-time code, which they exchange for tokens.
 type Apps struct {
-	pool                  *pgxpool.Pool // as taskpro_auth
+	db                    *db.DB
 	refreshKey, accessKey []byte
 }
 
-func NewApps(pool *pgxpool.Pool, secretKey []byte) (*Apps, error) {
-	refresh, err := hkdf.Key(sha256.New, secretKey, nil, "token:refresh", 32)
+func NewApps(database *db.DB, secretKey []byte) (*Apps, error) {
+	refresh, err := crypto.Derive(secretKey, crypto.TokenRefresh)
 	if err != nil {
 		return nil, err
 	}
-	access, err := hkdf.Key(sha256.New, secretKey, nil, "token:access", 32)
+	access, err := crypto.Derive(secretKey, crypto.TokenAccess)
 	if err != nil {
 		return nil, err
 	}
-	return &Apps{pool, refresh, access}, nil
+	return &Apps{database, refresh, access}, nil
 }
 
 // AppRequest is what an app asks for when it opens the browser.
@@ -84,17 +86,20 @@ func (a *Apps) Allow(ctx context.Context, user uuid.UUID, sso bool, r AppRequest
 		return "", err
 	}
 	code = newToken()
-	_, err = a.pool.Exec(ctx, `
-		insert into auth.auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, device_name, through_sso, expires_at)
-		values ($1, $2, 'taskpro-app', $3, $4, $5, $6, now() + interval '1 minute')`,
-		hash(code), user, r.RedirectURI, r.Challenge, r.Device, sso)
+	err = a.db.Auth(ctx, func(tx *db.Tx) error {
+		_, err := tx.Exec(ctx, `
+			insert into auth.auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, device_name, through_sso, expires_at)
+			values ($1, $2, 'taskpro-app', $3, $4, $5, $6, now() + interval '1 minute')`,
+			hash(code), user, r.RedirectURI, r.Challenge, r.Device, sso)
+		return err
+	})
 	return code, err
 }
 
 // Exchange turns a code into the tokens of a new session. A code can be tried once, also with a wrong secret.
 func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string) (Tokens, error) {
 	var tokens Tokens
-	err := a.decide(ctx, func(tx pgx.Tx) error {
+	err := a.decide(ctx, func(tx *db.Tx) error {
 		var user uuid.UUID
 		var challenge, address string
 		var device *string
@@ -137,7 +142,7 @@ func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string)
 // the same answer: phones lose answers when the network drops.
 func (a *Apps) Renew(ctx context.Context, refresh string) (Tokens, error) {
 	tokens := Tokens{Access: derive(a.accessKey, refresh), Refresh: derive(a.refreshKey, refresh)}
-	err := a.decide(ctx, func(tx pgx.Tx) error {
+	err := a.decide(ctx, func(tx *db.Tx) error {
 		var user, session uuid.UUID
 		var used, repeated bool
 		err := tx.QueryRow(ctx, `
@@ -181,10 +186,10 @@ func (a *Apps) Renew(ctx context.Context, refresh string) (Tokens, error) {
 
 // User says whose access token this is.
 func (a *Apps) User(ctx context.Context, access string) (user uuid.UUID, err error) {
-	err = a.pool.QueryRow(ctx, `
-		select u.id from auth.sessions s join auth.users u on u.id = s.user_id
-		where s.token_hash = $1 and s.kind = 'app' and s.ended_at is null and s.token_expires_at > now() and s.expires_at > now()
-		  and u.deactivated_at is null and u.deleted_at is null`, hash(access)).Scan(&user)
+	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		user, err = q.UserOfAccessToken(ctx, hash(access))
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, ErrRefused
 	}
@@ -193,9 +198,9 @@ func (a *Apps) User(ctx context.Context, access string) (user uuid.UUID, err err
 
 // decide runs fn in a transaction and keeps what it wrote also when the answer is a refusal:
 // a code that was tried stays used, a session that was ended stays ended.
-func (a *Apps) decide(ctx context.Context, fn func(pgx.Tx) error) error {
+func (a *Apps) decide(ctx context.Context, fn func(*db.Tx) error) error {
 	var refused error
-	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+	err := a.db.Auth(ctx, func(tx *db.Tx) error {
 		err := fn(tx)
 		if errors.Is(err, ErrRefused) {
 			refused = err
@@ -206,14 +211,14 @@ func (a *Apps) decide(ctx context.Context, fn func(pgx.Tx) error) error {
 	return errors.Join(err, refused)
 }
 
-func addRefreshToken(ctx context.Context, tx pgx.Tx, session uuid.UUID, token string) error {
+func addRefreshToken(ctx context.Context, tx *db.Tx, session uuid.UUID, token string) error {
 	_, err := tx.Exec(ctx, `
 		insert into auth.refresh_tokens (token_hash, session_id, expires_at)
 		select $1, id, least(now() + interval '30 days', expires_at) from auth.sessions where id = $2`, hash(token), session)
 	return err
 }
 
-func addEvent(ctx context.Context, tx pgx.Tx, kind string, user, session uuid.UUID) error {
+func addEvent(ctx context.Context, tx *db.Tx, kind string, user, session uuid.UUID) error {
 	_, err := tx.Exec(ctx, `
 		insert into auth.security_events (kind, user_id, actor_id, data) values ($1, $2, $2, jsonb_build_object('session', $3::text))`,
 		kind, user, session.String())

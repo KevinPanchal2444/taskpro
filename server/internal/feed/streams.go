@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 // How long things take. A client may be told of a change half a second late, so that a busy workspace does not make
@@ -24,7 +26,7 @@ const (
 // Streams tells open connections that a workspace has something new. A signal carries only a number: losing one
 // loses no change.
 type Streams struct {
-	pool                          *pgxpool.Pool
+	db                            *db.DB
 	heartbeat, lifetime, patience time.Duration // tests shorten them
 	ended                         chan struct{} // closed when Watch returns
 
@@ -37,9 +39,8 @@ type stream struct {
 	signal chan struct{} // holds one: the stream then reads the newest number
 }
 
-// NewStreams needs a pool that may read the counters of all workspaces.
-func NewStreams(pool *pgxpool.Pool) *Streams {
-	return &Streams{pool: pool, heartbeat: heartbeat, lifetime: lifetime, patience: patience,
+func NewStreams(database *db.DB) *Streams {
+	return &Streams{db: database, heartbeat: heartbeat, lifetime: lifetime, patience: patience,
 		ended: make(chan struct{}), open: map[uuid.UUID]map[*stream]struct{}{}}
 }
 
@@ -90,20 +91,16 @@ func (s *Streams) look(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.patience)
 	defer cancel()
-	rows, err := s.pool.Query(ctx, "select workspace_id, last_seq from workspace_counters where workspace_id = any($1)", workspaces)
-	if err != nil {
+	var counters []gen.WorkspaceCounter
+	// This role may read the counters of all workspaces.
+	err := s.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		counters, err = q.NewestNumbers(ctx, workspaces)
 		return err
+	})
+	for _, counter := range counters {
+		s.Wake(counter.WorkspaceID, counter.LastSeq)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var workspace uuid.UUID
-		var seq int64
-		if err := rows.Scan(&workspace, &seq); err != nil {
-			return err
-		}
-		s.Wake(workspace, seq)
-	}
-	return rows.Err()
+	return err
 }
 
 func (s *Streams) add(workspace uuid.UUID) *stream {

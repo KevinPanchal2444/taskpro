@@ -47,11 +47,11 @@ func serve(listen, database string) error {
 	if err != nil {
 		return err
 	}
-	auth, err := open(ctx, database, "taskpro_auth", 6)
+	own, err := connect(ctx, database)
 	if err != nil {
 		return err
 	}
-	streams := NewStreams(auth)
+	streams := NewStreams(own)
 	go streams.Watch(ctx)
 	number := func(r *http.Request, name string) int64 {
 		n, _ := strconv.ParseInt(r.FormValue(name), 10, 64)
@@ -326,6 +326,9 @@ func TestUnderFire(t *testing.T) {
 	postgres := dbtest.Lasting(t)
 	database := postgres.New(t, "fire", db.Migrations())
 	fill(t, database)
+	if err := db.SetPasswords(t.Context(), database, secretKey); err != nil {
+		t.Fatal(err)
+	}
 	servers := []*process{newProcess(t, database), newProcess(t, database)}
 	run := &trial{T: t, confirmed: make([]atomic.Int64, 5_000_000), started: time.Now()}
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 300}}

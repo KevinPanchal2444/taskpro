@@ -1,0 +1,119 @@
+package db
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+)
+
+//go:embed migrations/*.sql
+var files embed.FS
+
+// Migrations are the SQL files, oldest first.
+func Migrations() fs.FS {
+	sub, err := fs.Sub(files, "migrations")
+	if err != nil {
+		panic(err) // the folder is part of the program
+	}
+	return sub
+}
+
+// Migrate brings a database up to date. The role in url must own the database. If another one is migrating, it
+// waits up to five minutes. SetPasswords comes after it.
+func Migrate(ctx context.Context, url string, migrations fs.FS) error {
+	config, err := pgx.ParseConfig(url)
+	if err != nil {
+		return errAddress
+	}
+	// A migration gives up instead of blocking everybody who comes after it.
+	config.RuntimeParams["lock_timeout"] = "5s"
+	conn := stdlib.OpenDB(*config)
+	defer conn.Close()
+	locker, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(1, 300))
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations, goose.WithSessionLocker(locker))
+	if err != nil {
+		return err
+	}
+	_, err = provider.Up(ctx)
+	return err
+}
+
+// SetPasswords gives the three roles of the server the passwords that belong to the secret key.
+// The role in url must own the database.
+func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
+	config, err := pgx.ParseConfig(url)
+	if err != nil {
+		return errAddress
+	}
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		// PostgreSQL refuses two changes of one role at the same moment.
+		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('taskpro passwords', 0))"); err != nil {
+			return err
+		}
+		for _, p := range pools {
+			password, err := crypto.Password(secretKey, p.purpose)
+			if err != nil {
+				return err
+			}
+			verifier, err := crypto.PasswordVerifier(password)
+			if err != nil {
+				return err
+			}
+			// This statement takes no parameters. The verifier has only letters, digits and $:/+=.
+			if _, err := tx.Exec(ctx, "alter role "+p.role+" password '"+verifier+"'"); err != nil {
+				return fmt.Errorf("password of %s: %w", p.role, err)
+			}
+		}
+		return nil
+	})
+}
+
+// CheckVersion compares the migrations in the database with those in this program.
+func (d *DB) CheckVersion(ctx context.Context) error {
+	entries, err := files.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	known, err := goose.NumericComponent(entries[len(entries)-1].Name())
+	if err != nil {
+		return err
+	}
+	var version int64
+	err = with(ctx, d.worker, func(conn *pgxpool.Conn) (err error) {
+		version, err = gen.New(conn).SchemaVersion(ctx)
+		return err
+	})
+	var fault *pgconn.PgError
+	const passwordRefused, noSuchTable = "28P01", "42P01"
+	switch {
+	case errors.As(err, &fault) && (fault.Code == passwordRefused || fault.Code == noSuchTable):
+		return fmt.Errorf("the database is not prepared for this secret key: run `taskpro migrate` with the same TASKPRO_SECRET_KEY (%w)", err)
+	case err != nil:
+		return err
+	case version < known:
+		return fmt.Errorf("the database has version %d, this program needs %d: run `taskpro migrate`", version, known)
+	case version > known:
+		return fmt.Errorf("the database has version %d, this program knows only %d: start the newer Taskpro that changed the database, or restore the backup from before", version, known)
+	}
+	return nil
+}

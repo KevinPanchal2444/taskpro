@@ -4,13 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
@@ -23,6 +23,8 @@ const (
 	verifier = "a-secret-that-only-the-app-knows-0123456789"
 )
 
+var secretKey = []byte("0123456789abcdef0123456789abcdef")
+
 type fixture struct {
 	*testing.T
 	apps  *Apps
@@ -34,22 +36,25 @@ type fixture struct {
 func setup(t *testing.T, name string) fixture {
 	t.Helper()
 	ctx := t.Context()
-	url := dbtest.New(t, name, db.Migrations())
-	config, err := pgxpool.ParseConfig(url)
+	address := dbtest.New(t, name, db.Migrations())
+	if err := db.SetPasswords(ctx, address, secretKey); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.ConnConfig.RuntimeParams["role"] = "taskpro_auth"
-	pool, err := pgxpool.NewWithConfig(ctx, config)
+	u.User = nil
+	database, err := db.Open(ctx, u.String(), secretKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close)
-	apps, err := NewApps(pool, []byte("0123456789abcdef0123456789abcdef"))
+	t.Cleanup(database.Close)
+	apps, err := NewApps(database, secretKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := fixture{t, apps, dbtest.Connect(t, url), uuid.Nil}
+	f := fixture{t, apps, dbtest.Connect(t, address), uuid.Nil}
 	if err := f.admin.QueryRow(ctx, `insert into auth.users (email, name) values ('ann@example.com', 'Ann') returning id`).Scan(&f.user); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +123,20 @@ func (f fixture) works(access string) bool {
 		f.Fatal(err)
 	}
 	return err == nil && user == f.user
+}
+
+// The values come from the time before the keys moved to the package crypto. Others would end all sessions of the apps.
+func TestTokensStayTheSame(t *testing.T) {
+	apps, err := NewApps(nil, secretKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := derive(apps.refreshKey, "a token"); got != "hy24MNNVadcdfWoC2PeEENg8t5Aop1bgkRrg5cb_ugY" {
+		t.Errorf("refresh token %s", got)
+	}
+	if got := derive(apps.accessKey, "a token"); got != "MJ3Ax0heVSThQycOiDBdzZe8fgKRAfWDwfgr5f8-puk" {
+		t.Errorf("access token %s", got)
+	}
 }
 
 func TestSignIn(t *testing.T) {

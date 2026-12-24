@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -68,19 +69,26 @@ func open(ctx context.Context, url, role string, size int) (*pgxpool.Pool, error
 	return pgxpool.NewWithConfig(ctx, config)
 }
 
-func pools(t *testing.T, url string) (app, auth *pgxpool.Pool) {
+var secretKey = []byte("0123456789abcdef0123456789abcdef")
+
+// connect does what the server does. The address must have no name in it.
+func connect(ctx context.Context, address string) (*db.DB, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	u.User = nil
+	return db.Open(ctx, u.String(), secretKey)
+}
+
+func appPool(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
-	app, err := open(t.Context(), url, "taskpro_app", 16)
+	pool, err := open(t.Context(), url, "taskpro_app", 16)
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, err = open(t.Context(), url, "taskpro_auth", 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(app.Close)
-	t.Cleanup(auth.Close)
-	return app, auth
+	t.Cleanup(pool.Close)
+	return pool
 }
 
 // begin opens a transaction for a person, as every request will.
@@ -162,8 +170,8 @@ func follow(t *testing.T, name string, add add, fetch func(context.Context, *pgx
 	t.Helper()
 	url := dbtest.New(t, name, db.Migrations())
 	fill(t, url)
-	writing, _ := pools(t, url)
-	reading, _ := pools(t, url)
+	writing := appPool(t, url)
+	reading := appPool(t, url)
 	const changes = 1200
 	ctx := t.Context()
 	var writers, readers sync.WaitGroup
@@ -309,7 +317,7 @@ func TestManyEvents(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "feed_many", db.Migrations())
 	fill(t, url)
-	app, _ := pools(t, url)
+	app := appPool(t, url)
 	ctx := t.Context()
 	tx, err := begin(ctx, app, member)
 	if err != nil {
@@ -363,7 +371,7 @@ func TestKindsOfEvents(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "feed_kinds", db.Migrations())
 	fill(t, url)
-	app, _ := pools(t, url)
+	app := appPool(t, url)
 	ctx := t.Context()
 	tx, err := begin(ctx, app, member)
 	if err != nil {
@@ -412,8 +420,16 @@ func TestStreams(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t, "feed_streams", db.Migrations())
 	fill(t, url)
-	app, auth := pools(t, url)
-	streams := NewStreams(auth)
+	app := appPool(t, url)
+	if err := db.SetPasswords(t.Context(), url, secretKey); err != nil {
+		t.Fatal(err)
+	}
+	database, err := connect(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	streams := NewStreams(database)
 	go streams.Watch(t.Context())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space) }))
 	defer server.Close()
