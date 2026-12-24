@@ -53,6 +53,7 @@ for _ in $(seq 60); do
   sleep 2
 done
 [ "$(ask https://tasks.example.com:18443/readyz)" = ok ] || fail "the server is not ready"
+ask https://tasks.example.com:18443/ | grep -q '<div id="root">' || fail "the web app is not in the image"
 
 # The last command of the guide shows the address for the set-up. It makes one account, and is worth nothing afterwards.
 link=$(docker compose logs server | grep /setup | grep -o 'https://tasks\.example\.com/setup#[A-Za-z0-9._-]*' | tail -n 1) || fail "the log shows no address for the set-up"

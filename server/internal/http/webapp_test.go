@@ -37,7 +37,7 @@ func TestWebApp(t *testing.T) {
 		"DELETE /assets/main-Ab12_-.js": {404, "not_found", never, "application/problem+json"},
 	} {
 		s, _ := newServer()
-		s.mux = http.NewServeMux() // the real one answers "/" itself
+		s.mux = http.NewServeMux() // the real one answers "/" with the files in the program
 		s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 		s.mux.HandleFunc("/", webApp(files))
 		method, address, _ := strings.Cut(request, " ")

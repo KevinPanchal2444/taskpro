@@ -18,6 +18,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webapp"
 )
 
 const (
@@ -67,7 +68,7 @@ func New(parts Parts) (*Server, error) {
 	s.api = newAPI(s)
 	s.handle("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") }, access.Public)
 	s.handle("GET /readyz", s.ready, access.Public)
-	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else
+	s.mux.HandleFunc("/", webApp(webapp.Files())) // everything else
 	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
 	s.accountEndpoints()
 	s.workspaceEndpoints()
