@@ -393,6 +393,43 @@ func TestSession(t *testing.T) {
 	}
 }
 
+// Somebody signs in with the old password while it is being changed. That session must not outlive the change.
+func TestSignInDuringChangeOfPassword(t *testing.T) {
+	a := people(t, "change_password_race")
+	c := from("192.0.2.1")
+	var s Session
+	c.Token, s = a.enter("192.0.2.1")
+	// The sign-in stands just before its commit.
+	entering, err := a.admin.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entering.Exec(t.Context(), `insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at)
+		select id, 'web', 'x', '2028-01-01', '2028-01-01' from auth.users where id = $1 for share`, a.user); err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan error, 1)
+	go func() {
+		_, err := a.ChangePassword(t.Context(), c, s, password, "violet harbour ladder")
+		changed <- err
+	}()
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if err := entering.QueryRow(t.Context(), `select count(*) from pg_locks where not granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if len(changed) > 0 {
+			t.Fatalf("it did not wait: %v", <-changed)
+		}
+	}
+	if err := entering.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.want("change", <-changed, "ok")
+	if n := a.count(`select count(*) from auth.sessions where ended_at is null`); n != 1 {
+		t.Errorf("%d sessions go on, want the one in use", n)
+	}
+}
+
 func TestChangePassword(t *testing.T) {
 	a := people(t, "change_password")
 	const next = "violet harbour ladder"

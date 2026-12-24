@@ -232,7 +232,7 @@ func TestNobodyMissesAChange(t *testing.T) {
 
 // An open stream hears of a change in the same moment, and does not hold up the stop of the server.
 func TestStreams(t *testing.T) {
-	s, _, ask := space(t, "http_streams")
+	s, conn, ask := space(t, "http_streams")
 	s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { s.streams.Serve(w, r, uuid.MustParse(dbtest.One)) })
 	change(s, "POST", "/touch", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
 		return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{})
@@ -253,15 +253,34 @@ func TestStreams(t *testing.T) {
 	unwatched := listen(s) // without Run, so only the change itself can wake the stream
 	t.Cleanup(unwatched.CloseClientConnections)
 	lines := open(unwatched.Client(), unwatched.URL+"/stream")
-	if a := ask("owner", "POST", "/touch", ""); a.Code != 204 {
-		t.Fatal(a.Code, a.Body)
-	}
 	heard := make(chan string, 1)
 	go func() {
 		_, _ = lines.ReadString('\n')
 		line, _ := lines.ReadString('\n')
 		heard <- line
 	}()
+	// A change that fails only at its commit was never there, and the next one gets its number.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`create function public.refuse() returns trigger language plpgsql as $$ begin raise 'not now'; end $$;
+		grant execute on function public.refuse() to public;
+		create constraint trigger refuse after insert on events deferrable initially deferred for each row execute function public.refuse()`)
+	if a := ask("owner", "POST", "/touch", ""); a.Code != 500 {
+		t.Fatal(a.Code, a.Body)
+	}
+	select {
+	case line := <-heard:
+		t.Fatalf("heard %q of a change that was not saved", line)
+	case <-time.After(200 * time.Millisecond):
+	}
+	exec("drop trigger refuse on events")
+	if a := ask("owner", "POST", "/touch", ""); a.Code != 204 {
+		t.Fatal(a.Code, a.Body)
+	}
 	select {
 	case line := <-heard:
 		if line != "data: {\"seq\": 101}\n" {

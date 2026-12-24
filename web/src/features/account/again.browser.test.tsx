@@ -55,6 +55,7 @@ test('what was on its way with the token from before a confirmation goes again, 
   await ask('DELETE /me/sessions')
   hasNewToken = false
   await ask('GET /me')
-  expect(people).toEqual(['ann', 'ann', null, null])
+  await ask('GET /me/sessions') // the only question without a person is who is signed in
+  expect(people).toEqual(['ann', 'ann', null, null, 'ann'])
   expect(page.getByRole('dialog').elements()).toEqual([])
 })

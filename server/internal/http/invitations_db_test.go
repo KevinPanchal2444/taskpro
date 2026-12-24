@@ -512,3 +512,18 @@ func TestOthersWhileSendingAgain(t *testing.T) {
 		}
 	}
 }
+
+// Whoever comes back gets the role of the invitation, and nothing of the one from before.
+func TestComingBack(t *testing.T) {
+	open, exec, _ := office(t, "http_coming_back")
+	ann := open()
+	ann.signIn(annsPassword)
+	for _, role := range []string{"member", "admin"} {
+		id := uuid.NewString()
+		exec("update workspace_members set role = 'member', role_id = $3, removed_at = now() where workspace_id = $1 and user_id = $2", dbtest.One, dbtest.ID("both"), dbtest.ID("role auditor"))
+		exec("insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'ann@example.com', $3, $4, now() + interval '7 days')", id, dbtest.One, role, dbtest.ID("owner"))
+		ann.want("POST", accept, fmt.Sprintf(`{"token":%q,"account":"signed_in","signed_in_as":"ann@example.com"}`, signed(t, crypto.LinkInvite, id)), 200, `"joined":true`)
+		// Fails with a division by zero if there is no such row.
+		exec("select 1 / count(*) from workspace_members where workspace_id = $1 and user_id = $2 and role = $3 and role_id is null and removed_at is null", dbtest.One, dbtest.ID("both"), role)
+	}
+}
