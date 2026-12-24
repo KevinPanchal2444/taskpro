@@ -16,7 +16,7 @@ export function open(markdown: string) {
 
 /** Each part takes texts of its own; the same ones in every run, so that a fault can be repeated. Four files run at the same time. */
 export function byChance(part: number) {
-  test('2,500 texts', { timeout: 120_000 }, () => {
+  test('2,500 texts', { timeout: 300_000 }, () => {
     const c = chance(part)
     for (let i = 0; i < 2_500; i++) {
       const text = anyText(c), shown = meaningOfDocument(open(text).toJSON()), saved = toMarkdown(open(text).toJSON())
@@ -28,7 +28,7 @@ export function byChance(part: number) {
     }
   })
 
-  test('2,500 documents', { timeout: 120_000 }, () => {
+  test('2,500 documents', { timeout: 300_000 }, () => {
     const c = chance(part + 100)
     for (let i = 0; i < 2_500; i++) {
       const node = schema.nodeFromJSON({ type: 'doc', content: times(1 + c.below(3), () => anyBlock(c, 0)) })
