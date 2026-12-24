@@ -54,7 +54,7 @@ func TestRolesAndNoMailServer(t *testing.T) {
 			}
 			state := ""
 			for end := time.Now().Add(3 * time.Second); state != "cancelled" && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-				if err := conn.QueryRow(t.Context(), "select state from river.river_job").Scan(&state); err != nil {
+				if err := conn.QueryRow(t.Context(), "select state from river.river_job where kind = 'send_mail'").Scan(&state); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -165,7 +165,7 @@ func TestMailAndStop(t *testing.T) {
 		t.Errorf("the 10 seconds of the job began only after the requests: %v", took)
 	}
 	var state string
-	if err := conn.QueryRow(t.Context(), "select state from river.river_job order by id desc limit 1").Scan(&state); err != nil || state != "available" {
+	if err := conn.QueryRow(t.Context(), "select state from river.river_job where kind = 'send_mail' order by id desc limit 1").Scan(&state); err != nil || state != "available" {
 		t.Errorf("after the stop the job is %s, %v", state, err)
 	}
 }

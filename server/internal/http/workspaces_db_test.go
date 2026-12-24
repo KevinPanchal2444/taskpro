@@ -28,7 +28,7 @@ const inside = "/api/v1/workspaces/" // the id follows
 func world(t *testing.T, name string) (as func(who string) *browser, conn *pgx.Conn) {
 	d, admin := dbtest.Open(t, name)
 	dbtest.Fill(t, admin)
-	s := newServerWith(Parts{Log: slog.New(slog.DiscardHandler), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key),
+	s := newServerWith(Parts{Log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn})), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key),
 		Session: func(_ context.Context, token string) (Session, error) {
 			who, old := strings.CutSuffix(token, " an hour ago")
 			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now()}
@@ -225,10 +225,10 @@ func TestMembers(t *testing.T) {
 	wantEvents(t, conn, slices.Concat(
 		told("admin", "member", "admin", "member"), told("personnel", "member", "guest", "member2"),
 		told("owner", "admin", "owner", "admin2"), told("admin2", "owner", "admin", "admin2"), []string{
-			`admin member.removed members audit 192.0.2.7 both web {"how": "removed"}`,
-			`pman member.removed members audit 192.0.2.7 pman web {"how": "left"}`,
-			`admin member.removed members audit 192.0.2.7 admin web {"how": "left"}`,
-			`owner2 member.removed members audit 192.0.2.7 owner2 web {"how": "left"}`})...)
+			`admin member.removed members audit 192.0.2.7 both web {"left": false}`,
+			`pman member.removed members audit 192.0.2.7 pman web {"left": true}`,
+			`admin member.removed members audit 192.0.2.7 admin web {"left": true}`,
+			`owner2 member.removed members audit 192.0.2.7 owner2 web {"left": true}`})...)
 	if left := value[int](t, conn, "select count(*) from project_members where user_id = any($1)", []string{dbtest.ID("both"), dbtest.ID("pman")}); left != 1 { // in Two
 		t.Errorf("%d roles in projects are left", left)
 	}
@@ -325,6 +325,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PATCH ":                    {body: `{}`, status: 200},
 		"DELETE ":                   {body: `{"name":"Wrong"}`, status: 422},
 		"POST /leave":               {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'"},
+		"GET /changes":              {path: "/changes?since=100", status: 200},
 		"GET /people":               {path: "/people", status: 200},
 		"GET /members":              {path: "/members", status: 200},
 		"PATCH /members/{user_id}":  {path: "/members/" + dbtest.ID("guest2"), body: `{"role":"guest"}`, status: 204},

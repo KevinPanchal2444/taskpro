@@ -60,7 +60,7 @@ func serve(listen, database string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /change", func(w http.ResponseWriter, r *http.Request) {
 		mark := number(r, "mark")
-		seq, err := change(r.Context(), app, Add, mark, howFor(mark))
+		seq, err := change(r.Context(), app, add, mark, howFor(mark))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return

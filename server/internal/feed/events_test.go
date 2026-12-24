@@ -1,0 +1,65 @@
+package feed
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// Clients rely on the kinds and their fields. Whoever changes one sees here what becomes of it.
+func TestKindsAreWrittenDown(t *testing.T) {
+	id := uuid.MustParse("0198f3c1-0000-7000-8000-000000000001")
+	source, err := os.ReadFile("events.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := map[string]bool{}
+	for _, name := range regexp.MustCompile(`(?m)^func \((?:e )?(\w+)\) row\(\) row`).FindAllStringSubmatch(string(source), -1) {
+		missing[name[1]] = true
+	}
+	text := "# kind | sent to | in the audit log | columns | data. Made from events.go; TestKindsAreWrittenDown compares them.\n"
+	for _, kind := range []Kind{
+		WorkspaceUpdated{Name: &[2]string{"Old", "New"}, Slug: &[2]string{"old", "new"}, MembersCreateProjects: &[2]bool{true, false}, MembersCreateTokens: &[2]bool{false, true}},
+		WorkspaceDeleted{},
+		MemberJoined{id, "member", "invitation"},
+		MemberRoleChanged{id, "member", "admin"},
+		MemberRemoved{id, true},
+		AccessChanged{id},
+		InvitationCreated{id, &id, "guest"},
+		InvitationCancelled{id},
+		TaskPurged{id, id, "OPS-12"},
+	} {
+		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
+		r := kind.row()
+		audit, columns := "no", []string{}
+		if r.Audit {
+			audit = "yes"
+		}
+		for _, c := range []struct {
+			name  string
+			value *uuid.UUID
+		}{{"project_id", r.ProjectID}, {"task_id", r.TaskID}, {"person_id", r.PersonID}, {"subject_id", r.SubjectID}} {
+			if c.value != nil {
+				columns = append(columns, c.name)
+			}
+		}
+		data := []byte("{}")
+		if r.Data != nil {
+			if data, err = json.Marshal(r.Data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		text += strings.Join([]string{r.Kind, r.Audience, audit, strings.Join(columns, " "), string(data)}, " | ") + "\n"
+	}
+	if len(missing) > 0 {
+		t.Errorf("this test does not know the kinds %v", missing)
+	}
+	if written, err := os.ReadFile("testdata/events.txt"); err != nil || string(written) != text {
+		t.Errorf("testdata/events.txt is not what events.go makes (%v). If that is meant, compare it with the page of the API and write:\n%s", err, text)
+	}
+}

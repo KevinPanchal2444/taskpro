@@ -22,6 +22,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 // The made-up workspace: a member who sees both projects, a guest who sees only the first, and 100 tasks in each.
@@ -105,11 +106,11 @@ func begin(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID) (pgx.Tx, e
 	return tx, nil
 }
 
-// add writes an event; the tests that damage a rule bring their own.
-type add func(context.Context, pgx.Tx, uuid.UUID, ...NewEvent) (int64, error)
+// writer writes an event; the tests that damage a rule bring their own.
+type writer func(context.Context, gen.DBTX, uuid.UUID, ...row) (int64, error)
 
 // change edits a random task and writes its event last. mark tells the events apart.
-func change(ctx context.Context, pool *pgxpool.Pool, add add, mark int64, how string) (int64, error) {
+func change(ctx context.Context, pool *pgxpool.Pool, add writer, mark int64, how string) (int64, error) {
 	tx, err := begin(ctx, pool, member)
 	if err != nil {
 		return 0, err
@@ -129,7 +130,7 @@ func change(ctx context.Context, pool *pgxpool.Pool, add add, mark int64, how st
 	if how == "wait" {
 		time.Sleep(time.Duration(rand.IntN(20)) * time.Millisecond)
 	}
-	seq, err := add(ctx, tx, space, NewEvent{Kind: "task.updated", Audience: "project", ProjectID: &project, TaskID: &task, Version: &version,
+	seq, err := add(ctx, tx, space, row{Kind: "task.updated", Audience: "project", ProjectID: &project, TaskID: &task, Version: &version,
 		Via: "web", Data: map[string]int64{"mark": mark}})
 	if err != nil {
 		return 0, err
@@ -166,7 +167,7 @@ func since(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID, last int64
 }
 
 // follow lets 16 writers change tasks while three readers fetch without a break, and answers what they missed.
-func follow(t *testing.T, name string, add add, fetch func(context.Context, *pgxpool.Pool, uuid.UUID, int64) (Changes, error)) (faults []string) {
+func follow(t *testing.T, name string, add writer, fetch func(context.Context, *pgxpool.Pool, uuid.UUID, int64) (Changes, error)) (faults []string) {
 	t.Helper()
 	url := dbtest.New(t, name, db.Migrations())
 	fill(t, url)
@@ -244,7 +245,7 @@ func follow(t *testing.T, name string, add add, fetch func(context.Context, *pgx
 
 func TestNobodyMissesAChange(t *testing.T) {
 	t.Parallel()
-	for _, fault := range follow(t, "feed", Add, since) {
+	for _, fault := range follow(t, "feed", add, since) {
 		t.Error(fault)
 	}
 }
@@ -256,7 +257,7 @@ func TestMissedChangesAreNoticed(t *testing.T) {
 		t.Parallel()
 		var last int64
 		var mu sync.Mutex
-		early := func(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, events ...NewEvent) (int64, error) {
+		early := func(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (int64, error) {
 			data, _ := json.Marshal(events[0].Data)
 			mu.Lock()
 			if howFor(markOf(data)) != "take back" { // so that only the order is wrong
@@ -298,7 +299,7 @@ func TestMissedChangesAreNoticed(t *testing.T) {
 			answer.Seq = later.Seq
 			return answer, err
 		}
-		if len(follow(t, "feed_twice", Add, twice)) == 0 {
+		if len(follow(t, "feed_twice", add, twice)) == 0 {
 			t.Error("not noticed")
 		}
 	})
@@ -324,15 +325,15 @@ func TestManyEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // otherwise closing the pool waits for ever after a fault
-	var events []NewEvent
+	var events []row
 	for i := range MaxEvents + 1 {
 		project := shown
 		if i == MaxEvents {
 			project = hidden
 		}
-		events = append(events, NewEvent{Kind: "task.updated", Audience: "project", ProjectID: &project, Via: "web", Data: map[string]int{"mark": i}})
+		events = append(events, row{Kind: "task.updated", Audience: "project", ProjectID: &project, Via: "web", Data: map[string]int{"mark": i}})
 	}
-	if seq, err := Add(ctx, tx, space, events...); err != nil || seq != MaxEvents+1 {
+	if seq, err := add(ctx, tx, space, events...); err != nil || seq != MaxEvents+1 {
 		t.Fatal(seq, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -380,9 +381,9 @@ func TestKindsOfEvents(t *testing.T) {
 	defer func() { _ = tx.Rollback(ctx) }() // otherwise closing the pool waits for ever after a fault
 	invitation := uuid.New()
 	address := netip.MustParseAddr("2001:db8::1")
-	seq, err := Add(ctx, tx, space,
-		NewEvent{Kind: "access.changed", Audience: "person", PersonID: &guest, Via: "web", IP: &address},
-		NewEvent{Kind: "invitation.created", Audience: "admins", SubjectID: &invitation, Audit: true, Via: "web", IP: &address, Data: map[string]string{"role": "member"}})
+	seq, err := add(ctx, tx, space,
+		row{Kind: "access.changed", Audience: "person", PersonID: &guest, Via: "web", IP: &address},
+		row{Kind: "invitation.created", Audience: "admins", SubjectID: &invitation, Audit: true, Via: "web", IP: &address, Data: map[string]string{"role": "member"}})
 	if err != nil || seq != 2 {
 		t.Fatal(seq, err)
 	}
@@ -417,7 +418,7 @@ func TestKindsOfEvents(t *testing.T) {
 		}
 		defer pool.Close()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			seq, err := Add(ctx, tx, space, NewEvent{Kind: "member.joined", Audience: "members", Via: "system"})
+			seq, err := add(ctx, tx, space, row{Kind: "member.joined", Audience: "members", Via: "system"})
 			if want := int64(3 + i); err == nil && seq != want {
 				t.Errorf("%s wrote number %d, not %d", role, seq, want)
 			}
@@ -469,7 +470,7 @@ func TestStreams(t *testing.T) {
 		}
 	}
 	write := func(mark int64) int64 {
-		seq, err := change(ctx, app, Add, mark, "")
+		seq, err := change(ctx, app, add, mark, "")
 		if err != nil {
 			t.Fatal(err)
 		}

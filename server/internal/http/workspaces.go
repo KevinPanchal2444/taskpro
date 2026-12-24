@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
@@ -25,6 +27,7 @@ func (s *Server) workspaceEndpoints() {
 	change(s, "POST", "/leave", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
 		return nil, workspaces.Leave(ctx, tx, s.actor(ctx))
 	})
+	read(s, "/changes", access.WorkspaceRead, s.changes)
 	read(s, "/people", access.WorkspaceRead, people)
 	read(s, "/members", access.MembersRead, members)
 	change(s, "PATCH", "/members/{user_id}", access.MembersManage, func(ctx context.Context, tx *db.Tx, in *roleChange) (*struct{}, error) {
@@ -41,11 +44,9 @@ func (s *Server) workspaceEndpoints() {
 	})
 }
 
-// actor is who changes something with this request. Outside a workspace its id is empty.
 func (s *Server) actor(ctx context.Context) workspaces.Actor {
-	client, session := s.from(ctx)
-	workspace, _ := uuid.Parse(answerOf(ctx).r.PathValue("workspace_id")) // workspaceEndpoint has read it already
-	return workspaces.Actor{User: session.UserID, Workspace: workspace, IP: client.IP}
+	_, session := s.from(ctx)
+	return workspaces.Actor{User: session.UserID, Origin: s.sentFrom(ctx)}
 }
 
 type setupState struct {
@@ -83,7 +84,7 @@ func (s *Server) setUp(ctx context.Context, in *setupRequest) (*setUpDone, error
 	b := in.Body
 	token, err := s.Accounts.SetUp(ctx, client, identity.FirstPerson{Token: b.Token, Name: b.Name, Email: b.Email, Password: b.Password},
 		func(tx *db.Tx, user uuid.UUID) error {
-			err := workspaces.Create(ctx, tx, workspaces.Actor{User: user, IP: client.IP}, b.Workspace.Name, b.Workspace.Slug)
+			err := workspaces.Create(ctx, tx, workspaces.Actor{User: user, Origin: s.sentFrom(ctx)}, b.Workspace.Name, b.Workspace.Slug)
 			if faults, ok := errors.AsType[identity.Invalid](err); ok {
 				for i := range faults {
 					faults[i].Field = "workspace." + faults[i].Field
@@ -149,11 +150,13 @@ func (s *Server) changeWorkspace(ctx context.Context, tx *db.Tx, in *struct {
 		"members_create_projects": b.MembersCreateProjects.null(), "members_create_tokens": b.MembersCreateTokens.null()}); err != nil {
 		return nil, err
 	}
-	if err := workspaces.Update(ctx, tx, s.actor(ctx), workspaces.Change{Name: b.Name.Value, Slug: b.Slug.Value,
-		MembersCreateProjects: b.MembersCreateProjects.Value, MembersCreateTokens: b.MembersCreateTokens.Value}); err != nil {
-		return nil, err
+	changed := workspaces.Update(ctx, tx, s.actor(ctx), workspaces.Change{Name: b.Name.Value, Slug: b.Slug.Value,
+		MembersCreateProjects: b.MembersCreateProjects.Value, MembersCreateTokens: b.MembersCreateTokens.Value})
+	if changed != nil && !errors.Is(changed, feed.ErrUnchanged) {
+		return nil, changed
 	}
-	return showWorkspace(ctx, tx)
+	out, err := showWorkspace(ctx, tx)
+	return out, cmp.Or(err, changed)
 }
 
 func (s *Server) deleteWorkspace(ctx context.Context, tx *db.Tx, in *struct {

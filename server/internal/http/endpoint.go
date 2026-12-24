@@ -23,6 +23,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
@@ -50,8 +51,41 @@ func read[I, O any](s *Server, path string, p access.Permission, fn func(context
 	workspaceEndpoint(s, "GET", path, p, s.DB.Read, fn)
 }
 
-// change declares an endpoint that changes something in a workspace. If fn fails, nothing has changed.
+// change declares an endpoint that changes something in a workspace. If fn fails, nothing has changed. fn writes its
+// events with feed.Add; without one nothing is saved, because no client would ever hear of the change. If there is
+// nothing to do, fn returns feed.ErrUnchanged beside its answer.
 func change[I, O any](s *Server, method, path string, p access.Permission, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	workspaceEndpoint(s, method, path, p, func(ctx context.Context, who db.Who, run func(*db.Tx) error) error {
+		var newest int64
+		err := s.DB.Change(ctx, who, func(tx *db.Tx) error {
+			if err := run(tx); err != nil {
+				return err
+			}
+			if newest = tx.NewestEvent; newest == 0 {
+				return noEvent{}
+			}
+			return nil
+		})
+		if errors.Is(err, feed.ErrUnchanged) {
+			return nil
+		}
+		if err == nil {
+			s.streams.Wake(who.Workspace, newest)
+		}
+		return err
+	}, fn)
+}
+
+// noEvent has a name of its own because the log shows only the type of an error.
+type noEvent struct{}
+
+func (noEvent) Error() string {
+	return "the change has no event: call feed.Add, or declare the endpoint with changeWithoutEvent"
+}
+
+// changeWithoutEvent is change for the few endpoints whose changes no client needs to hear of. why says the reason.
+func changeWithoutEvent[I, O any](s *Server, method, path string, p access.Permission, why string, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	s.withoutEvent[method+" "+inWorkspace+path] = why
 	workspaceEndpoint(s, method, path, p, s.DB.Change, fn)
 }
 

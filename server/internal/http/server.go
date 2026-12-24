@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 )
 
 const (
@@ -39,7 +40,9 @@ type Server struct {
 	mux                  *http.ServeMux
 	api                  huma.API
 	endpoints            map[string][]access.Permission // what handle has registered
-	places, publicPlaces chan struct{}                  // one is taken for each request in progress
+	withoutEvent         map[string]string              // the endpoints of changeWithoutEvent, and why
+	streams              *feed.Streams
+	places, publicPlaces chan struct{} // one is taken for each request in progress
 	limits               limits
 	strangeProxy         sync.Once
 	readiness            struct {
@@ -52,6 +55,7 @@ type Server struct {
 
 func New(parts Parts) (*Server, error) {
 	s := &Server{Parts: parts, mux: http.NewServeMux(), endpoints: map[string][]access.Permission{},
+		withoutEvent: map[string]string{}, streams: feed.NewStreams(parts.DB),
 		places: make(chan struct{}, maxInProgress), publicPlaces: make(chan struct{}, maxPublic), origins: http.NewCrossOriginProtection()}
 	// Behind a proxy that changes the host, the browser still names the address that people type.
 	if err := s.origins.AddTrustedOrigin(parts.URL); err != nil {
@@ -112,6 +116,7 @@ func (s *Server) isReady(ctx context.Context) bool {
 // Run answers requests until ctx ends. Then it takes no new ones and waits for the running ones.
 // Streams would use up that time. They end through feed.Streams.Watch, which gets the same ctx.
 func (s *Server) Run(ctx context.Context, listener net.Listener) error {
+	go s.streams.Watch(ctx)
 	return s.run(ctx, listener, s, nil)
 }
 

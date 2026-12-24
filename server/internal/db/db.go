@@ -108,6 +108,7 @@ func (d *DB) Close() {
 type Tx struct {
 	*gen.Queries
 	gen.DBTX
+	NewestEvent int64 // number of the last event that this transaction has written, set by feed.Add
 }
 
 // Who a transaction is for. Workspace is empty only before there is one.
@@ -159,7 +160,7 @@ func transaction(ctx context.Context, pool *pgxpool.Pool, begin string, fn func(
 			defer cancel()
 			_ = tx.Rollback(ctx) // if it fails, the connection is closed
 		}()
-		if err := fn(&Tx{gen.New(tx), tx}); err != nil {
+		if err := fn(&Tx{Queries: gen.New(tx), DBTX: tx}); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {

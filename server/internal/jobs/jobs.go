@@ -1,4 +1,4 @@
-// Package jobs runs what the server does in the background: at the moment, sending mails.
+// Package jobs runs what the server does in the background: sending mails, and removing every night what is old.
 package jobs
 
 import (
@@ -34,9 +34,15 @@ const (
 func Start(ctx context.Context, database *db.DB, sender *mail.Sender, secretKey []byte, log *slog.Logger) (stop func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
+	river.AddWorker(workers, &cleaner{database: database, log: log, limit: cleanTime})
 	client, err := database.Worker(&river.Config{
 		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 4}, "slow": {MaxWorkers: 2}},
 		Workers: workers,
+		// Another try repeats only what is left. After three the next night comes soon enough.
+		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(nightly{},
+			func() (river.JobArgs, *river.InsertOpts) {
+				return cleanUp{}, &river.InsertOpts{Queue: "slow", MaxAttempts: 3}
+			}, &river.PeriodicJobOpts{RunOnStart: true})}, // for a server that is always off at night
 		// Asking every second needs no connection of its own. Listening would hold one of the ten all the time.
 		PollOnly:                    true,
 		JobTimeout:                  jobTime,

@@ -4,7 +4,6 @@ package workspaces
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,19 +27,10 @@ var (
 	ErrSlugTaken = errors.New("another workspace has this address part")
 )
 
-// Actor is who changes something, where, and from which address.
+// Actor is who changes something, and where.
 type Actor struct {
-	User, Workspace uuid.UUID
-	IP              netip.Addr
-}
-
-// add writes the events of a change.
-func (by Actor) add(ctx context.Context, tx *db.Tx, events ...feed.NewEvent) error {
-	for i := range events {
-		events[i].Via, events[i].IP = "web", &by.IP
-	}
-	_, err := feed.Add(ctx, tx.DBTX.(pgx.Tx), by.Workspace, events...)
-	return err
+	User uuid.UUID
+	feed.Origin
 }
 
 // lock lets the changes of a workspace and its members happen one after another. While it waited, the person may have
@@ -119,8 +109,7 @@ func Create(ctx context.Context, tx *db.Tx, by Actor, name, slug string) error {
 	if err := tx.ActAs(ctx, gen.ActAsParams{UserID: by.User, WorkspaceID: by.Workspace}); err != nil {
 		return err
 	}
-	return by.add(ctx, tx, feed.NewEvent{Kind: "member.joined", Audience: "members", Audit: true, PersonID: &by.User,
-		Data: map[string]string{"role": "owner", "how": "created"}})
+	return feed.Add(ctx, tx, by.Origin, feed.MemberJoined{Person: by.User, Role: "owner", How: "created"})
 }
 
 // Update changes the settings of the workspace. Of two at the same moment the last one wins, field by field.
@@ -135,24 +124,23 @@ func Update(ctx context.Context, tx *db.Tx, by Actor, c Change) error {
 	if err != nil {
 		return err
 	}
-	changes := map[string][2]any{}
-	note(changes, "name", was.Name, c.Name)
-	note(changes, "slug", was.Slug, c.Slug)
-	note(changes, "members_create_projects", was.MembersCreateProjects, c.MembersCreateProjects)
-	note(changes, "members_create_tokens", was.MembersCreateTokens, c.MembersCreateTokens)
-	if len(changes) == 0 {
-		return nil
+	changes := feed.WorkspaceUpdated{Name: differs(was.Name, c.Name), Slug: differs(was.Slug, c.Slug),
+		MembersCreateProjects: differs(was.MembersCreateProjects, c.MembersCreateProjects),
+		MembersCreateTokens:   differs(was.MembersCreateTokens, c.MembersCreateTokens)}
+	if changes == (feed.WorkspaceUpdated{}) {
+		return feed.ErrUnchanged
 	}
 	if err := done(tx.ChangeWorkspace(ctx, gen.ChangeWorkspaceParams(c))); err != nil {
 		return err
 	}
-	return by.add(ctx, tx, feed.NewEvent{Kind: "workspace.updated", Audience: "workspace", Audit: true, Data: map[string]any{"changes": changes}})
+	return feed.Add(ctx, tx, by.Origin, changes)
 }
 
-func note[T comparable](changes map[string][2]any, field string, was T, becomes *T) {
-	if becomes != nil && *becomes != was {
-		changes[field] = [2]any{was, *becomes}
+func differs[T comparable](was T, becomes *T) *[2]T {
+	if becomes == nil || *becomes == was {
+		return nil
 	}
+	return &[2]T{was, *becomes}
 }
 
 // Delete deletes the workspace if name is its name. It can be restored for 30 days.
@@ -168,7 +156,7 @@ func Delete(ctx context.Context, tx *db.Tx, by Actor, name string) error {
 		return identity.Invalid{{Field: "name", Code: "wrong", Message: "This is not the name of the workspace"}}
 	}
 	// The event comes first, because afterwards nobody has access any more.
-	if err := by.add(ctx, tx, feed.NewEvent{Kind: "workspace.deleted", Audience: "members", Audit: true}); err != nil {
+	if err := feed.Add(ctx, tx, by.Origin, feed.WorkspaceDeleted{}); err != nil {
 		return err
 	}
 	return done(tx.DeleteWorkspace(ctx))
@@ -181,8 +169,11 @@ func SetRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, role st
 		p = access.OwnersManage
 	}
 	was, err := member(ctx, tx, p, person)
-	if err != nil || was.Role == role && was.RoleID == nil {
+	if err != nil {
 		return err
+	}
+	if was.Role == role && was.RoleID == nil {
+		return feed.ErrUnchanged
 	}
 	return changeRole(ctx, tx, by, person, was.Role, role)
 }
@@ -215,10 +206,7 @@ func changeRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, was,
 	if err := done(tx.ChangeRole(ctx, gen.ChangeRoleParams{UserID: person, Role: becomes})); err != nil {
 		return err
 	}
-	return by.add(ctx, tx,
-		feed.NewEvent{Kind: "member.role_changed", Audience: "members", Audit: true, PersonID: &person,
-			Data: map[string]any{"changes": map[string][2]string{"role": {was, becomes}}}},
-		feed.NewEvent{Kind: "access.changed", Audience: "person", PersonID: &person})
+	return feed.Add(ctx, tx, by.Origin, feed.MemberRoleChanged{Person: person, Old: was, New: becomes}, feed.AccessChanged{Person: person})
 }
 
 // Remove takes somebody out of the workspace.
@@ -232,7 +220,7 @@ func Remove(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID) error {
 	if err := done(tx.RemoveMember(ctx, person)); err != nil {
 		return err
 	}
-	return by.add(ctx, tx, removed(person, "removed"))
+	return feed.Add(ctx, tx, by.Origin, feed.MemberRemoved{Person: person})
 }
 
 // Leave takes the person themselves out of the workspace.
@@ -241,12 +229,8 @@ func Leave(ctx context.Context, tx *db.Tx, by Actor) error {
 		return err
 	}
 	// The event comes first, because afterwards the database takes nothing more from this person.
-	if err := by.add(ctx, tx, removed(by.User, "left")); err != nil {
+	if err := feed.Add(ctx, tx, by.Origin, feed.MemberRemoved{Person: by.User, Left: true}); err != nil {
 		return err
 	}
 	return done(1, tx.LeaveWorkspace(ctx))
-}
-
-func removed(person uuid.UUID, how string) feed.NewEvent {
-	return feed.NewEvent{Kind: "member.removed", Audience: "members", Audit: true, PersonID: &person, Data: map[string]string{"how": how}}
 }

@@ -14,6 +14,7 @@ import (
 // the question with which a certificate authority checks who has the name. It sends everybody else to url.
 func (s *Server) RunEncrypted(ctx context.Context, plain, encrypted net.Listener, certificates *tls.Config, challenge http.Handler, url string) error {
 	both, ctx := errgroup.WithContext(ctx)
+	go s.streams.Watch(ctx)
 	both.Go(func() error { return s.run(ctx, encrypted, s, certificates) })
 	both.Go(func() error { return s.run(ctx, plain, s.door(challenge, url), nil) })
 	return both.Wait()

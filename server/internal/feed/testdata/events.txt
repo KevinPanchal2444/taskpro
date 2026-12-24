@@ -1,0 +1,10 @@
+# kind | sent to | in the audit log | columns | data. Made from events.go; TestKindsAreWrittenDown compares them.
+workspace.updated | workspace | yes |  | {"changes":{"name":["Old","New"],"slug":["old","new"],"members_create_projects":[true,false],"members_create_tokens":[false,true]}}
+workspace.deleted | members | yes |  | {}
+member.joined | members | yes | person_id | {"role":"member","how":"invitation"}
+member.role_changed | members | yes | person_id | {"changes":{"role":["member","admin"]}}
+member.removed | members | yes | person_id | {"left":true}
+access.changed | person | no | person_id | {}
+invitation.created | admins | yes | project_id subject_id | {"role":"guest"}
+invitation.cancelled | admins | yes | subject_id | {}
+task.purged | project | yes | project_id task_id | {"key":"OPS-12"}

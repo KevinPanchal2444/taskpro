@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -41,7 +43,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		return Session{UserID: uuid.MustParse(dbtest.ID(token))}, nil
 	}})
 	broken := errors.New("broken")
-	rename := func(after error) func(context.Context, *db.Tx, *name) (*name, error) {
+	silent := func(after error) func(context.Context, *db.Tx, *name) (*name, error) {
 		return func(ctx context.Context, tx *db.Tx, in *name) (*name, error) {
 			if _, err := tx.Exec(ctx, "update workspaces set name = $1 where id = app.workspace_id()", in.Body.Name); err != nil {
 				return nil, err
@@ -49,7 +51,19 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 			return in, after
 		}
 	}
+	rename := func(after error) func(context.Context, *db.Tx, *name) (*name, error) {
+		return func(ctx context.Context, tx *db.Tx, in *name) (*name, error) {
+			out, err := silent(nil)(ctx, tx, in)
+			if err == nil {
+				err = feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{Name: &[2]string{"", in.Body.Name}})
+			}
+			return out, cmp.Or(err, after)
+		}
+	}
 	change(s, "PATCH", "/trial", access.WorkspaceManage, rename(nil))
+	change(s, "POST", "/trial/silent", access.WorkspaceManage, silent(nil))
+	change(s, "POST", "/trial/unchanged", access.WorkspaceManage, silent(feed.ErrUnchanged))
+	changeWithoutEvent(s, "POST", "/trial/quiet", access.WorkspaceManage, "a test", silent(nil))
 	change(s, "PUT", "/trial", access.WorkspaceManage, rename(broken))
 	change(s, "POST", "/trial/busy", access.WorkspaceManage, rename(db.ErrBusy))
 	change(s, "POST", "/trial/away", access.WorkspaceManage, rename(db.ErrNotThere))
@@ -93,7 +107,11 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		{"owner", "GET", at(dbtest.One) + "/write", "", 500, "internal"},
 		{"owner", "POST", at(dbtest.One) + "/json", `{"name":"a\u0000b"}`, 422, "validation_failed"},
 		{"owner", "GET", at(dbtest.One) + "/list", "", 200, `{"items":[]}`},
+		{"owner", "POST", at(dbtest.One) + "/silent", `{"name":"Lost"}`, 500, "internal"},
+		{"owner", "POST", at(dbtest.One) + "/unchanged", `{"name":"Lost"}`, 200, `{"name":"Lost"}`},
 		{"owner", "GET", at(dbtest.One), "", 200, `{"name":"One"}`},
+		{"owner", "POST", at(dbtest.One) + "/quiet", `{"name":"Quiet"}`, 200, `{"name":"Quiet"}`},
+		{"owner", "GET", at(dbtest.One), "", 200, `{"name":"Quiet"}`},
 		{"owner", "PATCH", at(dbtest.One), `{"name":"New"}`, 200, `{"name":"New"}`},
 		{"guest", "GET", at(dbtest.One), "", 200, `{"name":"New"}`},
 	} {
@@ -104,8 +122,8 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 			t.Errorf("%s: %s %s %s: want %d %s, got %d %s", c.who, c.method, c.path, c.body, c.status, c.answer, a.Code, a.Body)
 		}
 	}
-	if !strings.Contains(log.String(), "endpoint_db_test.go") {
-		t.Errorf("the log does not say which endpoint is broken: %s", log)
+	if !strings.Contains(log.String(), "endpoint_db_test.go") || !strings.Contains(log.String(), `"cause":"http.noEvent"`) {
+		t.Errorf("the log does not say which endpoint is broken, and why: %s", log)
 	}
 	if strings.Count(log.String(), "the database refused a text") != 2 {
 		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log: %s", log)

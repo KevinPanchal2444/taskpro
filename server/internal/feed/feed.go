@@ -6,33 +6,47 @@ package feed
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 // MaxEvents is the most that one answer contains.
 const MaxEvents = 500
+
+// ErrUnchanged is for a change that finds everything as it should become. It is taken back, needs no event, and is a success.
+var ErrUnchanged = errors.New("nothing to change")
 
 // Event is one change, as clients get it.
 type Event struct {
 	Seq       int64           `json:"seq"`
 	Kind      string          `json:"kind"`
 	At        time.Time       `json:"at"`
-	ActorID   *uuid.UUID      `json:"actor_id"`
+	ActorID   *uuid.UUID      `json:"actor_id" nullable:"true"`
 	Via       string          `json:"via"`
-	ProjectID *uuid.UUID      `json:"project_id,omitempty"`
-	TaskID    *uuid.UUID      `json:"task_id,omitempty"`
-	PersonID  *uuid.UUID      `json:"person_id,omitempty"`
-	SubjectID *uuid.UUID      `json:"subject_id,omitempty"`
-	Version   *int32          `json:"version,omitempty"`
+	ProjectID *uuid.UUID      `json:"project_id" nullable:"true"`
+	TaskID    *uuid.UUID      `json:"task_id" nullable:"true"`
+	PersonID  *uuid.UUID      `json:"person_id" nullable:"true"`
+	SubjectID *uuid.UUID      `json:"subject_id" nullable:"true"`
+	Version   *int32          `json:"version"`
 	Data      json.RawMessage `json:"data"`
 }
 
-// NewEvent is a change that has no number yet.
-type NewEvent struct {
+// Origin says for which workspace an event is written, and where the change came from.
+type Origin struct {
+	Workspace uuid.UUID
+	Via       string     // web, app, token, import or system
+	IP        netip.Addr // kept only in the audit log; empty for jobs
+}
+
+// row is an event as the database takes it. Only the types in events.go make one.
+type row struct {
 	Kind      string      `json:"kind"`
 	Audience  string      `json:"audience"`
 	ProjectID *uuid.UUID  `json:"project_id"`
@@ -42,22 +56,39 @@ type NewEvent struct {
 	Version   *int32      `json:"subject_version"`
 	Audit     bool        `json:"is_audit"`
 	Via       string      `json:"via"`
-	IP        *netip.Addr `json:"ip"`   // kept only in the audit log
+	IP        *netip.Addr `json:"ip"`
 	Data      any         `json:"data"` // may be nil
 }
 
 // Changes is what a client gets when it asks for everything after a number. Seq is where it goes on. It can be higher
 // than the last event, because events that a person may not see are left out.
 type Changes struct {
-	Seq    int64   `json:"seq"`
-	More   bool    `json:"more"`
+	Seq    int64   `json:"seq" doc:"Ask for what comes after this number next. It can be higher than that of the last event"`
+	More   bool    `json:"more" doc:"There are more events than fit into one answer"`
 	Events []Event `json:"events"`
+	Newest int64   `json:"-"` // of the workspace, also if there are more
 }
 
 // Add numbers events and writes them, in the name of app.user_id(). It belongs at the end of a transaction,
-// because from here to the commit every other change of the workspace waits. It answers the number of the last event.
-// A request can add at most 1,000 at a time.
-func Add(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, events ...NewEvent) (int64, error) {
+// because from here to the commit every other change of the workspace waits. A request can add at most 1,000 at a time.
+func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
+	rows := make([]row, len(events))
+	for i, event := range events {
+		rows[i] = event.row()
+		rows[i].Via = from.Via
+		if from.IP.IsValid() {
+			rows[i].IP = &from.IP
+		}
+	}
+	seq, err := add(ctx, tx, from.Workspace, rows...)
+	if err == nil {
+		tx.NewestEvent = seq
+	}
+	return err
+}
+
+// add answers the number of the last event.
+func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (int64, error) {
 	var seq int64
 	err := tx.QueryRow(ctx, `
 		with counter as materialized (
@@ -75,7 +106,7 @@ func Add(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, events ...NewEvent
 
 // Since answers the events after a number, as far as the person of the transaction may see them. If the workspace does
 // not exist or the person is not in it, the error is pgx.ErrNoRows.
-func Since(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, since int64) (Changes, error) {
+func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since int64) (Changes, error) {
 	// One statement, so that the newest number and the events describe the same moment. With two, a change between
 	// them would be skipped for ever.
 	rows, err := tx.Query(ctx, `
@@ -110,6 +141,7 @@ func Since(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, since int64) (Ch
 	if changes.Seq < 0 { // not even the counter was visible
 		return Changes{}, pgx.ErrNoRows
 	}
+	changes.Newest = changes.Seq
 	if len(changes.Events) == MaxEvents {
 		changes.Seq, changes.More = changes.Events[MaxEvents-1].Seq, true
 	}

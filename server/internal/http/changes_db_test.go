@@ -1,0 +1,295 @@
+package http
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+)
+
+// space is world with a shorter way to ask in the workspace One.
+func space(t *testing.T, name string) (s *Server, conn *pgx.Conn, ask func(who, method, path, body string) *httptest.ResponseRecorder) {
+	as, conn := world(t, name)
+	return as("owner").s, conn, func(who, method, path, body string) *httptest.ResponseRecorder {
+		return as(who).send(method, inside+dbtest.One+path, body)
+	}
+}
+
+type page struct {
+	Epoch  string
+	Seq    int64
+	More   bool
+	Events []feed.Event
+}
+
+func pageOf(t *testing.T, a *httptest.ResponseRecorder) (p page) {
+	t.Helper()
+	if err := json.Unmarshal(a.Body.Bytes(), &p); a.Code != 200 || err != nil {
+		t.Errorf("%d %s %v", a.Code, a.Body, err)
+	}
+	return p
+}
+
+func TestChanges(t *testing.T) {
+	_, conn, ask := space(t, "changes")
+	exec := func(sql string) {
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`insert into events (workspace_id, seq, kind, audience, via) select id, n, 'label.created', 'workspace', 'web' from workspaces, generate_series(101, 601) n where slug = 'one'`)
+	exec(`update workspace_counters set last_seq = 601`)
+	epoch := pageOf(t, ask("owner", "GET", "/changes?since=601", "")).Epoch
+	for _, c := range []struct {
+		who, query     string
+		newest, status int
+		want           string
+	}{
+		{"owner", "since=601", 601, 200, `{"epoch":"` + epoch + `","seq":601,"more":false,"events":[]}`},
+		{"owner", "since=600&epoch=" + epoch, 601, 200, `"person_id":null,"subject_id":null,"version":null,"data":{}}]`},
+		{"owner", "since=100", 601, 200, `"seq":600,"more":true,"events":[{"seq":101,`},
+		{"owner", "since=602", 601, 410, "feed_expired"}, // an older state than the client's
+		{"owner", "since=601&epoch=" + dbtest.ID("before"), 601, 410, "feed_expired"},
+		{"owner", "since=601", 2601, 200, `"seq":2601`},
+		{"owner", "since=600", 2601, 410, "feed_expired"},
+		{"owner", "since=601&epoch=x", 601, 422, `"field":"epoch"`},
+		{"owner", "since=-1", 601, 422, `"field":"since"`},
+		{"owner", "", 601, 422, `"field":"since"`},
+		{"other", "since=601", 601, 404, "not_found"},
+		{"gone", "since=601", 601, 404, "not_found"},
+	} {
+		exec(fmt.Sprint("update workspace_counters set last_seq = ", c.newest))
+		if a := ask(c.who, "GET", "/changes?"+c.query, ""); a.Code != c.status || !strings.Contains(a.Body.String(), c.want) {
+			t.Errorf("%s, %s, newest %d: want %d %s, got %d %.300s", c.who, c.query, c.newest, c.status, c.want, a.Code, a.Body)
+		}
+	}
+	if p := pageOf(t, ask("owner", "GET", "/changes?since=100", "")); len(p.Events) != 500 {
+		t.Errorf("%d events in one answer", len(p.Events))
+	}
+}
+
+// changer is a request that changes something, by somebody who may.
+type changer struct {
+	who, path, body string // the path after the workspace, with real ids
+	person          string // whom it is about, one of the people in dbtest
+	events          string // the kinds in their order
+}
+
+// changing has an example for every endpoint declared with change.
+var changing = map[string]changer{
+	"PATCH " + inWorkspace:                         {"owner", "", `{"name":"New"}`, "", "workspace.updated"},
+	"DELETE " + inWorkspace:                        {"owner", "", `{"name":"One"}`, "", "workspace.deleted"},
+	"POST " + inWorkspace + "/leave":               {"member", "/leave", "", "member", "member.removed"},
+	"PATCH " + inWorkspace + "/members/{user_id}":  {"admin", "/members/" + dbtest.ID("member2"), `{"role":"admin"}`, "member2", "member.role_changed access.changed"},
+	"DELETE " + inWorkspace + "/members/{user_id}": {"admin", "/members/" + dbtest.ID("member2"), "", "member2", "member.removed"},
+	"PUT " + inWorkspace + "/owners/{user_id}":     {"owner", "/owners/" + dbtest.ID("admin"), "", "admin", "member.role_changed access.changed"},
+	"DELETE " + inWorkspace + "/owners/{user_id}":  {"owner", "/owners/" + dbtest.ID("owner2"), "", "owner2", "member.role_changed access.changed"},
+}
+
+// sentTo is the column "Sent to" of the plan.
+var sentTo = map[string]string{
+	"workspace.updated": "workspace", "workspace.deleted": "members", "member.joined": "members", "member.role_changed": "members",
+	"member.removed": "members", "access.changed": "person", "invitation.created": "admins", "invitation.cancelled": "admins",
+}
+
+func TestEveryChangeSendsItsEvents(t *testing.T) {
+	const every = "POST " + inWorkspace + "/every-kind"
+	examples := map[string]changer{every: {"admin", "/every-kind", "", "member2",
+		"workspace.updated member.joined member.role_changed member.removed access.changed invitation.created invitation.cancelled workspace.deleted"}}
+	for pattern, e := range changing {
+		examples[pattern] = e
+	}
+	plain, _ := newServer()
+	for pattern := range plain.endpoints {
+		_, quiet := plain.withoutEvent[pattern]
+		if _, ok := examples[pattern]; !ok && !quiet && strings.Contains(pattern, " "+inWorkspace) && !strings.HasPrefix(pattern, "GET ") {
+			t.Errorf("%s has no example in the map changing", pattern)
+		}
+	}
+	n := 0
+	for pattern, e := range examples {
+		n++
+		s, conn, ask := space(t, fmt.Sprint("events_", n))
+		change(s, "POST", "/every-kind", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
+			person, invitation := uuid.MustParse(dbtest.ID("member2")), uuid.New()
+			return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{}, feed.MemberJoined{Person: person}, feed.MemberRoleChanged{Person: person},
+				feed.MemberRemoved{Person: person}, feed.AccessChanged{Person: person}, feed.InvitationCreated{Invitation: invitation},
+				feed.InvitationCancelled{Invitation: invitation}, feed.WorkspaceDeleted{})
+		})
+		if a := ask(e.who, strings.Fields(pattern)[0], e.path, e.body); a.Code >= 300 {
+			t.Errorf("%s: %d %s", pattern, a.Code, a.Body)
+		}
+		var kinds string
+		if err := conn.QueryRow(t.Context(), "select coalesce(string_agg(kind, ' ' order by seq), '') from events where workspace_id = $1 and seq > 100 and actor_id = $2",
+			dbtest.One, dbtest.ID(e.who)).Scan(&kinds); err != nil || kinds != e.events {
+			t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
+		}
+		for _, reader := range []string{"owner", "admin", "auditor", "member", "member2", "guest"} {
+			var stays bool // after leaving or deleting the workspace nobody can ask any more
+			if err := conn.QueryRow(t.Context(), `select exists (select 1 from workspace_members m join workspaces w on w.id = m.workspace_id
+				where w.id = $1 and w.deleted_at is null and m.user_id = $2 and m.removed_at is null)`, dbtest.One, dbtest.ID(reader)).Scan(&stays); err != nil {
+				t.Fatal(err)
+			}
+			a := ask(reader, "GET", "/changes?since=100", "")
+			if !stays {
+				if a.Code != 404 {
+					t.Errorf("%s: %s, who is no longer there, gets %d %s", pattern, reader, a.Code, a.Body)
+				}
+				continue
+			}
+			var want, got []string
+			for _, kind := range strings.Fields(e.events) {
+				audits := dbtest.InWorkspace(reader)["audit.read"]
+				if map[string]bool{"workspace": true, "members": dbtest.People[reader].Role != "guest", "person": reader == e.person, "admins": audits}[sentTo[kind]] {
+					want = append(want, kind)
+				}
+			}
+			for _, event := range pageOf(t, a).Events {
+				got = append(got, event.Kind)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %s gets %q, want %q", pattern, reader, got, want)
+			}
+		}
+	}
+}
+
+// The promise that nobody misses a change, through the endpoints: four people change tasks, others fetch meanwhile.
+func TestNobodyMissesAChange(t *testing.T) {
+	s, conn, ask := space(t, "http_feed")
+	change(s, "POST", "/touch", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, in *name) (*struct{}, error) {
+		if _, err := tx.Exec(ctx, "update tasks set title = $1 where id = $2", in.Body.Name, dbtest.ID("topen")); err != nil {
+			return nil, err
+		}
+		if err := feed.Add(ctx, tx, s.sentFrom(ctx), feed.AccessChanged{Person: uuid.MustParse(dbtest.ID("guest"))}, feed.WorkspaceUpdated{}); err != nil {
+			return nil, err
+		}
+		if in.Body.Name == "0" {
+			return nil, Fault{Code: Conflict} // is taken back, with its number
+		}
+		return nil, nil
+	})
+	var writers, readers sync.WaitGroup
+	for _, who := range []string{"owner", "owner2", "admin", "admin2"} {
+		writers.Go(func() {
+			for i := range 100 {
+				if a := ask(who, "POST", "/touch", fmt.Sprintf(`{"name":"%d"}`, i%10)); a.Code != 204 && a.Code != 409 {
+					t.Errorf("%d %s", a.Code, a.Body)
+				}
+			}
+		})
+	}
+	done, people := make(chan struct{}), []string{"guest", "member"}
+	got := make([][]int64, len(people))
+	for i, who := range people {
+		readers.Go(func() {
+			for last, ending := int64(100), false; ; time.Sleep(20 * time.Millisecond) {
+				p := pageOf(t, ask(who, "GET", fmt.Sprint("/changes?since=", last), ""))
+				for _, e := range p.Events {
+					got[i] = append(got[i], e.Seq)
+				}
+				if ending && !p.More || t.Failed() {
+					return
+				}
+				last = p.Seq
+				select {
+				case <-done:
+					ending = true // once more, for what came with the last commit
+				default:
+				}
+			}
+		})
+	}
+	writers.Wait()
+	close(done)
+	readers.Wait()
+	for i, who := range people {
+		rows, _ := conn.Query(t.Context(), "select seq from events where workspace_id = $1 and seq > 100 and (audience = 'workspace' or person_id = $2) order by seq", dbtest.One, dbtest.ID(who))
+		want, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil || len(want) != 360*(2-i) || !slices.Equal(got[i], want) {
+			t.Errorf("%s got %d events of %d, or in another order: %v", who, len(got[i]), len(want), err)
+		}
+	}
+}
+
+// An open stream hears of a change in the same moment, and does not hold up the stop of the server.
+func TestStreams(t *testing.T) {
+	s, _, ask := space(t, "http_streams")
+	s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { s.streams.Serve(w, r, uuid.MustParse(dbtest.One)) })
+	change(s, "POST", "/touch", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
+		return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{})
+	})
+	open := func(client *http.Client, address string) *bufio.Reader {
+		t.Helper()
+		answer, err := client.Get(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = answer.Body.Close() })
+		lines := bufio.NewReader(answer.Body)
+		if line, err := lines.ReadString('\n'); line != ": open\n" {
+			t.Fatal(line, err)
+		}
+		return lines
+	}
+	unwatched := httptest.NewServer(s) // without Run, so only the change itself can wake the stream
+	t.Cleanup(unwatched.CloseClientConnections)
+	lines := open(unwatched.Client(), unwatched.URL+"/stream")
+	if a := ask("owner", "POST", "/touch", ""); a.Code != 204 {
+		t.Fatal(a.Code, a.Body)
+	}
+	heard := make(chan string, 1)
+	go func() {
+		_, _ = lines.ReadString('\n')
+		line, _ := lines.ReadString('\n')
+		heard <- line
+	}()
+	select {
+	case line := <-heard:
+		if line != "data: {\"seq\": 101}\n" {
+			t.Errorf("heard %q", line)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the stream was not woken")
+	}
+	for name, start := range map[string]func(*Server) (*http.Client, func() error, string){
+		"plain": func(s *Server) (*http.Client, func() error, string) {
+			_, client, stop := run(t, s)
+			return client, stop, "http://test/stream"
+		},
+		"encrypted": func(s *Server) (*http.Client, func() error, string) {
+			_, _, client, stop := runEncrypted(t, s, nil)
+			return client, stop, "https://example.com/stream"
+		},
+	} {
+		s := newServerWith(Parts{Log: s.Log, DB: s.DB})
+		s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { s.streams.Serve(w, r, uuid.MustParse(dbtest.One)) })
+		client, stop, address := start(s)
+		lines := open(client, address)
+		rest := make(chan error, 1)
+		go func() { _, err := io.Copy(io.Discard, lines); rest <- err }() // the network in memory waits for the reader
+		began := time.Now()
+		if err := stop(); err != nil || time.Since(began) > 5*time.Second {
+			t.Errorf("%s: stopped after %v: %v", name, time.Since(began), err)
+		}
+		if err := <-rest; err != nil {
+			t.Errorf("%s: the stream was cut off instead of ended: %v", name, err)
+		}
+	}
+}

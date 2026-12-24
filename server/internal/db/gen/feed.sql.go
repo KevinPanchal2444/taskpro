@@ -11,6 +11,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const feedEpoch = `-- name: FeedEpoch :one
+select feed_epoch from auth.instance_settings
+`
+
+func (q *Queries) FeedEpoch(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, feedEpoch)
+	var feed_epoch uuid.UUID
+	err := row.Scan(&feed_epoch)
+	return feed_epoch, err
+}
+
 const newestNumbers = `-- name: NewestNumbers :many
 select workspace_id, last_seq from workspace_counters where workspace_id = any($1::uuid[])
 `

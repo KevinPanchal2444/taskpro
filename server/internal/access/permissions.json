@@ -67,6 +67,7 @@
     "DELETE /api/v1/workspaces/{workspace_id}/members/{user_id}": ["members.manage"],
     "PUT /api/v1/workspaces/{workspace_id}/owners/{user_id}": ["owners.manage"],
     "DELETE /api/v1/workspaces/{workspace_id}/owners/{user_id}": ["owners.manage"],
+    "GET /api/v1/workspaces/{workspace_id}/changes": ["workspace.read"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

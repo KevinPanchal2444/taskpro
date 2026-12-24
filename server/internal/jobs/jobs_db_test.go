@@ -275,7 +275,7 @@ func (w *world) reaches(step string) {
 
 func (w *world) jobs() string {
 	w.t.Helper()
-	return w.text("select coalesce(string_agg(concat_ws(' ', state, attempt, 'faults', coalesce(cardinality(errors), 0)), ', ' order by id), 'none') from river.river_job")
+	return w.text("select coalesce(string_agg(concat_ws(' ', state, attempt, 'faults', coalesce(cardinality(errors), 0)), ', ' order by id), 'none') from river.river_job where kind = 'send_mail'")
 }
 
 func (w *world) are(jobs string) func() bool { return func() bool { return w.jobs() == jobs } }
@@ -450,7 +450,7 @@ func TestInvitations(t *testing.T) {
 	w.queue(mail.ResetPassword, w.token(newID(), "reset_password", "", ""))
 	stop := w.start(senderTo(w.post.Addr().String()))
 	w.until("seven mails", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 7), ", ")))
-	if got := w.text("select count(*) from river.river_job where attempted_at < (select attempted_at from river.river_job where args->>'mail' = 'reset_password')"); got != "0" {
+	if got := w.text("select count(*) from river.river_job where kind = 'send_mail' and attempted_at < (select attempted_at from river.river_job where args->>'mail' = 'reset_password')"); got != "0" {
 		t.Errorf("%s invitations came before the new password", got)
 	}
 	ids := map[string]bool{}
@@ -574,7 +574,7 @@ func TestFaultsOfTheMailServer(t *testing.T) {
 	w.post.answer("RCPT", "450 4.2.1 ann@x.test later, see https://tasks.example.com/reset#x")
 	w.queue(mail.ResetPassword, w.token(newID(), "reset_password", "", ""))
 	w.until("the first fault", w.are("retryable 1 faults 1"))
-	if wait := w.text("select round(extract(epoch from scheduled_at - attempted_at) / 60) from river.river_job"); wait != "1" {
+	if wait := w.text("select round(extract(epoch from scheduled_at - attempted_at) / 60) from river.river_job where kind = 'send_mail'"); wait != "1" {
 		t.Errorf("the next try comes after %s minutes", wait)
 	}
 	check("after a fault", false, 1, 0, "refuses the recipient (450 4.2.1)")
