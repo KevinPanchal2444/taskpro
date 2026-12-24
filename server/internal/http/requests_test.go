@@ -121,9 +121,8 @@ func TestUnknownAddress(t *testing.T) {
 
 func TestPanic(t *testing.T) {
 	s, log := newServer()
-	s.mux.HandleFunc("GET /before", func(http.ResponseWriter, *http.Request) {
-		var m map[string]int
-		m["x"] = 1
+	s.mux.HandleFunc("GET /before", func(_ http.ResponseWriter, r *http.Request) {
+		_ = strings.Split(r.URL.Path, "/")[9]
 	})
 	s.mux.HandleFunc("GET /after", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "10")
@@ -163,7 +162,7 @@ func TestPanic(t *testing.T) {
 
 	all := entries(t, log)
 	want := []entry{
-		{Msg: "panic", Route: "GET /before", Cause: "assignment to entry in nil map"},
+		{Msg: "panic", Route: "GET /before", Cause: "runtime error: index out of range [9] with length 2"},
 		{Msg: "request", Route: "GET /before", Status: 500},
 		{Msg: "panic", Route: "GET /after", Cause: "string"},
 		{Msg: "request", Route: "GET /after", Status: 200, Aborted: true},

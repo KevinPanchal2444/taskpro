@@ -178,7 +178,7 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 
 // readValue reads a secret file. Editors and echo put a line break at the end, which is not part of the value.
 func readValue(path string) (value string, public bool, err error) {
-	content, err := os.ReadFile(path)
+	content, err := os.ReadFile(path) // #nosec G304 -- whoever starts the server names the file
 	if err != nil {
 		// The full message contains the path, and that can be a secret written into the wrong variable.
 		if inner, ok := errors.AsType[*fs.PathError](err); ok {
@@ -281,7 +281,7 @@ func oneOf(target *string, v string, allowed ...string) bool {
 }
 
 func readable(path string) bool {
-	content, err := os.ReadFile(path)
+	content, err := os.ReadFile(path) // #nosec G304 -- whoever starts the server names the file
 	return err == nil && len(content) > 0
 }
 
