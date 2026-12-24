@@ -2,12 +2,14 @@ package app
 
 import (
 	"bufio"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 )
@@ -24,12 +26,16 @@ func TestForBrowser(t *testing.T) {
 	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	env = append(env, "TASKPRO_URL=http://localhost")
+	// Encrypted as in real use, because Safari keeps the cookie of the sign-in only then.
+	encryptedAddress, authorities = freeAddress(t), x509.NewCertPool()
+	address := "https://" + strings.Replace(encryptedAddress, "127.0.0.1", "localhost", 1)
+	certificate, key := certificateFiles(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	env = append(env, "TASKPRO_URL="+address, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+key)
 	settings, mails := mailbox(t)
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "without mail" {
 		settings = nil
 	}
-	address := serve(t, append(env, settings...))()
+	serve(t, append(env, settings...))()
 	var link strings.Builder
 	if err := SetupLink(t.Context(), env, &link); err != nil {
 		t.Fatal(err)
@@ -44,7 +50,7 @@ func TestForBrowser(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	say(map[string]string{"address": strings.Replace(address, "127.0.0.1", "localhost", 1), "setup": setup})
+	say(map[string]string{"address": address, "setup": setup})
 	go func() {
 		for {
 			select {

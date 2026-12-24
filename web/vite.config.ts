@@ -4,9 +4,9 @@ import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { browserName, launchOptions } from './e2e/browser.ts'
 
-// Tests of components run in the browser that is installed here, so nothing has to be downloaded: Edge on Windows, Chrome elsewhere.
-const browser = playwright({ launchOptions: { channel: process.platform === 'win32' ? 'msedge' : 'chrome' } })
+const browser = playwright({ launchOptions })
 const inBrowser = '**/*.browser.test.tsx'
 
 /** The typeface and the symbols lie in design/, so Vite does not know that their licences must go along. */
@@ -36,7 +36,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: [inBrowser],
-          browser: { enabled: true, headless: true, screenshotFailures: false, provider: browser, instances: [{ browser: 'chromium' }] },
+          browser: { enabled: true, headless: true, screenshotFailures: false, provider: browser, instances: [{ browser: browserName }] },
         },
       },
     ],

@@ -1,6 +1,6 @@
 import { useState, type SyntheticEvent } from 'react'
 import { expect, test, vi } from 'vitest'
-import { cdp, page, userEvent } from 'vitest/browser'
+import { cdp, page, server, userEvent } from 'vitest/browser'
 import { show } from '../show'
 import { AppearanceSwitch } from './Appearance'
 import { Button, IconButton } from './Button'
@@ -153,7 +153,8 @@ test('a message is closed without closing the dialog, by mouse and with F6, and 
   await expect.element(button('Keep')).toHaveFocus()
 })
 
-test('where the system has its own colours, fields and buttons have an edge and a chosen role is seen', async () => {
+// Only Chromium lets a test choose the colours of the system.
+test.skipIf(server.browser !== 'chromium')('where the system has its own colours, fields and buttons have an edge and a chosen role is seen', async () => {
   show(
     <>
       <Button>Save</Button>
@@ -175,8 +176,13 @@ test('where the system has its own colours, fields and buttons have an edge and 
 })
 
 test('short messages go after 6 seconds, 10 with an action, and wait for the pointer; faults stay until they are closed', async () => {
-  show(<Messages />)
-  await expect.poll(() => document.querySelector('[data-messages]')).toBeTruthy()
+  show(
+    <>
+      <Button>Elsewhere</Button>
+      <Messages />
+    </>,
+  )
+  await button('Elsewhere').hover() // the pointer may still be where a message will come
   vi.useFakeTimers()
   try {
     const seen = () => [...document.querySelectorAll('[data-note]:not([inert]) > span')].map(e => e.textContent)

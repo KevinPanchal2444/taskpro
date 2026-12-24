@@ -3,7 +3,7 @@ import { expect } from 'vitest'
 
 /** A browser of its own for one person, 320 px wide as when a page is enlarged four times. It is used with keys alone. */
 export async function person(browser: Browser, address: string) {
-  const page = await (await browser.newContext({ baseURL: address, viewport: { width: 320, height: 640 } })).newPage()
+  const page = await (await browser.newContext({ baseURL: address, ignoreHTTPSErrors: true, viewport: { width: 320, height: 640 } })).newPage()
   const faults: string[] = []
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => m.text().includes('Content Security Policy') && faults.push(m.text()))
@@ -13,11 +13,14 @@ export async function person(browser: Browser, address: string) {
     await target.waitFor()
     // After a timer, because menus move the focus with one, and the next key would go past the target.
     const hasFocus = () => target.evaluate(e => new Promise<boolean>(done => setTimeout(() => done(e === document.activeElement))))
-    for (let i = 0; !(await hasFocus()); i++) {
-      if (i === 60) {
-        const at = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300))
-        throw new Error(`the key ${key} does not lead to ${target.toString()}, but to ${at}`)
-      }
+    // After the last element the focus goes to the address bar, and from there to the first one. Firefox has no address bar
+    // here, and would go on at the last selected text.
+    const goRound = () => page.evaluate(() => void (document.activeElement === document.body && getSelection()?.removeAllRanges()))
+    const way: (string | undefined)[] = []
+    while (!(await hasFocus())) {
+      way.push(await page.evaluate(() => document.activeElement?.outerHTML.replace(/ class="[^"]*"/g, '').slice(0, 80)))
+      if (way.length === 60) throw new Error(`the key ${key} does not lead to ${target.toString()}, but to\n${way.slice(-15).join('\n')}`)
+      await goRound()
       await page.keyboard.press(key)
     }
     const isWhole = await target.evaluate(e => {

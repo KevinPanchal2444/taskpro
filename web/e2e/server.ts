@@ -3,8 +3,9 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { chromium } from 'playwright'
+import playwright from 'playwright'
 import { build } from 'vite'
+import { browserName, launchOptions } from './browser'
 
 const root = resolve(import.meta.dirname, '../..')
 
@@ -53,17 +54,16 @@ export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
     })
     void ended.then(() => fail(new Error(`the server did not start:\n${said.join('\n')}`)))
   })
-  // Edge on Windows, Chrome elsewhere: the one that is installed, so nothing has to be downloaded.
-  const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chrome' })
+  const browser = await playwright[browserName].launch(launchOptions)
   return {
     browser,
-    address: `http://${address}`,
+    address,
     /** What stands after # in the address of the set-up. */
     setup,
     /** The next mail: whole, and the path of the link in it. */
     async mail() {
       const text = await mails.take()
-      return { text, path: /http:\/\/localhost(\/\S+)/.exec(text)![1]! }
+      return { text, path: /https:\/\/localhost:\d+(\/\S+)/.exec(text)![1]! }
     },
     /** Asks the database. The question stands on one line and gives one text. */
     ask(question: string) {
