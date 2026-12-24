@@ -5,7 +5,7 @@ import { Failed } from '../ui/Failed'
 import { Loading } from '../ui/Loading'
 import { MissingPart } from '../ui/Missing'
 import { Reason } from './Reason'
-import { RequestFault } from './request'
+import { isGone, RequestFault } from './request'
 
 type Props = {
   /** What to say if it fails, for example "The people could not be loaded". */
@@ -44,7 +44,7 @@ class Boundary extends Component<BoundaryProps, State> {
   override render() {
     const { has, fault } = this.state
     if (!has) return this.props.children
-    if (fault instanceof RequestFault && fault.code === 'not_found') return <MissingPart />
+    if (isGone(fault)) return <MissingPart />
     const retry = () => {
       this.props.onRetry()
       this.setState({ has: false })

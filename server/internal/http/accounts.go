@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
@@ -177,6 +178,7 @@ type profile struct {
 		Locale        string             `json:"locale"`
 		TimeZone      string             `json:"timezone"`
 		InstanceAdmin bool               `json:"is_instance_admin"`
+		CanCreate     bool               `json:"can_create_workspaces"`
 		Workspaces    []profileWorkspace `json:"workspaces"`
 	}
 }
@@ -200,7 +202,10 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
 	for _, w := range p.Workspaces {
 		b.Workspaces = append(b.Workspaces, profileWorkspace(w))
 	}
-	return &out, nil
+	return &out, s.DB.Read(ctx, db.Who{User: session.UserID}, func(tx *db.Tx) (err error) {
+		b.CanCreate, err = tx.MayCreateWorkspace(ctx)
+		return err
+	})
 }
 
 type profileChange struct {

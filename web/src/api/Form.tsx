@@ -10,6 +10,24 @@ import { RequestFault } from './request'
 /** A field is looked at when it is left, not while somebody types. */
 export const useFields = <T extends FieldValues>(defaultValues: DefaultValues<T>) => useForm<T>({ mode: 'onBlur', reValidateMode: 'onBlur', defaultValues })
 
+const isSame = (a: unknown, b: unknown) => (typeof a === 'string' && typeof b === 'string' ? a.trim() === b.trim() : a === b)
+
+/**
+ * The fields of something that is there already and that others can change too. What somebody else changes appears where
+ * nothing was typed. `typed` leaves out the other fields, so that saving does not write back what they had before.
+ */
+export function useSettings<T extends FieldValues>(now: T) {
+  const form = useFields<T>(now as DefaultValues<T>)
+  const known = useRef(now)
+  const typed = (values: T) => Object.fromEntries(Object.entries(values).filter(([name, value]) => !isSame(value, known.current[name]))) as Partial<T>
+  useEffect(() => {
+    const untouched = (Object.keys(now) as Path<T>[]).filter(name => now[name] !== known.current[name] && !(name in typed(form.getValues())))
+    known.current = now
+    for (const name of untouched) form.setValue(name, now[name])
+  })
+  return { form, typed }
+}
+
 /** What the server refused in a form, by the name of the field. Leaving the field unchanged must not take it away. */
 const refused = new WeakMap<object, Map<string, { value: unknown; message: string }>>()
 

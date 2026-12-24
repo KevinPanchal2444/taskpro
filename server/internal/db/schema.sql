@@ -123,11 +123,7 @@ CREATE FUNCTION app.create_workspace(new_name text, new_slug text, type_names te
     AS $$
   declare new_id uuid;
   begin
-    if not exists (
-      select 1 from auth.users u, auth.instance_settings s
-      where u.id = (select app.user_id()) and u.deactivated_at is null
-        and (u.is_instance_admin or s.who_creates_workspaces = 'everyone')
-    ) then
+    if not app.may_create_workspace() then
       raise exception 'not allowed to create a workspace' using errcode = '42501';
     end if;
     insert into public.workspaces (name, slug) values (new_name, new_slug) returning id into new_id;
@@ -346,6 +342,24 @@ CREATE FUNCTION app.leave_workspace() RETURNS void
 
 
 ALTER FUNCTION app.leave_workspace() OWNER TO taskpro_owner;
+
+--
+-- Name: may_create_workspace(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.may_create_workspace() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select exists (
+      select 1 from auth.users u, auth.instance_settings s
+      where u.id = (select app.user_id()) and u.deactivated_at is null
+        and (u.is_instance_admin or s.who_creates_workspaces = 'everyone')
+    )
+  $$;
+
+
+ALTER FUNCTION app.may_create_workspace() OWNER TO taskpro_owner;
 
 --
 -- Name: may_give(text, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -4715,6 +4729,15 @@ GRANT ALL ON FUNCTION app.known_people() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.leave_workspace() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.leave_workspace() TO taskpro_app;
 GRANT ALL ON FUNCTION app.leave_workspace() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION may_create_workspace(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.may_create_workspace() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.may_create_workspace() TO taskpro_app;
+GRANT ALL ON FUNCTION app.may_create_workspace() TO taskpro_worker;
 
 
 --

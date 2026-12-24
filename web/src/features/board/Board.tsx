@@ -151,7 +151,7 @@ function FilterBar({ filters }: { filters: Filters }) {
   const { assignee, label, due } = filters
   return (
     <div
-      className="flex basis-full flex-wrap gap-2 max-medium:-mx-4 max-medium:flex-nowrap max-medium:overflow-x-auto max-medium:px-4 max-medium:py-[2px] max-medium:*:min-h-[2.5rem]"
+      className="flex basis-full flex-wrap gap-2 max-medium:-mx-4 max-medium:flex-nowrap max-medium:overflow-x-auto max-medium:px-4 max-medium:py-[2px] max-medium:*:min-h-[2.5rem] max-medium:*:shrink-0"
       role="group"
       aria-label="Filter"
     >

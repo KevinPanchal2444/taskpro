@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { router } from '.'
 import { createClient } from '../api/client'
+import { RequestFault } from '../api/request'
 import { HeadButton, PageHead } from '../features/navigation'
 import { show, showAt } from '../show'
 import { TextField } from '../ui/fields'
@@ -29,7 +30,7 @@ test('messages are seen on every page, and an address that leads nowhere has one
 test('a page that failed is loaded again by its button', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const load = vi.fn(async () => 'Here it is')
-  load.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error())
+  load.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new RequestFault('busy', 503, '0198f3c1'))
   const root = createRootRoute()
   const home = createRoute({ getParentRoute: () => root, path: '/', loader: load, component: () => <p>{home.useLoaderData()}</p> })
   const small = createRouter({ routeTree: root.addChildren([home]), history: createMemoryHistory(), defaultErrorComponent: PageFault })
@@ -37,6 +38,7 @@ test('a page that failed is loaded again by its button', async () => {
   const again = page.getByRole('button', { name: 'Try again' })
   await again.click()
   await expect.poll(() => load.mock.calls.length).toBe(2)
+  await expect.element(page.getByText('Request 0198f3c1')).toBeVisible()
   await again.click()
   await expect.element(page.getByText('Here it is')).toBeVisible()
 })

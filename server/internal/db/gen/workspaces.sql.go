@@ -119,6 +119,17 @@ func (q *Queries) LockWorkspace(ctx context.Context) error {
 	return err
 }
 
+const mayCreateWorkspace = `-- name: MayCreateWorkspace :one
+select app.may_create_workspace()::boolean
+`
+
+func (q *Queries) MayCreateWorkspace(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, mayCreateWorkspace)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const membersAfter = `-- name: MembersAfter :many
 select p.id, p.name, p.email, m.role, m.joined_at from people p
 join workspace_members m on m.workspace_id = app.workspace_id() and m.user_id = p.id and m.removed_at is null

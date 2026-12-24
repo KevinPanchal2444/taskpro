@@ -1,12 +1,12 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { lazy, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
-import { fieldOf, Form, useFields } from '../../api/Form'
+import { fieldOf, Form, useFields, useSettings } from '../../api/Form'
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
+import { useDialog } from '../../api/useDialog'
 import type { ProfileWorkspace } from '../../api/gen/types'
 import { Button, buttonLooks } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
@@ -14,9 +14,6 @@ import { TextField } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { formClass, MarginPart } from '../../ui/small'
 import { Head } from './Frame'
-
-// Not with the page, because the dialog would take the script of the page over the limit.
-const Leave = lazy(() => import('./Leave').then(m => ({ default: m.Leave })))
 
 const zones = Intl.supportedValuesOf('timeZone')
 
@@ -40,9 +37,9 @@ function About() {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const { data: me } = useSuspenseQuery(queries.me)
-  const form = useFields({ name: me.name, timezone: me.timezone })
+  const { form, typed } = useSettings({ name: me.name, timezone: me.timezone })
   const save = useChange({
-    mutationFn: (body: { name: string; timezone: string }) => ask('PATCH /me', { body }),
+    mutationFn: (body: { name?: string; timezone?: string }) => ask('PATCH /me', { body }),
     onSuccess: now => {
       client.setQueryData(queries.me.queryKey, now)
       say(<FormattedMessage id="profile.saved" />)
@@ -50,7 +47,7 @@ function About() {
   })
   return (
     <div className={formClass}>
-      <Form form={form} onSend={save.mutateAsync} action={<FormattedMessage id="profile.save" />}>
+      <Form form={form} onSend={values => save.mutateAsync(typed(values))} action={<FormattedMessage id="profile.save" />}>
         <TextField label={formatMessage({ id: 'field.name' })} autoComplete="name" {...fieldOf(form, 'name', formatMessage({ id: 'field.name.missing' }))} />
         <TextField
           label={formatMessage({ id: 'field.timezone' })}
@@ -100,6 +97,11 @@ function Workspaces() {
   const { formatMessage } = useIntl()
   const { data: me } = useSuspenseQuery(queries.me)
   const [leaving, setLeaving] = useState<{ workspace: ProfileWorkspace; open: boolean }>()
+  const dialog = useDialog(() => import('./Leave').then(m => m.Leave))
+  const leave = (workspace: ProfileWorkspace) => {
+    setLeaving({ workspace, open: true })
+    void dialog.load()
+  }
   return (
     <>
       <MarginPart margin={<FormattedMessage id="workspace.list" />} as={me.workspaces.length ? 'ul' : 'div'}>
@@ -113,24 +115,26 @@ function Workspaces() {
                 <FormattedMessage id={`role.${w.role}`} />
               </span>
             </span>
-            <Button onClick={() => setLeaving({ workspace: w, open: true })} aria-label={formatMessage({ id: 'workspace.leave.this' }, { name: w.name })}>
+            <Button
+              working={dialog.isLoading && leaving?.workspace.id === w.id}
+              onClick={() => leave(w)}
+              aria-label={formatMessage({ id: 'workspace.leave.this' }, { name: w.name })}
+            >
               <FormattedMessage id="workspace.leave" />
             </Button>
           </li>
         ))}
         {!me.workspaces.length && (
-          <Empty text={<FormattedMessage id="workspace.none" />}>
-            <Link to="/w/new" className={buttonLooks.normal}>
-              <FormattedMessage id="workspace.new" />
-            </Link>
+          <Empty text={<FormattedMessage id={me.can_create_workspaces ? 'workspace.none.new' : 'workspace.none'} />}>
+            {me.can_create_workspaces && (
+              <Link to="/w/new" className={buttonLooks.normal}>
+                <FormattedMessage id="workspace.new" />
+              </Link>
+            )}
           </Empty>
         )}
       </MarginPart>
-      {leaving && (
-        <Area failed={<FormattedMessage id="fault.dialog" />} loading={null}>
-          <Leave {...leaving} onClose={() => setLeaving({ ...leaving, open: false })} />
-        </Area>
-      )}
+      {leaving && dialog.show({ ...leaving, onClose: () => setLeaving({ ...leaving, open: false }) })}
     </>
   )
 }

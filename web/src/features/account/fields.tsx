@@ -29,15 +29,28 @@ export function SignInForm({ email = '', onSignedIn }: { email?: string; onSigne
   )
 }
 
+type NewPasswordProps<T extends FieldValues> = {
+  form: UseFormReturn<T>
+  name: Path<T>
+  label: string
+  /** Looks at the length before anything is sent. Only for a server that is new, because an administrator can change the rule. */
+  isFirst?: boolean
+}
+
 /** The rule is that of a server as it is installed. If an administrator has lowered it, this still asks for enough. */
-export function NewPassword<T extends FieldValues>({ form, name, label }: { form: UseFormReturn<T>; name: Path<T>; label: string }) {
+export function NewPassword<T extends FieldValues>({ form, name, label, isFirst }: NewPasswordProps<T>) {
   const { formatMessage } = useIntl()
+  const missing = formatMessage({ id: 'field.password.missing' })
+  const problem = (password: string) => {
+    if (!password.trim()) return missing
+    return [...password].length < 15 ? formatMessage({ id: 'field.password.short' }) : undefined
+  }
   return (
     <PasswordField
       label={label}
       help={formatMessage({ id: 'field.password.rule' })}
       autoComplete="new-password"
-      {...fieldOf(form, name, formatMessage({ id: 'field.password.missing' }))}
+      {...fieldOf(form, name, isFirst ? problem : missing)}
     />
   )
 }

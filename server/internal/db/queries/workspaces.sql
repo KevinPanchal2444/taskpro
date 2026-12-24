@@ -7,6 +7,9 @@ select set_config('app.user_id', (sqlc.arg(user_id)::uuid)::text, true), set_con
 -- name: LockWorkspace :exec
 select pg_advisory_xact_lock(hashtextextended(app.workspace_id()::text, 0));
 
+-- name: MayCreateWorkspace :one
+select app.may_create_workspace()::boolean;
+
 -- name: CreateWorkspace :one
 select app.create_workspace(@name, @slug, array['Task', 'Bug'])::uuid;
 

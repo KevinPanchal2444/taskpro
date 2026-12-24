@@ -10,7 +10,7 @@ import { RequestFault } from '../api/request'
 import { NewPassword } from '../features/account'
 import { Button } from '../ui/Button'
 import { PasswordField, TextField } from '../ui/fields'
-import { Entrance, entranceTextClass } from './Entrance'
+import { Entrance, entranceTextClass, Result } from './Entrance'
 import { NoLink } from './NoLink'
 
 export function Invitation() {
@@ -66,29 +66,34 @@ function Shown({ token }: { token: string }) {
         </a>
       </>
     )
-  if (mailed)
-    return (
-      <p role="status" className={entranceTextClass}>
-        <FormattedMessage id="invitation.mailed" values={{ address: <strong>{i.email}</strong> }} />
-      </p>
-    )
   const isOther = i.signed_in_as !== null && i.signed_in_as !== i.email
   return (
     <>
-      <p className={entranceTextClass}>
-        <FormattedMessage
-          id="invitation.text"
-          values={{ person: i.invited_by, workspace: <strong>{i.workspace}</strong>, role: i.role }}
-        />
-      </p>
-      {i.signed_in_as !== null && !otherChosen ? (
-        <SignedIn invitation={i} address={i.signed_in_as} isOther={isOther} onAccept={accept} onOther={() => setOtherChosen(true)} />
-      ) : i.account_exists ? (
-        <WithPassword address={i.email} onAccept={accept} />
-      ) : i.confirm ? (
-        <ByMail address={i.email} onAccept={accept} />
-      ) : (
-        <NewAccount address={i.email} onAccept={accept} />
+      <Result>
+        {mailed && (
+          <p className={entranceTextClass}>
+            <FormattedMessage id="invitation.mailed" values={{ address: <strong>{i.email}</strong> }} />
+          </p>
+        )}
+      </Result>
+      {!mailed && (
+        <>
+          <p className={entranceTextClass}>
+            <FormattedMessage
+              id="invitation.text"
+              values={{ person: i.invited_by, workspace: <strong>{i.workspace}</strong>, role: i.role }}
+            />
+          </p>
+          {i.signed_in_as !== null && !otherChosen ? (
+            <SignedIn invitation={i} address={i.signed_in_as} isOther={isOther} onAccept={accept} onOther={() => setOtherChosen(true)} />
+          ) : i.account_exists ? (
+            <WithPassword address={i.email} onAccept={accept} />
+          ) : i.confirm ? (
+            <ByMail address={i.email} onAccept={accept} />
+          ) : (
+            <NewAccount address={i.email} onAccept={accept} />
+          )}
+        </>
       )}
     </>
   )

@@ -17,6 +17,9 @@ export class RequestFault extends Error {
   }
 }
 
+/** It does not exist, or the person may not see it any more. */
+export const isGone = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_found'
+
 /** `person`: the id of the one whose page asks. If somebody else is signed in by now, the server says "not signed in". */
 type Options = { body?: unknown; idempotencyKey?: string; person?: string; signal?: AbortSignal }
 

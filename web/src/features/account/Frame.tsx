@@ -15,7 +15,7 @@ const spineButtonClass =
   'flex min-h-[2.5rem] w-full items-center gap-3 rounded-control px-2 [transition:background_var(--time-quick)] hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:hidden'
 
 function WorkspaceLinks() {
-  const { workspaces } = useSuspenseQuery(queries.me).data
+  const { workspaces, can_create_workspaces } = useSuspenseQuery(queries.me).data
   return (
     <>
       {workspaces.map(w => (
@@ -24,10 +24,12 @@ function WorkspaceLinks() {
           <span className="min-w-0">{w.name}</span>
         </Link>
       ))}
-      <Link to="/w/new" className={itemLooks}>
-        <Icon name="plus" className={symbolClass} />
-        <FormattedMessage id="workspace.new" />
-      </Link>
+      {can_create_workspaces && (
+        <Link to="/w/new" className={itemLooks}>
+          <Icon name="plus" className={symbolClass} />
+          <FormattedMessage id="workspace.new" />
+        </Link>
+      )}
     </>
   )
 }

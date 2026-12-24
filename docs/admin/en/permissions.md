@@ -24,7 +24,7 @@
 | `audit.read` | Read and export the audit log | yes | yes | no | no |
 | `workspace.manage` | Name, address part, switches | yes | yes | no | no |
 | `owners.manage` | Make or remove owners | yes | no | no | no |
-| `workspace.delete` | Delete the workspace. An instance administrator can restore it for 30 days | yes | no | no | no |
+| `workspace.delete` | Delete the workspace. This cannot be taken back in the app | yes | no | no | no |
 
 "Switch" means that the workspace decides whether members may do this. It is on at the beginning.
 

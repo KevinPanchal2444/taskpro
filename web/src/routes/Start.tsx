@@ -8,7 +8,7 @@ import { Entrance, entranceTextClass } from './Entrance'
 
 /** The choice for whoever belongs to several workspaces, or to none. With one, the start leads straight to it. */
 export function Start() {
-  const { workspaces } = useSuspenseQuery(queries.me).data
+  const { workspaces, can_create_workspaces } = useSuspenseQuery(queries.me).data
   return (
     <Entrance title={useIntl().formatMessage({ id: 'start.title' })}>
       {workspaces.length ? (
@@ -31,16 +31,18 @@ export function Start() {
         </ul>
       ) : (
         <p className={`${entranceTextClass} mb-6`}>
-          <FormattedMessage id="workspace.none" />
+          <FormattedMessage id={can_create_workspaces ? 'workspace.none.new' : 'workspace.none'} />
         </p>
       )}
       <p className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/account/profile">
           <FormattedMessage id="account.title" />
         </Link>
-        <Link to="/w/new" className={buttonLooks.normal}>
-          <FormattedMessage id="workspace.new" />
-        </Link>
+        {can_create_workspaces && (
+          <Link to="/w/new" className={buttonLooks.normal}>
+            <FormattedMessage id="workspace.new" />
+          </Link>
+        )}
       </p>
     </Entrance>
   )

@@ -15,10 +15,15 @@ export function Delete({ workspace: { id, name }, open, onClose }: { workspace: 
   const client = useQueryClient()
   const navigate = useNavigate()
   const form = useFields({ name: '' })
+  // Unlike in other dialogs nothing typed is kept, or the next time one press would delete the workspace.
+  const close = () => {
+    form.reset()
+    onClose()
+  }
   const remove = useChange({
     mutationFn: (body: { name: string }) => ask('DELETE /workspaces/{workspace_id}', { path: { workspace_id: id }, body }),
     onSuccess: async () => {
-      onClose()
+      close()
       await client.invalidateQueries({ queryKey: queries.me.queryKey, exact: true })
       await navigate({ to: '/' })
       client.removeQueries({ queryKey: queries.workspace(id).queryKey })
@@ -26,13 +31,13 @@ export function Delete({ workspace: { id, name }, open, onClose }: { workspace: 
     },
   })
   return (
-    <Dialog title={<FormattedMessage id="workspace.delete.title" values={{ name }} />} open={open} onClose={onClose}>
+    <Dialog title={<FormattedMessage id="workspace.delete.title" values={{ name }} />} open={open} onClose={close}>
       <Form
         form={form}
         onSend={remove.mutateAsync}
         kind="delete"
         action={<FormattedMessage id="workspace.delete" />}
-        onCancel={onClose}
+        onCancel={close}
         cancel={<FormattedMessage id="workspace.keep" />}
       >
         <p className="mt-3">

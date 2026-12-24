@@ -9,6 +9,7 @@ import { createClient } from './api/client'
 import { english } from './i18n'
 import { router } from './routes'
 import { loadAgain } from './routes/Root'
+import { useKeptFocus } from './ui/useKeptFocus'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -25,6 +26,7 @@ const SignOut = lazy(() => loadAgain().then(m => ({ default: m.SignOut })))
 
 function App() {
   const isLeaving = !!leaving.use()
+  useKeptFocus()
   useEffect(() => {
     if (isLeaving) client.clear()
   }, [isLeaving])

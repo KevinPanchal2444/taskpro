@@ -3,7 +3,7 @@ import { FormattedMessage } from 'react-intl'
 import { Icon } from './Icon'
 
 export const wrongClass = 'flex items-center gap-[0.375rem] px-2 pb-3 text-danger'
-export const fieldClass = 'mt-4 grid gap-[0.375rem] font-[500]'
+export const fieldClass = 'mt-4 grid grid-cols-[minmax(0,1fr)] gap-[0.375rem] font-[500]'
 // Where a system has its own colours it draws no shadows, so there the edge is a border.
 export const controlClass =
   'min-h-control-form rounded-control border-0 bg-sheet px-3 font-[400] inset-ring inset-ring-line-strong aria-invalid:inset-ring-danger forced-colors:border'

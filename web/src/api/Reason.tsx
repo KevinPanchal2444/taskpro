@@ -26,5 +26,6 @@ export function Reason({ fault, changing }: { fault: unknown; changing?: boolean
   if (fault.code === 'validation_failed' && fault.fields.length) return fault.fields.map(f => f.message).join(' ')
   const code = known.find(k => k === fault.code) ?? 'refused'
   const id = changing && code === 'no_answer' ? 'fault.unsure' : (`fault.${code}` as const)
-  return <FormattedMessage id={id} values={{ id: fault.requestId || 'none', seconds: fault.retryAfter }} />
+  const seconds = fault.retryAfter
+  return <FormattedMessage id={id} values={{ id: fault.requestId || 'none', seconds, minutes: seconds > 60 ? Math.ceil(seconds / 60) : 0 }} />
 }

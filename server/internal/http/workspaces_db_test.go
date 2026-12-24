@@ -160,12 +160,15 @@ func TestSettingsOfAWorkspace(t *testing.T) {
 		`owner workspace.updated workspace audit 192.0.2.7 web {"changes": {"name": ["One", "Uno"], "members_create_projects": [true, false]}}`,
 		`owner workspace.updated workspace audit 192.0.2.7 web {"changes": {"slug": ["one", "`+strings.Repeat("a", 40)+`"]}}`)
 
-	// Only an instance administrator makes workspaces, until the setting says everyone.
+	// Only an instance administrator makes workspaces, until the setting says everyone. The profile says who may.
+	owner.want("GET", "/api/v1/me", "", 200, `"can_create_workspaces":false`)
+	as("other").want("GET", "/api/v1/me", "", 200, `"can_create_workspaces":true`)
 	owner.want("POST", "/api/v1/workspaces", `{"name":"Four","slug":"four"}`, 403, `"forbidden"`)
 	as("other").want("POST", "/api/v1/workspaces", `{"name":"Four","slug":"four"}`, 200, `"role":"owner"`)
 	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set who_creates_workspaces = 'everyone'"); err != nil {
 		t.Fatal(err)
 	}
+	owner.want("GET", "/api/v1/me", "", 200, `"can_create_workspaces":true`)
 	owner.want("POST", "/api/v1/workspaces", `{"name":"Five","slug":"four"}`, 409, `"already_exists"`)
 	owner.want("POST", "/api/v1/workspaces", `{"name":"Five","slug":"five"}`, 200, `"seq":1}`)
 

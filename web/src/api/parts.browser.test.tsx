@@ -113,6 +113,8 @@ test('a normal situation is told in its own words, and an unknown one as what it
   }
   await said(new RequestFault('last_owner', 409, 'r1'), 'The workspace would have no owner.')
   await said(new RequestFault('internal', 500, '0198f3c1'), 'The server reported a fault. Give this number to your administrator: 0198f3c1')
+  await said(new RequestFault('too_many_requests', 429, 'r1', [], 60), 'Too many tries. Wait 60 seconds, then try again.')
+  await said(new RequestFault('too_many_requests', 429, 'r1', [], 841), 'Too many tries. Wait 15 minutes, then try again.')
   await said(new RequestFault('made_later', 400, '0198f3c1'), 'The server did not do this. Give this number to your administrator: 0198f3c1')
 })
 

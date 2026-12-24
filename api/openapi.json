@@ -752,6 +752,9 @@
       "ProfileBody": {
         "additionalProperties": false,
         "properties": {
+          "can_create_workspaces": {
+            "type": "boolean"
+          },
           "email": {
             "type": "string"
           },
@@ -785,6 +788,7 @@
           "locale",
           "timezone",
           "is_instance_admin",
+          "can_create_workspaces",
           "workspaces"
         ],
         "type": "object"

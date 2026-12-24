@@ -180,6 +180,7 @@ export type Problem = {
   type: string
 }
 export type ProfileBody = {
+  can_create_workspaces: boolean
   email: string
   id: string
   is_instance_admin: boolean

@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { lazy, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
 import { queries } from '../../api/queries'
+import { useDialog } from '../../api/useDialog'
 import type { InvitationItem, MemberItem, WorkspaceBody } from '../../api/gen/types'
 import { Button, endsClass, plainClass } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -23,9 +24,6 @@ const personClass =
 const detailClass = 'truncate text-muted @max-page-medium/page:col-2 max-medium:col-2'
 const buttonPlaceClass = `${plainClass} -col-2 max-medium:col-3 max-medium:row-[1/span_3] max-medium:size-[3rem] @max-page-medium/page:col-3 @max-page-medium/page:row-[1/span_3]`
 
-// Not with the page, because its form would take the script of the page over the limit.
-const Invite = lazy(() => import('./Invite').then(m => ({ default: m.Invite })))
-
 const roles = ['owner', 'admin', 'member', 'guest'] as const
 
 /** The row may have moved or gone. Then the focus goes there, or to the page, and not to nothing. */
@@ -38,31 +36,30 @@ const keepFocus = (id: string) =>
 
 export function People({ workspace }: { workspace: WorkspaceBody }) {
   const { formatMessage } = useIntl()
-  const [inviting, setInviting] = useState<boolean>() // undefined: nobody has opened it yet
+  const [inviting, setInviting] = useState(false)
+  const dialog = useDialog(() => import('./Invite').then(m => m.Invite))
+  const invite = () => {
+    setInviting(true)
+    void dialog.load()
+  }
   const invites = workspace.permissions.includes('invitations.manage')
   return (
     <>
       <Head title={formatMessage({ id: 'people.title' })}>
         {invites && (
-          <HeadButton icon="plus" onClick={() => setInviting(true)}>
+          <HeadButton icon="plus" working={dialog.isLoading} onClick={invite}>
             <FormattedMessage id="invite.title" />
           </HeadButton>
         )}
       </Head>
+      {invites && dialog.show({ workspaceId: workspace.id, open: inviting, onClose: () => setInviting(false) })}
       <Area failed={<FormattedMessage id="people.failed" />}>
         <Members workspace={workspace} />
       </Area>
       {invites && (
-        <>
-          <Area failed={<FormattedMessage id="invitations.failed" />}>
-            <Invitations workspaceId={workspace.id} />
-          </Area>
-          {inviting !== undefined && (
-            <Area failed={<FormattedMessage id="fault.dialog" />} loading={null}>
-              <Invite workspaceId={workspace.id} open={inviting} onClose={() => setInviting(false)} />
-            </Area>
-          )}
-        </>
+        <Area failed={<FormattedMessage id="invitations.failed" />}>
+          <Invitations workspaceId={workspace.id} />
+        </Area>
       )}
     </>
   )

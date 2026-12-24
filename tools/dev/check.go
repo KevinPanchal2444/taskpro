@@ -170,6 +170,22 @@ type chunk struct {
 	IsDynamicEntry bool // loaded only when it is needed
 }
 
+// frameOf names what always comes with a page: the frame around it, and the dialogs for signing in again. Whoever adds a
+// page before signing in, or one with another frame, says so here.
+func frameOf(page string) []string {
+	const again = "src/features/account/Again.tsx"
+	switch strings.TrimSuffix(strings.TrimPrefix(page, "src/routes/"), ".tsx") {
+	case "SignIn", "Setup", "ForgotPassword", "Reset", "MailedAddress", "Invitation":
+		return nil
+	case "Start", "NewWorkspace":
+		return []string{again}
+	}
+	if strings.HasPrefix(page, "src/features/account/") || page == "src/routes/Account.tsx" {
+		return []string{"src/routes/Account.tsx", again}
+	}
+	return []string{"src/routes/Workspace.tsx", again}
+}
+
 // pageScripts names the scripts of every page: what index.html asks for, and what each lazy page adds to that.
 // Any of them can be the first one. Pages are what the start or src/routes loads later. The editor and other things that a
 // page itself loads later are not counted.
@@ -199,12 +215,12 @@ func pageScripts(chunks map[string]chunk) map[string][]string {
 	pages := map[string][]string{start: scripts(start)}
 	for name, c := range chunks {
 		if c.IsDynamicEntry && strings.HasPrefix(name, "src/routes/") {
-			pages[name] = scripts(start, name)
+			pages[name] = scripts(append([]string{start, name}, frameOf(name)...)...)
 		}
 	}
 	for _, name := range needed(start) {
 		for _, page := range chunks[name].DynamicImports {
-			pages[page] = scripts(start, page)
+			pages[page] = scripts(append([]string{start, page}, frameOf(page)...)...)
 		}
 	}
 	return pages
@@ -223,6 +239,10 @@ func checkWebBuild(root string) error {
 	}
 	var faults []error
 	for page, scripts := range pageScripts(chunks) {
+		if slices.Contains(scripts, "") {
+			faults = append(faults, fmt.Errorf("a part of the frame of %s has another name now: correct frameOf in tools/dev/check.go", page))
+			continue
+		}
 		size, err := packedSize(filepath.Join(root, "web/dist"), scripts)
 		if err == nil && size > mostScript {
 			err = fmt.Errorf("%s needs %d KB of compressed script, %d are allowed", page, size/1000, mostScript/1000)
@@ -239,7 +259,11 @@ func packedSize(folder string, files []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		w := gzip.NewWriter(&packed)
+		// The strongest level, because the ordinary one of Go packs these files 3% worse than that of zlib, which servers use.
+		w, err := gzip.NewWriterLevel(&packed, gzip.BestCompression)
+		if err != nil {
+			return 0, err
+		}
 		if _, err := w.Write(script); err != nil {
 			return 0, err
 		}

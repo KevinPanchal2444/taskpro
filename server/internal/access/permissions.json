@@ -19,7 +19,7 @@
     {"name": "audit.read", "scope": "workspace", "allows": "Read and export the audit log"},
     {"name": "workspace.manage", "scope": "workspace", "allows": "Name, address part, switches"},
     {"name": "owners.manage", "scope": "workspace", "allows": "Make or remove owners"},
-    {"name": "workspace.delete", "scope": "workspace", "allows": "Delete the workspace. An instance administrator can restore it for 30 days"},
+    {"name": "workspace.delete", "scope": "workspace", "allows": "Delete the workspace. This cannot be taken back in the app"},
     {"name": "project.read", "scope": "project", "allows": "Read everything in the project"},
     {"name": "comments.write", "scope": "project", "allows": "Comment, change and delete own comments"},
     {"name": "files.write", "scope": "project", "allows": "Upload, delete own uploads"},

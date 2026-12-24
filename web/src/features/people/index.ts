@@ -1,3 +1,3 @@
 // What other features may use.
-export { readAddresses } from './addresses'
+export { isAddress, readAddresses } from './addresses'
 export { People } from './People'

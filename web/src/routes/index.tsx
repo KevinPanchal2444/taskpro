@@ -107,7 +107,9 @@ const entrances = [
   createRoute({
     getParentRoute: () => entrance,
     path: '/w/new',
-    beforeLoad: async moment => void (await signedIn(moment)),
+    beforeLoad: async moment => {
+      if (!(await signedIn(moment)).can_create_workspaces) throw notFound()
+    },
     component: later(() => import('./NewWorkspace'), 'NewWorkspace'),
   }),
 ] as const

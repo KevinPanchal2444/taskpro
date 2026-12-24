@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { parse } from '@formatjs/icu-messageformat-parser'
 import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
@@ -20,8 +21,26 @@ const designLicences: Plugin = {
   },
 }
 
+/**
+ * The parser of the texts is as large as a page, so the built app gets the texts parsed and goes without it. A text with a
+ * mistake stops the build. The library has an empty parser for this.
+ */
+const parsedTexts: Plugin = {
+  name: 'parsed-texts',
+  apply: 'build',
+  enforce: 'pre',
+  config: () => ({ resolve: { alias: { '@formatjs/icu-messageformat-parser': '@formatjs/icu-messageformat-parser/no-parser.js' } } }),
+  transform: {
+    filter: { id: /\/i18n\/en\.json$/ },
+    handler(json) {
+      const texts = Object.entries(JSON.parse(json) as Record<string, string>).map(([id, text]) => [id, parse(text)])
+      return { code: `export default ${JSON.stringify(Object.fromEntries(texts))}`, moduleType: 'js' }
+    },
+  },
+}
+
 export default defineConfig({
-  plugins: [react(), tailwind(), designLicences],
+  plugins: [react(), tailwind(), designLicences, parsedTexts],
   // Colours, typeface and symbols lie in design/, because the apps use them too.
   server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
   build: {

@@ -14,8 +14,8 @@ const headButtonClass =
   'ms-auto floating:fixed floating:end-4 floating:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] floating:z-4 floating:min-h-[3.25rem] floating:rounded-[1rem] floating:ps-[1.125rem] floating:pe-[1.25rem] floating:text-[1rem] floating:shadow-float'
 
 /** The main button of a page: at the top right, on narrow screens at the bottom right. */
-export const HeadButton = ({ icon, children, ...rest }: ComponentProps<'button'> & { icon?: string }) => (
-  <button className={`${buttonLooks.main} ${headButtonClass}`} {...rest}>
+export const HeadButton = ({ icon, working, children, ...rest }: ComponentProps<'button'> & { icon?: string; working?: boolean }) => (
+  <button className={`${buttonLooks.main} ${headButtonClass}`} aria-busy={working || undefined} {...rest}>
     {icon && <Icon name={icon} className="text-[1rem] floating:text-[1.25rem]" />}
     {children}
   </button>
@@ -50,7 +50,7 @@ export function PageHead({ title, person, links, children }: { title: string; pe
   const name = formatMessage({ id: 'navigation.account' })
   return (
     <div className={headClass}>
-      <h1 className="max-medium:in-data-on-ground:flex-1">{title}</h1>
+      <h1 className="min-w-0 wrap-anywhere max-medium:in-data-on-ground:flex-1">{title}</h1>
       <Panel
         name={name}
         align="end"

@@ -20,4 +20,7 @@ export function Entrance({ title, children }: { title: string; children: ReactNo
   )
 }
 
+/** What came of a form. Always there, because a screen reader reads out only what changes in an area that it knows. */
+export const Result = ({ children }: { children: ReactNode }) => <div role="status">{children}</div>
+
 export const entranceTextClass = 'mt-3'

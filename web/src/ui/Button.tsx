@@ -3,7 +3,7 @@ import { Icon } from './Icon'
 import { Tooltip } from './Tooltip'
 
 const buttonClass =
-  "relative inline-flex min-h-control-list items-center justify-center gap-[0.4375rem] rounded-control px-3 whitespace-nowrap no-underline [transition:background_var(--time-quick),box-shadow_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] active:scale-97 disabled:scale-none disabled:cursor-default disabled:bg-transparent disabled:text-muted aria-busy:after:size-[0.875rem] aria-busy:after:animate-working aria-busy:after:rounded-full aria-busy:after:border-2 aria-busy:after:border-line-strong aria-busy:after:border-bs-transparent aria-busy:after:content-[''] max-medium:in-[[role=dialog]]:min-h-[2.75rem] forced-colors:border"
+  "relative inline-flex min-h-control-list items-center justify-center gap-[0.4375rem] max-w-full rounded-control px-3 py-1 text-center wrap-anywhere no-underline [transition:background_var(--time-quick),box-shadow_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] active:scale-97 disabled:scale-none disabled:cursor-default disabled:bg-transparent disabled:text-muted aria-busy:after:size-[0.875rem] aria-busy:after:animate-working aria-busy:after:rounded-full aria-busy:after:border-2 aria-busy:after:border-line-strong aria-busy:after:border-bs-transparent aria-busy:after:content-[''] max-medium:in-[[role=dialog]]:min-h-[2.75rem] forced-colors:border"
 
 /** Also for a link that looks like a button. `set` is a filter that is chosen. */
 export const buttonLooks = {

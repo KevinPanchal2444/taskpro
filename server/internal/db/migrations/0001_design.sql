@@ -878,17 +878,23 @@ create function app.private_projects() returns table (id uuid, key text, name te
       and p.visibility = 'private' and p.deleted_at is null
   $$;
 
+create function app.may_create_workspace() returns boolean
+  language sql stable security definer set search_path = ''
+  as $$
+    select exists (
+      select 1 from auth.users u, auth.instance_settings s
+      where u.id = (select app.user_id()) and u.deactivated_at is null
+        and (u.is_instance_admin or s.who_creates_workspaces = 'everyone')
+    )
+  $$;
+
 -- The server passes the names of types and statuses in the language of the person.
 create function app.create_workspace(new_name text, new_slug text, type_names text[]) returns uuid
   language plpgsql security definer set search_path = ''
   as $$
   declare new_id uuid;
   begin
-    if not exists (
-      select 1 from auth.users u, auth.instance_settings s
-      where u.id = (select app.user_id()) and u.deactivated_at is null
-        and (u.is_instance_admin or s.who_creates_workspaces = 'everyone')
-    ) then
+    if not app.may_create_workspace() then
       raise exception 'not allowed to create a workspace' using errcode = '42501';
     end if;
     insert into public.workspaces (name, slug) values (new_name, new_slug) returning id into new_id;

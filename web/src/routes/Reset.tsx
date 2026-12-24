@@ -5,7 +5,7 @@ import { Form, useFields } from '../api/Form'
 import { useLink } from '../api/link'
 import { NewPassword } from '../features/account'
 import { buttonLooks } from '../ui/Button'
-import { Entrance, entranceTextClass } from './Entrance'
+import { Entrance, entranceTextClass, Result } from './Entrance'
 import { NoLink } from './NoLink'
 
 export function Reset() {
@@ -22,27 +22,32 @@ function SetPassword({ token }: { token: string }) {
     await ask('POST /auth/password/reset', { body: { token, password } })
     setDone(true)
   }
-  if (done)
-    return (
-      <div role="status">
-        <p className={`${entranceTextClass} mb-6`}>
-          <FormattedMessage id="reset.done" />
-        </p>
-        <a href="/sign-in" className={buttonLooks.main}>
-          <FormattedMessage id="sign_in.action" />
-        </a>
-      </div>
-    )
   return (
     <>
-      <Form form={form} onSend={send} action={<FormattedMessage id="reset.action" />}>
-        <NewPassword form={form} name="password" label={formatMessage({ id: 'field.password.new' })} />
-      </Form>
-      <p className="mt-6">
-        <a href="/forgot-password">
-          <FormattedMessage id="reset.again" />
-        </a>
-      </p>
+      <Result>
+        {done && (
+          <>
+            <p className={`${entranceTextClass} mb-6`}>
+              <FormattedMessage id="reset.done" />
+            </p>
+            <a href="/sign-in" className={buttonLooks.main}>
+              <FormattedMessage id="sign_in.action" />
+            </a>
+          </>
+        )}
+      </Result>
+      {!done && (
+        <>
+          <Form form={form} onSend={send} action={<FormattedMessage id="reset.action" />}>
+            <NewPassword form={form} name="password" label={formatMessage({ id: 'field.password.new' })} />
+          </Form>
+          <p className="mt-6">
+            <a href="/forgot-password">
+              <FormattedMessage id="reset.again" />
+            </a>
+          </p>
+        </>
+      )}
     </>
   )
 }

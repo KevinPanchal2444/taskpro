@@ -7,16 +7,18 @@ import { swatch, type Swatch } from './StatusBox'
 export function Face({ name, label }: { name: string; label?: string }) {
   const letters = name
     .split(' ')
-    .map(word => word[0])
-    .join('')
+    .map(word => [...word][0])
+    .filter(Boolean)
     .slice(0, 2)
+    .join('')
     .toUpperCase()
   return (
     <span
       className="inline-grid size-[1.5rem] shrink-0 place-items-center rounded-full bg-selected text-[0.6875rem] leading-[1] font-[620] tracking-[0] text-ink"
       title={label}
     >
-      <span aria-hidden="true">{letters}</span>
+      {/* A picture and no text, because the name of a button around it does not contain them. */}
+      <span aria-hidden="true" data-letters={letters} className="before:content-[attr(data-letters)]" />
       {label && <span className="sr-only">{label}</span>}
     </span>
   )

@@ -12,6 +12,7 @@ function app.is_member(person uuid): taskpro_app, taskpro_worker, as the owner
 function app.join_project(target uuid): taskpro_app, taskpro_worker, as the owner
 function app.known_people(): taskpro_app, taskpro_worker, as the owner
 function app.leave_workspace(): taskpro_app, taskpro_worker, as the owner
+function app.may_create_workspace(): taskpro_app, taskpro_worker, as the owner
 function app.may_give(role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
 function app.may_give_in(project uuid, role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
 function app.member_after_change(): taskpro_app, taskpro_worker, as the owner

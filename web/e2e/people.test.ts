@@ -215,6 +215,7 @@ test('signing out leaves nothing behind, also without the server', { timeout: 60
 
   // The page says that the server does not know of it, because the session is still alive.
   await ann.sees('The server did not confirm that you are signed out')
+  await expect.poll(() => ann.page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent}`)).toBe('H1 Sign out') // the button that had it is gone
   const left = (page = ann.page) =>
     page.evaluate(() => [location.href, document.title, document.documentElement.outerHTML, JSON.stringify([{ ...localStorage }, { ...sessionStorage }])].join())
   expect(await left()).not.toMatch(/Ann|lee@|blue-door|Blue Door/i)
