@@ -137,6 +137,30 @@ func TestWrong(t *testing.T) {
 	}
 }
 
+// migrate and backup get the file of the server and one with the owner's address.
+func TestSettingsOfTheOwner(t *testing.T) {
+	const owner = "TASKPRO_DB_OWNER=postgres://taskpro_owner:p%40ss@db:5432/taskpro"
+	// The certificate lies only in the server's container.
+	s, _, err := LoadForOwner(needed(owner, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT=/nowhere", "TASKPRO_TLS_KEY=/nowhere", "TASKPRO_LOG_LEVEL=warn"))
+	if err != nil || s.DBOwner.Reveal() != strings.TrimPrefix(owner, "TASKPRO_DB_OWNER=") || len(s.SecretKey.Reveal()) != 32 || s.LogLevel != 4 {
+		t.Errorf("%+v %v", s, err)
+	}
+	for _, test := range []struct{ line, want string }{
+		{"", "TASKPRO_DB_OWNER: missing"},
+		{owner + "\nTASKPRO_SECRET_KEY=MARKED", "TASKPRO_SECRET_KEY: wrong value"},
+		{owner + "\nTASKPRO_COLOUR=MARKED", "TASKPRO_COLOUR: unknown"},
+		{"TASKPRO_DB_OWNER=postgres://db:5432/taskpro?application_name=MARKED", "TASKPRO_DB_OWNER: wrong value"},
+		{"TASKPRO_DB_OWNER=postgres://taskpro_owner@db:5432/MARKED", "TASKPRO_DB_OWNER: wrong value"},
+		{"TASKPRO_DB_OWNER=postgres://:MARKED@db:5432/taskpro", "TASKPRO_DB_OWNER: wrong value"},
+		{"TASKPRO_DB_OWNER=postgres://taskpro_owner:MARKED@db:5432", "TASKPRO_DB_OWNER: wrong value"},
+		{"TASKPRO_DB_OWNER=postgres://taskpro_owner:MARKED/x@db:5432/taskpro", "TASKPRO_DB_OWNER: wrong value"},
+	} {
+		if _, _, err := LoadForOwner(needed(strings.Split(test.line, "\n")...)); err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "MARKED") {
+			t.Errorf("%s: %v", test.line, err)
+		}
+	}
+}
+
 func TestAllProblemsAtOnce(t *testing.T) {
 	_, _, err := Load([]string{"TASKPRO_SECRET_KEY=short", "TASKPRO_ROLE=x", "TASKPRO_SMTP_URL=x", "TASKPRO_COLOUR=x", "taskpro_other=x"})
 	if err == nil {

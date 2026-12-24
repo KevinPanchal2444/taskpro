@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -22,28 +21,22 @@ func main() {
 }
 
 func run(args []string) error {
+	// Windows sends SIGTERM too, when the window is closed or the computer shuts down.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, stop) // a second signal ends the program at once
 	if len(args) == 1 {
 		switch args[0] {
 		case "serve":
-			return serve()
+			return app.Serve(ctx, os.Environ(), os.Stdout, ":8080", app.Open)
+		case "migrate":
+			return app.Migrate(ctx, os.Environ(), os.Stdout)
 		case "health":
-			return app.Health(context.Background(), "127.0.0.1:8080")
+			return app.Health(ctx, "127.0.0.1:8080")
 		case "version":
 			info, _ := debug.ReadBuildInfo()
 			fmt.Println(info.Main.Version)
 			return nil
 		}
 	}
-	return errors.New("usage: taskpro serve | health | version")
-}
-
-func serve() error {
-	// Windows sends SIGTERM too, when the window is closed or the computer shuts down.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	context.AfterFunc(ctx, stop) // a second signal ends the program at once
-	return app.Serve(ctx, os.Environ(), os.Stdout, ":8080", open)
-}
-
-func open(context.Context, app.Settings, *slog.Logger) (app.Parts, error) {
-	return app.Parts{Close: func() {}}, nil
+	return errors.New("usage: taskpro serve | migrate | health | version")
 }

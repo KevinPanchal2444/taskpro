@@ -1,0 +1,164 @@
+package app
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	nethttp "net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+)
+
+func TestMain(m *testing.M) { dbtest.Main(m) }
+
+// emptyDatabase gives the settings for a database without tables: those of the server, and the one for its owner.
+func emptyDatabase(t *testing.T, name string) (server []string, owner, admin string) {
+	t.Helper()
+	admin = dbtest.New(t, name+"_other", db.Migrations())
+	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "create database "+name+" owner taskpro_owner"); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	admin = u.String()
+	u.User = url.UserPassword("taskpro_owner", "test")
+	owner = "TASKPRO_DB_OWNER=" + u.String()
+	u.User = nil
+	server = needed("TASKPRO_TLS=off")
+	for i := range server {
+		if strings.HasPrefix(server[i], "TASKPRO_DB=") {
+			server[i] = "TASKPRO_DB=" + u.String()
+		}
+	}
+	return server, owner, admin
+}
+
+// serve runs the server as the program does, until the test ends. The function waits for its line "started".
+func serve(t *testing.T, env []string) (started func() string) {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
+	log, out := io.Pipe()
+	address, ended := make(chan string, 1), make(chan error, 1)
+	go func() { ended <- Serve(ctx, env, out, "127.0.0.1:0", Open); out.Close() }()
+	go func() {
+		defer close(address)
+		for lines := bufio.NewScanner(log); lines.Scan(); {
+			var line struct{ Msg, Listen string }
+			if json.Unmarshal(lines.Bytes(), &line) == nil && line.Msg == "started" {
+				address <- line.Listen
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		stop()
+		if err := <-ended; err != nil {
+			t.Error(err)
+		}
+	})
+	return func() string { return <-address }
+}
+
+func ready(t *testing.T, address string) int {
+	t.Helper()
+	answer, err := nethttp.Get("http://" + address + "/readyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer.Body.Close()
+	return answer.StatusCode
+}
+
+func TestMigrateThenServe(t *testing.T) {
+	env, owner, admin := emptyDatabase(t, "app_first_start")
+	if err := Serve(t.Context(), env, io.Discard, "127.0.0.1:0", Open); err == nil || !strings.Contains(err.Error(), "run `taskpro migrate`") {
+		t.Fatalf("without migrate: %v", err)
+	}
+	for range 2 { // it runs at every start
+		if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	address := serve(t, env)()
+	if status := ready(t, address); status != 200 {
+		t.Errorf("/readyz says %d", status)
+	}
+	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "insert into goose_db_version (version_id, is_applied) values (9999, true)"); err != nil {
+		t.Fatal(err)
+	}
+	if status := ready(t, address); status != 503 {
+		t.Errorf("/readyz says %d for a version of the database that the server does not know", status)
+	}
+}
+
+// After a restart of the machine Docker starts the containers in any order.
+func TestWaitsForTheDatabase(t *testing.T) {
+	env, owner, admin := emptyDatabase(t, "app_late")
+	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	door := free.Addr().String()
+	free.Close()
+	for i := range env {
+		env[i] = strings.Replace(env[i], u.Host, door, 1)
+	}
+	started := serve(t, env)
+	time.Sleep(1500 * time.Millisecond) // nobody listens yet
+	listener, err := net.Listen("tcp", door)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			from, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			to, err := net.Dial("tcp", u.Host)
+			if err != nil {
+				from.Close()
+				return
+			}
+			go func() { _, _ = io.Copy(to, from); to.Close() }()
+			go func() { _, _ = io.Copy(from, to); from.Close() }()
+		}
+	}()
+	if status := ready(t, started()); status != 200 {
+		t.Errorf("/readyz says %d", status)
+	}
+}
+
+func TestDoesNotWaitForever(t *testing.T) {
+	defer func(before time.Duration) { databaseWait = before }(databaseWait)
+	databaseWait = 1200 * time.Millisecond
+	start := time.Now()
+	err := Serve(t.Context(), needed("TASKPRO_TLS=off", "TASKPRO_DB=postgres://127.0.0.1:1/taskpro"), io.Discard, "127.0.0.1:0", Open)
+	if took := time.Since(start); err == nil || !strings.Contains(err.Error(), "127.0.0.1:1") || took < databaseWait || took > 10*time.Second {
+		t.Errorf("%v after %v", err, took)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	databaseWait = time.Minute
+	start = time.Now()
+	if err := Serve(ctx, needed("TASKPRO_TLS=off", "TASKPRO_DB=postgres://127.0.0.1:1/taskpro"), io.Discard, "127.0.0.1:0", Open); err == nil || time.Since(start) > 5*time.Second {
+		t.Errorf("a stop while waiting: %v after %v", err, time.Since(start))
+	}
+}

@@ -1,0 +1,60 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+)
+
+// After a restart of the machine Docker starts the containers in any order. Tests shorten it.
+var databaseWait = 2 * time.Minute
+
+// Open puts together what the server needs besides HTTP.
+func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, error) {
+	database, err := openDatabase(ctx, settings, log)
+	if err != nil {
+		return Parts{}, err
+	}
+	return Parts{Checks: []http.Check{{Name: "database", Run: database.CheckVersion}}, Close: database.Close}, nil
+}
+
+func openDatabase(ctx context.Context, settings Settings, log *slog.Logger) (*db.DB, error) {
+	end := time.Now().Add(databaseWait)
+	for told := false; ; told = true {
+		database, err := db.Open(ctx, settings.DB, []byte(settings.SecretKey.Reveal()))
+		if !errors.Is(err, db.ErrNotThere) || time.Now().After(end) {
+			return database, err
+		}
+		if !told {
+			log.Warn("waiting for the database", "error", err.Error())
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// Migrate brings the database up to date and gives the server's roles their passwords. It runs before each start of
+// the server, as the owner of the tables.
+func Migrate(ctx context.Context, env []string, out io.Writer) error {
+	settings, warnings, err := LoadForOwner(env)
+	if err != nil {
+		return err
+	}
+	log := newLog(out, settings, warnings)
+	if err := db.Migrate(ctx, settings.DBOwner.Reveal(), db.Migrations()); err != nil {
+		return err
+	}
+	if err := db.SetPasswords(ctx, settings.DBOwner.Reveal(), []byte(settings.SecretKey.Reveal())); err != nil {
+		return err
+	}
+	log.Info("the database is up to date")
+	return nil
+}

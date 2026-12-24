@@ -339,4 +339,17 @@ func TestTwoMigrateAtOnce(t *testing.T) {
 	if err := group.Wait(); err != nil {
 		t.Error(err)
 	}
+	for range 8 {
+		group.Go(func() error {
+			for range 5 {
+				if err := db.SetPasswords(t.Context(), owner, secretKey); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		t.Error("passwords:", err)
+	}
 }

@@ -21,6 +21,9 @@ import (
 // ErrBusy means that a connection, a lock or a statement took too long. Trying again later can help.
 var ErrBusy = errors.New("the database is busy")
 
+// ErrNotThere means that nobody answers at the address, or that PostgreSQL is still starting.
+var ErrNotThere = errors.New("the database does not answer")
+
 // The reason is left out, because it can contain a part of the password.
 var errAddress = errors.New("the address of the database cannot be read; expected something like postgres://db:5432/taskpro")
 

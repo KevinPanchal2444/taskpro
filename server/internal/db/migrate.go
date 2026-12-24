@@ -104,10 +104,13 @@ func (d *DB) CheckVersion(ctx context.Context) error {
 		return err
 	})
 	var fault *pgconn.PgError
-	const passwordRefused, noSuchTable = "28P01", "42P01"
+	var noConnection *pgconn.ConnectError
+	const passwordRefused, noSuchTable, starting = "28P01", "42P01", "57P03"
 	switch {
 	case errors.As(err, &fault) && (fault.Code == passwordRefused || fault.Code == noSuchTable):
 		return fmt.Errorf("the database is not prepared for this secret key: run `taskpro migrate` with the same TASKPRO_SECRET_KEY (%w)", err)
+	case errors.As(err, &fault) && fault.Code == starting, fault == nil && errors.As(err, &noConnection), errors.Is(err, ErrBusy):
+		return fmt.Errorf("%w: %w", ErrNotThere, err)
 	case err != nil:
 		return err
 	case version < known:

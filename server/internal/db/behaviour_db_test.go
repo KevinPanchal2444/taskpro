@@ -92,6 +92,8 @@ func TestBehaviour(t *testing.T) {
 			as("other", two) + "select app.replace_webhook_secret('" + id("hone") + "', 'new'); reset role; select encode(secret_sealed, 'escape') from webhooks where id = '" + id("hone") + "'", "old"},
 		{"requests read nothing that is sealed", `select coalesce(string_agg(table_name || '.' || column_name, ', '), 'nothing') from information_schema.columns
 			where table_schema in ('public', 'auth') and column_name ~ '_sealed$|password' and has_column_privilege('taskpro_app', format('%I.%I', table_schema, table_name), column_name, 'select')`, "nothing"},
+		{"the server only reads the version of the database", `select string_agg(r || ' ' || p, ', ' order by r, p) from unnest(array['taskpro_app', 'taskpro_auth', 'taskpro_worker']) r,
+			unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'trigger', 'references', 'maintain']) p where has_table_privilege(r, 'goose_db_version', p)`, "taskpro_worker select"},
 		{"a changed role counts at once", as("admin", one) + "update roles set permissions = permissions || array['audit.read'] where id = '" + id("role personnel") + "';" +
 			as("personnel", one) + "select app.can('audit.read')", "t"},
 		{"one default type", as("admin", one) + "insert into task_types (workspace_id, name, icon, color, position, is_default) values ('" + one + "', 'X', 'i', 'red', 2, true)", "fault: duplicate key"},

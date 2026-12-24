@@ -26,6 +26,7 @@ type Settings struct {
 	URL            string // without a slash at the end
 	SecretKey      Secret // 32 bytes
 	DB             string
+	DBOwner        Secret // only for LoadForOwner
 	TLS            string // auto, files or off
 	TLSCert        string
 	TLSKey         string
@@ -69,7 +70,7 @@ var known = []setting{
 		expected: "32 random bytes in base64, for example made with: openssl rand -base64 32"},
 	{name: "TASKPRO_DB", required: always, set: setDB,
 		expected: "an address such as postgres://db:5432/taskpro, without a name and password"},
-	{name: "TASKPRO_DB_OWNER", secret: true, set: func(*Settings, string) bool { return false },
+	{name: "TASKPRO_DB_OWNER", secret: true, set: func(*Settings, string) bool { return false }, // LoadForOwner has another entry
 		expected: "nothing, because only migrate and backup may know the owner's password"},
 	{name: "TASKPRO_TLS", standard: "auto", expected: "auto, files or off",
 		set: func(s *Settings, v string) bool { return oneOf(&s.TLS, v, "auto", "files", "off") }},
@@ -110,9 +111,29 @@ var known = []setting{
 		set: func(s *Settings, v string) bool { return oneOf(&s.Role, v, "all", "web", "worker") }},
 }
 
-// Load reads the settings from lines like NAME=value. The error names all problems at once.
+// Load reads the settings of the server from lines like NAME=value. The error names all problems at once.
 // No message contains a value, because a wrong value can be a secret in the wrong place.
 func Load(env []string) (settings Settings, warnings []string, err error) {
+	return load(env, known)
+}
+
+// LoadForOwner reads what the commands need that work as the owner of the tables. They run in containers of their own,
+// which get the same file of settings but not everything that it points to, such as the certificate. So the other
+// settings are not looked at, only their names.
+func LoadForOwner(env []string) (settings Settings, warnings []string, err error) {
+	return load(env, []setting{
+		*find("TASKPRO_SECRET_KEY"),
+		{name: "TASKPRO_DB_OWNER", required: always, secret: true, set: setDBOwner,
+			expected: "an address such as postgres://taskpro_owner:password@db:5432/taskpro, with special characters in the password written as %40"},
+		*find("TASKPRO_LOG_LEVEL"),
+	})
+}
+
+func find(name string) *setting {
+	return &known[slices.IndexFunc(known, func(k setting) bool { return k.name == name })]
+}
+
+func load(env []string, wanted []setting) (settings Settings, warnings []string, err error) {
 	values := map[string]string{}
 	for _, line := range env {
 		if name, value, _ := strings.Cut(line, "="); strings.HasPrefix(name, "TASKPRO_") {
@@ -120,14 +141,10 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 		}
 	}
 	var problems, names []string
-	for _, k := range known {
-		names = append(names, k.name)
+	for _, k := range wanted {
 		value, file := values[k.name], ""
-		delete(values, k.name)
 		if !k.path {
-			names = append(names, k.name+"_FILE")
 			file = values[k.name+"_FILE"]
-			delete(values, k.name+"_FILE")
 		}
 		if value != "" && file != "" {
 			problems = append(problems, fmt.Sprintf("%s and %s_FILE: both are set. Expected: only one of them", k.name, k.name))
@@ -157,6 +174,14 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 			problems = append(problems, fmt.Sprintf("%s: missing. Expected: %s", k.name, k.expected))
 		}
 	}
+	for _, k := range known {
+		names = append(names, k.name)
+		delete(values, k.name)
+		if !k.path {
+			names = append(names, k.name+"_FILE")
+			delete(values, k.name+"_FILE")
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		if usable := settingName.FindString(name); usable != name {
 			// Written with a colon, NAME:value= looks like a name to the system, and the value can be a secret.
@@ -171,7 +196,7 @@ func Load(env []string) (settings Settings, warnings []string, err error) {
 		problems = append(problems, problem)
 	}
 	if problems != nil {
-		return Settings{}, nil, errors.New("The server does not start, because of its settings:\n  " + strings.Join(problems, "\n  "))
+		return Settings{}, nil, errors.New("Nothing was started, because of the settings:\n  " + strings.Join(problems, "\n  "))
 	}
 	return settings, warnings, nil
 }
@@ -218,12 +243,27 @@ func setSecretKey(s *Settings, v string) bool {
 
 func setDB(s *Settings, v string) bool {
 	s.DB = v
-	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || u.Port() != "" && !isPort(u.Port()) || len(u.Path) < 2 || u.User != nil {
+	u, ok := databaseAddress(v)
+	return ok && u.User == nil
+}
+
+func setDBOwner(s *Settings, v string) bool {
+	s.DBOwner = Secret{v}
+	u, ok := databaseAddress(v)
+	if !ok {
 		return false
 	}
+	password, _ := u.User.Password()
+	return u.User.Username() != "" && password != ""
+}
+
+func databaseAddress(v string) (*url.URL, bool) {
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || u.Port() != "" && !isPort(u.Port()) || len(u.Path) < 2 {
+		return nil, false
+	}
 	query, err := url.ParseQuery(u.RawQuery)
-	return err == nil && !query.Has("user") && !query.Has("password")
+	return u, err == nil && !query.Has("user") && !query.Has("password")
 }
 
 func setTrustedProxies(s *Settings, v string) bool {

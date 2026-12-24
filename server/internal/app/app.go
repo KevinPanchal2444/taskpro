@@ -31,10 +31,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 		// Without this line, passwords would travel unencrypted although the setting promises the opposite.
 		return errors.New("TASKPRO_TLS: this version cannot encrypt connections yet and works only with the value off")
 	}
-	log := slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: settings.LogLevel}))
-	for _, warning := range warnings {
-		log.Warn(warning)
-	}
+	log := newLog(out, settings, warnings)
 	parts, err := open(ctx, settings, log)
 	if err != nil {
 		return err
@@ -50,6 +47,14 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	}
 	log.Info("stopped")
 	return nil
+}
+
+func newLog(out io.Writer, settings Settings, warnings []string) *slog.Logger {
+	log := slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: settings.LogLevel}))
+	for _, warning := range warnings {
+		log.Warn(warning)
+	}
+	return log
 }
 
 // Health asks a server on this machine whether it runs.
