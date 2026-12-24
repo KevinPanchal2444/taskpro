@@ -14,21 +14,14 @@ export default defineConfig({
   build: { manifest: true }, // `web build` of tools/dev weighs the scripts by it
   test: {
     projects: [
-      // After the browser: the tests of the editor take every processor, and then the browser does not connect in time.
+      // After the browser: some of its tests watch the clock, and the tests of the editor take every processor.
       { extends: true, test: { name: 'node', exclude: [inBrowser, 'node_modules'], sequence: { groupOrder: 1 } } },
       {
         extends: true,
         test: {
           name: 'browser',
           include: [inBrowser],
-          browser: {
-            enabled: true,
-            headless: true,
-            screenshotFailures: false,
-            provider: browser,
-            instances: [{ browser: 'chromium' }],
-            connectTimeout: 180_000, // the other checks run at the same time
-          },
+          browser: { enabled: true, headless: true, screenshotFailures: false, provider: browser, instances: [{ browser: 'chromium' }] },
         },
       },
     ],

@@ -13,7 +13,7 @@ import (
 const usage = `usage: go run ./tools/dev <command>
 
   up      start the example and show where it runs
-  check   run every check that needs no network
+  check   run every check that needs no network, or only those of some parts: check repository server web app
   gen     make schema.sql, the Go code of the queries, the guide's page about permissions and api/openapi.json again
   holes   look for known holes and forbidden licences, needs a network
   prove   break each check on purpose, in a copy, and see that it refuses`
@@ -26,8 +26,10 @@ func main() {
 }
 
 func run(args []string) error {
-	commands := map[string]func() error{"up": up, "check": checkAll, "holes": holes, "prove": prove, "gen": generate}
+	commands := map[string]func() error{"up": up, "holes": holes, "prove": prove, "gen": generate}
 	switch {
+	case len(args) > 0 && args[0] == "check":
+		return checkParts(args[1:])
 	case len(args) == 1 && commands[args[0]] != nil:
 		return commands[args[0]]()
 	case len(args) == 2 && args[0] == "message": // called by .githooks/commit-msg

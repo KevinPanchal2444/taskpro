@@ -16,6 +16,11 @@ concurrency:
 jobs:
   check:
     if: ${{ github.event_name != 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on its own machine: Chrome drops its requests when the tests of the server make a network of Docker.
+        parts: [repository server, web, app]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -33,13 +38,14 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: Flutter 3.47.6
+        if: ${{ matrix.parts == 'app' }}
         run: |
           git clone --quiet --depth 1 --branch 3.47.6 https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
           test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 5fc346839b5d0eef006ed8404392afb4dfae428d
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - run: go run ./tools/dev check
+      - run: go run ./tools/dev check ${{ matrix.parts }}
       - run: go run ./tools/dev holes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.parts == 'web' }}
 
   # Every night: the commands of the guide lead to a running server on a new machine.
   install:

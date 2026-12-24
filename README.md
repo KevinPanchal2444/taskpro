@@ -27,13 +27,13 @@ git config core.hooksPath .githooks
 | Command | Does |
 |---|---|
 | `go run ./tools/dev up` | Starts the example |
-| `go run ./tools/dev check` | Runs all checks that need no network, except to fetch packages the first time |
+| `go run ./tools/dev check` | Runs all checks that need no network, except to fetch packages the first time. `check web` runs only those of one part: `repository`, `server`, `web` or `app` |
 | `go run ./tools/dev holes` | Looks for known holes and for licences that are not allowed; needs a network |
 | `go run ./tools/dev prove` | Breaks each check on purpose, in a copy, and shows that it refuses |
 
 On Windows, stop the example before the check when the packages of the web app have changed, because it holds files that must be replaced.
 
-The tests of the web app use a browser that is already there: Edge on Windows, Chrome elsewhere. `npm run storybook` in `web` shows its components.
+The tests of the web app use a browser that is already there: Edge on Windows, Chrome elsewhere. On Linux, run `check web` apart from `check server`: Chrome drops its requests when Docker makes a network. `npm run storybook` in `web` shows its components.
 
 Colours, sizes and times are changed in `design/tokens.json`, followed by `node design/tokens.mjs`.
 

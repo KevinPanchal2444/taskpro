@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,8 +57,19 @@ var groups = []group{
 
 var installApp = command("app", "flutter", "pub", "get", "--enforce-lockfile")
 
-// checkAll reports all faults, not only the first.
-func checkAll() error {
+// checkParts runs the groups with these names, or all, and reports all faults, not only the first.
+func checkParts(names []string) error {
+	chosen := slices.Clone(groups)
+	if len(names) > 0 {
+		chosen = nil
+		for _, name := range names {
+			i := slices.IndexFunc(groups, func(g group) bool { return g.name == name })
+			if i < 0 {
+				return fmt.Errorf("there is no part %q. Expected: repository, server, web or app", name)
+			}
+			chosen = append(chosen, groups[i])
+		}
+	}
 	var mu sync.Mutex
 	var faults []error
 	try := func(name string, run func(string) error) bool {
@@ -74,7 +86,7 @@ func checkAll() error {
 		return err == nil
 	}
 	var all sync.WaitGroup
-	for _, g := range groups {
+	for _, g := range chosen {
 		all.Go(func() {
 			if g.prepare != nil && !try(g.name+" packages", g.prepare) {
 				return
