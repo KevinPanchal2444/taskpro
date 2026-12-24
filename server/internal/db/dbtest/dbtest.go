@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -20,22 +21,25 @@ import (
 // The official image postgres:18, fixed by its hash.
 const image = "postgres@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
 
-var (
+// Server is a PostgreSQL in a container.
+type Server struct {
 	container string
 	address   string
-	startOnce sync.Once
-	startErr  error
 	// Migrations change roles, which all databases share. Two at once would collide.
 	migrating sync.Mutex
+}
+
+var (
+	shared    *Server
+	startOnce sync.Once
+	startErr  error
 )
 
 // Main runs the tests of a package and removes the container afterwards.
 func Main(m *testing.M) {
 	code := m.Run()
-	if container != "" {
-		if out, err := exec.Command("docker", "rm", "-f", "-v", container).CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "container %s was not removed: %s\n", container, out)
-		}
+	if shared != nil {
+		shared.remove()
 	}
 	os.Exit(code)
 }
@@ -47,21 +51,65 @@ func New(t *testing.T, name string, migrations fs.FS) string {
 	if testing.Short() {
 		t.Skip("needs a database")
 	}
-	startOnce.Do(func() { startErr = start() })
+	startOnce.Do(func() {
+		// The data lies in memory and is gone with the container, so it need not survive a power cut.
+		shared, startErr = start([]string{"-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql"}, "-c", "fsync=off")
+	})
 	if startErr != nil {
 		t.Fatal(startErr)
 	}
-	migrating.Lock()
-	defer migrating.Unlock()
+	return shared.New(t, name, migrations)
+}
+
+// Lasting starts a server of its own that writes to the disk like a real one, with the processors, memory and settings
+// of a machine with 8 GB. It can be restarted.
+func Lasting(t *testing.T) *Server {
+	t.Helper()
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String() // chosen here, because Docker would choose another one at each start
+	_ = free.Close()
+	s, err := start([]string{"-p", address + ":5432", "--cpus", "4", "--memory", "5g", "--shm-size", "1g"},
+		"-c", "shared_buffers=1GB", "-c", "effective_cache_size=3GB", "-c", "random_page_cost=1.1", "-c", "max_connections=50")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.remove)
+	return s
+}
+
+// Restart stops the server, politely or by killing it in the middle of its work, starts it and waits until it answers.
+// It is not a power cut: what the server handed to the operating system is still written.
+func (s *Server) Restart(kill bool) error {
+	how := []string{"stop", s.container}
+	if kill {
+		how[0] = "kill"
+	}
+	if _, err := docker(how...); err != nil {
+		return err
+	}
+	if _, err := docker("start", s.container); err != nil {
+		return err
+	}
+	return s.first(func(context.Context, *pgx.Conn) error { return nil })
+}
+
+// New is like the function New, on this server.
+func (s *Server) New(t *testing.T, name string, migrations fs.FS) string {
+	t.Helper()
+	s.migrating.Lock()
+	defer s.migrating.Unlock()
 	ctx := context.Background()
-	admin := Connect(t, url("postgres", "postgres"))
+	admin := Connect(t, s.url("postgres", "postgres"))
 	if _, err := admin.Exec(ctx, "create database "+name+" owner taskpro_owner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, url("taskpro_owner", name), migrations); err != nil {
+	if err := db.Migrate(ctx, s.url("taskpro_owner", name), migrations); err != nil {
 		t.Fatalf("migrate %s: %v", name, err)
 	}
-	return url("postgres", name)
+	return s.url("postgres", name)
 }
 
 // Connect opens a connection that is closed when the test ends.
@@ -75,30 +123,52 @@ func Connect(t *testing.T, url string) *pgx.Conn {
 	return conn
 }
 
-func url(user, database string) string {
-	return fmt.Sprintf("postgres://%s:test@%s/%s?sslmode=disable", user, address, database)
+func (s *Server) url(user, database string) string {
+	return fmt.Sprintf("postgres://%s:test@%s/%s?sslmode=disable", user, s.address, database)
 }
 
-func start() error {
-	// The data lies in memory and is gone with the container, so it need not survive a power cut.
-	out, err := docker("run", "-d", "-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql", "-e", "POSTGRES_PASSWORD=test",
-		image, "-c", "fsync=off", "-c", "jit=off")
-	if err != nil {
-		return fmt.Errorf("these tests need Docker: %w", err)
+func (s *Server) remove() {
+	if _, err := docker("rm", "-f", "-v", s.container); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 	}
-	container = out
-	if out, err = docker("port", container, "5432/tcp"); err != nil {
+}
+
+func start(options []string, settings ...string) (*Server, error) {
+	run := append([]string{"run", "-d", "-e", "POSTGRES_PASSWORD=test"}, options...)
+	out, err := docker(append(append(run, image, "-c", "jit=off"), settings...)...)
+	if err != nil {
+		return nil, fmt.Errorf("these tests need Docker: %w", err)
+	}
+	s := &Server{container: out}
+	if err := s.prepare(); err != nil {
+		s.remove()
+		return nil, err
+	}
+	return s, nil
+}
+
+// prepare waits until the server answers and makes the role that owns the databases.
+func (s *Server) prepare() error {
+	out, err := docker("port", s.container, "5432/tcp")
+	if err != nil {
 		return err
 	}
-	address = strings.Fields(out)[0]
+	s.address = strings.Fields(out)[0]
+	return s.first(func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "create role taskpro_owner login createdb createrole password 'test'")
+		return err
+	})
+}
+
+// first does something with the first connection that succeeds.
+func (s *Server) first(do func(context.Context, *pgx.Conn) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	for {
-		conn, err := pgx.Connect(ctx, url("postgres", "postgres"))
+		conn, err := pgx.Connect(ctx, s.url("postgres", "postgres"))
 		if err == nil {
 			defer conn.Close(ctx)
-			_, err = conn.Exec(ctx, "create role taskpro_owner login createdb createrole password 'test'")
-			return err
+			return do(ctx, conn)
 		}
 		select {
 		case <-ctx.Done():

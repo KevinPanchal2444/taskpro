@@ -83,7 +83,7 @@ create index sessions_user on auth.sessions (user_id) where ended_at is null;
 create table auth.email_tokens (                                      -- phase 1
   id         uuid primary key default uuidv7(),    -- the mailed link is this id plus a signature, so no secret is stored
   user_id    uuid not null references auth.users (id) on delete cascade,
-  purpose    text not null check (purpose in ('reset_password', 'change_email')),
+  purpose    text not null check (purpose in ('reset_password', 'change_email', 'stop_email_change')),
   new_email  text,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
