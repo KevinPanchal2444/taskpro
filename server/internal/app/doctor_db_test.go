@@ -177,7 +177,7 @@ func TestDoctor(t *testing.T) {
 	if out, err := doctor("backup", env); err != nil || !strings.HasPrefix(out, "warn  Backup          There is none yet") {
 		t.Errorf("before the set-up: %v\n%s", err, out)
 	}
-	run("update auth.instance_settings set setup_completed_at = now(), last_backup_at = now() - interval '7 hours 1 minute', last_backup_bytes = 412000000")
+	run("update auth.instance_settings set setup_completed_at = now(), last_backup_at = now() - interval '7 hours 1 minute', last_backup_bytes = 412000000, last_trial_at = now() - interval '3 days'")
 	out, _ := doctor("", env)
 	files := `ok    Files           \d+ [GM]B free of \d+ [GM]B\n`
 	if _, _, err := space(filesFolder); err != nil { // not on Linux
@@ -189,7 +189,7 @@ ok    Address         https://127\.0\.0\.1:\d+ answers
 ok    Certificate     Valid until \d+ \w+ \d{4}
 ok    Mail            127\.0\.0\.1:\d+ accepts the password
 ` + files + `(ok  |warn)  Disk            100 confirmed writes took \d+\.\d s.*
-(?: +→ .*\n)?ok    Backup          Last one 7 hours ago, 412 MB\. Copy it to another machine every day, too
+(?: +→ .*\n)?ok    Backup          Last one 7 hours ago, 412 MB; tried out 3 days ago\. Copy it to another machine every day, too
 $`; !regexp.MustCompile(want).MatchString(out) {
 		t.Errorf("a healthy installation:\n%s", out)
 	}

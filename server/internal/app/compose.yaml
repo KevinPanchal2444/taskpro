@@ -59,6 +59,15 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  backup:                        # every night, at TASKPRO_BACKUP_AT
+    <<: *common
+    command: ["backup", "--every", "24h"]
+    env_file: [taskpro.env, owner.env]
+    volumes: ["files:/data/files:ro", "./backups:/backup"]
+    networks: [inside]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
 configs:
   make-owner:
     content: |
@@ -69,7 +78,7 @@ configs:
       SQL
 
 networks:
-  inside: { internal: true }     # no way out: database and migration cannot reach the internet
+  inside: { internal: true }     # no way out: database, migration and backup cannot reach the internet
   outside: {}
 
 volumes:

@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Installs the image taskpro:dev with the commands of the guide, and tries what must not be possible.
-# Needs Linux, Docker, curl and openssl, and the ports 18080 and 18443. Removes everything it started.
+# Needs Linux, Docker, curl and openssl, and the ports 18080, 18443, 18081 and 18444. Removes everything it started.
 set -euo pipefail
 export COMPOSE_PROJECT_NAME=taskpro-try
 sudo=$([ "$(id -u)" = 0 ] || echo sudo)
+source=$(cd "$(dirname "$0")/.." && pwd)
 folder=$(mktemp -d)
-cd "$folder"
+mkdir "$folder/one" "$folder/two"
+cd "$folder/one"
 
 fail() { echo "FAULT: $*" >&2; exit 1; }
 finish() {
   state=$?
   [ $state = 0 ] || docker compose logs --no-color --tail 30 || true
-  docker compose down --volumes --timeout 5 || state=1
+  docker compose -p taskpro-try --project-directory "$folder/one" down --volumes --timeout 5 || state=1
+  [ ! -f "$folder/two/compose.yaml" ] || docker compose -p taskpro-try-two --project-directory "$folder/two" down --volumes --timeout 5 || state=1
+  docker image rm -f taskpro:broken > /dev/null 2>&1 || true
   cd / && $sudo rm -rf "$folder"
   exit $state
 }
@@ -39,21 +43,25 @@ TASKPRO_METRICS_ADDR=:9464
 END
 cat > compose.override.yaml <<'END'
 services:
-  migrate: { image: taskpro:dev }
+  migrate: { image: "${IMAGE:-taskpro:dev}" }
+  backup: { image: "${IMAGE:-taskpro:dev}" }
   server:
-    image: taskpro:dev
-    ports: !override ["127.0.0.1:18080:8080", "127.0.0.1:18443:8443"]
+    image: "${IMAGE:-taskpro:dev}"
+    ports: !override ["127.0.0.1:${PORT:-18080}:8080", "127.0.0.1:${TLS_PORT:-18443}:8443"]
     volumes: ["./tls:/tls:ro"]
 END
 
 $sudo install -d -o 10001 -m 700 backups
 docker compose up -d
-ask() { curl -sS --max-time 5 --cacert trust.crt --resolve tasks.example.com:18443:127.0.0.1 "$@"; }
-for _ in $(seq 60); do
-  ! ask -f https://tasks.example.com:18443/readyz > /dev/null 2>&1 || break
-  sleep 2
-done
-[ "$(ask https://tasks.example.com:18443/readyz)" = ok ] || fail "the server is not ready"
+ask() { curl -sS --max-time 5 --cacert trust.crt --resolve "tasks.example.com:${TLS_PORT:-18443}:127.0.0.1" "$@"; }
+answers() {
+  for _ in $(seq 60); do
+    ! ask -f "https://tasks.example.com:${TLS_PORT:-18443}/readyz" > /dev/null 2>&1 || break
+    sleep 2
+  done
+  [ "$(ask "https://tasks.example.com:${TLS_PORT:-18443}/readyz")" = ok ]
+}
+answers || fail "the server is not ready"
 ask https://tasks.example.com:18443/ | grep -q '<div id="root">' || fail "the web app is not in the image"
 
 # The last command of the guide shows the address for the set-up. It makes one account, and is worth nothing afterwards.
@@ -75,7 +83,7 @@ setup="{\"token\":\"${link#*#}\",\"name\":\"Ann\",$person,\"workspace\":{\"name\
   || fail "without encryption one is not sent to https"
 docker compose exec -T server taskpro health
 docker compose exec -T server taskpro version
-# The rest of the self-check needs a name that leads here, a mail server and a backup.
+# The rest of the self-check needs a name that leads here and a mail server; the backup comes below.
 for check in database rights certificate files disk; do
   docker compose exec -T server taskpro doctor --only $check || fail "doctor finds a fault in a new installation: $check"
 done
@@ -99,6 +107,7 @@ used=$(docker compose exec -T db psql -U postgres -Atc "select count(*) from pg_
 
 # The server does not know the owner's password.
 knows() { docker inspect "$(docker compose ps -aq "$1")" | grep -qF "$(sed -n 's/^OWNER_PASSWORD=//p' db.env)"; }
+knows backup || fail "the backup does not know the owner's password"
 knows migrate || fail "the search for the password finds nothing at all"
 ! knows server || fail "the server knows the owner's password"
 
@@ -123,5 +132,39 @@ reaches() {
 }
 reaches inside || fail "the question for the database does not work at all"
 ! reaches outside || fail "the database can be reached from outside"
+
+# A backup, in which the first person is already.
+manifests() { $sudo find backups -name manifest.json | wc -l; }
+docker compose exec -T backup taskpro backup
+made=$(manifests)
+[ "$made" -ge 1 ] || fail "there is no backup"
+docker compose exec -T server taskpro doctor --only backup | grep -F "tried out" || fail "doctor does not know of the backup"
+! docker compose run --rm -T migrate restore latest || fail "restore writes over a filled database"
+
+# An update whose last migration fails, with the commands of the guide: the old server never stops.
+mkdir "$folder/broken"
+tar -C "$source" --exclude=node_modules --exclude=dist -cf - go.mod go.sum server design web deploy | tar -C "$folder/broken" -xf -
+printf -- '-- +goose Up\ncreate table half (id int);\nselect 1 / 0;\n' > "$folder/broken/server/internal/db/migrations/9999_broken.sql"
+docker build -q -f "$folder/broken/deploy/Dockerfile" -t taskpro:broken "$folder/broken"
+server=$(docker compose ps -q server)
+if said=$(IMAGE=taskpro:broken docker compose run --rm -T migrate 2>&1); then fail "the broken update succeeds"; fi
+grep -F "9999" <<< "$said" | grep -F "division by zero" || fail "the update does not name its fault: $said"
+[ "$(docker compose ps -q --status running server)" = "$server" ] || fail "the old server stopped"
+answers || fail "the old server does not answer after a failed update"
+[ "$(manifests)" = $((made + 1)) ] || fail "the update made no backup first"
+docker compose up -d # the old version still starts
+
+# Another machine: a new installation, the backups and the old taskpro.env.
+cd "$folder/two"
+export COMPOSE_PROJECT_NAME=taskpro-try-two PORT=18081 TLS_PORT=18444
+docker run --rm --user "$(id -u)" -v "$PWD:/out" taskpro:dev init --url https://tasks.example.com
+cp ../one/taskpro.env ../one/compose.override.yaml ../one/trust.crt .
+$sudo cp -a ../one/backups ../one/tls .
+docker compose up -d --wait db
+docker compose run --rm -T migrate restore latest
+docker compose up -d
+answers || fail "the restored server is not ready"
+api=https://tasks.example.com:18444/api/v1
+[ "$(send auth/sign-in "{$person}")" = 200 ] || fail "the first person cannot sign in after the restore"
 
 echo "Everything as it should be."

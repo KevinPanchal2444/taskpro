@@ -53,6 +53,7 @@ create table auth.instance_settings (                                 -- phase 1
   maintenance_since      timestamptz,              -- set while an update or restore runs; servers then answer 503
   last_backup_at         timestamptz,              -- written by `taskpro backup`, shown to the administrator
   last_backup_bytes      bigint,
+  last_trial_at          timestamptz,              -- when a backup was last loaded into an empty database and found complete
   updated_at             timestamptz not null default now()
 );
 

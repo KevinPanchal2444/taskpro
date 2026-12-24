@@ -900,6 +900,7 @@ CREATE TABLE auth.instance_settings (
     maintenance_since timestamp with time zone,
     last_backup_at timestamp with time zone,
     last_backup_bytes bigint,
+    last_trial_at timestamp with time zone,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT instance_settings_min_password_length_check CHECK (((min_password_length >= 8) AND (min_password_length <= 64))),
     CONSTRAINT instance_settings_only_row_check CHECK (only_row),

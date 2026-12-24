@@ -29,6 +29,8 @@ func run(args []string) error {
 			return app.Serve(ctx, os.Environ(), os.Stdout, ":8080", app.Open)
 		case "migrate":
 			return app.Migrate(ctx, os.Environ(), os.Stdout)
+		case "backup":
+			return app.Backup(ctx, os.Environ(), "", os.Stdout)
 		case "health":
 			return app.Health(ctx, "127.0.0.1:8080")
 		case "version":
@@ -42,6 +44,12 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "doctor" && args[1] == "--only" {
 		return app.Doctor(ctx, os.Environ(), args[2], os.Stdout)
 	}
+	if len(args) == 3 && args[0] == "backup" && args[1] == "--every" {
+		return app.Backup(ctx, os.Environ(), args[2], os.Stdout)
+	}
+	if len(args) == 2 && args[0] == "restore" || len(args) == 3 && args[0] == "restore" && args[2] == "--replace" {
+		return app.Restore(ctx, os.Environ(), args[1], len(args) == 3, os.Stdin, os.Stdout)
+	}
 	if len(args) == 2 && args[0] == "admin" && args[1] == "setup-link" {
 		return app.SetupLink(ctx, os.Environ(), os.Stdout)
 	}
@@ -54,5 +62,5 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "admin" && args[1] == "password-link" {
 		return app.PasswordLink(ctx, os.Environ(), args[2], os.Stdout)
 	}
-	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | doctor [--only mail] | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | backup [--every 24h] | restore latest [--replace] | doctor [--only mail] | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
 }

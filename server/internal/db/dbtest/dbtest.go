@@ -38,6 +38,7 @@ var (
 
 // Main runs the tests of a package and removes the container afterwards.
 func Main(m *testing.M) {
+	runTool()
 	code := m.Run()
 	if shared != nil {
 		shared.remove()
@@ -49,6 +50,12 @@ func Main(m *testing.M) {
 // for the superuser, who can switch to every role.
 func New(t *testing.T, name string, migrations fs.FS) string {
 	t.Helper()
+	startShared(t)
+	return shared.New(t, name, migrations)
+}
+
+func startShared(t *testing.T) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("needs a database")
 	}
@@ -59,7 +66,6 @@ func New(t *testing.T, name string, migrations fs.FS) string {
 	if startErr != nil {
 		t.Fatal(startErr)
 	}
-	return shared.New(t, name, migrations)
 }
 
 // Lasting starts a server of its own that writes to the disk like a real one, with the processors, memory and settings

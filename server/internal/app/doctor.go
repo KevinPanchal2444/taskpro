@@ -343,8 +343,8 @@ func checkBackup(ctx context.Context, i installation) finding {
 	}
 	age := time.Since(last.at)
 	text := fmt.Sprintf("Last one %s ago, %s", ago(age), inWords(uint64(max(last.bytes, 0))))
-	if at, known := lastTrial(); known {
-		text += "; tried out " + ago(time.Since(at)) + " ago"
+	if !last.tried.IsZero() {
+		text += "; tried out " + ago(time.Since(last.tried)) + " ago"
 	}
 	if age > oldBackup {
 		return finding{wrong, text, advice}

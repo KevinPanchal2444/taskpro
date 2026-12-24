@@ -22,8 +22,6 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
-var filesFolder = "/data/files" // tests replace it
-
 // serveMeasurements answers /metrics on a port of its own, which compose.yaml does not open to the outside.
 func serveMeasurements(settings Settings, database *db.DB, log *slog.Logger) (stop func(), err error) {
 	listener, err := net.Listen("tcp", settings.MetricsAddr) // #nosec G102 -- the administrator chooses the address
@@ -130,20 +128,21 @@ func readCertificate(settings Settings) (*x509.Certificate, error) {
 	return pair.Leaf, err
 }
 
-// backup is a complete one. Without any, at is zero.
-type backup struct {
+// backupNote is what the database knows of the last complete backup. Without any, at is zero.
+type backupNote struct {
 	at        time.Time
 	bytes     int64
 	setupOpen bool
+	tried     time.Time // when one was last restored for trial
 }
 
 var errNoDatabase = errors.New("the database cannot be used")
 
 // lastBackup reads the note that `taskpro backup` leaves in the database, because the server's container does not see the
 // folder of the backups. database may be nil.
-func lastBackup(ctx context.Context, database *db.DB) (backup, error) {
+func lastBackup(ctx context.Context, database *db.DB) (backupNote, error) {
 	if database == nil {
-		return backup{}, errNoDatabase
+		return backupNote{}, errNoDatabase
 	}
 	note := gen.LastBackupRow{SetupOpen: true}
 	err := database.AuthQuery(ctx, func(q *gen.Queries) error {
@@ -154,13 +153,12 @@ func lastBackup(ctx context.Context, database *db.DB) (backup, error) {
 		note = row
 		return err
 	})
-	last := backup{bytes: note.Bytes, setupOpen: note.SetupOpen}
+	last := backupNote{bytes: note.Bytes, setupOpen: note.SetupOpen}
 	if note.LastBackupAt != nil {
 		last.at = *note.LastBackupAt
 	}
+	if note.LastTrialAt != nil {
+		last.tried = *note.LastTrialAt
+	}
 	return last, err
 }
-
-// lastTrial says when a backup was last restored for trial. The plan does not name a place where `taskpro backup` notes
-// that, so nobody knows yet.
-func lastTrial() (at time.Time, known bool) { return time.Time{}, false }

@@ -30,6 +30,15 @@ func Migrations() fs.FS {
 	return sub
 }
 
+// Newest is the number of the last migration, which is the version of a database after all of them.
+func Newest(migrations fs.FS) (int64, error) {
+	names, err := fs.Glob(migrations, "*.sql")
+	if err != nil {
+		return 0, err
+	}
+	return goose.NumericComponent(names[len(names)-1])
+}
+
 // Migrate brings a database up to date. The role in url must own the database. If another one is migrating, it
 // waits up to five minutes. SetPasswords comes after it.
 func Migrate(ctx context.Context, url string, migrations fs.FS) error {
@@ -101,11 +110,7 @@ func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 
 // CheckVersion compares the migrations in the database with those in this program.
 func (d *DB) CheckVersion(ctx context.Context) error {
-	entries, err := files.ReadDir("migrations")
-	if err != nil {
-		return err
-	}
-	known, err := goose.NumericComponent(entries[len(entries)-1].Name())
+	known, err := Newest(Migrations())
 	if err != nil {
 		return err
 	}

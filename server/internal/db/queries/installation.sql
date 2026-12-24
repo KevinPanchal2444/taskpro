@@ -26,4 +26,4 @@ select current_setting('server_version')::text as version, (select max(version_i
 select pg_logical_emit_message(true, 'taskpro', 'doctor');
 
 -- name: LastBackup :one
-select last_backup_at, coalesce(last_backup_bytes, 0)::bigint as bytes, (setup_completed_at is null)::bool as setup_open from auth.instance_settings;
+select last_backup_at, last_trial_at, coalesce(last_backup_bytes, 0)::bigint as bytes, (setup_completed_at is null)::bool as setup_open from auth.instance_settings;

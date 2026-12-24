@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/url"
 	"time"
@@ -74,22 +73,4 @@ func openDatabase(ctx context.Context, settings Settings, log *slog.Logger) (*db
 		case <-time.After(time.Second):
 		}
 	}
-}
-
-// Migrate brings the database up to date and gives the server's roles their passwords. It runs before each start of
-// the server, as the owner of the tables.
-func Migrate(ctx context.Context, env []string, out io.Writer) error {
-	settings, warnings, err := LoadForOwner(env)
-	if err != nil {
-		return err
-	}
-	log := newLog(out, settings, warnings)
-	if err := db.Migrate(ctx, settings.DBOwner.Reveal(), db.Migrations()); err != nil {
-		return err
-	}
-	if err := db.SetPasswords(ctx, settings.DBOwner.Reveal(), []byte(settings.SecretKey.Reveal())); err != nil {
-		return err
-	}
-	log.Info("the database is up to date")
-	return nil
 }

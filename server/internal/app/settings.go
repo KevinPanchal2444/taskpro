@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
 
@@ -106,8 +107,8 @@ var known = []setting{
 	{name: "TASKPRO_BACKUP_AT", standard: "02:30", set: setBackupAt, expected: "a time from 00:00 to 23:59, such as 02:30"},
 	{name: "TASKPRO_BACKUP_KEEP", standard: "14d,6m", set: setBackupKeep,
 		expected: "how many daily and monthly backups to keep, such as 14d,6m, with at least one daily"},
-	{name: "TASKPRO_BACKUP_KEY", expected: "a public key of age: age1 and 58 more characters",
-		set: func(s *Settings, v string) bool { s.BackupKey = v; return ageKey.MatchString(v) }},
+	{name: "TASKPRO_BACKUP_KEY", expected: "a public key of age that begins with age1pq1, without typing mistakes. age-keygen 1.4 or newer makes it",
+		set: func(s *Settings, v string) bool { s.BackupKey = v; return crypto.IsPublicBackupKey(v) }},
 	{name: "TASKPRO_METRICS_ADDR", expected: "an address and port such as :9464",
 		set: func(s *Settings, v string) bool {
 			s.MetricsAddr = v
@@ -133,6 +134,9 @@ func LoadForOwner(env []string) (settings Settings, warnings []string, err error
 		*find("TASKPRO_SECRET_KEY"),
 		{name: "TASKPRO_DB_OWNER", required: always, secret: true, set: setDBOwner,
 			expected: "an address such as postgres://taskpro_owner:password@db:5432/taskpro, with special characters in the password written as %40"},
+		*find("TASKPRO_BACKUP_AT"),
+		*find("TASKPRO_BACKUP_KEEP"),
+		*find("TASKPRO_BACKUP_KEY"),
 		*find("TASKPRO_LOG_LEVEL"),
 	})
 }
@@ -296,7 +300,6 @@ var (
 	// Names with other letters have a second form (xn--…), which is the one that browsers send.
 	hostName   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 	backupKeep = regexp.MustCompile(`^([1-9]\d{0,3})d,(\d{1,3})m$`)
-	ageKey     = regexp.MustCompile(`^age1[02-9ac-hj-np-z]{58}$`)
 )
 
 func setBackupKeep(s *Settings, v string) bool {

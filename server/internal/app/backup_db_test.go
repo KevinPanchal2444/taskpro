@@ -1,0 +1,93 @@
+package app
+
+import (
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+)
+
+// with adds a migration to those of this program, as a newer one would have it.
+func with(t *testing.T, name, sql string) fs.FS {
+	t.Helper()
+	all := fstest.MapFS{name: {Data: []byte("-- +goose Up\n" + sql)}}
+	files, err := fs.Glob(db.Migrations(), "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		content, err := fs.ReadFile(db.Migrations(), file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all[file] = &fstest.MapFile{Data: content}
+	}
+	return all
+}
+
+// An update that fails in the middle: the old server goes on, nothing of the migration is left, and there is a backup.
+func TestFailedUpdate(t *testing.T) {
+	dbtest.Tools(t)
+	defer func(before string) { backupFolder = before }(backupFolder)
+	backupFolder = filepath.Join(t.TempDir(), "missing")
+	env, owner, admin := emptyDatabase(t, "app_update")
+	env = append(env, owner)
+	if err := Migrate(t.Context(), env, io.Discard); err != nil {
+		t.Fatalf("a new installation needs no backup: %v", err)
+	}
+	address := serve(t, env[:len(env)-1])()
+	conn := dbtest.Connect(t, admin)
+	broken := with(t, "9998_broken.sql", "create table half (id int);\nselect 1 / 0;")
+	unchanged := func() {
+		t.Helper()
+		var version int
+		var half bool
+		if err := conn.QueryRow(t.Context(), "select max(version_id), to_regclass('half') is not null from goose_db_version").Scan(&version, &half); err != nil || version > 9000 || half {
+			t.Errorf("version %d, half a migration %t, %v", version, half, err)
+		}
+		if status := ready(t, address); status != 200 {
+			t.Errorf("the old server says %d", status)
+		}
+	}
+	if err := migrate(t.Context(), env, io.Discard, broken); err == nil || !strings.Contains(err.Error(), "not changed, because the backup before it failed") {
+		t.Errorf("without a folder for the backup: %v", err)
+	}
+	unchanged()
+
+	backupFolder = t.TempDir()
+	if err := migrate(t.Context(), env, io.Discard, broken); err == nil || !strings.Contains(err.Error(), "9998") || !strings.Contains(err.Error(), "division by zero") {
+		t.Errorf("the message does not name the migration and the reason: %v", err)
+	}
+	unchanged()
+	made, err := filepath.Glob(filepath.Join(backupFolder, "*", "manifest.json"))
+	if err != nil || len(made) != 1 {
+		t.Fatalf("backups: %v %v", made, err)
+	}
+	if text, err := os.ReadFile(made[0]); err != nil || !strings.Contains(string(text), `"schema": 2,`) {
+		t.Errorf("not the version from before: %v %s", err, text)
+	}
+	if err := Migrate(t.Context(), env, io.Discard); err != nil { // the old version starts again
+		t.Error(err)
+	}
+	if again, _ := filepath.Glob(filepath.Join(backupFolder, "*")); len(again) != 1 {
+		t.Errorf("a backup without a change: %v", again)
+	}
+}
+
+func TestCommandsOfTheOwner(t *testing.T) {
+	env := needed("TASKPRO_DB_OWNER=postgres://taskpro_owner:MARKED@127.0.0.1:1/taskpro")
+	if err := Backup(t.Context(), env, "5h", io.Discard); err == nil || !strings.Contains(err.Error(), "--every: wrong value") {
+		t.Errorf("every five hours: %v", err)
+	}
+	for name, err := range map[string]error{"backup": Backup(t.Context(), env, "", io.Discard), "restore": Restore(t.Context(), env, "latest", false, nil, io.Discard)} {
+		if err == nil || !strings.Contains(err.Error(), "127.0.0.1:1") || strings.Contains(err.Error(), "MARKED") {
+			t.Errorf("%s without a database: %v", name, err)
+		}
+	}
+}

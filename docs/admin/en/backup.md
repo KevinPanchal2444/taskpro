@@ -1,0 +1,85 @@
+# Backup, restore, update
+
+All commands run in the folder with `compose.yaml`.
+
+## Backup
+
+The container `backup` makes one every night at 02:30 and once at its first start. It lies in the folder `backups`:
+
+```
+backups/
+  files/01/98/0198f3c1-…        each uploaded file once
+  2027-03-01T02-30-00Z/         the time in UTC
+    database.dump
+    manifest.json               without it the backup is not complete
+```
+
+Once a week the container loads the newest backup into an empty database beside the real one, compares it and removes it again. This needs as much free space as the database has. What went wrong stands in `docker compose logs backup`.
+
+| I want | In `taskpro.env`, then `docker compose up -d` |
+|---|---|
+| Another time | `TASKPRO_BACKUP_AT=23:15` and the time zone, such as `TZ=Europe/Berlin`. Without `TZ` it is UTC |
+| To keep more or fewer | `TASKPRO_BACKUP_KEEP=14d,6m`: the last one of each of 14 days and 6 months. All of the last 24 hours stay too, and the one before an update |
+| Several a day | In `compose.yaml`, at `backup`: `command: ["backup", "--every", "6h"]` |
+
+One right now: `docker compose exec backup taskpro backup`
+
+**Not in the backup:** `taskpro.env`, `owner.env`, `db.env` and certificates. Keep `taskpro.env` in another place: without its secret key links in mails stop working, among other things.
+
+If minutes matter to you and not hours, run your own PostgreSQL with continuous archiving, for example with pgBackRest or WAL-G.
+
+### A second place
+
+`backups` is on the same machine. If that is lost, so are they. Copy the folder to another machine every day, from there if possible, so that this machine cannot delete the copies:
+
+```sh
+rsync -a root@tasks.example.com:/root/taskpro/backups/ /srv/taskpro-backups/
+```
+
+or with [restic](https://restic.net), which encrypts and keeps older states: `restic backup backups`
+
+### Encryption
+
+1. On your own computer, not on the server, with [age](https://age-encryption.org) 1.4 or newer: `age-keygen -o key.txt`. It shows the public key, which begins with `age1pq1` and is about 2,000 letters long.
+2. In `taskpro.env`: `TASKPRO_BACKUP_KEY=age1pq1…`, then `docker compose up -d`
+3. Keep `key.txt` in two safe places. **Without it nobody can read the backups, not even you.**
+
+Backups from before stay readable until their time is over. After a change of the key, keep the old one for as long as there are backups for it.
+
+## Restore
+
+```sh
+docker compose stop server backup
+docker compose run --rm migrate restore latest
+docker compose up -d
+```
+
+- Instead of `latest`, the name of a folder such as `2027-03-01T02-30-00Z`.
+- If the database is not empty, add `--replace` at the end. The database of now stays under another name, and the command shows how to remove it later.
+- For an encrypted backup, give the private key only for this command: `docker compose run --rm -T migrate restore latest < key.txt`
+
+Everything is checked before anything changes. If the command refuses, the database is as it was.
+
+Afterwards everybody signs in again. Mails and jobs that were waiting are dropped, because they were sent already. The command lists the API tokens that work. Revoke those again that you had revoked after the backup.
+
+**On another machine:** install Taskpro there up to and without `docker compose up -d`. Copy `backups` and the old `taskpro.env` into the folder, then:
+
+```sh
+sudo chown -R 10001 backups
+docker compose up -d --wait db
+docker compose run --rm migrate restore latest
+docker compose up -d
+```
+
+## Update
+
+```sh
+docker compose pull
+docker compose run --rm migrate && docker compose up -d
+```
+
+The first line loads the new version while everything runs. `migrate` makes a backup if the database must change, and changes it. If it fails, `docker compose up -d` does not run, the old version keeps working, and the message names the reason.
+
+Do not leave out the middle: `docker compose up -d` alone removes the old server before it changes the database.
+
+**Going back** means restoring the backup from just before the update, with the older version in `compose.yaml`: `restore latest --replace`, or its name if there is a newer one. Everything entered since then is lost, so update in the evening.

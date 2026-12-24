@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"filippo.io/age"
 )
 
 var key = base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
@@ -39,6 +41,17 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
+var (
+	publicKey = func() string {
+		key, err := age.GenerateHybridIdentity()
+		if err != nil {
+			panic(err)
+		}
+		return key.Recipient().String()
+	}()
+	mistyped = publicKey[:500] + map[bool]string{true: "p", false: "q"}[publicKey[500] == 'q'] + publicKey[501:]
+)
+
 func TestRightValues(t *testing.T) {
 	path := file(t, "x")
 	s, _, err := Load([]string{
@@ -46,14 +59,14 @@ func TestRightValues(t *testing.T) {
 		"TASKPRO_TLS=files", "TASKPRO_TLS_CERT=" + path, "TASKPRO_TLS_KEY=" + path, "TASKPRO_ACME_EMAIL=admin@example.com",
 		"TASKPRO_TRUSTED_PROXIES=10.1.2.3/8, fd00::/8", "TASKPRO_SMTP_URL=smtps://name:p%40ss@mail.example.com:465",
 		"TASKPRO_MAIL_FROM=Tasks <tasks@example.com>", "TASKPRO_BACKUP_AT=23:59", "TASKPRO_BACKUP_KEEP=7d,0m",
-		"TASKPRO_BACKUP_KEY=age1" + strings.Repeat("q", 58), "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
+		"TASKPRO_BACKUP_KEY=" + publicKey, "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8]" || s.TLSCert != path || s.TLSKey != path ||
 		s.DB != "postgres://db/taskpro?sslmode=disable" || s.ACMEEmail != "admin@example.com" || s.MailFrom != "Tasks <tasks@example.com>" ||
-		s.BackupKey != "age1"+strings.Repeat("q", 58) || s.BackupMonths != 0 || s.BackupAt != 23*time.Hour+59*time.Minute || s.TLS != "files" ||
+		s.BackupKey != publicKey || s.BackupMonths != 0 || s.BackupAt != 23*time.Hour+59*time.Minute || s.TLS != "files" ||
 		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.LogLevel != -4 {
 		t.Errorf("%+v", s)
 	}
@@ -106,7 +119,7 @@ func TestWrong(t *testing.T) {
 		"TASKPRO_MAIL_FROM":    {"MARKED"},
 		"TASKPRO_BACKUP_AT":    {"24:00", "2:30", "02:60", "MARKED"},
 		"TASKPRO_BACKUP_KEEP":  {"14", "0d,6m", "6m,14d", "MARKED"},
-		"TASKPRO_BACKUP_KEY":   {"AGE-SECRET-KEY-1MARKED", "age1MARKED"},
+		"TASKPRO_BACKUP_KEY":   {"AGE-SECRET-KEY-1MARKED", "age1MARKED", mistyped, "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"},
 		"TASKPRO_METRICS_ADDR": {"9464", ":0", ":65536", "MARKED:x"},
 		"TASKPRO_LOG_LEVEL":    {"INFO", "MARKED"},
 		"TASKPRO_ROLE":         {"both", "MARKED"},
@@ -158,6 +171,7 @@ func TestSettingsOfTheOwner(t *testing.T) {
 		{"", "TASKPRO_DB_OWNER: missing"},
 		{owner + "\nTASKPRO_SECRET_KEY=MARKED", "TASKPRO_SECRET_KEY: wrong value"},
 		{owner + "\nTASKPRO_COLOUR=MARKED", "TASKPRO_COLOUR: unknown"},
+		{owner + "\nTASKPRO_BACKUP_KEY=" + mistyped, "TASKPRO_BACKUP_KEY: wrong value"},
 		{"TASKPRO_DB_OWNER=postgres://db:5432/taskpro?application_name=MARKED", "TASKPRO_DB_OWNER: wrong value"},
 		{"TASKPRO_DB_OWNER=postgres://taskpro_owner@db:5432/MARKED", "TASKPRO_DB_OWNER: wrong value"},
 		{"TASKPRO_DB_OWNER=postgres://:MARKED@db:5432/taskpro", "TASKPRO_DB_OWNER: wrong value"},
