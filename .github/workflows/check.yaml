@@ -3,16 +3,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 2 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -37,3 +40,15 @@ jobs:
       - run: go run ./tools/dev check
       - run: go run ./tools/dev holes
         if: ${{ !cancelled() }}
+
+  # Every night: the commands of the guide lead to a running server on a new machine.
+  install:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f deploy/Dockerfile -t taskpro:dev .
+      - run: bash deploy/try-install.sh

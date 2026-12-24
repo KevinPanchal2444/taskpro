@@ -1,0 +1,14 @@
+# Into /etc/traefik/traefik.yaml, for Traefik 3.
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint: { to: websecure, scheme: https }
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 10m   # for a whole upload; Traefik's own 60 seconds are too short for slow lines
+providers:
+  file: { directory: /etc/traefik/dynamic }

@@ -3,7 +3,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -24,6 +23,17 @@ type Parts struct {
 	Close  func() // called after the last request
 }
 
+var version string // the image sets it when it is built
+
+// Version is the version of this program.
+func Version() string {
+	if version != "" {
+		return version
+	}
+	info, _ := debug.ReadBuildInfo()
+	return info.Main.Version
+}
+
 // Serve runs the server until ctx ends, and then lets running requests finish. Log lines go to out.
 func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	open func(context.Context, Settings, *slog.Logger) (Parts, error)) error {
@@ -31,11 +41,11 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	if err != nil {
 		return err
 	}
-	if settings.TLS != "off" {
-		// Without this line, passwords would travel unencrypted although the setting promises the opposite.
-		return errors.New("TASKPRO_TLS: this version cannot encrypt connections yet and works only with the value off")
-	}
 	log := newLog(out, settings, warnings)
+	certificates, err := findCertificates(ctx, settings, log)
+	if err != nil {
+		return err
+	}
 	parts, err := open(ctx, settings, log)
 	if err != nil {
 		return err
@@ -45,13 +55,11 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	if err != nil {
 		return err
 	}
-	log.Info("started", "listen", listener.Addr().String())
-	info, _ := debug.ReadBuildInfo()
-	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB), URL: settings.URL, Proxies: settings.TrustedProxies, Version: info.Main.Version})
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB), URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}
-	if err := server.Run(ctx, listener); err != nil {
+	if err := certificates.run(ctx, server, listener); err != nil {
 		return err
 	}
 	log.Info("stopped")

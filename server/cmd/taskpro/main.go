@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime/debug"
 	"syscall"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/app"
@@ -33,10 +32,12 @@ func run(args []string) error {
 		case "health":
 			return app.Health(ctx, "127.0.0.1:8080")
 		case "version":
-			info, _ := debug.ReadBuildInfo()
-			fmt.Println(info.Main.Version)
+			fmt.Println(app.Version())
 			return nil
 		}
 	}
-	return errors.New("usage: taskpro serve | migrate | health | version")
+	if len(args) == 3 && args[0] == "init" && args[1] == "--url" {
+		return app.Init(".", args[2], os.Stdout)
+	}
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version")
 }

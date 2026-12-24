@@ -105,17 +105,19 @@ func TestStopLosesNoRequest(t *testing.T) {
 }
 
 func TestServeRefusesToStart(t *testing.T) {
-	broken := errors.New("no database")
+	broken, some := errors.New("no database"), file(t, "x")
 	for name, test := range map[string]struct {
 		env     []string
 		address string
 		want    string
 		opened  bool
 	}{
-		"wrong setting":      {needed("TASKPRO_ROLE=x"), "127.0.0.1:0", "TASKPRO_ROLE: wrong value", false},
-		"without encryption": {needed(), "127.0.0.1:0", "TASKPRO_TLS", false},
-		"part fails":         {needed("TASKPRO_TLS=off"), "127.0.0.1:0", "no database", true},
-		"wrong address":      {needed("TASKPRO_TLS=off"), "127.0.0.1:99999", "listen tcp", true},
+		"wrong setting":        {needed("TASKPRO_ROLE=x"), "127.0.0.1:0", "TASKPRO_ROLE: wrong value", false},
+		"no name to fetch for": {needed("TASKPRO_URL=https://192.0.2.7"), "127.0.0.1:0", "TASKPRO_TLS: auto needs a name", false},
+		"encrypted http":       {needed("TASKPRO_URL=http://localhost"), "127.0.0.1:0", "TASKPRO_TLS: an address with http://", false},
+		"files that are none":  {needed("TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+some, "TASKPRO_TLS_KEY="+some), "127.0.0.1:0", "TASKPRO_TLS_CERT and TASKPRO_TLS_KEY", false},
+		"part fails":           {needed("TASKPRO_TLS=off"), "127.0.0.1:0", "no database", true},
+		"wrong address":        {needed("TASKPRO_TLS=off"), "127.0.0.1:99999", "listen tcp", true},
 	} {
 		opened, closed := false, false
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)

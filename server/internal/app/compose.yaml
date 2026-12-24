@@ -1,0 +1,78 @@
+# Standard installation. `taskpro init` writes this file together with taskpro.env, owner.env and db.env.
+name: taskpro
+
+x-common: &common
+  image: registry.example/taskpro:1
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: ["/tmp:size=256m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: local }
+
+services:
+  db:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256mb
+    # For a machine with 8 GB: shared_buffers=2GB, effective_cache_size=5GB
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB",
+              "-c", "random_page_cost=1.1", "-c", "max_connections=50", "-c", "jit=off",
+              "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]   # slow statements, never their values
+    env_file: [db.env]           # POSTGRES_PASSWORD (superuser, used by nobody) and OWNER_PASSWORD
+    configs:                     # runs once, when the database is created
+      - { source: make-owner, target: /docker-entrypoint-initdb.d/10-owner.sh }
+    volumes: ["db:/var/lib/postgresql"]
+    networks: [inside]
+    logging: { driver: local }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "taskpro"]   # over TCP: during the first set-up only the socket answers
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  migrate:                       # runs at each start, brings the database up to date, ends
+    <<: *common
+    command: ["migrate"]
+    restart: "no"
+    env_file: [taskpro.env, owner.env]
+    volumes: ["files:/data/files", "./backups:/backup"]
+    networks: [inside]
+    depends_on:
+      db: { condition: service_healthy }
+
+  server:                        # the only container that can be reached from outside
+    <<: *common
+    command: ["serve"]
+    env_file: [taskpro.env]      # not owner.env: this container must not know the owner's password
+    ports: ["80:8080", "443:8443"]
+    volumes: ["files:/data/files", "tls:/data/tls"]
+    networks: [inside, outside]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "taskpro", "health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+configs:
+  make-owner:
+    content: |
+      # The owner of our tables is an ordinary role: it cannot start programs or read files of this container.
+      psql -v ON_ERROR_STOP=1 -v pw="$$OWNER_PASSWORD" --username "$$POSTGRES_USER" --dbname postgres <<'SQL'
+      create role taskpro_owner login nosuperuser createdb createrole password :'pw';
+      create database taskpro owner taskpro_owner;
+      SQL
+
+networks:
+  inside: { internal: true }     # no way out: database and migration cannot reach the internet
+  outside: {}
+
+volumes:
+  db: {}
+  files: {}
+  tls: {}

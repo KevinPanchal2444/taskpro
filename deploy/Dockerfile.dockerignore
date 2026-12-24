@@ -1,0 +1,9 @@
+*
+!go.mod
+!go.sum
+!server
+!design
+!web
+server/internal/webapp/built
+web/node_modules
+web/dist

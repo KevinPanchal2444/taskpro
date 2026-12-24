@@ -1,0 +1,15 @@
+# Into /etc/traefik/dynamic/.
+http:
+  routers:
+    taskpro:
+      rule: Host(`tasks.example.com`)
+      entryPoints: [websecure]
+      service: taskpro
+      tls: {}              # or: { certResolver: … }, if Traefik fetches your certificates
+  services:
+    taskpro:
+      loadBalancer:
+        servers: [{ url: "http://127.0.0.1:8080" }]
+tls:
+  certificates:
+    - { certFile: /etc/ssl/taskpro/tasks.crt, keyFile: /etc/ssl/taskpro/tasks.key }

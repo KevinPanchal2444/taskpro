@@ -3,6 +3,7 @@ package http
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"log"
@@ -110,8 +111,13 @@ func (s *Server) isReady(ctx context.Context) bool {
 // Run answers requests until ctx ends. Then it takes no new ones and waits for the running ones.
 // Streams would use up that time. They end through feed.Streams.Watch, which gets the same ctx.
 func (s *Server) Run(ctx context.Context, listener net.Listener) error {
+	return s.run(ctx, listener, s, nil)
+}
+
+func (s *Server) run(ctx context.Context, listener net.Listener, handler http.Handler, certificates *tls.Config) error {
 	server := &http.Server{
-		Handler:           s,
+		Handler:           handler,
+		TLSConfig:         certificates,
 		ReadHeaderTimeout: headerTime,
 		ReadTimeout:       bodyTime,   // ends with the body, so streams may take longer
 		WriteTimeout:      answerTime, // streams, and later downloads, set their own
@@ -122,7 +128,13 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 		DisableGeneralOptionsHandler: true,
 	}
 	failed := make(chan error, 1)
-	go func() { failed <- server.Serve(listener) }()
+	go func() {
+		if certificates == nil {
+			failed <- server.Serve(listener)
+		} else {
+			failed <- server.ServeTLS(listener, "", "")
+		}
+	}()
 	select {
 	case err := <-failed:
 		return err
