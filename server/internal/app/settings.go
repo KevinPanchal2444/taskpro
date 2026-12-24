@@ -88,7 +88,7 @@ var known = []setting{
 			return err == nil && address.Address == v
 		}},
 	{name: "TASKPRO_TRUSTED_PROXIES", set: setTrustedProxies,
-		expected: "networks separated by commas, such as 10.0.0.0/8,192.168.1.5/32"},
+		expected: "addresses or networks separated by commas, such as 172.19.0.1,10.0.0.0/8"},
 	{name: "TASKPRO_SMTP_URL", secret: true,
 		expected: "an address such as smtps://name:password@mail.example.com:465, or smtp:// with port 587 and STARTTLS, with special characters " +
 			"in the name and password written as %40. ?tls=off only after smtp://, and with a password only for a mail server on this computer",
@@ -147,12 +147,16 @@ func find(name string) *setting {
 
 func load(env []string, wanted []setting) (settings Settings, warnings []string, err error) {
 	values := map[string]string{}
+	var problems, names []string
 	for _, line := range env {
-		if name, value, _ := strings.Cut(line, "="); strings.HasPrefix(name, "TASKPRO_") {
+		name, value, _ := strings.Cut(line, "=")
+		if strings.HasPrefix(name, "TASKPRO_") {
 			values[name] = value
 		}
+		if name == "TZ" && !isZone(value) { // Go would take UTC and say nothing
+			problems = append(problems, "TZ: wrong value. Expected: a time zone such as Europe/Berlin")
+		}
 	}
-	var problems, names []string
 	for _, k := range wanted {
 		value, file := values[k.name], ""
 		if !k.path {
@@ -237,11 +241,14 @@ func setURL(s *Settings, v string) bool {
 	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.Port() != "" && !isPort(u.Port()) {
 		return false
 	}
-	_, err = netip.ParseAddr(u.Hostname())
+	address, err := netip.ParseAddr(u.Hostname())
 	isHost := err == nil || hostName.MatchString(u.Hostname())
 	s.URL = u.Scheme + "://" + strings.ToLower(u.Host)
 	// Comparing refuses a path, a query, a name and everything else that does not belong here.
 	same := strings.EqualFold(s.URL, strings.TrimSuffix(v, "/"))
+	if err == nil && address.Is6() { // browsers send the short form
+		s.URL = strings.Replace(s.URL, "["+strings.ToLower(u.Hostname())+"]", "["+address.String()+"]", 1)
+	}
 	// Browsers leave out the usual port when they say where a request comes from.
 	s.URL = strings.TrimSuffix(s.URL, map[string]string{"https": ":443", "http": ":80"}[u.Scheme])
 	return isHost && same && (u.Scheme == "https" || u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost"))
@@ -280,13 +287,31 @@ func databaseAddress(v string) (*url.URL, bool) {
 
 func setTrustedProxies(s *Settings, v string) bool {
 	for network := range strings.SplitSeq(v, ",") {
-		prefix, err := netip.ParsePrefix(strings.TrimSpace(network))
+		network = strings.TrimSpace(network)
+		prefix, err := netip.ParsePrefix(network)
+		if address, fault := netip.ParseAddr(network); fault == nil && address.Zone() == "" {
+			prefix, err = address.Prefix(address.BitLen())
+		}
 		if err != nil || prefix.Addr().Is4In6() { // such a network would never fit an address
 			return false
 		}
 		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
 	}
 	return true
+}
+
+// isZone reads the value as Go does at the start: a name, or the path of a file with a time zone.
+func isZone(v string) bool {
+	v = strings.TrimPrefix(v, ":")
+	if !strings.HasPrefix(v, "/") {
+		_, err := time.LoadLocation(v)
+		return err == nil
+	}
+	content, err := os.ReadFile(v) // #nosec G304 -- whoever starts the server names the file
+	if err == nil {
+		_, err = time.LoadLocationFromTZData(v, content)
+	}
+	return err == nil
 }
 
 func setBackupAt(s *Settings, v string) bool {

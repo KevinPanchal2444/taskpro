@@ -24,7 +24,7 @@ FAIL  Mail            mail.example.com:465 refuses the password (535)
 | Mail | The mail server accepts the password, and the last mail went out |
 | Files | There is free space, and the server can write |
 | Disk | The database confirms a change only when it is on the disk, and does that fast enough |
-| Backup | The last one is not older than 26 hours |
+| Backup | The last one is not older than 26 hours, and in the last 9 days one was restored for trial |
 
 `taskpro doctor --only mail` makes one check. For scripts: the exit status is 0 if nothing has failed, and 1 otherwise. A warning alone gives 0.
 
@@ -64,6 +64,7 @@ The alarms are in [taskpro.yaml](../../../deploy/alerts/taskpro.yaml). Put the f
 | `taskpro_emails_failed_total` | Mails that were given up. A wrong address of a recipient counts too |
 | `taskpro_storage_free_bytes`, `taskpro_storage_size_bytes` | Space where the files lie |
 | `taskpro_backup_last_success_timestamp` | Time of the last backup |
+| `taskpro_backup_last_trial_timestamp` | When a backup was last restored for trial. Missing if that never succeeded |
 | `taskpro_certificate_expires_timestamp` | End of the certificate. Missing with `TASKPRO_TLS=off` |
 
 Those that begin with `go_`, `process_` and `promhttp_` are about the program itself.

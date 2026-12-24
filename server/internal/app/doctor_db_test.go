@@ -232,6 +232,14 @@ $`; !regexp.MustCompile(want).MatchString(out) {
 		{"mail port closed", "mail", nil, append(env, "TASKPRO_SMTP_URL=smtp://127.0.0.1:1"), "FAIL  Mail            no connection to 127.0.0.1:1"},
 		{"no mail server", "mail", nil, append(env, "TASKPRO_SMTP_URL="), "warn  Mail            There is no mail server"},
 		{"old backup", "backup", func() { run("update auth.instance_settings set last_backup_at = now() - interval '3 days'") }, env, "FAIL  Backup          Last one 3 days ago"},
+		{"backup in the future", "backup", func() { run("update auth.instance_settings set last_backup_at = '2100-01-02'") }, env, "FAIL  Backup          The last one lies in the future, on 2 January 2100\n"},
+		{"old trial", "backup", func() {
+			run("update auth.instance_settings set last_backup_at = now(), last_trial_at = now() - interval '10 days'")
+		}, env, "warn  Backup          Last one 0 hours ago, 412 MB; tried out 10 days ago\n"},
+		{"no trial yet", "backup", func() { run("update auth.instance_settings set last_trial_at = null") }, env, "ok    Backup          Last one 0 hours ago, 412 MB; never tried out."},
+		{"never a trial", "backup", func() {
+			run("update auth.instance_settings set setup_completed_at = now() - interval '10 days', last_trial_at = '2100-01-02'")
+		}, env, "warn  Backup          Last one 0 hours ago, 412 MB; never tried out\n"},
 		{"no backup", "backup", func() { run("update auth.instance_settings set last_backup_at = null") }, env, "FAIL  Backup          There is none\n"},
 		{"another authority", "address", func() { authorities = x509.NewCertPool() }, env, "warn  Address "},
 		{"no server", "address", func() { plainAddress = "127.0.0.1:1" }, append(env, "TASKPRO_URL=https://127.0.0.1:1"), "→ The server does not run"},

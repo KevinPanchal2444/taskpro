@@ -2,9 +2,11 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"os/exec"
@@ -16,6 +18,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -414,7 +418,7 @@ func TestTwoMigrateAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := strings.Replace(withRole(t, admin, "taskpro_owner", "test"), "/first?", "/at_once?", 1)
-	// The first one makes goose's own table, which would let the others in one after another.
+	// The first one makes the table of the versions, which would let the others in one after another.
 	migrations := fstest.MapFS{"0001_first.sql": {Data: []byte("-- +goose Up\nselect 1;\n")}}
 	if err := db.Migrate(t.Context(), owner, migrations); err != nil {
 		t.Fatal(err)
@@ -444,6 +448,58 @@ func TestTwoMigrateAtOnce(t *testing.T) {
 	}
 	if err := group.Wait(); err != nil {
 		t.Error("passwords:", err)
+	}
+}
+
+// The files that Migrate refuses change nothing, and it goes on where goose, which did this in older versions, has stopped.
+func TestMigrateAfterGoose(t *testing.T) {
+	admin := dbtest.New(t, "after_goose_other", db.Migrations())
+	if _, err := dbtest.Connect(t, admin).Exec(t.Context(), "create database after_goose owner taskpro_owner"); err != nil {
+		t.Fatal(err)
+	}
+	owner := strings.Replace(withRole(t, admin, "taskpro_owner", "test"), "/after_goose_other?", "/after_goose?", 1)
+	first := fstest.MapFS{"0001_first.sql": {Data: []byte("-- +goose Up\ncreate table a (id int primary key, other int references a deferrable initially deferred);\n")}}
+	pool, err := sql.Open("pgx", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, pool, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	conn := dbtest.Connect(t, owner)
+	const rows = "insert into a values (1, 2), (2, 1);\n"
+	for _, test := range []struct {
+		files map[string]string
+		want  string // empty: it succeeds
+	}{
+		{map[string]string{"0002_alone.sql": "-- +goose NO TRANSACTION\n-- +goose Up\n"}, `0002_alone.sql asks for "NO TRANSACTION"`},
+		{map[string]string{"0002_back.sql": "-- +goose Up\n" + rows + "-- +goose Down\ndelete from a;"}, `0002_back.sql asks for "Down"`},
+		{map[string]string{"0002_ends.sql": "-- +goose Up\n" + rows + "  COMMIT ;\nselect 1;"}, `0002_ends.sql has the line "COMMIT ;"`},
+		{map[string]string{"0002_gone.sql": "-- +goose Up\n" + rows + "rollback;\r\n"}, `0002_gone.sql has the line "rollback;"`},
+		{map[string]string{"0002_x.sql": "-- +goose Up\n" + rows, "0002_y.sql": "-- +goose Up\n"}, "0002_y.sql must have a higher number"},
+		{map[string]string{"0002_rows.sql": "-- +goose Up\n" + rows, "0003_wrong.sql": "-- +goose Up\ninsert into a values (3, 4);"}, "0003_wrong.sql failed"},
+		{map[string]string{"0002_rows.sql": "-- +goose Up\n" + rows, "0004_table.sql": "-- +goose Up\nalter table a add column more int;\ndo $$ begin\n  begin\n    null;\n  end;\nend $$;"}, ""},
+		{map[string]string{"0002_rows.sql": "", "0003_late.sql": "-- +goose Up\n", "0004_table.sql": ""}, "never got the migration 0003_late.sql"},
+	} {
+		files := maps.Clone(first)
+		for name, content := range test.files {
+			files[name] = &fstest.MapFile{Data: []byte(content)}
+		}
+		if err := db.Migrate(t.Context(), owner, files); (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%q: %v", test.want, err)
+		}
+		want := "0,1"
+		if test.want == "" || strings.Contains(test.want, "late") {
+			want = "0,1,2,4"
+		}
+		if got := query[string](t, conn, "select string_agg(version_id::text, ',' order by id) from goose_db_version"); got != want {
+			t.Errorf("%q: versions %s, not %s", test.want, got, want)
+		}
 	}
 }
 

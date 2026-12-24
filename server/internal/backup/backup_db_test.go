@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -185,16 +186,17 @@ func TestRestoreOnAnotherMachine(t *testing.T) {
 			t.Errorf("%d workspaces, not of one moment", n)
 		}
 		for question, want := range map[string]int{
-			"select count(*) from auth.sessions where ended_at is null":                                      0,
-			"select count(*) from river.river_job where finalized_at is null":                                0,
-			"select count(*) from river.river_job":                                                           1,
-			"select count(*) from webhook_deliveries where state = 'waiting'":                                0,
-			"select count(*) from webhook_deliveries":                                                        1,
-			"select count(*) from notifications where emailed_at is null or pushed_at is null":               0,
-			"select count(*) from auth.security_events where kind = 'restored'":                              1,
-			"select count(*) from auth.instance_settings where feed_epoch = '" + epoch + "'":                 0,
-			"select has_database_privilege('taskpro_app', current_database(), 'temporary')::int":             0,
-			"select count(*) from pg_class where relname = 'users' and relowner <> 'taskpro_owner'::regrole": 0,
+			"select count(*) from auth.sessions where ended_at is null":                                                                        0,
+			"select count(*) from river.river_job where finalized_at is null":                                                                  0,
+			"select count(*) from river.river_job":                                                                                             1,
+			"select count(*) from webhook_deliveries where state = 'waiting'":                                                                  0,
+			"select count(*) from webhook_deliveries":                                                                                          1,
+			"select count(*) from notifications where emailed_at is null or pushed_at is null":                                                 0,
+			"select count(*) from auth.security_events where kind = 'restored'":                                                                1,
+			"select count(*) from auth.instance_settings where feed_epoch = '" + epoch + "'":                                                   0,
+			"select count(*) from auth.instance_settings where last_backup_at = '" + noon.Format(time.RFC3339) + "' and last_backup_bytes > 0": 1,
+			"select has_database_privilege('taskpro_app', current_database(), 'temporary')::int":                                               0,
+			"select count(*) from pg_class where relname = 'users' and relowner <> 'taskpro_owner'::regrole":                                   0,
 		} {
 			if got := ask[int](t, now, question); got != want {
 				t.Errorf("%s: %d, not %d", question, got, want)
@@ -313,7 +315,10 @@ func TestRun(t *testing.T) {
 	dbtest.Tools(t)
 	p, conn := installation(t, dbtest.Empty(t, "regular"))
 	upload(t, p, conn, lost, false)
-	// What a killed run leaves, and something of the administrator.
+	// What a killed backup and a killed restore leave, and something of the administrator.
+	if err := p.Owner.Create(t.Context(), "regular_restoring"); err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(p.Folder, "2027-02-28T02-30-00Z", "database.dump"), "half")
 	write(t, filepath.Join(p.Folder, "files", "01", "98", "0198f3c1.part"), "half")
 	write(t, filepath.Join(p.Folder, "readme.txt"), "ours")
@@ -332,6 +337,30 @@ func TestRun(t *testing.T) {
 			t.Errorf("the folder has %v, not %v", got, want)
 		}
 	}
+	// Only what has no manifest is half a backup. One that nobody can read may be good, and its fault another one.
+	write(t, filepath.Join(p.Folder, "2027-02-26T02-30-00Z", manifestName), "{")
+	write(t, filepath.Join(p.Folder, "2027-02-27T02-30-00Z", manifestName, "x"), "")
+	if err := p.removeHalves(t.Context()); err != nil {
+		t.Error(err)
+	}
+	look("2027-02-26T02-30-00Z", "2027-02-27T02-30-00Z")
+	for _, name := range []string{"2027-02-26T02-30-00Z", "2027-02-27T02-30-00Z"} {
+		if err := os.RemoveAll(filepath.Join(p.Folder, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(p.Folder, "2027-02-28T02-30-00Z", "database.dump"), "half")
+	// The space is free again also if no backup succeeds.
+	files := p.Files
+	p.Files = filepath.Join(files, "missing")
+	if err := run(noon); err == nil || !strings.Contains(err.Error(), "the files of the server cannot be read") {
+		t.Errorf("without the files: %v", err)
+	}
+	look()
+	if got := databases(t, conn, "regular"); len(got) != 1 {
+		t.Errorf("databases %v are left", got)
+	}
+	p.Files = files
 	if err := run(noon); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +370,7 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	b, err := choose(root, "latest")
+	b, err := choose(root, noon, "latest")
 	if err != nil || !slices.Equal(b.Missing, []string{lost}) || len(b.Files) != 1 {
 		t.Errorf("%+v %v", b, err)
 	}
@@ -369,29 +398,40 @@ func TestRun(t *testing.T) {
 	}
 
 	// A week later the trial is due, and finds what somebody has damaged on purpose. The old state stays in the database.
+	// Old backups go as always, but the last one that could be restored stays.
 	write(t, stored, strings.ToUpper(content))
-	if err := run(noon.Add(7 * day)); err == nil || !strings.Contains(err.Error(), kept+" is damaged or was changed") {
-		t.Errorf("a damaged file: %v", err)
+	for n := range time.Duration(2) {
+		if err := run(noon.Add((7 + n) * day)); err == nil || !strings.Contains(err.Error(), kept+" is damaged or was changed") {
+			t.Errorf("a damaged file: %v", err)
+		}
 	}
-	look("2027-03-02T12-00-00Z", "2027-03-08T12-00-00Z")
-	if !strings.HasPrefix(noted(), "08 12") || !strings.HasSuffix(noted(), "01 12") {
+	look("2027-03-01T12-00-00Z", "2027-03-08T12-00-00Z", "2027-03-09T12-00-00Z")
+	if !strings.HasPrefix(noted(), "09 12") || !strings.HasSuffix(noted(), "01 12") {
 		t.Errorf("noted %q", noted())
 	}
 	// As the message says: without the damaged one it is copied again, and the trial succeeds.
 	if err := os.Remove(stored); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(noon.Add(8 * day)); err != nil || !strings.HasSuffix(noted(), "09 12") {
+	if err := run(noon.Add(9 * day)); err != nil || !strings.HasSuffix(noted(), "10 12") {
 		t.Errorf("afterwards: %v, noted %q", err, noted())
+	}
+	look("2027-03-09T12-00-00Z", "2027-03-10T12-00-00Z")
+	// A trial in the future, from a wrong clock, is none.
+	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set last_trial_at = '2030-01-01'"); err != nil {
+		t.Fatal(err)
 	}
 	// A file that no backup names any more goes too.
 	if _, err := conn.Exec(t.Context(), "delete from files"); err != nil {
 		t.Fatal(err)
 	}
 	for n := range time.Duration(2) {
-		if err := run(noon.Add((9 + n) * day)); err != nil {
+		if err := run(noon.Add((10 + n) * day)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if !strings.HasSuffix(noted(), "11 12") {
+		t.Errorf("noted %q", noted())
 	}
 	if _, err := os.Stat(stored); err == nil {
 		t.Error("a file without a backup is still there")
@@ -417,6 +457,57 @@ func TestRun(t *testing.T) {
 		}
 	case err := <-opened:
 		t.Errorf("two have the database at once, %v", err)
+	}
+}
+
+type full struct{}
+
+func (full) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// A backup says why it fails. A file that the server cannot read does not end it.
+func TestReasons(t *testing.T) {
+	dbtest.Tools(t)
+	p, conn := installation(t, dbtest.Empty(t, "reasons"))
+	if err := p.tool(t.Context(), "pg_dump", "reasons", nil, full{}, "--format=custom"); err == nil || !strings.HasPrefix(err.Error(), "no space left on device; pg_dump: ") {
+		t.Errorf("a full disk: %v", err)
+	}
+	upload(t, p, conn, lost, false)
+	if err := os.MkdirAll(filepath.Join(p.Files, "01", "98", lost), 0o700); err != nil { // reading a folder fails, as on a bad disk
+		t.Fatal(err)
+	}
+	if b, err := p.Make(t.Context(), noon); err != nil || !slices.Equal(b.Missing, []string{lost}) || len(b.Files) != 1 {
+		t.Errorf("a file that cannot be read: %v, missing %v, files %v", err, b.Missing, b.Files)
+	}
+	fails := func(what, want string) {
+		t.Helper()
+		if _, err := p.Make(t.Context(), noon); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", what, err)
+		}
+		if left, err := filepath.Glob(filepath.Join(p.Folder, "2027*")); err != nil || len(left) != 0 {
+			t.Errorf("%s: %v is left, %v", what, left, err)
+		}
+	}
+	p.Folder = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(p.Folder, "files", "01", "98", kept+".part"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fails("a file that cannot be written", kept+".part")
+	t.Setenv("DBTEST_HALF", "1")
+	fails("half a dump", "the dump cannot be read")
+}
+
+// Docker makes a folder that is missing for root.
+func TestFolderOfSomebodyElse(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "backups")
+	if err := os.Mkdir(folder, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := os.Create(filepath.Join(folder, "x")); err == nil {
+		_ = file.Close()
+		t.Skip("this user may write everywhere")
+	}
+	if _, err := (Place{Folder: folder}).Make(t.Context(), noon); err == nil || !strings.Contains(err.Error(), "sudo install -d -o 10001 -m 700 backups") {
+		t.Errorf("%v", err)
 	}
 }
 

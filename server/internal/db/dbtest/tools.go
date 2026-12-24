@@ -62,6 +62,12 @@ func runTool() {
 	}
 	cmd := exec.Command("docker", append([]string{"exec", "-i", "-e", "PGPASSWORD", container, name}, args...)...) // #nosec G702 -- only the program of a test comes here
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if name == "pg_dump" && os.Getenv("DBTEST_HALF") != "" { // for a test: a dump that is cut off, without any fault
+		cmd.Stdout = nil
+		dump, _ := cmd.Output()
+		_, _ = os.Stdout.Write(dump[:len(dump)/2])
+		os.Exit(0)
+	}
 	if cmd.Run() != nil {
 		os.Exit(1)
 	}

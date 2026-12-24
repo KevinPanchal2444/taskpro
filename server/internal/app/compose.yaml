@@ -26,6 +26,7 @@ services:
       - { source: make-owner, target: /docker-entrypoint-initdb.d/10-owner.sh }
     volumes: ["db:/var/lib/postgresql"]
     networks: [inside]
+    stop_grace_period: 1m        # to write everything to the disk
     logging: { driver: local }
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "taskpro"]   # over TCP: during the first set-up only the socket answers
@@ -65,6 +66,7 @@ services:
     env_file: [taskpro.env, owner.env]
     volumes: ["files:/data/files:ro", "./backups:/backup"]
     networks: [inside]
+    stop_grace_period: 1m        # to remove what is half done
     depends_on:
       migrate: { condition: service_completed_successfully }
 

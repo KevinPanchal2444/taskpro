@@ -121,7 +121,7 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 		return err
 	}
 	defer root.Close()
-	b, err := choose(root, which)
+	b, err := choose(root, now, which)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 		err = db.Migrate(ctx, p.Owner.Address(database), db.Migrations())
 	}
 	if err == nil {
-		tokens, err = p.putInOrder(ctx, database, b.name)
+		tokens, err = p.putInOrder(ctx, database, b)
 	}
 	if err == nil {
 		err = p.Owner.Replace(ctx, database, old)
@@ -182,7 +182,7 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 
 	_, _ = fmt.Fprintf(out, "Restored: %s, made by Taskpro %s, with %d files.\nEverybody has to sign in again. Mails and jobs that were waiting are dropped.\n", b.name, b.Version, len(b.Files))
 	for _, lost := range b.Missing {
-		_, _ = fmt.Fprintf(out, "The file %s was missing on the server already when the backup was made.\n", lost)
+		_, _ = fmt.Fprintf(out, "The file %s could not be read on the server already when the backup was made.\n", lost)
 	}
 	if len(tokens) > 0 {
 		_, _ = fmt.Fprintln(out, "These API tokens work. Those that were revoked after the backup must be revoked again:")
@@ -202,15 +202,27 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 // short is enough of a public key to find it; the whole has 1959 letters.
 func short(key string) string { return key[:min(len(key), 20)] + "…" }
 
-// choose finds the backup with this name, or the newest complete one.
-func choose(root *os.Root, which string) (Backup, error) {
+// choose finds the backup with this name, or the newest complete one. If that lies in the future, a clock was wrong and
+// nobody knows which one is the newest, so the administrator must name one.
+func choose(root *os.Root, now time.Time, which string) (Backup, error) {
 	all, err := list(root)
 	if err != nil {
 		return Backup{}, err
 	}
+	if made := slices.DeleteFunc(slices.Clone(all), func(b Backup) bool { return b.fault != nil }); which == "latest" && len(made) > 0 {
+		if !made[0].ahead(now) {
+			return made[0], nil
+		}
+		usual := "There is no other one"
+		if i := slices.IndexFunc(made, func(b Backup) bool { return !b.ahead(now) }); i > 0 {
+			usual = "The newest one before now is " + made[i].name
+		}
+		return Backup{}, fmt.Errorf("the newest backup, %s, lies in the future: the clock was wrong when it was made, or it is wrong now. Nothing was changed. "+
+			"%s. Give the name of the one that you want instead of latest", made[0].name, usual)
+	}
 	var complete []string
 	for _, b := range all {
-		if b.fault == nil && which == "latest" || b.name == which && b.fault == nil {
+		if b.name == which && b.fault == nil {
 			return b, nil
 		}
 		if b.name == which {
@@ -275,14 +287,18 @@ func (p Place) restoreFiles(ctx context.Context, root *os.Root, b Backup, key *c
 }
 
 // putInOrder takes away what would cause damage in a database that has gone back in time.
-func (p Place) putInOrder(ctx context.Context, database, name string) (tokens []gen.WorkingTokensRow, err error) {
+func (p Place) putInOrder(ctx context.Context, database string, b Backup) (tokens []gen.WorkingTokensRow, err error) {
 	err = p.Owner.Inside(ctx, database, func(q *gen.Queries) error {
 		for _, do := range []func(context.Context) error{q.RenewEpoch, q.EndAllSessions, q.DropWaitingJobs, q.DropWaitingDeliveries, q.SilenceNotifications} {
 			if err := do(ctx); err != nil {
 				return err
 			}
 		}
-		if err := q.NoteRestore(ctx, name); err != nil {
+		if err := q.NoteRestore(ctx, b.name); err != nil {
+			return err
+		}
+		// The dump was made before the note about it.
+		if err := q.NoteBackup(ctx, gen.NoteBackupParams{MadeAt: b.at, Bytes: b.bytes()}); err != nil {
 			return err
 		}
 		tokens, err = q.WorkingTokens(ctx)

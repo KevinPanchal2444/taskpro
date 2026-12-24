@@ -100,8 +100,13 @@ func (s state) Collect(out chan<- prometheus.Metric) {
 	}
 	if last, err := lastBackup(ctx, s.database); err != nil {
 		missing("backup", err)
-	} else if !last.at.IsZero() {
-		send("taskpro_backup_last_success_timestamp", "When the newest complete backup was made. Missing if there is none.", float64(last.at.Unix()))
+	} else {
+		if !last.at.IsZero() {
+			send("taskpro_backup_last_success_timestamp", "When the newest complete backup was made. Missing if there is none.", float64(last.at.Unix()))
+		}
+		if !last.tried.IsZero() {
+			send("taskpro_backup_last_trial_timestamp", "When a backup was last restored for trial. Missing if that never succeeded.", float64(last.tried.Unix()))
+		}
 	}
 	if s.settings.TLS != "off" {
 		if certificate, err := readCertificate(s.settings); err != nil {
@@ -130,10 +135,10 @@ func readCertificate(settings Settings) (*x509.Certificate, error) {
 
 // backupNote is what the database knows of the last complete backup. Without any, at is zero.
 type backupNote struct {
-	at        time.Time
-	bytes     int64
-	setupOpen bool
-	tried     time.Time // when one was last restored for trial
+	at      time.Time
+	bytes   int64
+	setupAt time.Time // when the set-up was completed
+	tried   time.Time // when one was last restored for trial
 }
 
 var errNoDatabase = errors.New("the database cannot be used")
@@ -144,7 +149,7 @@ func lastBackup(ctx context.Context, database *db.DB) (backupNote, error) {
 	if database == nil {
 		return backupNote{}, errNoDatabase
 	}
-	note := gen.LastBackupRow{SetupOpen: true}
+	var note gen.LastBackupRow
 	err := database.AuthQuery(ctx, func(q *gen.Queries) error {
 		row, err := q.LastBackup(ctx)
 		if errors.Is(err, pgx.ErrNoRows) { // the server has never been started
@@ -153,12 +158,11 @@ func lastBackup(ctx context.Context, database *db.DB) (backupNote, error) {
 		note = row
 		return err
 	})
-	last := backupNote{bytes: note.Bytes, setupOpen: note.SetupOpen}
-	if note.LastBackupAt != nil {
-		last.at = *note.LastBackupAt
-	}
-	if note.LastTrialAt != nil {
-		last.tried = *note.LastTrialAt
+	last := backupNote{bytes: note.Bytes}
+	for to, from := range map[*time.Time]*time.Time{&last.at: note.LastBackupAt, &last.setupAt: note.SetupCompletedAt, &last.tried: note.LastTrialAt} {
+		if from != nil {
+			*to = *from
+		}
 	}
 	return last, err
 }

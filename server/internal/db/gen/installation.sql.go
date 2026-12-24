@@ -102,14 +102,14 @@ func (q *Queries) ConfirmedWrite(ctx context.Context) error {
 }
 
 const lastBackup = `-- name: LastBackup :one
-select last_backup_at, last_trial_at, coalesce(last_backup_bytes, 0)::bigint as bytes, (setup_completed_at is null)::bool as setup_open from auth.instance_settings
+select last_backup_at, last_trial_at, coalesce(last_backup_bytes, 0)::bigint as bytes, setup_completed_at from auth.instance_settings
 `
 
 type LastBackupRow struct {
-	LastBackupAt *time.Time
-	LastTrialAt  *time.Time
-	Bytes        int64
-	SetupOpen    bool
+	LastBackupAt     *time.Time
+	LastTrialAt      *time.Time
+	Bytes            int64
+	SetupCompletedAt *time.Time
 }
 
 func (q *Queries) LastBackup(ctx context.Context) (LastBackupRow, error) {
@@ -119,7 +119,7 @@ func (q *Queries) LastBackup(ctx context.Context) (LastBackupRow, error) {
 		&i.LastBackupAt,
 		&i.LastTrialAt,
 		&i.Bytes,
-		&i.SetupOpen,
+		&i.SetupCompletedAt,
 	)
 	return i, err
 }

@@ -39,12 +39,16 @@ groups:
         expr: taskpro_storage_free_bytes / taskpro_storage_size_bytes < 0.15
         annotations: { summary: "Less than 15% of the disk is free" }
       - alert: TaskproBackupOld
-        expr: time() - taskpro_backup_last_success_timestamp > 26 * 3600
-        annotations: { summary: "The last backup is older than 26 hours" }
+        expr: time() - taskpro_backup_last_success_timestamp > 26 * 3600 or taskpro_backup_last_success_timestamp - time() > 300
+        annotations: { summary: "The last backup is older than 26 hours, or lies in the future because a clock was wrong" }
       - alert: TaskproBackupMissing
         expr: up{job="taskpro"} == 1 unless on (job, instance) taskpro_backup_last_success_timestamp
         for: 26h
         annotations: { summary: "There is no backup" }
+      - alert: TaskproBackupNotTried
+        expr: time() - taskpro_backup_last_trial_timestamp > 8 * 86400 or up{job="taskpro"} == 1 unless on (job, instance) taskpro_backup_last_trial_timestamp
+        for: 26h
+        annotations: { summary: "For 9 days no backup could be restored for trial. docker compose logs backup says why" }
       - alert: TaskproCertificateEnds
         expr: taskpro_certificate_expires_timestamp - time() < 14 * 86400
         annotations: { summary: "The certificate ends in less than 14 days" }

@@ -49,7 +49,7 @@ func TestMeasurements(t *testing.T) {
 	env = slices.Clip(append(env, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+secret, "TASKPRO_METRICS_ADDR="+address))
 	plain := serve(t, append(env, "TASKPRO_ROLE=web"))()
 	conn := dbtest.Connect(t, admin)
-	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set last_backup_at = to_timestamp(1800000000)"); err != nil {
+	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set last_backup_at = to_timestamp(1800000000), last_trial_at = to_timestamp(1700000000)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(t.Context(), "insert into river.river_job (kind, queue, state, max_attempts, args, scheduled_at) values ('send_mail', 'now', 'available', 25, $1, now() - interval '10 minutes'), ('later', 'slow', 'scheduled', 25, '{}', now() + interval '1 hour')",
@@ -76,7 +76,7 @@ func TestMeasurements(t *testing.T) {
 		`taskpro_db_pool_in_use{pool="app"}`: "0", `taskpro_db_pool_max{pool="app"}`: "16", `taskpro_db_pool_max{pool="worker"}`: "10",
 		`taskpro_jobs_waiting{queue="now"}`: "1", `taskpro_jobs_waiting{queue="default"}`: "0", `taskpro_jobs_waiting{queue="slow"}`: "1",
 		`taskpro_job_oldest_seconds{queue="now"}`: `60\d\..*`, `taskpro_job_oldest_seconds{queue="slow"}`: "0",
-		"taskpro_backup_last_success_timestamp": `1\.8e\+09`, "taskpro_certificate_expires_timestamp": `1\.\d+e\+09`,
+		"taskpro_backup_last_success_timestamp": `1\.8e\+09`, "taskpro_backup_last_trial_timestamp": `1\.7e\+09`, "taskpro_certificate_expires_timestamp": `1\.\d+e\+09`,
 	} {
 		if got := value(before, name); !regexp.MustCompile("^" + want + "$").MatchString(got) {
 			t.Errorf("%s is %q, not %s", name, got, want)

@@ -28,6 +28,8 @@ var (
 const (
 	oneCheck    = 30 * time.Second
 	oldBackup   = 26 * time.Hour      // one night, and time for a slow one
+	oldTrial    = 9 * 24 * time.Hour  // there is one a week, and a failed one is tried again the next night
+	tolerance   = 5 * time.Minute     // clocks are corrected by a little all the time
 	renewBefore = 14 * 24 * time.Hour // certificates that renew themselves do it 30 days before
 )
 
@@ -220,7 +222,7 @@ func checkCertificate(_ context.Context, i installation) finding {
 	case "off":
 		return finding{well, "Something in front of the server encrypts (TASKPRO_TLS=off)", ""}
 	case "auto":
-		advice = "The name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet. docker compose logs server says why it failed"
+		advice = "The name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet. docker compose logs server says why it failed; a renewal is tried and logged every day from 21 days before the end"
 	}
 	certificate, err := readCertificate(i.settings)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -334,23 +336,35 @@ func checkBackup(ctx context.Context, i installation) finding {
 	if errors.Is(err, errNoDatabase) {
 		return withoutDatabase()
 	}
-	const advice = "docker compose logs backup says why. Make one now with: docker compose run --rm backup backup"
+	const now = "Make one now with: docker compose run --rm backup backup"
+	const advice = "docker compose logs backup says why. " + now
 	if err != nil {
 		return finding{wrong, oneLine(err), advice}
 	}
 	if last.at.IsZero() {
-		if last.setupOpen {
-			return finding{warning, "There is none yet, and the set-up is not complete", "The first one is made in the night after the set-up"}
+		if last.setupAt.IsZero() {
+			return finding{warning, "There is none yet, and the set-up is not complete", "The container backup makes one when it starts for the first time. If none comes, docker compose logs backup says why"}
 		}
 		return finding{wrong, "There is none", advice}
 	}
 	age := time.Since(last.at)
+	if age < -tolerance {
+		return finding{wrong, "The last one lies in the future, on " + last.at.Format("2 January 2006"),
+			"The clock of this machine was wrong then, or is wrong now. Correct it. " + now}
+	}
 	text := fmt.Sprintf("Last one %s ago, %s", ago(age), inWords(uint64(max(last.bytes, 0))))
-	if !last.tried.IsZero() {
-		text += "; tried out " + ago(time.Since(last.tried)) + " ago"
+	tried := last.setupAt // the first backup is about as old as the set-up
+	if !last.tried.IsZero() && time.Since(last.tried) > -tolerance {
+		tried = last.tried
+		text += "; tried out " + ago(time.Since(tried)) + " ago"
+	} else {
+		text += "; never tried out"
 	}
 	if age > oldBackup {
 		return finding{wrong, text, advice}
+	}
+	if !tried.IsZero() && time.Since(tried) > oldTrial {
+		return finding{warning, text, "Every week one is restored for trial, and that has not succeeded. Perhaps the backups cannot be restored: docker compose logs backup says why"}
 	}
 	return finding{well, text + ". Copy it to another machine every day, too", ""}
 }

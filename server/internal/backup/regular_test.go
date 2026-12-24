@@ -29,14 +29,28 @@ func TestKeep(t *testing.T) {
 	add(2, "2027-03-18 01:00", "2027-03-18 00:30") // before the update of that day
 	add(2, "2027-03-10 02:30", "2027-03-09 02:30", "2027-02-28 02:30", "2027-02-27 02:30", "2027-01-31 02:30", "2026-12-31 02:30")
 	all = append(all, Backup{name: "half", at: now, fault: errNoManifest})
+	// Made while the clock was wrong. It stays, and the others stay as without it.
+	all = slices.Insert(all, 0, Backup{name: "2030-01-01 00:00", at: now.AddDate(3, 0, 0)})
+	for i := range all {
+		switch b := &all[i]; b.name {
+		case "2027-03-20 08:30":
+			b.Missing = []string{"x", "y", "nowhere"}
+		case "2027-03-09 02:30":
+			b.Files = map[string]stored{"x": {}}
+		case "2027-02-27 02:30":
+			b.Files = map[string]stored{"x": {}, "y": {}}
+		}
+	}
 	var got []string
-	wanted := keep(all, now, 4, 3)
+	trial := time.Date(2026, 12, 31, 2, 30, 5, 0, time.Local)
+	wanted := keep(all, now, &trial, 4, 3)
 	for _, b := range all {
 		if wanted[b.name] {
 			got = append(got, b.name)
 		}
 	}
-	want := []string{"2027-03-20 08:30", "2027-03-20 02:30", "2027-03-19 14:30", "2027-03-18 20:30", "2027-03-18 01:00", "2027-03-10 02:30", "2027-02-28 02:30", "2027-01-31 02:30"}
+	want := []string{"2030-01-01 00:00", "2027-03-20 08:30", "2027-03-20 02:30", "2027-03-19 14:30", "2027-03-18 20:30", "2027-03-18 01:00", "2027-03-10 02:30",
+		"2027-03-09 02:30", "2027-02-28 02:30", "2027-02-27 02:30", "2027-01-31 02:30", "2026-12-31 02:30"}
 	if !slices.Equal(got, want) {
 		t.Errorf("kept %q\nnot  %q", got, want)
 	}
@@ -77,11 +91,14 @@ func TestEvery(t *testing.T) {
 	folder := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		begin := time.Now() // midnight in UTC
+		wrong := begin.AddDate(3, 0, 0).UTC().Format(form)
+		write(t, filepath.Join(folder, wrong, manifestName), "{}") // made while the clock was wrong
+		var log strings.Builder
 		ctx, cancel := context.WithDeadline(t.Context(), begin.Add(60*time.Hour))
 		defer cancel()
 		at := time.Duration(begin.Local().Hour())*time.Hour + time.Duration(begin.Local().Minute()+150)*time.Minute
 		var runs []string
-		Every(ctx, slog.New(slog.DiscardHandler), folder, day, at%day, func(context.Context) error {
+		Every(ctx, slog.New(slog.NewTextHandler(&log, nil)), folder, day, at%day, func(context.Context) error {
 			now := time.Now()
 			runs = append(runs, fmt.Sprint(now.Sub(begin)))
 			if len(runs) == 2 {
@@ -94,5 +111,41 @@ func TestEvery(t *testing.T) {
 		if got := strings.Join(runs, " "); got != "0s 2h30m0s 3h30m0s 26h30m0s 50h30m0s" {
 			t.Errorf("ran after %s", got)
 		}
+		if !strings.Contains(log.String(), "level=WARN") || !strings.Contains(log.String(), wrong) {
+			t.Errorf("nothing names the backup in the future: %s", &log)
+		}
 	})
+}
+
+// The clock was wrong once, or is wrong now: nobody but the administrator knows which backup is the newest.
+func TestLatestInTheFuture(t *testing.T) {
+	const wrong, night, before = "2030-01-01T00-00-00Z", "2027-03-01T02-30-00Z", "2027-02-28T02-30-00Z"
+	folder := t.TempDir()
+	root, err := Place{Folder: folder}.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	write(t, filepath.Join(folder, wrong, manifestName), "{}")
+	for _, test := range []struct{ name, which, want string }{
+		{"", "latest", "There is no other one"},
+		{before, "latest", "before now is " + before},
+		{night, "latest", "before now is " + night},
+		{"", wrong, ""},
+		{"", night, ""},
+	} {
+		if test.name != "" {
+			write(t, filepath.Join(folder, test.name, manifestName), "{}")
+		}
+		b, err := choose(root, noon, test.which)
+		if test.want == "" && (err != nil || b.name != test.which) || test.want != "" && (err == nil || !strings.Contains(err.Error(), wrong) || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("%s: %q %v", test.which, b.name, err)
+		}
+	}
+	if b, err := choose(root, noon.Add(-9*time.Hour-32*time.Minute), "latest"); err == nil { // 02:28, all is well up to the first one
+		t.Errorf("%q", b.name)
+	}
+	if made, ahead, err := Newest(folder, noon.Add(-9*time.Hour-32*time.Minute)); err != nil || made.Format(form) != night || !slices.Equal(ahead, []string{wrong}) {
+		t.Errorf("two minutes are no fault of the clock: %v %v %v", made, ahead, err)
+	}
 }

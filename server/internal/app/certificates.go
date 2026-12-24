@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -28,7 +29,10 @@ var (
 	authority        *acme.Client // nil: Let's Encrypt
 )
 
-const lookAgain = 30 * time.Second // the guide promises a minute
+const (
+	lookAgain   = 30 * time.Second // the guide promises a minute
+	renewalLate = 21 * 24 * time.Hour
+)
 
 type certificates struct {
 	settings  Settings
@@ -36,6 +40,7 @@ type certificates struct {
 	config    *tls.Config     // nil: something in front of the server encrypts
 	challenge nethttp.Handler // answers the authority; only for auto
 	fetch     func()          // only for auto
+	renew     func()          // only for auto
 }
 
 func findCertificates(ctx context.Context, settings Settings, log *slog.Logger) (*certificates, error) {
@@ -66,19 +71,44 @@ func findCertificates(ctx context.Context, settings Settings, log *slog.Logger) 
 	if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(host, ".") {
 		return nil, errors.New("TASKPRO_TLS: auto needs a name in TASKPRO_URL that the internet knows, such as tasks.example.com. Expected here: files or off")
 	}
-	manager := &autocert.Manager{
-		Prompt:     autocert.AcceptTOS,
-		Cache:      autocert.DirCache(tlsFolder),
-		HostPolicy: autocert.HostWhitelist(host),
-		Client:     authority,
-		Email:      settings.ACMEEmail,
+	newManager := func(cache autocert.Cache) *autocert.Manager {
+		return &autocert.Manager{
+			Prompt:     autocert.AcceptTOS,
+			Cache:      cache,
+			HostPolicy: autocert.HostWhitelist(host),
+			Client:     authority,
+			Email:      settings.ACMEEmail,
+		}
 	}
+	folder := autocert.DirCache(tlsFolder)
+	manager := newManager(folder)
 	c.config.GetCertificate, c.config.NextProtos = manager.GetCertificate, []string{acme.ALPNProto}
 	c.challenge = manager.HTTPHandler(nil)
+	browser := &tls.ClientHelloInfo{ServerName: host, CipherSuites: []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256}} // one of today
+	c.renew = func() {
+		present, err := readCertificate(settings)
+		// autocert renews after two thirds of the time, at most 30 days before the end, and keeps every fault to itself.
+		if err != nil || time.Until(present.NotAfter) > min(renewalLate, present.NotAfter.Sub(present.NotBefore)/4) {
+			return
+		}
+		old, err := folder.Get(ctx, host)
+		if err == nil {
+			// The first manager answers the authority and takes the new certificate, because both have the same folder.
+			second := newManager(without{folder, old})
+			second.RenewBefore = time.Hour // so it never renews before the first one
+			second.HTTPHandler(nil)        // allows this way of proof
+			_, err = second.GetCertificate(browser)
+		}
+		if err != nil {
+			log.Error("the certificate cannot be renewed: the name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet",
+				"ends", present.NotAfter, "error", err.Error())
+			return
+		}
+		log.Info("the certificate was renewed")
+	}
 	c.fetch = func() {
-		// Asks like a browser of today. autocert would keep a fault to itself, and it renews only what was asked for once.
-		_, err := manager.GetCertificate(&tls.ClientHelloInfo{ServerName: host,
-			CipherSuites: []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256}})
+		// autocert would keep a fault to itself, and it renews only what was asked for once.
+		_, err := manager.GetCertificate(browser)
 		if err != nil {
 			log.Error("no certificate: the name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet. "+
 				"The next visitor starts another try, at most one a minute", "error", err.Error())
@@ -87,6 +117,33 @@ func findCertificates(ctx context.Context, settings Settings, log *slog.Logger) 
 		log.Info("the certificate is there")
 	}
 	return c, nil
+}
+
+// without is a folder of certificates that hides one of them, so that autocert orders another one.
+type without struct {
+	autocert.Cache
+	old []byte
+}
+
+func (w without) Get(ctx context.Context, name string) ([]byte, error) {
+	content, err := w.Cache.Get(ctx, name)
+	if err == nil && bytes.Equal(content, w.old) {
+		return nil, autocert.ErrCacheMiss
+	}
+	return content, err
+}
+
+// keep fetches a certificate and looks at it once a day until ctx ends.
+func (c *certificates) keep(ctx context.Context) {
+	c.fetch()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+		c.renew()
+	}
 }
 
 // run answers requests until ctx ends.
@@ -102,7 +159,7 @@ func (c *certificates) run(ctx context.Context, server *http.Server, plain net.L
 	}
 	c.log.Info("started", "listen", plain.Addr().String(), "encrypted", encrypted.Addr().String())
 	if c.fetch != nil {
-		go c.fetch()
+		go c.keep(ctx)
 	}
 	return server.RunEncrypted(ctx, plain, encrypted, c.config, c.challenge, c.settings.URL)
 }

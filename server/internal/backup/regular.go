@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
@@ -17,25 +18,55 @@ const (
 	trialsGap = 7*day - time.Hour // a night does not always come after exactly 24 hours
 )
 
-// Run makes a backup, notes it in the database, removes old ones, and once a week tries the new one out.
+// Run makes a backup, notes it in the database, once a week tries it out, and removes old ones, also if the trial fails:
+// otherwise the disk would fill until nothing works any more.
 func (p Place) Run(ctx context.Context, now time.Time, days, months int) error {
+	if err := p.removeHalves(ctx); err != nil { // a backup is worth more than the space
+		p.Log.Warn("what a killed backup or restore has left could not be removed", "error", err.Error())
+	}
 	b, err := p.MakeAndNote(ctx, now)
 	if err != nil {
 		return err
 	}
-	if err := p.removeOld(now, days, months); err != nil {
-		return fmt.Errorf("the backup %s is complete, but old ones could not be removed: %w", b.name, err)
-	}
 	var last *time.Time
 	err = p.Owner.Inside(ctx, p.Owner.Name(), func(q *gen.Queries) (err error) { last, err = q.LastTrial(ctx); return err })
-	if err != nil || last != nil && now.Sub(*last) < trialsGap {
+	if err != nil {
 		return err
 	}
-	if err := p.Try(ctx, b); err != nil {
-		return fmt.Errorf("the backup %s was tried out and cannot be restored: %w", b.name, err)
+	if last == nil || now.Sub(*last) >= trialsGap || last.After(now.Add(tolerance)) { // the clock was wrong
+		if err = p.Try(ctx, b); err != nil {
+			err = fmt.Errorf("the backup %s was tried out and cannot be restored. The last one that could be stays: %w", b.name, err)
+		} else if err = p.Owner.Inside(ctx, p.Owner.Name(), func(q *gen.Queries) error { return q.NoteTrial(ctx, now) }); err == nil {
+			last = &now
+			p.Log.Info("the backup was tried out", "name", b.name)
+		}
 	}
-	p.Log.Info("the backup was tried out", "name", b.name)
-	return p.Owner.Inside(ctx, p.Owner.Name(), func(q *gen.Queries) error { return q.NoteTrial(ctx, now) })
+	if fault := p.removeOld(now, last, days, months); fault != nil {
+		err = errors.Join(err, fmt.Errorf("the backup %s is complete, but old ones could not be removed: %w", b.name, fault))
+	}
+	return err
+}
+
+// removeHalves removes what killed runs have left. Nobody is writing it, because only one Owner is open. It goes before
+// the new backup, which may need the space.
+func (p Place) removeHalves(ctx context.Context) error {
+	var faults []error
+	if database, err := p.Owner.Beside("restoring"); err == nil { // a longer name was never made
+		faults = append(faults, p.drop(ctx, database))
+	}
+	root, err := p.open()
+	if err != nil {
+		return errors.Join(append(faults, err)...)
+	}
+	defer root.Close()
+	all, err := list(root)
+	faults = append(faults, err)
+	for _, b := range all {
+		if errors.Is(b.fault, errNoManifest) {
+			faults = append(faults, root.RemoveAll(b.name))
+		}
+	}
+	return errors.Join(faults...)
 }
 
 // MakeAndNote is Make, and writes time and size into the database, where the administrator sees them.
@@ -54,7 +85,8 @@ func (p Place) MakeAndNote(ctx context.Context, now time.Time) (Backup, error) {
 }
 
 // removeOld removes backups that are older than wanted or not complete, and files that no backup names any more.
-func (p Place) removeOld(now time.Time, days, months int) error {
+// lastTrial is when one was last restored for trial, or nil.
+func (p Place) removeOld(now time.Time, lastTrial *time.Time, days, months int) error {
 	root, err := p.open()
 	if err != nil {
 		return err
@@ -64,7 +96,7 @@ func (p Place) removeOld(now time.Time, days, months int) error {
 	if err != nil {
 		return err
 	}
-	wanted, named := keep(all, now, days, months), map[string]bool{}
+	wanted, named := keep(all, now, lastTrial, days, months), map[string]bool{}
 	for _, b := range all {
 		switch {
 		case wanted[b.name]:
@@ -99,13 +131,21 @@ func (p Place) removeOld(now time.Time, days, months int) error {
 }
 
 // keep chooses the newest backup of each of the last days and months that have one. All of the last 24 hours stay too,
-// and so does the one before an update, even if another one follows on the same day.
-func keep(all []Backup, now time.Time, days, months int) map[string]bool {
+// and so does the one before an update, even if another one follows on the same day. One that lies in the future stays
+// until its time comes, and takes the place of none. However old they are, the last one that was restored for trial stays,
+// and for each file that the newest is without, the newest one that has it.
+func keep(all []Backup, now time.Time, lastTrial *time.Time, days, months int) map[string]bool {
 	wanted, seenDays, seenMonths, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	var usable []Backup
 	for _, b := range all { // the newest first
 		if b.fault != nil {
 			continue
 		}
+		if b.ahead(now) {
+			wanted[b.name] = true
+			continue
+		}
+		usable = append(usable, b)
 		date := b.at.Local().Format(time.DateOnly)
 		month := date[:7]
 		update := fmt.Sprint(date, " ", b.Schema)
@@ -118,6 +158,19 @@ func keep(all []Backup, now time.Time, days, months int) map[string]bool {
 		seen[update] = true
 		if len(seenMonths) < months {
 			seenMonths[month] = true
+		}
+	}
+	first := func(fits func(Backup) bool) {
+		if i := slices.IndexFunc(usable, fits); i >= 0 {
+			wanted[usable[i].name] = true
+		}
+	}
+	if lastTrial != nil && !lastTrial.After(now.Add(tolerance)) {
+		first(func(b Backup) bool { return !b.at.After(*lastTrial) })
+	}
+	if len(usable) > 0 {
+		for _, lost := range usable[0].Missing {
+			first(func(b Backup) bool { _, has := b.Files[lost]; return has })
 		}
 	}
 	return wanted
@@ -136,8 +189,13 @@ func ParseEvery(text string) (time.Duration, error) {
 // without a backup, for example because the machine was off.
 func Every(ctx context.Context, log *slog.Logger, folder string, every, at time.Duration, run func(context.Context) error) {
 	for {
-		last, next := times(time.Now(), every, at)
-		made, err := Newest(folder)
+		now := time.Now()
+		last, next := times(now, every, at)
+		made, ahead, err := Newest(folder, now)
+		if ahead != nil {
+			log.Warn("backups lie in the future, so the clock was wrong when they were made, or it is wrong now. They do not count. "+
+				"If the clock is right, remove these folders", "folder", folder, "backups", ahead)
+		}
 		if err == nil && made.Before(last) {
 			err = run(ctx)
 		}
@@ -145,7 +203,7 @@ func Every(ctx context.Context, log *slog.Logger, folder string, every, at time.
 			return
 		}
 		if err != nil {
-			log.Error("the backup failed; look at the reason, the next try is within an hour", "error", err.Error())
+			log.Error("the backup failed, or something after it; look at the reason. If there is no new backup, the next try is within an hour", "error", err.Error())
 			if again := time.Now().Add(time.Hour); again.Before(next) {
 				next = again
 			}

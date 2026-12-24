@@ -13,10 +13,13 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 )
 
-// with adds a migration to those of this program, as a newer one would have it.
-func with(t *testing.T, name, sql string) fs.FS {
+// with adds migrations to those of this program, as a newer one would have them.
+func with(t *testing.T, more map[string]string) fs.FS {
 	t.Helper()
-	all := fstest.MapFS{name: {Data: []byte("-- +goose Up\n" + sql)}}
+	all := fstest.MapFS{}
+	for name, sql := range more {
+		all[name] = &fstest.MapFile{Data: []byte("-- +goose Up\n" + sql)}
+	}
 	files, err := fs.Glob(db.Migrations(), "*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +34,8 @@ func with(t *testing.T, name, sql string) fs.FS {
 	return all
 }
 
-// An update that fails in the middle: the old server goes on, nothing of the migration is left, and there is a backup.
+// An update that fails in the middle: the old server goes on and starts again, nothing of the migrations is left, not even
+// of a good one before the broken one, and there is a backup.
 func TestFailedUpdate(t *testing.T) {
 	dbtest.Tools(t)
 	defer func(before string) { backupFolder = before }(backupFolder)
@@ -43,7 +47,7 @@ func TestFailedUpdate(t *testing.T) {
 	}
 	address := serve(t, env[:len(env)-1])()
 	conn := dbtest.Connect(t, admin)
-	broken := with(t, "9998_broken.sql", "create table half (id int);\nselect 1 / 0;")
+	broken := with(t, map[string]string{"9997_good.sql": "create table half (id int);", "9998_broken.sql": "alter table half add column more int;\nselect 1 / 0;"})
 	unchanged := func() {
 		t.Helper()
 		var version int
@@ -74,6 +78,9 @@ func TestFailedUpdate(t *testing.T) {
 	}
 	if err := Migrate(t.Context(), env, io.Discard); err != nil { // the old version starts again
 		t.Error(err)
+	}
+	if status := ready(t, serve(t, env[:len(env)-1])()); status != 200 {
+		t.Errorf("the old server says %d after a restart", status)
 	}
 	if again, _ := filepath.Glob(filepath.Join(backupFolder, "*")); len(again) != 1 {
 		t.Errorf("a backup without a change: %v", again)

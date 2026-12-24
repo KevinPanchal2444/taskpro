@@ -14,7 +14,9 @@ backups/
     manifest.json               without it the backup is not complete
 ```
 
-Once a week the container loads the newest backup into an empty database beside the real one, compares it and removes it again. This needs as much free space as the database has. What went wrong stands in `docker compose logs backup`.
+Each installation needs a folder of its own for its backups. If the server cannot read an uploaded file, the last backup that has it stays, however old it is.
+
+Once a week the container loads the newest backup into an empty database beside the real one, compares it and removes it again. This needs as much free space as the database has. If that fails, old backups are still removed when their time is over, but the last one that could be restored stays. It fails, for example, if a superuser has added an extension such as `pg_stat_statements` to the database, because the owner of the tables may not create that again: remove it with `drop extension`. What went wrong stands in `docker compose logs backup`.
 
 | I want | In `taskpro.env`, then `docker compose up -d` |
 |---|---|
@@ -36,7 +38,11 @@ If minutes matter to you and not hours, run your own PostgreSQL with continuous 
 rsync -a root@tasks.example.com:/root/taskpro/backups/ /srv/taskpro-backups/
 ```
 
-or with [restic](https://restic.net), which encrypts and keeps older states: `restic backup backups`
+or with [restic](https://restic.net), which encrypts and keeps older states. `restic -r sftp:backup@other.example.com:/srv/taskpro init` makes the place once, then every day:
+
+```sh
+restic -r sftp:backup@other.example.com:/srv/taskpro backup backups
+```
 
 ### Encryption
 
@@ -55,6 +61,7 @@ docker compose up -d
 ```
 
 - Instead of `latest`, the name of a folder such as `2027-03-01T02-30-00Z`.
+- If the newest backup lies in the future, because a clock was wrong, `latest` refuses. Then give a name.
 - If the database is not empty, add `--replace` at the end. The database of now stays under another name, and the command shows how to remove it later.
 - For an encrypted backup, give the private key only for this command: `docker compose run --rm -T migrate restore latest < key.txt`
 
@@ -78,7 +85,7 @@ docker compose pull
 docker compose run --rm migrate && docker compose up -d
 ```
 
-The first line loads the new version while everything runs. `migrate` makes a backup if the database must change, and changes it. If it fails, `docker compose up -d` does not run, the old version keeps working, and the message names the reason.
+The first line loads the new version while everything runs. `migrate` makes a backup if the database must change, and changes it. If it fails, the database is as it was, `docker compose up -d` does not run, the old version keeps working, and the message names the reason.
 
 Do not leave out the middle: `docker compose up -d` alone removes the old server before it changes the database.
 

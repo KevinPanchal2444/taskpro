@@ -3,6 +3,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
@@ -43,6 +45,7 @@ type Place struct {
 const (
 	form         = "2006-01-02T15-04-05Z" // of the names of backups
 	manifestName = "manifest.json"
+	tolerance    = 5 * time.Minute // clocks are corrected by a little all the time
 )
 
 // manifest describes a backup.
@@ -54,7 +57,7 @@ type manifest struct {
 	Rows    map[string]int64  `json:"rows"`
 	Dump    stored            `json:"database"`
 	Files   map[string]stored `json:"files"`             // by files.storage_key
-	Missing []string          `json:"missing,omitempty"` // files that the server itself did not have any more
+	Missing []string          `json:"missing,omitempty"` // files that the server itself could not read any more
 }
 
 // stored is a file in the folder of the backups. The checksum is that of the file as it lies there.
@@ -75,10 +78,12 @@ type Backup struct {
 
 var errNoManifest = errors.New("it has no manifest.json, so it was never finished")
 
+const folderFault = "the folder for the backups cannot be used (%w). Create it, or give it to the right user, with: sudo install -d -o 10001 -m 700 backups"
+
 func (p Place) open() (*os.Root, error) {
 	root, err := os.OpenRoot(p.Folder)
 	if err != nil {
-		return nil, fmt.Errorf("the folder for the backups cannot be used (%w). Create it with: sudo install -d -o 10001 -m 700 backups", err)
+		return nil, fmt.Errorf(folderFault, err)
 	}
 	return root, nil
 }
@@ -108,20 +113,28 @@ func list(root *os.Root) ([]Backup, error) {
 	return all, nil
 }
 
-// Newest says when the last complete backup was made. The time is zero if there is none.
-func Newest(folder string) (time.Time, error) {
+// ahead says that the backup lies in the future, because a clock was or is wrong.
+func (b Backup) ahead(now time.Time) bool { return b.at.After(now.Add(tolerance)) }
+
+// Newest says when the last complete backup was made. The time is zero if there is none. Those that lie in the future do
+// not count; it names them.
+func Newest(folder string, now time.Time) (made time.Time, ahead []string, err error) {
 	root, err := Place{Folder: folder}.open()
 	if err != nil {
-		return time.Time{}, err
+		return made, nil, err
 	}
 	defer root.Close()
 	all, err := list(root)
 	for _, b := range all {
-		if b.fault == nil {
-			return b.at, nil
+		switch {
+		case b.fault != nil:
+		case b.ahead(now):
+			ahead = append(ahead, b.name)
+		default:
+			return b.at, ahead, nil
 		}
 	}
-	return time.Time{}, err
+	return made, ahead, err
 }
 
 // Make makes a complete backup or none.
@@ -137,7 +150,9 @@ func (p Place) Make(ctx context.Context, now time.Time) (b Backup, err error) {
 	}
 	at := now.UTC().Truncate(time.Second)
 	b = Backup{name: at.Format(form), at: at, manifest: manifest{Version: p.Version, At: at, Key: p.PublicKey, Files: map[string]stored{}}}
-	if err := root.Mkdir(b.name, 0o700); err != nil {
+	if err := root.Mkdir(b.name, 0o700); errors.Is(err, fs.ErrPermission) { // Docker makes a missing folder for root
+		return b, fmt.Errorf(folderFault, err)
+	} else if err != nil {
 		return b, err
 	}
 	defer func() {
@@ -219,27 +234,31 @@ func (p Place) copyFiles(ctx context.Context, root *os.Root, b *Backup, files []
 				continue
 			}
 		}
-		in, err := server.Open(from)
-		if errors.Is(err, fs.ErrNotExist) && file.Deleted { // its time was over, and the row goes next
+		in, lost := server.Open(from)
+		if errors.Is(lost, fs.ErrNotExist) && file.Deleted { // its time was over, and the row goes next
 			continue
 		}
-		if err == nil {
+		if lost == nil {
 			if err := root.MkdirAll(path.Dir(to), 0o700); err != nil {
 				_ = in.Close()
 				return err
 			}
-			b.Files[file.StorageKey], err = store(root, to, keys, func(out io.Writer) error { return copySame(out, in, file.Sha256) })
+			reading := &witness{in: in}
+			copied, err := store(root, to, keys, func(out io.Writer) error { return copySame(out, reading, file.Sha256) })
 			_ = in.Close()
+			if lost = reading.fault(); lost == nil && errors.Is(err, errOther) {
+				lost = err
+			}
+			if lost == nil && err != nil { // the backup cannot be written
+				return err
+			}
+			b.Files[file.StorageKey] = copied
 		}
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errOther) {
+		if lost != nil {
 			// One lost file must not end all backups.
-			p.Log.Error("the server has lost a file, so the backup is without it", "file", from, "error", err.Error())
+			p.Log.Error("the server has lost a file or cannot read it, so the backup is without it", "file", from, "error", lost.Error())
 			delete(b.Files, file.StorageKey)
 			b.Missing = append(b.Missing, file.StorageKey)
-			continue
-		}
-		if err != nil {
-			return err
 		}
 	}
 	return nil
@@ -289,6 +308,36 @@ func copySame(out io.Writer, in io.Reader, sum []byte) error {
 	}
 	if !bytes.Equal(got.Sum(nil), sum) {
 		return errOther
+	}
+	return nil
+}
+
+// witness remembers the first fault of a reader or a writer, because whoever uses it reports only that something failed.
+type witness struct {
+	in    io.Reader
+	out   io.Writer
+	first atomic.Pointer[error] // a program that was stopped may still be reading
+}
+
+func (w *witness) Read(p []byte) (int, error) {
+	n, err := w.in.Read(p)
+	if err != nil && err != io.EOF {
+		w.first.CompareAndSwap(nil, &err)
+	}
+	return n, err
+}
+
+func (w *witness) Write(p []byte) (int, error) {
+	n, err := w.out.Write(p)
+	if err != nil {
+		w.first.CompareAndSwap(nil, &err)
+	}
+	return n, err
+}
+
+func (w *witness) fault() error {
+	if err := w.first.Load(); err != nil {
+		return *err
 	}
 	return nil
 }
@@ -353,7 +402,11 @@ func (p Place) tool(ctx context.Context, name, database string, in io.Reader, ou
 	cmd.Env = append(os.Environ(), "PGPASSWORD="+password)
 	cmd.WaitDelay = 10 * time.Second
 	var said strings.Builder
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &said
+	given, taken := &witness{in: in}, &witness{out: out}
+	cmd.Stdout, cmd.Stderr = taken, &said
+	if in != nil {
+		cmd.Stdin = given
+	}
 	err := cmd.Run()
 	if err == nil || ctx.Err() != nil {
 		return errors.Join(ctx.Err(), err)
@@ -365,5 +418,10 @@ func (p Place) tool(ctx context.Context, name, database string, in io.Reader, ou
 			lines = append(lines, strings.TrimSpace(line))
 		}
 	}
-	return errors.New(strings.Join(lines, "; "))
+	fault := errors.New(strings.Join(lines, "; "))
+	// If the disk is full, the program only says that it was stopped.
+	if ours := cmp.Or(given.fault(), taken.fault()); ours != nil {
+		return fmt.Errorf("%w; %w", ours, fault)
+	}
+	return fault
 }

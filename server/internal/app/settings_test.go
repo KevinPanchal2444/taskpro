@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -57,14 +58,14 @@ func TestRightValues(t *testing.T) {
 	s, _, err := Load([]string{
 		"TASKPRO_URL=http://LOCALHOST:8080/", "TASKPRO_SECRET_KEY=" + key, "TASKPRO_DB=postgres://db/taskpro?sslmode=disable",
 		"TASKPRO_TLS=files", "TASKPRO_TLS_CERT=" + path, "TASKPRO_TLS_KEY=" + path, "TASKPRO_ACME_EMAIL=admin@example.com",
-		"TASKPRO_TRUSTED_PROXIES=10.1.2.3/8, fd00::/8", "TASKPRO_SMTP_URL=smtps://name:p%40ss@mail.example.com:465",
+		"TASKPRO_TRUSTED_PROXIES=10.1.2.3/8, fd00::/8, fd00::1", "TASKPRO_SMTP_URL=smtps://name:p%40ss@mail.example.com:465",
 		"TASKPRO_MAIL_FROM=Tasks <tasks@example.com>", "TASKPRO_BACKUP_AT=23:59", "TASKPRO_BACKUP_KEEP=7d,0m",
 		"TASKPRO_BACKUP_KEY=" + publicKey, "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8]" || s.TLSCert != path || s.TLSKey != path ||
+	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8 fd00::1/128]" || s.TLSCert != path || s.TLSKey != path ||
 		s.DB != "postgres://db/taskpro?sslmode=disable" || s.ACMEEmail != "admin@example.com" || s.MailFrom != "Tasks <tasks@example.com>" ||
 		s.BackupKey != publicKey || s.BackupMonths != 0 || s.BackupAt != 23*time.Hour+59*time.Minute || s.TLS != "files" ||
 		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.LogLevel != -4 {
@@ -113,7 +114,7 @@ func TestWrong(t *testing.T) {
 		"TASKPRO_TLS_CERT":        {"/nowhere/MARKED", "."},
 		"TASKPRO_TLS_KEY":         {"-----BEGIN PRIVATE KEY----- MARKED"},
 		"TASKPRO_ACME_EMAIL":      {"MARKED", "Admin <MARKED@example.com>"},
-		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16", "::ffff:10.0.0.0/104"},
+		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16", "::ffff:10.0.0.0/104", "::ffff:10.0.0.1", "fe80::1%eth0"},
 		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com?tls=off",
 			"smtp://name:MARKED@mail.example.com:587?tls=off", "smtp://mail.example.com?tls=MARKED", "smtps://MARKED@mail.example.com", "smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
 		"TASKPRO_MAIL_FROM":    {"MARKED"},
@@ -202,9 +203,39 @@ func TestAllProblemsAtOnce(t *testing.T) {
 
 func TestUsualPort(t *testing.T) {
 	for address, want := range map[string]string{"https://Tasks.example.com:443": "https://tasks.example.com", "http://localhost:80/": "http://localhost",
-		"https://tasks.example.com:8443": "https://tasks.example.com:8443", "https://[2001:db8::1]:443": "https://[2001:db8::1]", "https://xn--mller-kva.example": "https://xn--mller-kva.example"} {
+		"https://tasks.example.com:8443": "https://tasks.example.com:8443", "https://[2001:db8::1]:443": "https://[2001:db8::1]",
+		"https://[2001:DB8:0:0:0:0:0:1]/": "https://[2001:db8::1]", "https://[2001:0db8::0001]:8443": "https://[2001:db8::1]:8443", "https://xn--mller-kva.example": "https://xn--mller-kva.example"} {
 		if s, _, err := Load(needed("TASKPRO_URL=" + address)); err != nil || s.URL != want {
 			t.Errorf("%s: %s %v", address, s.URL, err)
+		}
+	}
+}
+
+// The guide shows an address, not a network.
+func TestProxyOfTheGuide(t *testing.T) {
+	guide, err := os.ReadFile(filepath.FromSlash("../../../docs/admin/en/proxy.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`TASKPRO_TRUSTED_PROXIES=(\S+)`).FindSubmatch(guide)
+	if line == nil {
+		t.Fatal("the guide has no such line")
+	}
+	if s, _, err := Load(needed("TASKPRO_TLS=off", string(line[0]))); err != nil || fmt.Sprint(s.TrustedProxies) != "["+string(line[1])+"/32]" {
+		t.Errorf("%s: %v %v", line[0], s.TrustedProxies, err)
+	}
+}
+
+// Go would take UTC for a zone that it does not know, and say nothing.
+func TestTimeZone(t *testing.T) {
+	const owner = "TASKPRO_DB_OWNER=postgres://taskpro_owner:x@db:5432/taskpro"
+	for zone, ok := range map[string]bool{"": true, "UTC": true, "Europe/Berlin": true, ":Europe/Berlin": true, "Europe/Berln": false, "CET-1CEST": false, "/nowhere/MARKED": false} {
+		_, _, server := Load(needed("TZ=" + zone))
+		_, _, others := LoadForOwner(needed("TZ="+zone, owner))
+		for _, err := range []error{server, others} {
+			if (err == nil) != ok || err != nil && (!strings.Contains(err.Error(), "TZ: wrong value. Expected: a time zone") || strings.Contains(err.Error(), "MARKED")) {
+				t.Errorf("TZ=%s: %v", zone, err)
+			}
 		}
 	}
 }

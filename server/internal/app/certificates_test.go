@@ -33,8 +33,9 @@ import (
 // office stands for Let's Encrypt. It really asks the server for the proof, but does not look at signatures.
 type office struct {
 	*httptest.Server
-	offers           string // the kind of proof
-	plain, encrypted string // where the server listens
+	offers           string          // the kind of proof
+	plain, encrypted string          // where the server listens
+	challenge        nethttp.Handler // answers instead of plain, if it is there
 	key              *ecdsa.PrivateKey
 	root             *x509.Certificate
 
@@ -142,6 +143,11 @@ func (o *office) proof() bool {
 	}
 	request, _ := nethttp.NewRequest("GET", "http://"+o.plain+"/.well-known/acme-challenge/token", nil)
 	request.Host = "tasks.example.com"
+	if o.challenge != nil {
+		answer := httptest.NewRecorder()
+		o.challenge.ServeHTTP(answer, request)
+		return strings.HasPrefix(answer.Body.String(), "token.")
+	}
 	answer, err := nethttp.DefaultClient.Do(request)
 	if err != nil {
 		return false
@@ -208,6 +214,89 @@ func TestFetchesACertificate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// inside gives a request to the office without a network, so that the time of a test can run ahead.
+type inside struct{ o *office }
+
+func (i inside) RoundTrip(r *nethttp.Request) (*nethttp.Response, error) {
+	if r.Body == nil {
+		r.Body = nethttp.NoBody
+	}
+	answer := httptest.NewRecorder()
+	i.o.ServeHTTP(answer, r)
+	return answer.Result(), nil
+}
+
+// The authority refuses from the second month on. The log says why, every day of the last three weeks, until it works again.
+func TestRenewsTheCertificate(t *testing.T) {
+	defer func(f string, c *acme.Client) { tlsFolder, authority = f, c }(tlsFolder, authority)
+	tlsFolder = t.TempDir()
+	o := newOffice(t)
+	synctest.Test(t, func(t *testing.T) {
+		const day = 24 * time.Hour
+		authority = &acme.Client{DirectoryURL: o.URL + "/", HTTPClient: &nethttp.Client{Transport: inside{o}}}
+		var out record
+		c, err := findCertificates(t.Context(), Settings{URL: "https://tasks.example.com", TLS: "auto"}, slog.New(slog.NewTextHandler(&out, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.challenge, o.offers = c.challenge, "http-01"
+
+		// The second manager alone: it orders once, and leaves the next renewal to the first one, which nobody has asked yet.
+		key, _ := x509.MarshalECPrivateKey(o.key)
+		present := append(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: key}), o.certificate(t, 1, o.key.Public())...)
+		name := filepath.Join(tlsFolder, "tasks.example.com")
+		if err := os.WriteFile(name, present, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(70 * day)
+		c.renew()
+		time.Sleep(62 * day)
+		o.mu.Lock()
+		if said := out.take(); o.orders != 1 || !strings.Contains(said, "the certificate was renewed") {
+			t.Errorf("%d orders: %s", o.orders, said)
+		}
+		o.mu.Unlock()
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		go c.keep(ctx)
+		time.Sleep(time.Hour)
+		if said := out.take(); !strings.Contains(said, "the certificate is there") {
+			t.Fatal(said)
+		}
+		o.mu.Lock()
+		o.offers = "dns-01"
+		o.mu.Unlock()
+		time.Sleep(68 * day)
+		if said := out.take(); said != "" {
+			t.Errorf("before it is late: %s", said)
+		}
+		time.Sleep(3 * day)
+		if said := out.take(); strings.Count(said, "\n") != 3 || strings.Count(said, "the certificate cannot be renewed") != 3 || !strings.Contains(said, "no viable challenge type found") {
+			t.Errorf("three days: %s", said)
+		}
+
+		// The daily try alone brings a new one, which the server then has.
+		o.mu.Lock()
+		o.offers = "http-01"
+		o.mu.Unlock()
+		c.renew()
+		if said := out.take(); !strings.Contains(said, "the certificate was renewed") {
+			t.Error(said)
+		}
+		time.Sleep(day)
+		got, err := c.config.GetCertificate(&tls.ClientHelloInfo{ServerName: "tasks.example.com", CipherSuites: []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256}})
+		if err != nil || time.Until(got.Leaf.NotAfter) < 88*day {
+			t.Errorf("the server has %v, %v", got, err)
+		}
+		if said := out.take(); said != "" {
+			t.Errorf("afterwards: %s", said)
+		}
+	})
 }
 
 func visit(t *testing.T, o *office, address string) {
