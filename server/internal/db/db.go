@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
@@ -71,6 +74,7 @@ func Open(ctx context.Context, address string, secretKey []byte) (*DB, error) {
 		config.ConnConfig.RuntimeParams["lock_timeout"] = "5s"
 		config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = p.idleTimeout
 		config.AfterRelease = clean
+		config.ConnConfig.Tracer = stopwatch{}
 		// A cancelled request stops its statement in PostgreSQL and keeps the connection. The default only hangs up.
 		config.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
 			return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: time.Second}
@@ -93,6 +97,48 @@ func clean(conn *pgx.Conn) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	return conn.PgConn().Exec(ctx, "reset all; close all; select pg_advisory_unlock_all()").Close() == nil // otherwise it is closed
+}
+
+var querySeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{Name: "taskpro_db_query_seconds",
+	Help:    "How long queries take, by name. Those without a name, such as begin and commit, are \"other\".",
+	Buckets: []float64{.001, .005, .02, .05, .1, .2, .5, 1, 5, 15}}, []string{"query"})
+
+// stopwatch measures every query.
+type stopwatch struct{}
+
+type running struct {
+	name  string
+	start time.Time
+}
+
+type runningKey struct{}
+
+func (stopwatch) TraceQueryStart(ctx context.Context, _ *pgx.Conn, query pgx.TraceQueryStartData) context.Context {
+	name := "other"
+	if named, ok := strings.CutPrefix(query.SQL, "-- name: "); ok { // sqlc begins its queries with this line, River's too
+		name = strings.Fields(named)[0]
+	}
+	return context.WithValue(ctx, runningKey{}, running{name, time.Now()})
+}
+
+func (stopwatch) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	r := ctx.Value(runningKey{}).(running)
+	querySeconds.WithLabelValues(r.name).Observe(time.Since(r.start).Seconds())
+}
+
+// PoolUse says how many connections of a pool are in use.
+type PoolUse struct {
+	Pool       string
+	InUse, Max int32
+}
+
+func (d *DB) PoolUse() []PoolUse {
+	use := make([]PoolUse, 0, len(pools))
+	for name, pool := range map[string]*pgxpool.Pool{"app": d.app, "auth": d.auth, "worker": d.worker, "check": d.check} {
+		stat := pool.Stat()
+		use = append(use, PoolUse{name, stat.AcquiredConns(), stat.MaxConns()})
+	}
+	return use
 }
 
 // Close waits until all connections are given back.

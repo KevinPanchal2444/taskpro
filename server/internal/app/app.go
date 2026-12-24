@@ -51,6 +51,13 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 		return err
 	}
 	defer parts.Close()
+	if settings.MetricsAddr != "" {
+		stop, err := serveMeasurements(settings, parts.DB, log)
+		if err != nil {
+			return fmt.Errorf("TASKPRO_METRICS_ADDR: %w", err)
+		}
+		defer stop()
+	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err

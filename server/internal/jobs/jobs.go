@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
@@ -28,6 +30,9 @@ const (
 	// For the administrator. Good and bad ends are kept equally long, or an old fault would outlive the success after it.
 	keepEnded = 7 * 24 * time.Hour
 )
+
+var mailsFailed = promauto.NewCounter(prometheus.CounterOpts{Name: "taskpro_emails_failed_total",
+	Help: "Mails that were given up, also because a mail server refused the recipient."})
 
 // Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
 // Without a sender, mails fail with a reason instead of waiting for a mail server.
@@ -140,6 +145,9 @@ func watch(log *slog.Logger) func(context.Context, *rivertype.JobRow, func(conte
 			}
 			line.Warn("job", "error", f.text, "final", f.final)
 			if err = f; f.final {
+				if job.Kind == (mail.Job{}).Kind() {
+					mailsFailed.Inc()
+				}
 				err = river.JobCancel(f)
 			}
 		}()

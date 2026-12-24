@@ -7,10 +7,29 @@ import (
 	"net/http"
 	"path"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
+
+var (
+	requestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{Name: "taskpro_http_requests_total",
+		Help: "Requests by route pattern and status. \"/\" is the web app; the status \"none\" means that the client was gone before the answer."}, []string{"route", "status"})
+	requestSeconds = promauto.NewHistogram(prometheus.HistogramOpts{Name: "taskpro_http_request_seconds",
+		Help: "How long requests take, without live connections."}) // the standard limits contain the second of the alarm
+	requestsRefused = promauto.NewCounterVec(prometheus.CounterOpts{Name: "taskpro_requests_refused_total",
+		Help: "Requests refused with the code too_many_requests (somebody's limit) or busy (the server has too much to do)."}, []string{"reason"})
+)
+
+func init() {
+	for _, reason := range []Code{TooManyRequests, Busy} {
+		requestsRefused.WithLabelValues(string(reason)) // an alarm sees the first one only if there was a 0 before it
+	}
+}
 
 // headers go with every answer. Pages of the web app replace the policy with one that has a random value for styles.
 var headers = map[string]string{
@@ -94,6 +113,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// The pattern and never the path, method or query: they can contain ids and mailed links.
 		s.Log.Info("request", "request_id", a.id, "route", r.Pattern, "status", a.status,
 			"duration_ms", float64(time.Since(start).Microseconds())/1000, "aborted", thrown != nil)
+		s.measure(a, r, time.Since(start))
 		if thrown != nil {
 			panic(http.ErrAbortHandler) // net/http cuts the connection and logs nothing
 		}
@@ -109,6 +129,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mux.ServeHTTP(a, r)
+}
+
+func (s *Server) measure(a *answer, r *http.Request, took time.Duration) {
+	route, status := r.Pattern, strconv.Itoa(a.status)
+	// The mux can put a path in the place of the pattern, and that is what somebody typed.
+	if _, declared := s.endpoints[route]; !declared && route != "/" {
+		route = "other"
+	}
+	if a.status == 0 {
+		status = "none"
+	}
+	requestsTotal.WithLabelValues(route, status).Inc()
+	if a.Header().Get("Content-Type") != "text/event-stream" {
+		requestSeconds.Observe(took.Seconds())
+	}
 }
 
 // origin lists the places that led to a panic, the nearest first. Unlike debug.Stack it shows no arguments.

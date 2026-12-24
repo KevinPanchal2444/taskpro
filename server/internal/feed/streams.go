@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
@@ -21,6 +23,12 @@ const (
 	heartbeat = 25 * time.Second       // proxies close connections on which nothing happens
 	lifetime  = 30 * time.Minute       // then the client signs in anew with a new stream
 	patience  = 10 * time.Second       // for a client that does not take what is sent, and for the counters
+)
+
+var (
+	streamsOpen = promauto.NewGauge(prometheus.GaugeOpts{Name: "taskpro_streams_open", Help: "Open live connections."})
+	feedDelay   = promauto.NewGauge(prometheus.GaugeOpts{Name: "taskpro_feed_delay_seconds",
+		Help: "How long a change made by another process can have waited until the streams heard of it. Usually half a second."})
 )
 
 // Streams tells open connections that a workspace has something new. A signal carries only a number: losing one
@@ -65,13 +73,19 @@ func (s *Streams) Watch(ctx context.Context) {
 	defer close(s.ended)
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
+	seen := time.Now() // everything before it has been told
 	for failing := false; ; {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
+		start := time.Now()
 		err := s.look(ctx)
+		feedDelay.Set(time.Since(seen).Seconds())
+		if err == nil {
+			seen = start
+		}
 		if err != nil && !failing && ctx.Err() == nil {
 			slog.Error("cannot look for changes", "error", err)
 		}
@@ -111,6 +125,7 @@ func (s *Streams) add(workspace uuid.UUID) *stream {
 		s.open[workspace] = map[*stream]struct{}{}
 	}
 	s.open[workspace][one] = struct{}{}
+	streamsOpen.Inc()
 	return one
 }
 
@@ -118,6 +133,7 @@ func (s *Streams) remove(workspace uuid.UUID, one *stream) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.open[workspace], one)
+	streamsOpen.Dec()
 	if len(s.open[workspace]) == 0 {
 		delete(s.open, workspace)
 	}

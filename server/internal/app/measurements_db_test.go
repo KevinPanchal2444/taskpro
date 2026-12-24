@@ -1,0 +1,133 @@
+package app
+
+import (
+	"crypto/x509"
+	"io"
+	"log/slog"
+	nethttp "net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+)
+
+func fetch(t *testing.T, address string) (status int, body string) {
+	t.Helper()
+	answer, err := nethttp.Get(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer answer.Body.Close()
+	content, err := io.ReadAll(answer.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer.StatusCode, string(content)
+}
+
+func TestMeasurements(t *testing.T) {
+	defer func(encrypted, files string, trusted *x509.CertPool) {
+		encryptedAddress, filesFolder, authorities = encrypted, files, trusted
+	}(encryptedAddress, filesFolder, authorities)
+	encryptedAddress, filesFolder, authorities = "127.0.0.1:0", t.TempDir(), x509.NewCertPool()
+	env, owner, admin := emptyDatabase(t, "measurements")
+	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	ends := time.Now().Add(20 * 24 * time.Hour)
+	certificate, secret := certificateFiles(t, time.Now(), ends)
+	address := freeAddress(t)
+	env = slices.Clip(append(env, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+secret, "TASKPRO_METRICS_ADDR="+address))
+	plain := serve(t, append(env, "TASKPRO_ROLE=web"))()
+	conn := dbtest.Connect(t, admin)
+	if _, err := conn.Exec(t.Context(), "update auth.instance_settings set last_backup_at = to_timestamp(1800000000)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), "insert into river.river_job (kind, queue, state, max_attempts, args, scheduled_at) values ('send_mail', 'now', 'available', 25, $1, now() - interval '10 minutes'), ('later', 'slow', 'scheduled', 25, '{}', now() + interval '1 hour')",
+		mail.Job{Mail: mail.Test, ID: uuid.New()}); err != nil {
+		t.Fatal(err)
+	}
+	fetch(t, "http://"+plain+"/healthz")
+
+	measure := func() string {
+		t.Helper()
+		status, body := fetch(t, "http://"+address+"/metrics")
+		if status != 200 {
+			t.Fatal(status, body)
+		}
+		return body
+	}
+	value := func(body, name string) string {
+		_, rest, _ := strings.Cut(body, "\n"+name+" ")
+		value, _, _ := strings.Cut(rest, "\n")
+		return value
+	}
+	before := measure()
+	for name, want := range map[string]string{
+		`taskpro_db_pool_in_use{pool="app"}`: "0", `taskpro_db_pool_max{pool="app"}`: "16", `taskpro_db_pool_max{pool="worker"}`: "10",
+		`taskpro_jobs_waiting{queue="now"}`: "1", `taskpro_jobs_waiting{queue="default"}`: "0", `taskpro_jobs_waiting{queue="slow"}`: "1",
+		`taskpro_job_oldest_seconds{queue="now"}`: `60\d\..*`, `taskpro_job_oldest_seconds{queue="slow"}`: "0",
+		"taskpro_backup_last_success_timestamp": `1\.8e\+09`, "taskpro_certificate_expires_timestamp": `1\.\d+e\+09`,
+	} {
+		if got := value(before, name); !regexp.MustCompile("^" + want + "$").MatchString(got) {
+			t.Errorf("%s is %q, not %s", name, got, want)
+		}
+	}
+	if status, _ := fetch(t, "http://"+address+"/readyz"); status != 404 {
+		t.Errorf("the port of the measurements answers more than them: %d", status)
+	}
+
+	settings, _, err := Load(append(env, "TASKPRO_ROLE=worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, err := Open(t.Context(), settings, slog.New(slog.DiscardHandler)) // without a mail server mails fail for good
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := before
+	for end := time.Now().Add(10 * time.Second); value(after, `taskpro_jobs_waiting{queue="now"}`) != "0" && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		after = measure()
+	}
+	parts.Close()
+	after = measure()
+	if was, is := value(before, "taskpro_emails_failed_total"), value(after, "taskpro_emails_failed_total"); was == is || is == "" {
+		t.Errorf("a mail was given up, but the measurement stays %q", is)
+	}
+
+	// The alarms name only what is there.
+	alarms, err := os.ReadFile(filepath.FromSlash("../../../deploy/alerts/taskpro.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := regexp.MustCompile(`taskpro_\w+`).FindAllString(string(alarms), -1)
+	if len(names) < 15 {
+		t.Errorf("only %d measurements in the alarms", len(names))
+	}
+	for _, name := range names {
+		onlyLinux := strings.HasPrefix(name, "taskpro_storage_") && runtime.GOOS != "linux"
+		if found := strings.Contains(after, "\n"+name+"{") || strings.Contains(after, "\n"+name+" "); !found && !onlyLinux {
+			t.Errorf("the alarms use %s, which the server does not have", name)
+		}
+	}
+}
+
+// Nothing but the web app has a port outside, and the measurements are off.
+func TestMeasurementsStayInside(t *testing.T) {
+	ports := regexp.MustCompile(`(?m)^ *(ports|expose|network_mode):.*$`).FindAllString(compose, -1)
+	if len(ports) != 1 || strings.TrimSpace(ports[0]) != `ports: ["80:8080", "443:8443"]` || strings.Contains(compose, "METRICS") {
+		t.Errorf("compose.yaml opens %q", ports)
+	}
+	if settings, _, err := Load(needed()); err != nil || settings.MetricsAddr != "" {
+		t.Errorf("without the setting: %q %v", settings.MetricsAddr, err)
+	}
+}

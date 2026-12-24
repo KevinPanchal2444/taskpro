@@ -115,6 +115,10 @@ func (a *answer) problem(err error, origin string) *problem {
 		a.log.Error("unexpected error", "request_id", a.id, "route", a.r.Pattern, "cause", cause(err), "origin", origin)
 		fault = Fault{Code: Internal}
 	}
+	// A question of /readyz is not refused: "no" is its answer.
+	if (fault.Code == TooManyRequests || fault.Code == Busy) && a.r.Pattern != "GET /readyz" {
+		requestsRefused.WithLabelValues(string(fault.Code)).Inc()
+	}
 	return newProblem(fault, a.id)
 }
 

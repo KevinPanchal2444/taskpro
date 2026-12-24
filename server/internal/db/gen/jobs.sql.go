@@ -137,3 +137,37 @@ func (q *Queries) MailState(ctx context.Context) (MailStateRow, error) {
 	)
 	return i, err
 }
+
+const queueState = `-- name: QueueState :many
+select q.name::text as queue, count(j.id) as waiting,
+  coalesce(extract(epoch from now() - min(j.scheduled_at) filter (where j.scheduled_at <= now())), 0)::float8 as oldest_seconds
+from unnest(array['now', 'default', 'slow']) as q(name) left join river.river_job j on j.queue = q.name and j.state in ('available', 'pending', 'retryable', 'scheduled')
+group by 1
+`
+
+type QueueStateRow struct {
+	Queue         string
+	Waiting       int64
+	OldestSeconds float64
+}
+
+// Waiting is every job that has not begun, also the next try of one that failed. Only one whose time has come can be late.
+func (q *Queries) QueueState(ctx context.Context) ([]QueueStateRow, error) {
+	rows, err := q.db.Query(ctx, queueState)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QueueStateRow
+	for rows.Next() {
+		var i QueueStateRow
+		if err := rows.Scan(&i.Queue, &i.Waiting, &i.OldestSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

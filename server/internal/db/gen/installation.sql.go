@@ -12,6 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const aboutDatabase = `-- name: AboutDatabase :one
+select current_setting('server_version')::text as version, (select max(version_id) from goose_db_version where is_applied)::bigint as schema, (current_setting('fsync') = 'on' and current_setting('synchronous_commit') <> 'off')::bool as confirms
+`
+
+type AboutDatabaseRow struct {
+	Version  string
+	Schema   int64
+	Confirms bool
+}
+
+func (q *Queries) AboutDatabase(ctx context.Context) (AboutDatabaseRow, error) {
+	row := q.db.QueryRow(ctx, aboutDatabase)
+	var i AboutDatabaseRow
+	err := row.Scan(&i.Version, &i.Schema, &i.Confirms)
+	return i, err
+}
+
 const aboutInstallation = `-- name: AboutInstallation :one
 select name, password_sign_in from auth.instance_settings
 `
@@ -72,6 +89,33 @@ func (q *Queries) CompleteSetup(ctx context.Context, now time.Time) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const confirmedWrite = `-- name: ConfirmedWrite :exec
+select pg_logical_emit_message(true, 'taskpro', 'doctor')
+`
+
+// Goes to the disk like any change and changes nothing: nobody reads these messages.
+func (q *Queries) ConfirmedWrite(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, confirmedWrite)
+	return err
+}
+
+const lastBackup = `-- name: LastBackup :one
+select last_backup_at, coalesce(last_backup_bytes, 0)::bigint as bytes, (setup_completed_at is null)::bool as setup_open from auth.instance_settings
+`
+
+type LastBackupRow struct {
+	LastBackupAt *time.Time
+	Bytes        int64
+	SetupOpen    bool
+}
+
+func (q *Queries) LastBackup(ctx context.Context) (LastBackupRow, error) {
+	row := q.db.QueryRow(ctx, lastBackup)
+	var i LastBackupRow
+	err := row.Scan(&i.LastBackupAt, &i.Bytes, &i.SetupOpen)
+	return i, err
 }
 
 const schemaVersion = `-- name: SchemaVersion :one

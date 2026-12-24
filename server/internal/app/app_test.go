@@ -118,6 +118,7 @@ func TestServeRefusesToStart(t *testing.T) {
 		"files that are none":  {needed("TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+some, "TASKPRO_TLS_KEY="+some), "127.0.0.1:0", "TASKPRO_TLS_CERT and TASKPRO_TLS_KEY", false},
 		"part fails":           {needed("TASKPRO_TLS=off"), "127.0.0.1:0", "no database", true},
 		"wrong address":        {needed("TASKPRO_TLS=off"), "127.0.0.1:99999", "listen tcp", true},
+		"wrong measurements":   {needed("TASKPRO_TLS=off", "TASKPRO_METRICS_ADDR=192.0.2.1:9464"), "127.0.0.1:0", "TASKPRO_METRICS_ADDR: listen tcp", true},
 	} {
 		opened, closed := false, false
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -129,7 +130,7 @@ func TestServeRefusesToStart(t *testing.T) {
 			return Parts{Close: func() { closed = true }}, nil
 		})
 		cancel()
-		if err == nil || !strings.Contains(err.Error(), test.want) || opened != test.opened || closed != (name == "wrong address") {
+		if err == nil || !strings.Contains(err.Error(), test.want) || opened != test.opened || closed != (test.opened && name != "part fails") {
 			t.Errorf("%s: %v, opened %v, closed %v", name, err, opened, closed)
 		}
 	}

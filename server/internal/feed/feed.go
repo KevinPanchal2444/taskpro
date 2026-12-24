@@ -90,7 +90,7 @@ func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 // add answers the number of the last event.
 func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (int64, error) {
 	var seq int64
-	err := tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `-- name: AddEvents
 		with counter as materialized (
 			select app.next_event_number($1, $2) as last_seq
 		), added as (
@@ -109,7 +109,7 @@ func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (
 func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since int64) (Changes, error) {
 	// One statement, so that the newest number and the events describe the same moment. With two, a change between
 	// them would be skipped for ever.
-	rows, err := tx.Query(ctx, `
+	rows, err := tx.Query(ctx, `-- name: EventsSince
 		select c.last_seq, e.seq, e.kind, e.created_at, e.actor_id, e.via, e.project_id, e.task_id, e.person_id, e.subject_id, e.subject_version, e.data
 		from workspace_counters c left join lateral (
 			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, data from events where workspace_id = c.workspace_id and seq > $2 order by seq limit $3

@@ -33,3 +33,10 @@ select count(*) filter (where finalized_at is null) as waiting, count(*) filter 
   max((fault->>'at')::timestamptz) filter (where outcome <> 'refused')::timestamptz as last_fault_at,
   coalesce((array_agg(fault->>'error' order by fault->>'at' desc) filter (where fault is not null and outcome <> 'refused'))[1], '')::text as last_fault
 from mails;
+
+-- name: QueueState :many
+-- Waiting is every job that has not begun, also the next try of one that failed. Only one whose time has come can be late.
+select q.name::text as queue, count(j.id) as waiting,
+  coalesce(extract(epoch from now() - min(j.scheduled_at) filter (where j.scheduled_at <= now())), 0)::float8 as oldest_seconds
+from unnest(array['now', 'default', 'slow']) as q(name) left join river.river_job j on j.queue = q.name and j.state in ('available', 'pending', 'retryable', 'scheduled')
+group by 1;

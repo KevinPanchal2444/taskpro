@@ -36,6 +36,12 @@ func run(args []string) error {
 			return nil
 		}
 	}
+	if len(args) == 1 && args[0] == "doctor" {
+		return app.Doctor(ctx, os.Environ(), "", os.Stdout)
+	}
+	if len(args) == 3 && args[0] == "doctor" && args[1] == "--only" {
+		return app.Doctor(ctx, os.Environ(), args[2], os.Stdout)
+	}
 	if len(args) == 2 && args[0] == "admin" && args[1] == "setup-link" {
 		return app.SetupLink(ctx, os.Environ(), os.Stdout)
 	}
@@ -48,5 +54,5 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "admin" && args[1] == "password-link" {
 		return app.PasswordLink(ctx, os.Environ(), args[2], os.Stdout)
 	}
-	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | doctor [--only mail] | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
 }

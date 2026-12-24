@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
@@ -554,5 +555,42 @@ func TestQuietStream(t *testing.T) {
 				t.Errorf("the server did not stop: %v", err)
 			}
 		})
+	}
+}
+
+// Without the database the delay grows; with it, it stays at the pause.
+func TestDelayIsMeasured(t *testing.T) {
+	database, _ := dbtest.Open(t, "feed_delay")
+	streams := NewStreams(database)
+	measured := func(name string) (value float64) {
+		w := httptest.NewRecorder()
+		promhttp.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		_, rest, _ := strings.Cut(w.Body.String(), "\n"+name+" ")
+		if _, err := fmt.Sscan(rest, &value); err != nil {
+			t.Fatal(name, err)
+		}
+		return value
+	}
+	open := measured("taskpro_streams_open")
+	one := streams.add(space)
+	if now := measured("taskpro_streams_open"); now != open+1 {
+		t.Errorf("%v streams, not %v", now, open+1)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	go streams.Watch(ctx)
+	time.Sleep(3 * pause)
+	if delay := measured("taskpro_feed_delay_seconds"); delay < 0.3 || delay > 1.4 {
+		t.Errorf("%v seconds with a database", delay)
+	}
+	database.Close()
+	time.Sleep(5 * pause)
+	if delay := measured("taskpro_feed_delay_seconds"); delay < 1.6 {
+		t.Errorf("%v seconds after 2.5 without a database", delay)
+	}
+	stop()
+	<-streams.ended
+	streams.remove(space, one)
+	if now := measured("taskpro_streams_open"); now != open {
+		t.Errorf("%v streams, not %v", now, open)
 	}
 }

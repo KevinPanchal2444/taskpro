@@ -1,0 +1,50 @@
+# Alarms for Prometheus. docs/admin/en/watching.md says how to use them.
+groups:
+  - name: taskpro
+    rules:
+      - alert: TaskproDoesNotAnswer
+        expr: up{job="taskpro"} == 0
+        for: 5m
+        annotations: { summary: "Prometheus cannot reach the measurements of Taskpro" }
+      - alert: TaskproErrors
+        expr: sum(rate(taskpro_http_requests_total{status=~"5.."}[5m])) / sum(rate(taskpro_http_requests_total[5m])) > 0.01
+        for: 5m
+        annotations: { summary: "More than 1% of the requests fail" }
+      - alert: TaskproSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(taskpro_http_request_seconds_bucket[5m]))) > 1
+        for: 15m
+        annotations: { summary: "5 of 100 requests take longer than a second" }
+      - alert: TaskproConnectionsInUse
+        expr: taskpro_db_pool_in_use{pool!="check"} >= taskpro_db_pool_max
+        for: 1m
+        annotations: { summary: "All database connections of the pool {{ $labels.pool }} are in use" }
+      - alert: TaskproSlowQuery
+        expr: histogram_quantile(0.95, sum by (query, le) (rate(taskpro_db_query_seconds_bucket[5m]))) > 0.2
+        for: 15m
+        annotations: { summary: "5 of 100 runs of the query {{ $labels.query }} take longer than 200 ms" }
+      - alert: TaskproTooBusy
+        expr: increase(taskpro_requests_refused_total{reason="busy"}[2m]) > 0
+        for: 5m
+        annotations: { summary: "The server refuses requests because it has too much to do" }
+      - alert: TaskproJobsLate
+        expr: taskpro_job_oldest_seconds{queue="now"} > 300
+        annotations: { summary: "Mails have been waiting for more than 5 minutes" }
+      - alert: TaskproFeedLate
+        expr: taskpro_feed_delay_seconds > 5
+        annotations: { summary: "Open pages hear of changes more than 5 seconds late" }
+      - alert: TaskproMailsFail
+        expr: increase(taskpro_emails_failed_total[15m]) > 0
+        annotations: { summary: "Mails were given up. taskpro doctor --only mail says more" }
+      - alert: TaskproSpace
+        expr: taskpro_storage_free_bytes / taskpro_storage_size_bytes < 0.15
+        annotations: { summary: "Less than 15% of the disk is free" }
+      - alert: TaskproBackupOld
+        expr: time() - taskpro_backup_last_success_timestamp > 26 * 3600
+        annotations: { summary: "The last backup is older than 26 hours" }
+      - alert: TaskproBackupMissing
+        expr: up{job="taskpro"} == 1 unless on (job, instance) taskpro_backup_last_success_timestamp
+        for: 26h
+        annotations: { summary: "There is no backup" }
+      - alert: TaskproCertificateEnds
+        expr: taskpro_certificate_expires_timestamp - time() < 14 * 86400
+        annotations: { summary: "The certificate ends in less than 14 days" }

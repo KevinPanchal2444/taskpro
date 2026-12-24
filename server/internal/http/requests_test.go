@@ -6,11 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
 func get(s *Server, address string) *httptest.ResponseRecorder {
@@ -276,5 +283,64 @@ func TestResponseController(t *testing.T) {
 	defer server.Close()
 	if a, err := server.Client().Get(server.URL + "/x"); err != nil || a.StatusCode != 200 {
 		t.Error(a, err)
+	}
+}
+
+// measured is what Prometheus gets.
+func measured() string {
+	w := httptest.NewRecorder()
+	promhttp.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	return w.Body.String()
+}
+
+func TestMeasurements(t *testing.T) {
+	s, _ := newServer(Check{Name: "broken", Run: func(context.Context) error { return errors.New("broken") }})
+	s.handle("GET /measured/{id}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("id") {
+		case "busy":
+			Fail(w, r, Fault{Code: Busy})
+		case "gone":
+			panic(http.ErrAbortHandler)
+		case "stream":
+			w.Header().Set("Content-Type", "text/event-stream")
+		}
+	}, access.Public)
+	s.mux.HandleFunc("GET /undeclared", func(http.ResponseWriter, *http.Request) {})
+	numbers := regexp.MustCompile(`(?m)^(taskpro_http_requests_total\{.*|taskpro_requests_refused_total\{.*|taskpro_http_request_seconds_count) (\d+)$`)
+	count := func() map[string]int {
+		counts := map[string]int{}
+		for _, line := range numbers.FindAllStringSubmatch(measured(), -1) {
+			counts[line[1]], _ = strconv.Atoi(line[2])
+		}
+		return counts
+	}
+	before := count()
+	for _, path := range []string{"/measured/MARKED@example.com", "/measured/MARKED", "/measured/busy", "/measured/stream", "/undeclared", "//MARKED", "/MARKED/x", "/readyz"} {
+		get(s, path)
+	}
+	func() {
+		defer func() { _ = recover() }()
+		get(s, "/measured/gone")
+	}()
+	s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("MARKED", "/measured/1", nil))
+	after := count()
+	for name, n := range before {
+		if after[name] -= n; after[name] == 0 {
+			delete(after, name)
+		}
+	}
+	route := func(route, status string) string {
+		return fmt.Sprintf(`taskpro_http_requests_total{route=%q,status=%q}`, route, status)
+	}
+	want := map[string]int{
+		route("GET /measured/{id}", "200"): 3, route("GET /measured/{id}", "503"): 1, route("GET /measured/{id}", "none"): 1,
+		route("GET /readyz", "503"): 1, route("other", "200"): 1, route("other", "404"): 1, route("/", "404"): 2,
+		`taskpro_requests_refused_total{reason="busy"}`: 1, "taskpro_http_request_seconds_count": 9, // all but the stream
+	}
+	if !maps.Equal(after, want) {
+		t.Errorf("got  %v\nwant %v", after, want)
+	}
+	if text := measured(); strings.Contains(text, "MARKED") || !strings.Contains(text, `reason="too_many_requests"`) {
+		t.Error("something that was typed is a label, or a reason is missing")
 	}
 }

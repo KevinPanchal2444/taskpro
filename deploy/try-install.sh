@@ -35,6 +35,7 @@ cat >> taskpro.env <<'END'
 TASKPRO_TLS=files
 TASKPRO_TLS_CERT=/tls/tasks.crt
 TASKPRO_TLS_KEY=/tls/tasks.key
+TASKPRO_METRICS_ADDR=:9464
 END
 cat > compose.override.yaml <<'END'
 services:
@@ -74,6 +75,15 @@ setup="{\"token\":\"${link#*#}\",\"name\":\"Ann\",$person,\"workspace\":{\"name\
   || fail "without encryption one is not sent to https"
 docker compose exec -T server taskpro health
 docker compose exec -T server taskpro version
+# The rest of the self-check needs a name that leads here, a mail server and a backup.
+for check in database rights certificate files disk; do
+  docker compose exec -T server taskpro doctor --only $check || fail "doctor finds a fault in a new installation: $check"
+done
+docker compose exec -T server wget -q -O - http://127.0.0.1:9464/metrics > measured.txt
+for name in taskpro_storage_free_bytes taskpro_certificate_expires_timestamp 'taskpro_jobs_waiting{queue="now"}'; do
+  grep -qF "$name " measured.txt || fail "$name is not measured"
+done
+[ -z "$(docker port "$(docker compose ps -q server)" 9464 2> /dev/null)" ] || fail "the measurements can be reached from outside"
 for major in 18 19; do
   docker compose exec -T server "/usr/libexec/postgresql$major/pg_dump" --version | grep -F " $major." || fail "no pg_dump $major"
   docker compose exec -T server "/usr/libexec/postgresql$major/pg_restore" --version | grep -F " $major." || fail "no pg_restore $major"
