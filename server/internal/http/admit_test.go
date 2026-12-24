@@ -175,6 +175,23 @@ func TestHeadersOnEveryAnswer(t *testing.T) {
 	}
 }
 
+// The browser lets pages of other websites read an answer only if a header allows it.
+func TestNoOtherWebsiteMayRead(t *testing.T) {
+	s, _ := checked(func() {})
+	for _, method := range []string{"OPTIONS", "GET", "POST"} {
+		for _, path := range []string{aNote, "/healthz", "/"} {
+			r := post(path, "", header("Origin", "https://evil.example"))
+			r.Method = method
+			r.Header.Set("Access-Control-Request-Method", "POST")
+			for name := range send(s, r).Header() {
+				if strings.HasPrefix(name, "Access-Control-") {
+					t.Errorf("%s %s: %s", method, path, name)
+				}
+			}
+		}
+	}
+}
+
 func TestLimitPerMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := checked(func() {})

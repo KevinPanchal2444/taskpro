@@ -1,0 +1,70 @@
+# Security rules
+
+What Taskpro checks, how it stops people who guess passwords, and how fast holes in libraries are closed. All of this works without any setting. Who may do what stands in [Permissions](permissions.md), and what the project has checked in [ASVS, level 1](../../security/asvs-level-1.md).
+
+## What input must look like
+
+The server checks everything itself, whatever the page in the browser has checked before. It refuses what does not fit and names the field.
+
+| Input | Rule |
+|---|---|
+| Mail address | One address such as `ann@example.com`, at most 254 bytes. It is stored in small letters |
+| Name of a person | 1 to 100 characters in one line |
+| Name of a workspace | 1 to 80 characters in one line |
+| Address part of a workspace | 2 to 40 characters: small letters, digits, and single hyphens between them. Words that are pages of their own, such as `new` or `settings`, are refused |
+| Password | At least 15 characters of any kind. Refused: common passwords, simple sequences, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
+| Time zone, language | One that the server knows |
+| Role | One of those that the action allows. Nobody gives more than they have |
+| Invitations | 1 to 50 addresses at once |
+| Pages of a list | 1 to 200 entries |
+| Links from mails | Made and signed by this server, for this purpose. A new password: once, within 1 hour. A new address: once, within 24 hours. An invitation: once, within 7 days. The address for the set-up: until the set-up is complete |
+| Every request | JSON, without unknown fields. At most 1 MB, and 16 KB from somebody who is not signed in |
+| Your settings | All are checked at the start, and a wrong or unknown one stops it |
+
+## Limits against guessing
+
+They are fixed in the program, and there is no setting that switches them off. A network is one IPv4 address, or the first 64 bits of an IPv6 address.
+
+| What | Limit |
+|---|---|
+| Wrong passwords for one address from one network | After the 5th a wait of 1 minute. Each further wrong one doubles it, up to 15 minutes. Forgotten after 15 quiet minutes |
+| Wrong passwords from one network, for all addresses together | 30 in 15 minutes |
+| Wrong passwords for one address in a row, from anywhere | 100. Then the password stops working |
+| "Forgot password" | 3 for one address and 20 from one network in an hour |
+| Links of invitations that do not work | 20 from one network in an hour |
+| Mails that prove the address of an invitation | 3 for one invitation in an hour |
+| Requests of one person | 600 in a minute, and 32 at the same moment |
+| Requests from one network without signing in | 600 in a minute |
+
+Limits on passwords, links and mails are in the database and outlive a restart. An address without an account meets the same limits and gets the same answers, so nobody learns who has one.
+
+**How this avoids locking people out:**
+
+- The waits hold only for the network that guesses. From any other one the person signs in as usual.
+- Whoever is signed in stays signed in, whatever happens to the password.
+- After 100 wrong ones in a row the password is worth nothing, also for whoever guesses it next. The person gets a mail and sets a new one with "Forgot password". Without a mail server you make the link for them:
+
+  ```
+  docker compose exec server taskpro admin password-link ann@example.com
+  ```
+
+- The right password sets the count of wrong ones in a row back to zero, and so does the nightly cleaning after a day without a wrong one.
+
+**Your part:** behind a proxy, name it in `TASKPRO_TRUSTED_PROXIES`, as [Behind a proxy](proxy.md) says. Otherwise all people look like one network and share its limits.
+
+People see wrong tries on their account under "Security" in their account.
+
+## Holes in libraries
+
+Every change of Taskpro is compared with the public lists of known holes. A hole in a library counts like one of our own:
+
+| Level | Example | Repaired |
+|---|---|---|
+| Critical | Somebody sees foreign data or gets past the sign-in | Within 7 days |
+| High | A main path does not work, and there is no way around it | Within 2 weeks |
+| Medium | Something is wrong, but there is another way | With the next small version |
+| Low | It hardly matters here | When there is time |
+
+Libraries without a hole are renewed with the small versions. A new version of a library waits 7 days before it is used, unless it closes a hole.
+
+These are goals of the project and no promise by contract. **Your part:** install new versions of Taskpro, and keep the system, Docker and the proxy up to date. How to report a hole stands in [SECURITY.md](../../../SECURITY.md).

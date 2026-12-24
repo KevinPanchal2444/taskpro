@@ -286,3 +286,26 @@ func TestCertificateFilesChange(t *testing.T) {
 		}
 	})
 }
+
+func TestVersionsOfTLS(t *testing.T) {
+	o := newOffice(t)
+	secret, err := x509.MarshalPKCS8PrivateKey(o.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := findCertificates(t.Context(), Settings{URL: "https://tasks.example.com", TLS: "files", TLSCert: file(t, string(o.certificate(t, 1, o.key.Public()))),
+		TLSKey: file(t, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: secret})))}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for newest, want := range map[uint16]uint16{tls.VersionTLS11: 0, tls.VersionTLS12: tls.VersionTLS12, tls.VersionTLS13: tls.VersionTLS13} {
+		here, there := net.Pipe()
+		go func() { _ = tls.Server(there, c.config).Handshake(); _ = there.Close() }()
+		client := tls.Client(here, &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: newest, InsecureSkipVerify: true})
+		err := client.Handshake()
+		if got := client.ConnectionState().Version; got != want || (err == nil) != (want != 0) {
+			t.Errorf("a client up to %s gets %s: %v", tls.VersionName(newest), tls.VersionName(got), err)
+		}
+		_ = here.Close()
+	}
+}

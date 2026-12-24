@@ -74,3 +74,10 @@ test('what the server says about the link while joining is shown', async () => {
   await button('Join Blue Door').click()
   await expect.element(page.getByRole('alert')).toHaveTextContent('This invitation was cancelled')
 })
+
+test('names that look like HTML are shown as text', async () => {
+  const name = '<img src="x" onerror="document.title = 1"><b>Door</b>'
+  open({ workspace: name, invited_by: name })
+  await expect.element(page.getByText(`${name} invites you to work in ${name} as an admin.`)).toBeVisible()
+  expect(document.querySelectorAll('b, [onerror]')).toHaveLength(0)
+})
