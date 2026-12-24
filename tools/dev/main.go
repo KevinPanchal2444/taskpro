@@ -35,15 +35,16 @@ func run(args []string) error {
 	return errors.New(usage)
 }
 
-// output runs a program in dir and returns what it printed; a fault contains it too.
+// output runs a program in dir and returns its answer. A fault contains the answer and what else the program said.
 func output(dir, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out)
+	var out, rest strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &rest
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("%s %s: %w\n%s%s", name, strings.Join(args, " "), err, &rest, &out)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(out.String()), nil
 }
 
 // command is a check that a program makes, in a folder of the repository.
