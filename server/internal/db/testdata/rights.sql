@@ -34,7 +34,8 @@ insert into events (workspace_id, seq, kind, audience, is_audit, person_id, acto
   union all select id, 52, 'access.changed', 'person', false, owner, owner, 'web' from t.w union all select id, 53, 'label.created', 'workspace', false, null, owner, 'web' from t.w;
 insert into invitations (id, workspace_id, email, role, invited_by, expires_at)
   select t.id('invitation ' || slug), id, 'new@x.test', case slug when 'one' then 'admin' else 'member' end, case slug when 'one' then t.id('admin2') else owner end, now() from t.w;
-insert into views (workspace_id, owner_id, name, layout, query) select id, owner, 'private', 'list', '{}' from t.w;
+insert into views (workspace_id, owner_id, name, layout, query) select id, owner, 'private', 'list', '{}'::jsonb from t.w
+  union all select id, t.id('newcomer'), 'from before', 'list', '{}'::jsonb from t.w where slug = 'one';   -- made when this person could still save views
 insert into invitations (id, workspace_id, email, role, project_id, project_role, invited_by, expires_at)
   select t.id('invitation ' || name), workspace_id, name || '@x.test', 'guest', id, 'manager', by, now() from t.p;
 insert into imports (id, workspace_id, source, state, created_by) select t.id('import ' || slug), id, 'csv', 'draft', owner from t.w;

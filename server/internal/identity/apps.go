@@ -77,16 +77,17 @@ type Tokens struct {
 	ExpiresIn time.Duration // of the access token
 }
 
-// Allow makes the one-time code after the person has allowed the app in the browser.
-func (a *Apps) Allow(ctx context.Context, user uuid.UUID, r AppRequest) (code string, err error) {
+// Allow makes the one-time code after the person has allowed the app in the browser. sso says whether the browser was
+// signed in through single sign-on: then the app has to sign in again sooner.
+func (a *Apps) Allow(ctx context.Context, user uuid.UUID, sso bool, r AppRequest) (code string, err error) {
 	if err := r.Check(); err != nil {
 		return "", err
 	}
 	code = newToken()
 	_, err = a.pool.Exec(ctx, `
-		insert into auth.auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, device_name, expires_at)
-		values ($1, $2, 'taskpro-app', $3, $4, $5, now() + interval '1 minute')`,
-		hash(code), user, r.RedirectURI, r.Challenge, r.Device)
+		insert into auth.auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, device_name, through_sso, expires_at)
+		values ($1, $2, 'taskpro-app', $3, $4, $5, $6, now() + interval '1 minute')`,
+		hash(code), user, r.RedirectURI, r.Challenge, r.Device, sso)
 	return code, err
 }
 
@@ -97,12 +98,13 @@ func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string)
 		var user uuid.UUID
 		var challenge, address string
 		var device *string
+		var sso bool
 		err := tx.QueryRow(ctx, `
 			update auth.auth_codes c set used_at = now() from auth.users u
 			where c.code_hash = $1 and c.used_at is null and c.expires_at > now()
 			  and u.id = c.user_id and u.deactivated_at is null and u.deleted_at is null
-			returning c.user_id, c.code_challenge, c.redirect_uri, c.device_name`,
-			hash(code)).Scan(&user, &challenge, &address, &device)
+			returning c.user_id, c.code_challenge, c.redirect_uri, c.device_name, c.through_sso`,
+			hash(code)).Scan(&user, &challenge, &address, &device, &sso)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrRefused
 		}
@@ -116,10 +118,10 @@ func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string)
 		tokens = Tokens{Access: newToken(), Refresh: newToken()}
 		var session uuid.UUID
 		err = tx.QueryRow(ctx, `
-			insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at, device_name)
-			values ($1, 'app', $2, now() + interval '15 minutes', now() + interval '180 days', $3)
+			insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at, device_name, through_sso)
+			values ($1, 'app', $2, now() + interval '15 minutes', now() + case when $4 then interval '30 days' else interval '180 days' end, $3, $4)
 			returning id, token_expires_at - now()`,
-			user, hash(tokens.Access), device).Scan(&session, &tokens.ExpiresIn)
+			user, hash(tokens.Access), device, sso).Scan(&session, &tokens.ExpiresIn)
 		if err != nil {
 			return err
 		}

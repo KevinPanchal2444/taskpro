@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskpro/data/repositories/session.dart';
 
 class MemoryKeys implements KeyStore {
   final values = <String, String?>{};
   void Function()? whileWriting;
+  bool full = false;
   @override
   Future<String?> read(String key) async => values[key];
   @override
@@ -15,6 +17,7 @@ class MemoryKeys implements KeyStore {
     final now = whileWriting;
     whileWriting = null;
     now?.call();
+    if (full) throw PlatformException(code: 'FULL');
     await Future<void>.delayed(value == null ? Duration.zero : const Duration(milliseconds: 5)); // the slower one must not win
     values[key] = value;
   }
@@ -151,6 +154,16 @@ void main() {
     server.ended = false;
     expect(keys.values['session'], 'refresh0');
     expect((await session.get<dynamic>('/me')).statusCode, 200);
+  });
+
+  test('a token that cannot be saved still counts', () async {
+    final session = await signedIn();
+    keys.full = true;
+    await session.renew();
+    keys.full = false;
+    await session.renew(); // with the old one the server would see a thief
+    expect((await session.get<dynamic>('/me')).statusCode, 200);
+    expect(keys.values['session'], 'refresh2');
   });
 
   test('the next start goes on with the saved token', () async {

@@ -46,6 +46,26 @@ func TestBehaviour(t *testing.T) {
 			as("owner", one) + remove("pcon") + "reset role; select count(*) from project_members where user_id = '" + id("pcon") + "'", "1"},
 		{"roles in projects end with the membership", as("owner", one) + remove("pcon") + "reset role;" +
 			"select count(*) from project_members where user_id = '" + id("pcon") + "'", "0"},
+		{"invitations into a project end with the role there", fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'guest', '%s', 'viewer', '%s', now());", one, id("priv"), id("pman")) +
+			as("owner", one) + "select app.join_project('" + id("priv") + "'); delete from project_members where project_id = '" + id("priv") + "' and user_id = '" + id("pman") + "';" +
+			"reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null", "0"},
+		{"and with a lower role there", fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'guest', '%s', 'viewer', '%s', now());", one, id("priv"), id("pman")) +
+			as("owner", one) + "select app.join_project('" + id("priv") + "'); update project_members set role = 'viewer' where project_id = '" + id("priv") + "' and user_id = '" + id("pman") + "';" +
+			"reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null", "0"},
+		{"but not with a higher one", fmt.Sprintf("insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, expires_at) values ('%s', 'back@x.test', 'guest', '%s', 'viewer', '%s', now());", one, id("priv"), id("xpeople")) +
+			as("owner", one) + "select app.join_project('" + id("priv") + "'); update project_members set role = 'manager', role_id = null where project_id = '" + id("priv") + "' and user_id = '" + id("xpeople") + "';" +
+			"reset role; select count(*) from invitations where email = 'back@x.test' and cancelled_at is null", "1"},
+		{"joining is for private projects", "update roles set permissions = permissions || array['projects.join'] where id = '" + id("role newcomer") + "';" +
+			as("newcomer", one) + "select app.join_project('" + id("open") + "'), app.join_project('" + id("priv") + "'); reset role;" +
+			"select string_agg(p.name, ' ') from project_members m join projects p on p.id = m.project_id where m.user_id = '" + id("newcomer") + "'", "priv"},
+		{"an instance administrator sees sizes", as("other", "") + "set local role taskpro_auth; select count(*) from app.workspace_sizes()", "2"},
+		{"but not when switched off", "update auth.users set deactivated_at = now() where id = '" + id("other") + "';" + as("other", "") + "set local role taskpro_auth; select count(*) from app.workspace_sizes()", "0"},
+		{"a file hangs on a comment of its own task", "update files set comment_id = '" + id("clook") + "' where id = '" + id("fopen") + "'", "fault: foreign key"},
+		{"without the comment the file stays with the task", "update files set comment_id = '" + id("copen") + "' where id = '" + id("fopen") + "'; delete from comments where id = '" + id("copen") + "';" +
+			"select (comment_id is null and task_id is not null) from files where id = '" + id("fopen") + "'", "t"},
+		{"references stay in the workspace", `select coalesce(string_agg(c.conrelid::regclass || ' to ' || c.confrelid::regclass, ', '), 'all') from pg_constraint c
+			where c.contype = 'f' and cardinality(c.conkey) = 1 and c.connamespace = 'public'::regnamespace and c.confrelid not in ('workspaces'::regclass, 'auth.users'::regclass)`, "all"},
+		{"nobody waits long for a lock", `select string_agg(rolname, ' ' order by rolname) from pg_roles where 'lock_timeout=5s' = any (rolconfig)`, "taskpro_app taskpro_auth"},
 		{"done sets the time", as("pcon", one) + "update tasks set status_id = '" + id("dpriv") + "' where id = '" + id("tpriv") + "' returning version || ' ' || (completed_at is not null)", "2 true"},
 		{"open again clears the time", as("pcon", one) + "update tasks set status_id = '" + id("dpriv") + "' where id = '" + id("tpriv") + "';" +
 			"update tasks set status_id = '" + id("spriv") + "' where id = '" + id("tpriv") + "' returning version || ' ' || (completed_at is null)", "3 true"},

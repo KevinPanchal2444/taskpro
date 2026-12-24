@@ -350,6 +350,20 @@ func askAboutProject(a asker, name string) {
 	do("create a task", change("tasks.create"), `with n as (select app.take_task_numbers('%[1]s', 1) as n)
 		insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
 		select '%[2]s', '%[1]s', n, '%[3]s', '%[4]s', 'x', 'X', app.user_id() from n returning id`, pid, one, id("type one"), status)
+	do("create a task as another person", false, `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
+		values ('%s', '%s', 98, '%s', '%s', 'x', 'X', '%s')`, one, pid, id("type one"), status, id("gone"))
+	do("change who wrote a task", false, "update tasks set created_by = '%s' where id = '%s'", me, task)
+	do("change when a task was written", false, "update tasks set created_at = now() where id = '%s'", task)
+	do("change whose file it is", false, "update files set uploaded_by = '%s' where id = '%s'", me, id("f"+name))
+	do("change what a file contains", false, "update files set storage_key = 'other' where id = '%s'", id("f"+name))
+	for _, target := range slices.Sorted(maps.Keys(projects)) {
+		if there := projects[target]; target != name {
+			do("move a task to "+target, change("tasks.edit") && inProject(a.who, target)["tasks.create"] && !there.archived && !there.deleted,
+				"update tasks set project_id = '%s', number = 99, status_id = '%s', parent_id = null where id = '%s'", id(target), id("s"+target), task)
+		}
+	}
+	do("leave the old key behind", change("tasks.edit") || change("tasks.create"),
+		"insert into task_aliases (workspace_id, alias, project_id, task_id) values ('%s', 'OLD-99', '%s', '%s')", one, pid, task)
 	do("edit a task", change("tasks.edit"), "update tasks set title = 'y' where id = '%s'", task)
 	do("put a task in the bin", change("tasks.delete"), "update tasks set deleted_at = now(), deleted_by = app.user_id() where id = '%s'", task)
 	do("delete a task for good", false, "delete from tasks where id = '%s'", task)
@@ -368,7 +382,9 @@ func askAboutProject(a asker, name string) {
 		values ('%s', '%s', '%s', '%s', 'b', 'text/plain', 1, sha256('b'), 'k')`, one, pid, task, me)
 	do("remove the owner's file", change("comments.moderate") || isOwner && change("files.write"), "update files set deleted_at = now() where id = '%s'", id("f"+name))
 
-	do("rename", read("project.manage") || read("project.members") || read("project.delete") || restores, "update projects set name = 'q' where id = '%s'", pid)
+	do("rename", read("project.manage"), "update projects set name = 'q' where id = '%s'", pid)
+	do("describe", read("project.manage"), "update projects set description = 'q' where id = '%s'", pid)
+	do("archive or not", read("project.manage"), "update projects set archived_at = case when archived_at is null then now() end where id = '%s'", pid)
 	do("change who sees it", read("project.members"), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
 	do("change what everybody may do", read("project.members"), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
 	do("delete the project", may["project.delete"], "update projects set deleted_at = now() where id = '%s'", pid)
@@ -445,9 +461,13 @@ func askAboutWorkspace(a asker) {
 	a.can("delete the history", false, "delete from events")
 	a.can("take the next number", true, "update workspace_counters set last_seq = last_seq + 1")
 	view := "insert into views (workspace_id, owner_id, name, layout, query) values ('%s', '%s', 'n', 'list', '{}')"
-	a.can("save a view", true, view, one, me)
+	a.can("save a view", may["views.own"], view, one, me)
+	a.can("delete one's own view", isOwner, "delete from views where owner_id = '%s'", me) // nobody else has one, or may no longer change it
+	a.can("say that an export is finished", false, "update exports set state = 'finished', storage_key = 'other'")
+	a.can("put back somebody who left", false, "update workspace_members set removed_at = null where user_id = '%s'", id("gone"))
+	a.can("change the role of somebody who left", false, "update workspace_members set role = 'guest' where user_id = '%s'", id("gone"))
 	a.can("save a view as another person", false, view, one, id("gone"))
-	a.sees("read a private view of the workspace", isOwner, "select 1 from views where project_id is null")
+	a.sees("read a private view of the workspace", isOwner, "select 1 from views where project_id is null and owner_id = '%s'", id("owner"))
 	a.sees("read passwords", false, "select 1 from auth.users")
 	a.sees("read another person's inbox", isOwner, "select 1 from notifications")
 

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -370,14 +371,22 @@ func TestKindsOfEvents(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // otherwise closing the pool waits for ever after a fault
 	invitation := uuid.New()
+	address := netip.MustParseAddr("2001:db8::1")
 	seq, err := Add(ctx, tx, space,
-		NewEvent{Kind: "access.changed", Audience: "person", PersonID: &guest, Via: "web"},
-		NewEvent{Kind: "invitation.created", Audience: "admins", SubjectID: &invitation, Audit: true, Via: "web", Data: map[string]string{"role": "member"}})
+		NewEvent{Kind: "access.changed", Audience: "person", PersonID: &guest, Via: "web", IP: &address},
+		NewEvent{Kind: "invitation.created", Audience: "admins", SubjectID: &invitation, Audit: true, Via: "web", IP: &address, Data: map[string]string{"role": "member"}})
 	if err != nil || seq != 2 {
 		t.Fatal(seq, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
+	}
+	var addresses string
+	if err := dbtest.Connect(t, url).QueryRow(ctx, `select string_agg(kind || ' ' || coalesce(host(ip), 'none'), ', ' order by seq) from events`).Scan(&addresses); err != nil {
+		t.Fatal(err)
+	}
+	if want := "access.changed none, invitation.created 2001:db8::1"; addresses != want { // only the audit log keeps them
+		t.Errorf("addresses: got %s, want %s", addresses, want)
 	}
 	for person, want := range map[uuid.UUID]string{
 		guest:  `access.changed ` + guest.String() + ` <nil> {}`,

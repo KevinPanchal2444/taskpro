@@ -77,7 +77,7 @@ func authorize(w http.ResponseWriter, r *http.Request, apps *identity.Apps, pers
 		return
 	}
 	if r.PostForm.Get("answer") == "allow" && r.PostForm.Get("email") == "test@example.com" {
-		code, err := apps.Allow(r.Context(), person, request)
+		code, err := apps.Allow(r.Context(), person, false, request)
 		if err != nil {
 			refuse(w, err)
 			return

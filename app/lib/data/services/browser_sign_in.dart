@@ -53,7 +53,7 @@ Future<SignInCode> signInWithBrowser({
   final timer = Timer(timeLimit, () => end(SignInEnd.timedOut));
   unawaited(cancelled?.then((_) => end(SignInEnd.cancelled)));
   final requests = listener.listen((request) async {
-    final answer = request.uri.queryParameters;
+    final answer = _answer(request.uri);
     // Any web page can send requests here. Without the right state they change nothing.
     final fits = request.method == 'GET' && request.uri.path == '/' && answer['state'] == state && !result.isCompleted;
     final code = answer['code'];
@@ -82,6 +82,15 @@ Future<SignInCode> signInWithBrowser({
     timer.cancel();
     await requests.cancel();
     await listener.close();
+  }
+}
+
+/// Any web page can write nonsense here, which is not worth more than nothing.
+Map<String, String> _answer(Uri uri) {
+  try {
+    return uri.queryParameters;
+  } on FormatException {
+    return const {};
   }
 }
 

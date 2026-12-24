@@ -17,6 +17,7 @@ alter role taskpro_app    set statement_timeout = '15s';
 alter role taskpro_app    set lock_timeout = '5s';
 alter role taskpro_app    set idle_in_transaction_session_timeout = '30s';
 alter role taskpro_auth   set statement_timeout = '15s';
+alter role taskpro_auth   set lock_timeout = '5s';
 alter role taskpro_auth   set idle_in_transaction_session_timeout = '30s';
 alter role taskpro_worker set statement_timeout = '10min';
 alter role taskpro_worker set idle_in_transaction_session_timeout = '60s';
@@ -69,6 +70,7 @@ create table auth.sessions (                                          -- phase 1
   token_expires_at timestamptz not null,           -- moves forward while the session is used
   expires_at       timestamptz not null,           -- never moves
   needs_totp       boolean not null default false, -- true between password and code
+  through_sso      boolean not null default false, -- phase 4: such an app session ends after 30 days instead of 180
   confirmed_at     timestamptz not null default now(),
   created_at       timestamptz not null default now(),
   last_seen_at     timestamptz not null default now(),
@@ -361,11 +363,11 @@ create table comments (                                               -- phase 2
   created_at      timestamptz not null default now(),
   edited_at       timestamptz,
   search          tsvector generated always as (to_tsvector('simple'::regconfig, body)) stored,   -- phase 3
+  unique (task_id, id),
   foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   foreign key (project_id, task_id) references tasks (project_id, id) on update cascade on delete cascade,
   foreign key (workspace_id, author_id) references workspace_members (workspace_id, user_id)
 );
-create index comments_task   on comments (task_id, id);
 create index comments_people on comments (project_id, author_id);
 create index comments_search on comments using gin (search);
 
@@ -395,7 +397,7 @@ create table files (                                                  -- phase 3
   workspace_id  uuid not null references workspaces (id) on delete cascade,
   project_id    uuid,                              -- null until the file is attached to a task
   task_id       uuid,
-  comment_id    uuid references comments (id) on delete set null,
+  comment_id    uuid,
   uploaded_by   uuid not null,
   name          text not null check (length(name) between 1 and 255),
   content_type  text not null,                     -- decided by the server from the content
@@ -409,8 +411,10 @@ create table files (                                                  -- phase 3
   deleted_at    timestamptz,
   unique (storage_key),
   check ((project_id is null) = (task_id is null)),
+  check (comment_id is null or task_id is not null),
   foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   foreign key (project_id, task_id) references tasks (project_id, id) on update cascade on delete cascade,
+  foreign key (task_id, comment_id) references comments (task_id, id) on delete set null (comment_id),
   foreign key (workspace_id, uploaded_by) references workspace_members (workspace_id, user_id)
 );
 create index files_task    on files (task_id) where task_id is not null;
@@ -545,17 +549,19 @@ create table imports (                                                -- phase 3
   created_by         uuid not null,
   created_at         timestamptz not null default now(),
   finished_at        timestamptz,
+  unique (workspace_id, id),
   foreign key (workspace_id, created_by) references workspace_members (workspace_id, user_id)
 );
 
 create table import_items (                                           -- phase 3
-  import_id    uuid not null references imports (id) on delete cascade,
+  import_id    uuid not null,
   workspace_id uuid not null references workspaces (id) on delete cascade,
   kind         text not null check (kind in ('project', 'task', 'comment', 'file', 'link')),
   source_id    text not null,
   target_id    uuid,
   problem      text,
-  primary key (import_id, kind, source_id)
+  primary key (import_id, kind, source_id),
+  foreign key (workspace_id, import_id) references imports (workspace_id, id) on delete cascade
 );
 
 create table exports (                                                -- phase 3
@@ -584,6 +590,7 @@ create table webhooks (                                               -- phase 4
   created_by    uuid not null,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
+  unique (workspace_id, id),
   foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   foreign key (workspace_id, created_by) references workspace_members (workspace_id, user_id)
 );
@@ -591,7 +598,7 @@ create table webhooks (                                               -- phase 4
 create table webhook_deliveries (                                     -- phase 4
   id              uuid primary key default uuidv7(),
   workspace_id    uuid not null references workspaces (id) on delete cascade,
-  webhook_id      uuid not null references webhooks (id) on delete cascade,
+  webhook_id      uuid not null,
   event_seq       bigint not null,
   state           text not null check (state in ('waiting', 'sent', 'failed')),
   attempts        int not null default 0,
@@ -599,7 +606,8 @@ create table webhook_deliveries (                                     -- phase 4
   problem         text,
   created_at      timestamptz not null default now(),
   finished_at     timestamptz,
-  unique (webhook_id, event_seq)
+  unique (webhook_id, event_seq),
+  foreign key (workspace_id, webhook_id) references webhooks (workspace_id, id) on delete cascade
 );
 
 -- ───────────────────────────── 8. More ways to sign in ─────────────────────────────
@@ -665,6 +673,7 @@ create table auth.auth_codes (                                        -- phase 5
   redirect_uri   text not null,
   code_challenge text not null,
   device_name    text,
+  through_sso    boolean not null,                 -- how the browser was signed in
   expires_at     timestamptz not null,
   used_at        timestamptz
 );
@@ -905,7 +914,7 @@ create function app.join_project(target uuid) returns void
     end if;
     insert into public.project_members (workspace_id, project_id, user_id, role)
       select p.workspace_id, p.id, app.user_id(), 'manager'
-      from public.projects p where p.id = target and p.workspace_id = (select app.workspace_id()) and p.deleted_at is null
+      from public.projects p where p.id = target and p.workspace_id = (select app.workspace_id()) and p.visibility = 'private' and p.deleted_at is null
       on conflict (project_id, user_id) do update set role = 'manager', role_id = null;
   end $$;
 
@@ -940,6 +949,21 @@ create function app.member_after_change() returns trigger
   end $$;
 create trigger member_after_change after update on workspace_members
   for each row execute function app.member_after_change();
+
+-- The same for a project: whoever leaves it or gets a lower role there must not come back through an invitation of their own.
+create function app.project_member_after_change() returns trigger
+  language plpgsql security definer set search_path = ''
+  as $$
+  begin
+    if tg_op = 'DELETE' or new.role <> 'manager' and (new.role, new.role_id) is distinct from (old.role, old.role_id) then
+      update public.invitations set cancelled_at = now()
+        where workspace_id = old.workspace_id and project_id = old.project_id and invited_by = old.user_id
+          and accepted_at is null and cancelled_at is null;
+    end if;
+    return null;
+  end $$;
+create trigger project_member_after_change after update or delete on project_members
+  for each row execute function app.project_member_after_change();
 
 -- Hands out task numbers without gaps in order. The row lock makes parallel requests wait their turn.
 create function app.take_task_numbers(target uuid, how_many int) returns int
@@ -1008,7 +1032,7 @@ create function app.workspace_sizes() returns table (workspace_id uuid, people b
            (select count(*) from public.tasks t where t.workspace_id = w.id and t.deleted_at is null),
            (select coalesce(sum(f.size_bytes), 0) from public.files f where f.workspace_id = w.id and f.deleted_at is null)
     from public.workspaces w
-    where exists (select 1 from auth.users u where u.id = (select app.user_id()) and u.is_instance_admin)
+    where exists (select 1 from auth.users u where u.id = (select app.user_id()) and u.is_instance_admin and u.deactivated_at is null)
   $$;
 
 -- Phase 5. A phone asks for one notification and knows only its id. This tells the server which workspace to
@@ -1050,10 +1074,10 @@ create function app.guard_change() returns trigger
       allowed := app.can('workspace.delete');
     elsif tg_argv[0] = 'project.delete' then
       allowed := new.id = any (app.projects_with('project.delete', true)) or new.id = any (app.deleted_projects());
-    elsif tg_argv[0] = 'project.members' then
-      allowed := new.id = any (app.projects_with('project.members', true));
+    elsif tg_table_name = 'projects' then
+      allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else
-      allowed := new.project_id = any (app.projects_with('tasks.delete'));
+      allowed := new.project_id = any (app.projects_with(tg_argv[0]));
     end if;
     if not allowed then raise exception 'needs %', tg_argv[0] using errcode = '42501'; end if;
     return new;
@@ -1065,8 +1089,13 @@ create trigger guard_delete before update on projects for each row
 create trigger guard_access before update on projects for each row
   when (new.visibility is distinct from old.visibility or new.default_role is distinct from old.default_role)
   execute function app.guard_change('project.members');
+create trigger guard_settings before update on projects for each row
+  when ((new.name, new.description, new.archived_at) is distinct from (old.name, old.description, old.archived_at))
+  execute function app.guard_change('project.manage');
 create trigger guard_delete before update on tasks for each row
   when (new.deleted_at is distinct from old.deleted_at) execute function app.guard_change('tasks.delete');
+create trigger guard_move before update on tasks for each row
+  when (new.project_id is distinct from old.project_id) execute function app.guard_change('tasks.create');
 
 -- Names of people the reader may know. Guests see only people who take part in their projects, and no addresses.
 create view people with (security_barrier = true) as
@@ -1130,8 +1159,10 @@ create policy app_use    on roles for all to taskpro_app                     -- 
 create policy app_read   on workspace_members for select to taskpro_app
   using (workspace_id = (select app.workspace_id())
          and ((select app.can('members.read')) or user_id = (select app.user_id())));
-create policy app_change on workspace_members for update to taskpro_app      -- administrators cannot touch owners
-  using (workspace_id = (select app.workspace_id()) and (select app.can('members.manage')) and app.may_give(role, role_id));
+create policy app_change on workspace_members for update to taskpro_app      -- administrators cannot touch owners;
+  using (removed_at is null and workspace_id = (select app.workspace_id())    -- who has left comes back only by accepting an invitation
+         and (select app.can('members.manage')) and app.may_give(role, role_id))
+  with check (workspace_id = (select app.workspace_id()) and (select app.can('members.manage')) and app.may_give(role, role_id));
 
 create policy app_read   on invitations for select to taskpro_app
   using (workspace_id = (select app.workspace_id()) and (select app.can('invitations.manage')));
@@ -1180,14 +1211,17 @@ create policy app_change on task_types for update to taskpro_app
 create policy app_read   on tasks for select to taskpro_app
   using (project_id = any ((select app.projects_with('project.read', true))::uuid[]));
 create policy app_add    on tasks for insert to taskpro_app
-  with check (project_id = any ((select app.projects_with('tasks.create'))::uuid[]));
+  with check (created_by = (select app.user_id()) and project_id = any ((select app.projects_with('tasks.create'))::uuid[]));
 create policy app_change on tasks for update to taskpro_app
-  using (project_id = any ((select app.projects_with('tasks.edit'))::uuid[]));
+  using (project_id = any ((select app.projects_with('tasks.edit'))::uuid[]))
+  with check (project_id = any ((select app.projects_with('tasks.edit'))::uuid[])                   -- moving to another project
+              or project_id = any ((select app.projects_with('tasks.create'))::uuid[]));            -- needs this one there: guard_move
 
 create policy app_read on task_aliases for select to taskpro_app
   using (project_id = any ((select app.projects_with('project.read', true))::uuid[]));
 create policy app_add  on task_aliases for insert to taskpro_app
-  with check (project_id = any ((select app.projects_with('tasks.edit'))::uuid[]));
+  with check (project_id = any ((select app.projects_with('tasks.create'))::uuid[])
+              or project_id = any ((select app.projects_with('tasks.edit'))::uuid[]));
 
 create policy app_read   on labels for select to taskpro_app                 -- guests: only labels used in their projects
   using (workspace_id = (select app.workspace_id())
@@ -1274,8 +1308,8 @@ create policy app_read   on views for select to taskpro_app
               or (shared and case when project_id is null then (select app.is_full_member())
                                   else project_id = any ((select app.projects_with('project.read', true))::uuid[]) end)));
 create policy app_own    on views for all to taskpro_app
-  using (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id()))
-  with check (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id())
+  using (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id()) and (select app.can('views.own')))
+  with check (workspace_id = (select app.workspace_id()) and owner_id = (select app.user_id()) and (select app.can('views.own'))
               and (project_id is null or project_id = any ((select app.projects_with('project.read', true))::uuid[])));
 
 create policy app_read on events for select to taskpro_app
@@ -1390,7 +1424,11 @@ grant update (name, description, visibility, default_role, updated_at, archived_
 grant select, update on workspace_counters to taskpro_app;
 grant select, insert on invitations to taskpro_app;
 grant update (last_sent_at, expires_at, cancelled_at) on invitations to taskpro_app;
-grant select, insert, update on tasks, task_types, custom_fields, files, exports to taskpro_app;
+grant select, insert, update on task_types, custom_fields to taskpro_app;
+grant select, insert on tasks, files, exports to taskpro_app;                -- who wrote something and when stays as it was
+grant update (project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, custom,
+  deleted_at, deleted_by) on tasks to taskpro_app;
+grant update (project_id, task_id, comment_id, deleted_at) on files to taskpro_app;
 grant select, insert, update, delete on project_members, statuses, labels, comments, project_fields, views,
   notification_settings, idempotency_keys, roles to taskpro_app;
 grant select, insert, delete on task_labels, task_links to taskpro_app;

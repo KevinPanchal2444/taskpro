@@ -30,8 +30,8 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"any fixed role may be given", "when role_id is null then app.fixed_role(role) <@ app.my_permissions()", "when role_id is null then true"},
 		{"any project role may be given", "case when role_id is null then app.fixed_role(role) <@ a.permissions", "case when role_id is null then true"},
 		{"own roles may contain anything", "case scope when 'workspace' then permissions <@ (select app.my_permissions())", "case scope when 'workspace' then true"},
-		{"editors may use the bin", "allowed := new.project_id = any (app.projects_with('tasks.delete'));", "allowed := true;"},
-		{"managers may open private projects", "allowed := new.id = any (app.projects_with('project.members', true));", "allowed := true;"},
+		{"editors may use the bin", "allowed := new.project_id = any (app.projects_with(tg_argv[0]));", "allowed := true;"},
+		{"managers may open private projects", "allowed := new.id = any (app.projects_with(tg_argv[0], true));", "allowed := true;"},
 		{"guests read news about members", "when 'members' then (select app.is_full_member())", "when 'members' then true"},
 		{"no rules for comments", "alter table comments              enable row level security;", ""},
 		{"requests read passwords", "grant select on people to taskpro_app;", "grant select on people, auth.users to taskpro_app; grant usage on schema auth to taskpro_app;"},
@@ -45,6 +45,9 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"private views open to the project", "or (shared and case", "or (true and case"},
 		{"anybody changes what everybody may do", "new.visibility is distinct from old.visibility or new.default_role is distinct from old.default_role", "new.visibility is distinct from old.visibility"},
 		{"addresses for everybody but guests", "case when (select app.can('members.read')) then u.email", "case when (select app.is_full_member()) then u.email"},
+		{"tasks in the name of others", "with check (created_by = (select app.user_id()) and project_id", "with check (project_id"},
+		{"somebody who left is put back", "using (removed_at is null and workspace_id", "using (workspace_id"},
+		{"anybody saves views", " and (select app.can('views.own')))\n  with check", ")\n  with check"},
 		{"guests invited with any role", "or app.may_give_in(project_id, project_role, null)", "or true"},
 	} {
 		t.Run(d.name, func(t *testing.T) {

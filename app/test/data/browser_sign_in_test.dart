@@ -35,6 +35,7 @@ void main() {
       ('another address', (state) => 'taskpro://other?code=foreign&state=$state'),
       ('a path behind the address', (state) => 'taskpro://auth/x?code=foreign&state=$state'),
       ('no address', (_) => 'taskpro://auth?code=%E0%A4%A&state=%'),
+      ('no text', (_) => 'taskpro://auth?code=%FF&state=%FF'),
     ]) {
       test(name, () => expectLater(start(answer), throwsA(SignInEnd.refused)));
     }
@@ -101,6 +102,7 @@ void main() {
     expect(await visit(back(good()).replace(path: '/other')), 404);
     expect(await visit(back(good()), method: 'POST'), 404);
     expect(await visit(back()), 404);
+    expect(await visit(Uri.parse('${back()}?code=%FF&state=%FF')), 404);
     expect(await visit(back(good())), 200);
     expect((await result).code, 'the code');
   });

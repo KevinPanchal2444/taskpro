@@ -63,7 +63,7 @@ func request() AppRequest {
 
 func (f fixture) allow() string {
 	f.Helper()
-	code, err := f.apps.Allow(f.Context(), f.user, request())
+	code, err := f.apps.Allow(f.Context(), f.user, false, request())
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -143,6 +143,27 @@ func TestSignIn(t *testing.T) {
 	}
 	if n := f.count(`select count(*) from auth.security_events where kind = 'app_sign_in' and user_id = $1`, f.user); n != 1 {
 		t.Errorf("%d events for one sign-in", n)
+	}
+}
+
+// A provider that locks somebody out must not leave them half a year in the app.
+func TestSingleSignOnEndsSooner(t *testing.T) {
+	f := setup(t, "single_sign_on")
+	for _, c := range []struct {
+		sso  bool
+		days int
+	}{{false, 180}, {true, 30}} {
+		code, err := f.apps.Allow(t.Context(), f.user, c.sso, request())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens, err := f.apps.Exchange(t.Context(), code, verifier, address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if days := f.count(`select extract(day from expires_at - created_at)::int from auth.sessions where token_hash = $1 and through_sso = $2`, hash(tokens.Access), c.sso); days != c.days {
+			t.Errorf("single sign-on %t: ends after %d days, want %d", c.sso, days, c.days)
+		}
 	}
 }
 

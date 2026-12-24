@@ -6,6 +6,7 @@ package feed
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,16 +33,17 @@ type Event struct {
 
 // NewEvent is a change that has no number yet.
 type NewEvent struct {
-	Kind      string     `json:"kind"`
-	Audience  string     `json:"audience"`
-	ProjectID *uuid.UUID `json:"project_id"`
-	TaskID    *uuid.UUID `json:"task_id"`
-	PersonID  *uuid.UUID `json:"person_id"`  // whom it concerns; the only reader if Audience is "person"
-	SubjectID *uuid.UUID `json:"subject_id"` // what it is about, if it is neither a task nor a project
-	Version   *int32     `json:"subject_version"`
-	Audit     bool       `json:"is_audit"`
-	Via       string     `json:"via"`
-	Data      any        `json:"data"` // may be nil
+	Kind      string      `json:"kind"`
+	Audience  string      `json:"audience"`
+	ProjectID *uuid.UUID  `json:"project_id"`
+	TaskID    *uuid.UUID  `json:"task_id"`
+	PersonID  *uuid.UUID  `json:"person_id"`  // whom it concerns; the only reader if Audience is "person"
+	SubjectID *uuid.UUID  `json:"subject_id"` // what it is about, if it is neither a task nor a project
+	Version   *int32      `json:"subject_version"`
+	Audit     bool        `json:"is_audit"`
+	Via       string      `json:"via"`
+	IP        *netip.Addr `json:"ip"`   // kept only in the audit log
+	Data      any         `json:"data"` // may be nil
 }
 
 // Changes is what a client gets when it asks for everything after a number. Seq is where it goes on. It can be higher
@@ -60,11 +62,11 @@ func Add(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, events ...NewEvent
 		with counter as (
 			update workspace_counters set last_seq = last_seq + $2 where workspace_id = $1 returning last_seq
 		), added as (
-			insert into events (workspace_id, seq, actor_id, kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, data)
-			select $1, c.last_seq - $2 + e.place, app.user_id(), kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, coalesce(data, '{}')
+			insert into events (workspace_id, seq, actor_id, kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, ip, data)
+			select $1, c.last_seq - $2 + e.place, app.user_id(), kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, case when is_audit then ip end, coalesce(data, '{}')
 			from counter c, rows from (jsonb_to_recordset($3) as (kind text, audience text, project_id uuid, task_id uuid, person_id uuid, subject_id uuid,
-				subject_version int, is_audit boolean, via text, data jsonb)) with ordinality
-				as e (kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, data, place)
+				subject_version int, is_audit boolean, via text, ip inet, data jsonb)) with ordinality
+				as e (kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, ip, data, place)
 		)
 		select last_seq from counter`, workspace, len(events), events).Scan(&seq)
 	return seq, err

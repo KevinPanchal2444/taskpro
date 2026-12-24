@@ -92,7 +92,11 @@ class Session {
     // Saved before it is used: if the app stops in between, the old token is no longer worth anything.
     // Whoever signed out in the meantime stays signed out.
     if (_tokens != before) throw SignedOut();
-    await _save(refresh);
+    try {
+      await _save(refresh);
+    } on Exception {
+      // The old token is worth nothing any more, so this one counts all the same. The next renewal saves again.
+    }
     if (_tokens != before) throw SignedOut();
     _tokens = (
       access: answer['access_token'] as String,

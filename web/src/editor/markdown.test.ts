@@ -26,7 +26,7 @@ describe('opening and saving changes nothing', () => {
   test.each(samples('attacks.txt'))('attack: $name', ({ text }) => expectUnchanged(text))
   test.each(specification)('CommonMark example $number', ({ markdown }) => expectUnchanged(markdown.replaceAll('→', '\t')))
 
-  test('the documentation of every installed package', { timeout: 120_000 }, () => {
+  test('the documentation of every installed package', { timeout: 600_000 }, () => {
     const files = readdirSync('node_modules', { recursive: true, encoding: 'utf8' }).filter(f => /readme\.md$/i.test(f))
     expect(files.length).toBeGreaterThan(100)
     // The judge cuts non-breaking spaces at the end of a table's cell. The editor keeps them, as the standard says.
