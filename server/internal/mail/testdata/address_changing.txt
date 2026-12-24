@@ -1,0 +1,10 @@
+Subject: The address of your account is about to change
+
+Somebody asked to use another address for your account. If it was you, you do not need to do anything.
+
+If it was not you, stop the change now. Then set a new password, because somebody else may be signed in to your account.
+
+Stop the change:
+https://tasks.example.com/stop-email-change#0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90.invented-signature-invented-signature-inven
+
+You get this mail because this address belongs to your account at tasks.example.com.

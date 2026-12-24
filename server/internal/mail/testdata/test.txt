@@ -1,0 +1,8 @@
+Subject: Test mail from Taskpro
+
+This mail has arrived, so Taskpro can send mail. Try the button too: it opens your Taskpro.
+
+Open Taskpro:
+https://tasks.example.com/
+
+You get this mail because you asked for a test mail at tasks.example.com. If it was not you, somebody else may be signed in to your account. Set a new password.

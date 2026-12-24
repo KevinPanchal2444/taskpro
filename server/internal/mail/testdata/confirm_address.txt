@@ -1,0 +1,8 @@
+Subject: Confirm your new address
+
+Your account will use this address as soon as you confirm it. The link works once and for 24 hours.
+
+Confirm this address:
+https://tasks.example.com/confirm-email#0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90.invented-signature-invented-signature-inven
+
+You get this mail because somebody entered this address for their account at tasks.example.com. If it was not you, you do not need to do anything. The address will not be used.

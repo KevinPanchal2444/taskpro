@@ -1,0 +1,71 @@
+{
+  "about": "One file for each language, named like the language. Keep the places in curly brackets: {person}, {workspace} and {project} are names that people typed, {host} is the address of the installation. The subject is also the heading of the mail. \"why\" says why the person gets the mail and what to do if they did not expect it.",
+  "link": "If the button does not work, open this link in your browser:",
+  "mails": {
+    "reset_password": {
+      "note": "After \"Forgot password\". The link works for 1 hour",
+      "subject": "Set a new password",
+      "text": [
+        "Somebody asked for a new password for your account. If it was you, set the new password now. The link works once and for one hour."
+      ],
+      "button": "Set a new password",
+      "why": "You get this mail because somebody entered your address under \"Forgot password\" at {host}. If it was not you, you do not need to do anything. Your password stays as it is."
+    },
+    "confirm_address": {
+      "note": "To the new address, when somebody changes the address of their account. The link works for 24 hours",
+      "subject": "Confirm your new address",
+      "text": [
+        "Your account will use this address as soon as you confirm it. The link works once and for 24 hours."
+      ],
+      "button": "Confirm this address",
+      "why": "You get this mail because somebody entered this address for their account at {host}. If it was not you, you do not need to do anything. The address will not be used."
+    },
+    "address_changing": {
+      "note": "To the old address, at the same moment as the mail before",
+      "subject": "The address of your account is about to change",
+      "text": [
+        "Somebody asked to use another address for your account. If it was you, you do not need to do anything.",
+        "If it was not you, stop the change now. Then set a new password, because somebody else may be signed in to your account."
+      ],
+      "button": "Stop the change",
+      "why": "You get this mail because this address belongs to your account at {host}."
+    },
+    "invitation": {
+      "note": "Invitation to a workspace. The link works for 7 days",
+      "subject": "{person} invites you to \"{workspace}\"",
+      "text": [
+        "{person} invites you to work together in the workspace \"{workspace}\". The link works once and for 7 days."
+      ],
+      "button": "Open the invitation",
+      "why": "You get this mail because {person} entered your address at {host}. If you do not know this person, you do not need to do anything. You join only if you accept the invitation."
+    },
+    "project_invitation": {
+      "note": "Invitation to one project of a workspace. The link works for 7 days",
+      "subject": "{person} invites you to \"{project}\"",
+      "text": [
+        "{person} invites you to work together on the project \"{project}\" in the workspace \"{workspace}\". The link works once and for 7 days."
+      ],
+      "button": "Open the invitation",
+      "why": "You get this mail because {person} entered your address at {host}. If you do not know this person, you do not need to do anything. You join only if you accept the invitation."
+    },
+    "password_stopped": {
+      "note": "After 100 wrong passwords in a row. The button opens \"Forgot password\"",
+      "subject": "Your password no longer works",
+      "text": [
+        "Somebody entered a wrong password for your account too many times in a row. To protect your account, your password no longer works.",
+        "Where you are signed in, you stay signed in. To sign in somewhere else, set a new password first."
+      ],
+      "button": "Set a new password",
+      "why": "You get this mail because this address belongs to your account at {host}. If the wrong passwords did not come from you, somebody may have tried to guess yours. None of these tries was right."
+    },
+    "test": {
+      "note": "An administrator checks whether mail works",
+      "subject": "Test mail from Taskpro",
+      "text": [
+        "This mail has arrived, so Taskpro can send mail. Try the button too: it opens your Taskpro."
+      ],
+      "button": "Open Taskpro",
+      "why": "You get this mail because you asked for a test mail at {host}. If it was not you, somebody else may be signed in to your account. Set a new password."
+    }
+  }
+}
