@@ -335,7 +335,7 @@ func TestSession(t *testing.T) {
 	}
 
 	a.clock = start
-	a.exec(`update auth.users set deleted_at = null`)
+	a.exec(`update auth.users set deactivated_at = null, deleted_at = null`)
 	a.exec(`delete from auth.sessions`)
 	token, _ := a.enter("192.0.2.1")
 	writes := 0
