@@ -14,6 +14,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 // Parts is what the server needs besides HTTP.
@@ -46,7 +47,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	}
 	log.Info("started", "listen", listener.Addr().String())
 	info, _ := debug.ReadBuildInfo()
-	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, URL: settings.URL, Proxies: settings.TrustedProxies, Version: info.Main.Version})
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB), URL: settings.URL, Proxies: settings.TrustedProxies, Version: info.Main.Version})
 	if err != nil {
 		return err
 	}

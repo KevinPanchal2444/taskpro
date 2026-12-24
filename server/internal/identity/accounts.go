@@ -17,6 +17,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
 
 var (
@@ -166,6 +167,9 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 				}
 				if n == 1 {
 					if err := record(ctx, tx, c, now, "password_stopped", user, nil); err != nil {
+						return err
+					}
+					if err := tx.Queue(ctx, mail.Job{Mail: mail.PasswordStopped, ID: who.ID}); err != nil {
 						return err
 					}
 				}

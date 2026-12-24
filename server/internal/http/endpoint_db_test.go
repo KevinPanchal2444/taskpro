@@ -38,7 +38,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 	dbtest.Fill(t, admin)
 	log := &lines{}
 	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Session: func(_ context.Context, token string) (Session, error) {
-		return Session{User: uuid.MustParse(dbtest.ID(token))}, nil
+		return Session{UserID: uuid.MustParse(dbtest.ID(token))}, nil
 	}})
 	broken := errors.New("broken")
 	rename := func(after error) func(context.Context, *db.Tx, *name) (*name, error) {
@@ -121,7 +121,7 @@ func TestPermissionInTheSameTransaction(t *testing.T) {
 	d, admin := dbtest.Open(t, "same")
 	dbtest.Fill(t, admin)
 	s := newServerWith(Parts{Log: slog.New(slog.DiscardHandler), Session: func(context.Context, string) (Session, error) { // no DB
-		return Session{User: uuid.MustParse(dbtest.ID("member"))}, nil
+		return Session{UserID: uuid.MustParse(dbtest.ID("member"))}, nil
 	}})
 	begun, ran := 0, false
 	transaction := func(ctx context.Context, who db.Who, fn func(*db.Tx) error) error {
@@ -152,7 +152,7 @@ func TestLeaving(t *testing.T) {
 	t.Cleanup(d.Close)
 	log := &lines{}
 	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Session: func(context.Context, string) (Session, error) {
-		return Session{User: uuid.MustParse(dbtest.ID("owner"))}, nil
+		return Session{UserID: uuid.MustParse(dbtest.ID("owner"))}, nil
 	}})
 	read(s, "/sleep", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
 		_, err := tx.Exec(ctx, "select pg_sleep(20)")

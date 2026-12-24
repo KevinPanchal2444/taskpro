@@ -1,0 +1,284 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"reflect"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+func (s *Server) accountEndpoints() {
+	account(s, "POST", "/api/v1/auth/sign-in", access.Public, s.signIn)
+	account(s, "POST", "/api/v1/auth/sign-out", access.Self, s.signOut)
+	account(s, "GET", "/api/v1/me", access.Self, s.me)
+	account(s, "PATCH", "/api/v1/me", access.Self, s.changeMe)
+	account(s, "POST", "/api/v1/me/confirm", access.Self, s.confirm)
+	account(s, "POST", "/api/v1/me/password", access.Self, s.changePassword)
+	account(s, "GET", "/api/v1/me/sessions", access.Self, s.sessions)
+	account(s, "DELETE", "/api/v1/me/sessions", access.Self, s.endOtherSessions)
+	account(s, "DELETE", "/api/v1/me/sessions/{id}", access.Self, s.endSession)
+	account(s, "GET", "/api/v1/me/security-events", access.Self, s.securityEvents)
+}
+
+// from is who sends this request, and from where.
+func (s *Server) from(ctx context.Context) (identity.Client, Session) {
+	a := answerOf(ctx)
+	return identity.Client{IP: s.client(a.r), UserAgent: a.r.UserAgent()}, a.session
+}
+
+// sessionCookie holds the token of a session. Without a token it makes the browser forget the one it has.
+func sessionCookie(token string) http.Cookie {
+	c := http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: int(identity.SessionLength / time.Second), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	if token == "" {
+		c.MaxAge = -1
+	}
+	return c
+}
+
+// wrongPassword marks the field. Only the two endpoints that ask for the present password use it.
+func wrongPassword(err error, message string) error {
+	if errors.Is(err, identity.ErrWrongPassword) {
+		return Fault{Code: ValidationFailed, Fields: []FieldFault{{"password", "wrong", message}}}
+	}
+	return err
+}
+
+type signInRequest struct {
+	Body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+}
+
+type signedIn struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      struct {
+		CodeNeeded bool `json:"code_needed" doc:"True: the person is signed in only after a second step"`
+	}
+}
+
+func (s *Server) signIn(ctx context.Context, in *signInRequest) (*signedIn, error) {
+	client, _ := s.from(ctx)
+	token, err := s.Accounts.SignIn(ctx, client, in.Body.Email, in.Body.Password)
+	if err != nil {
+		return nil, wrongPassword(err, "The address or the password is wrong")
+	}
+	return &signedIn{SetCookie: sessionCookie(token)}, nil
+}
+
+type signedOut struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+}
+
+func (s *Server) signOut(ctx context.Context, _ *struct{}) (*signedOut, error) {
+	_, session := s.from(ctx)
+	if err := s.Accounts.SignOut(ctx, session); err != nil {
+		return nil, err
+	}
+	return &signedOut{sessionCookie("")}, nil
+}
+
+type passwordRequest struct {
+	Body struct {
+		Password string `json:"password"`
+	}
+}
+
+func (s *Server) confirm(ctx context.Context, in *passwordRequest) (*struct{}, error) {
+	client, session := s.from(ctx)
+	return nil, wrongPassword(s.Accounts.Confirm(ctx, client, session, in.Body.Password), "This is not your password")
+}
+
+func (s *Server) changePassword(ctx context.Context, in *passwordRequest) (*struct{}, error) {
+	client, session := s.from(ctx)
+	return nil, s.Accounts.ChangePassword(ctx, client, session, in.Body.Password)
+}
+
+type profile struct {
+	Body struct {
+		ID            uuid.UUID          `json:"id"`
+		Email         string             `json:"email"`
+		Name          string             `json:"name"`
+		Locale        string             `json:"locale"`
+		TimeZone      string             `json:"timezone"`
+		InstanceAdmin bool               `json:"is_instance_admin"`
+		Workspaces    []profileWorkspace `json:"workspaces"`
+	}
+}
+
+type profileWorkspace struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Slug string    `json:"slug"`
+	Role string    `json:"role" enum:"owner,admin,member,guest"`
+}
+
+func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
+	_, session := s.from(ctx)
+	p, err := s.Accounts.Profile(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var out profile
+	b := &out.Body
+	b.ID, b.Email, b.Name, b.Locale, b.TimeZone, b.InstanceAdmin = p.ID, p.Email, p.Name, p.Locale, p.Timezone, p.IsInstanceAdmin
+	for _, w := range p.Workspaces {
+		b.Workspaces = append(b.Workspaces, profileWorkspace(w))
+	}
+	return &out, nil
+}
+
+type profileChange struct {
+	Body struct {
+		Name     sent[string] `json:"name,omitzero"`
+		Locale   sent[string] `json:"locale,omitzero"`
+		TimeZone sent[string] `json:"timezone,omitzero"`
+	}
+}
+
+func (s *Server) changeMe(ctx context.Context, in *profileChange) (*profile, error) {
+	b := in.Body
+	if err := notEmpty(map[string]bool{"name": b.Name.null(), "locale": b.Locale.null(), "timezone": b.TimeZone.null()}); err != nil {
+		return nil, err
+	}
+	_, session := s.from(ctx)
+	if err := s.Accounts.ChangeProfile(ctx, session.UserID, identity.ProfileChange{Name: b.Name.Value, Language: b.Locale.Value, TimeZone: b.TimeZone.Value}); err != nil {
+		return nil, err
+	}
+	return s.me(ctx, nil)
+}
+
+type sessionList struct {
+	Body list[sessionItem]
+}
+
+type sessionItem struct {
+	ID         uuid.UUID `json:"id"`
+	Kind       string    `json:"kind" enum:"web,app"`
+	Device     string    `json:"device" doc:"Such as Firefox on Windows. Empty if it is not known"`
+	IP         string    `json:"ip"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at" doc:"Exact to five minutes"`
+	Current    bool      `json:"current" doc:"The session that asks"`
+}
+
+func (s *Server) sessions(ctx context.Context, _ *struct{}) (*sessionList, error) {
+	_, session := s.from(ctx)
+	rows, err := s.Accounts.Sessions(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	var out sessionList
+	for _, r := range rows {
+		item := sessionItem{ID: r.ID, Kind: r.Kind, CreatedAt: r.CreatedAt.UTC(), LastSeenAt: r.LastSeenAt.UTC(), Current: r.Current}
+		if r.DeviceName != nil {
+			item.Device = *r.DeviceName
+		}
+		if r.Ip != nil {
+			item.IP = r.Ip.String()
+		}
+		out.Body.Items = append(out.Body.Items, item)
+	}
+	return &out, nil
+}
+
+func (s *Server) endSession(ctx context.Context, in *struct {
+	ID uuid.UUID `path:"id"`
+}) (*struct{}, error) {
+	client, session := s.from(ctx)
+	return nil, s.Accounts.EndSession(ctx, client, session, in.ID)
+}
+
+func (s *Server) endOtherSessions(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	client, session := s.from(ctx)
+	return nil, s.Accounts.EndOtherSessions(ctx, client, session)
+}
+
+type eventList struct {
+	Body list[eventItem]
+}
+
+type eventItem struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	Kind      string    `json:"kind" doc:"Such as sign_in, sign_in_failed, password_changed. New kinds can be added"`
+	Device    string    `json:"device"`
+	IP        string    `json:"ip"`
+}
+
+func (s *Server) securityEvents(ctx context.Context, in *struct {
+	Limit  int32  `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	Cursor string `query:"cursor" doc:"next_cursor of the page before"`
+}) (*eventList, error) {
+	before := uuid.Max
+	if in.Cursor != "" {
+		var err error
+		if before, err = uuid.Parse(in.Cursor); err != nil {
+			return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{"cursor", "invalid", "This is not a cursor from this list"}}}
+		}
+	}
+	_, session := s.from(ctx)
+	rows, err := s.Accounts.SecurityEvents(ctx, session.UserID, before, in.Limit)
+	if err != nil {
+		return nil, err
+	}
+	var out eventList
+	for _, r := range rows {
+		item := eventItem{ID: r.ID, CreatedAt: r.CreatedAt.UTC(), Kind: r.Kind}
+		if r.UserAgent != nil {
+			item.Device = identity.Device(*r.UserAgent)
+		}
+		if r.Ip != nil {
+			item.IP = r.Ip.String()
+		}
+		out.Body.Items = append(out.Body.Items, item)
+	}
+	if len(rows) == int(in.Limit) { // perhaps the next page is empty
+		next := rows[len(rows)-1].ID.String()
+		out.Body.NextCursor = &next
+	}
+	return &out, nil
+}
+
+// list is the answer of every endpoint that lists something.
+type list[T any] struct {
+	Items      []T     `json:"items"`
+	NextCursor *string `json:"next_cursor" doc:"For the next page; null: this is the last one"`
+}
+
+// sent is a field of a change. Not sent means unchanged, and null means empty. A pointer could not tell them apart.
+type sent[T any] struct {
+	Is    bool
+	Value *T // nil: null, or not sent
+}
+
+func (f *sent[T]) UnmarshalJSON(b []byte) error {
+	f.Is = true
+	return json.Unmarshal(b, &f.Value)
+}
+
+func (sent[T]) Schema(r huma.Registry) *huma.Schema { return r.Schema(reflect.TypeFor[T](), true, "") }
+
+func (f sent[T]) null() bool { return f.Is && f.Value == nil }
+
+// notEmpty refuses null for the fields that always need a value.
+func notEmpty(isNull map[string]bool) error {
+	fault := Fault{Code: ValidationFailed}
+	for field, null := range isNull {
+		if null {
+			fault.Fields = append(fault.Fields, FieldFault{field, "required", "This needs a value"})
+		}
+	}
+	if fault.Fields == nil {
+		return nil
+	}
+	return fault
+}

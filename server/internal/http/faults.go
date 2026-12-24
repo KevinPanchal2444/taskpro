@@ -17,6 +17,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 // Code is one meaning of an error. Clients decide by it what to do.
@@ -122,7 +123,21 @@ func meaning(err error) (Fault, bool) {
 		error
 		SQLState() string
 	}](err)
+	if fields, ok := errors.AsType[identity.Invalid](err); ok {
+		fault := Fault{Code: ValidationFailed}
+		for _, field := range fields {
+			fault.Fields = append(fault.Fields, FieldFault(field))
+		}
+		return fault, true
+	}
+	if limit, ok := errors.AsType[identity.TooMany](err); ok {
+		return Fault{Code: TooManyRequests, RetryAfter: limit.RetryAfter}, true
+	}
 	switch {
+	case errors.Is(err, identity.ErrRefused):
+		return Fault{Code: NotSignedIn}, true
+	case errors.Is(err, identity.ErrUnconfirmed):
+		return Fault{Code: ConfirmationRequired}, true
 	case errors.Is(err, access.ErrHidden):
 		return Fault{Code: NotFound}, true
 	case errors.Is(err, access.ErrForbidden):

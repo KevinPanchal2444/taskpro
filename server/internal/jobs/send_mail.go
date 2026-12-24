@@ -95,14 +95,14 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 		case mail.ResetPassword, mail.ConfirmAddress, mail.AddressChanging:
 			token := tokens[job.Mail]
 			row, err := tx.MailForToken(ctx, gen.MailForTokenParams{ID: job.ID, Purpose: token.row})
-			key, linkEnds, m.To, m.Language = token.key, row.ExpiresAt.Time, row.Email, row.Locale
+			key, linkEnds, m.To, m.Language = token.key, row.ExpiresAt, row.Email, row.Locale
 			if job.Mail == mail.ConfirmAddress {
-				m.To = row.NewEmail.String
+				m.To = *row.NewEmail // the table wants one for this purpose
 			}
 			return needed(row.NotNeeded, err)
 		case mail.Invitation, mail.ProjectInvitation:
 			row, err := tx.MailForInvitation(ctx, job.ID)
-			key, linkEnds, m.To, m.Language = crypto.LinkInvite, row.ExpiresAt.Time, row.Email, row.Locale
+			key, linkEnds, m.To, m.Language = crypto.LinkInvite, row.ExpiresAt, row.Email, row.Locale
 			m.Person, m.Workspace, m.Project = row.Person, row.Workspace, row.Project
 			return needed(row.NotNeeded, err)
 		case mail.PasswordStopped, mail.Test:

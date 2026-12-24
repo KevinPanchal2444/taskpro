@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 type note struct {
@@ -47,9 +48,9 @@ func checked(work func()) (*Server, *lines) {
 		Proxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 		Session: func(_ context.Context, token string) (Session, error) {
 			if token != "ann" && token != "root" {
-				return Session{}, Fault{Code: NotSignedIn}
+				return Session{}, identity.ErrRefused
 			}
-			return Session{ID: uuid.Max, User: uuid.NewSHA1(uuid.Nil, []byte(token)), InstanceAdmin: token == "root"}, nil
+			return Session{ID: uuid.Max, UserID: uuid.NewSHA1(uuid.Nil, []byte(token)), IsInstanceAdmin: token == "root"}, nil
 		}})
 	add := func(path string, p access.Permission) {
 		account(s, "POST", path, p, func(context.Context, *note) (*struct{}, error) { work(); return nil, nil })
@@ -229,7 +230,7 @@ func TestTooManyAtOnce(t *testing.T) {
 	session := s.Session
 	s.Session = func(ctx context.Context, token string) (Session, error) {
 		who, err := session(ctx, "ann")
-		who.User = uuid.NewSHA1(uuid.Nil, []byte(token))
+		who.UserID = uuid.NewSHA1(uuid.Nil, []byte(token))
 		return who, err
 	}
 	account(s, "POST", "/api/v1/auth/sign-in", access.Public, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
@@ -493,7 +494,7 @@ func TestUncleanPathsAndSession(t *testing.T) {
 	}
 	r := httptest.NewRequest("GET", "/api/v1/session", nil)
 	r.Header.Set("Cookie", cookieName+"=root")
-	if a := send(s, r); a.Code != 204 || seen != (Session{ID: uuid.Max, User: uuid.NewSHA1(uuid.Nil, []byte("root")), InstanceAdmin: true}) {
+	if a := send(s, r); a.Code != 204 || seen != (Session{ID: uuid.Max, UserID: uuid.NewSHA1(uuid.Nil, []byte("root")), IsInstanceAdmin: true}) {
 		t.Errorf("%d %+v", a.Code, seen)
 	}
 }

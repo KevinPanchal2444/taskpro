@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,7 +32,7 @@ type MailForInvitationRow struct {
 	Person    string
 	Workspace string
 	Project   string
-	ExpiresAt pgtype.Timestamptz
+	ExpiresAt time.Time
 	NotNeeded string
 }
 
@@ -69,8 +70,8 @@ type MailForTokenParams struct {
 type MailForTokenRow struct {
 	Email     string
 	Locale    string
-	NewEmail  pgtype.Text
-	ExpiresAt pgtype.Timestamptz
+	NewEmail  *string
+	ExpiresAt time.Time
 	NotNeeded string
 }
 

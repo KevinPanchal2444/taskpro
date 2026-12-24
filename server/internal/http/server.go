@@ -56,11 +56,15 @@ func New(parts Parts) (*Server, error) {
 	if err := s.origins.AddTrustedOrigin(parts.URL); err != nil {
 		return nil, err
 	}
+	if s.Session == nil && s.Accounts != nil {
+		s.Session = s.Accounts.Session
+	}
 	s.api = newAPI(s)
 	s.handle("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") }, access.Public)
 	s.handle("GET /readyz", s.ready, access.Public)
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, Fault{Code: NotFound}) }) // everything else
 	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
+	s.accountEndpoints()
 	return s, nil
 }
 

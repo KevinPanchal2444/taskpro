@@ -23,25 +23,25 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 // Parts is what the endpoints work with.
 type Parts struct {
-	Log     *slog.Logger
-	Checks  []Check
-	DB      *db.DB
-	URL     string // as in the settings
-	Proxies []netip.Prefix
-	Version string
-	// Session finds the session of a cookie. The error is Fault{Code: NotSignedIn} if there is none that is alive.
+	Log      *slog.Logger
+	Checks   []Check
+	DB       *db.DB
+	URL      string // as in the settings
+	Proxies  []netip.Prefix
+	Version  string
+	Accounts *identity.Accounts
+	// Session finds the session of a cookie. The error is identity.ErrRefused if there is none that is alive. New takes
+	// the one of Accounts if it is nil.
 	Session func(ctx context.Context, token string) (Session, error)
 }
 
 // Session is who sends a request.
-type Session struct {
-	ID, User      uuid.UUID
-	InstanceAdmin bool
-}
+type Session = identity.Session
 
 const inWorkspace = "/api/v1/workspaces/{workspace_id}"
 
@@ -66,7 +66,7 @@ func workspaceEndpoint[I, O any](s *Server, method, path string, p access.Permis
 		if err != nil {
 			return nil, Fault{Code: NotFound}
 		}
-		err = transaction(ctx, db.Who{User: a.session.User, Workspace: workspace}, func(tx *db.Tx) error {
+		err = transaction(ctx, db.Who{User: a.session.UserID, Workspace: workspace}, func(tx *db.Tx) error {
 			// In the same transaction as the change, so that nothing happens in between.
 			if err := tx.May(ctx, p, uuid.Nil); err != nil {
 				return err

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 const (
@@ -75,12 +76,12 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 	if p != access.Public {
 		session, err := s.Session(r.Context(), token)
 		if err != nil {
-			if fault, _ := errors.AsType[Fault](err); fault.Code == NotSignedIn {
+			if errors.Is(err, identity.ErrRefused) {
 				_ = s.limits.count(failures, 1)
 			}
 			return err
 		}
-		person := session.User.String()
+		person := session.UserID.String()
 		if err := s.limits.count(person, 1); err != nil {
 			return err
 		}
@@ -88,7 +89,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 			return Fault{Code: Busy}
 		}
 		defer s.limits.leave(person)
-		if p == access.Instance && !session.InstanceAdmin {
+		if p == access.Instance && !session.IsInstanceAdmin {
 			return Fault{Code: Forbidden}
 		}
 		answerOf(r.Context()).session = session
