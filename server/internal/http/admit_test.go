@@ -233,7 +233,7 @@ func TestTooManyAtOnce(t *testing.T) {
 		who.UserID = uuid.NewSHA1(uuid.Nil, []byte(token))
 		return who, err
 	}
-	account(s, "POST", "/api/v1/auth/sign-in", access.Public, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+	account(s, "POST", "/api/v1/auth/slow", access.Public, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
 	_, client, stop := run(t, s) // Windows would refuse so many real connections by itself
 	do := func(path string, person int) int {
 		r := post("http://test"+path, goodOne, header("Cookie", fmt.Sprintf("%s=%d", cookieName, person)))
@@ -264,7 +264,7 @@ func TestTooManyAtOnce(t *testing.T) {
 			mutex.Lock()
 			defer mutex.Unlock()
 			if answers[status]++; all-answers[204] == all && answers[503]+answers[0] == all-maxInProgress {
-				if status := do("/api/v1/auth/sign-in", 0); status != 204 { // all places are taken now
+				if status := do("/api/v1/auth/slow", 0); status != 204 { // all places are taken now
 					t.Errorf("signing in meanwhile: %d", status)
 				}
 				close(release)

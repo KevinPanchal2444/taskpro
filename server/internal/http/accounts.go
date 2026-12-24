@@ -36,7 +36,7 @@ func (s *Server) from(ctx context.Context) (identity.Client, Session) {
 
 // sessionCookie holds the token of a session. Without a token it makes the browser forget the one it has.
 func sessionCookie(token string) http.Cookie {
-	c := http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: int(identity.SessionLength / time.Second), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	c := http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: int(identity.SessionLength / time.Second), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode} // #nosec G124 -- all three are set
 	if token == "" {
 		c.MaxAge = -1
 	}

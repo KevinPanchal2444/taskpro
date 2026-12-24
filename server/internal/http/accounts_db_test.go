@@ -1,0 +1,247 @@
+package http
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/argon2"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+const (
+	annsPassword = "kettle orbit lantern"
+	newPassword  = "seven quiet harbours"
+)
+
+// browser sends requests with the cookie that the server has given it.
+type browser struct {
+	*testing.T
+	s      *Server
+	ip     string
+	cookie string
+}
+
+func (b *browser) send(method, path, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.RemoteAddr = b.ip + ":1234"
+	r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:148.0) Gecko/20100101 Firefox/148.0")
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if b.cookie != "" {
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: b.cookie})
+	}
+	a := send(b.s, r)
+	for _, c := range a.Result().Cookies() {
+		b.cookie = c.Value
+	}
+	return a
+}
+
+// want sends a request and compares the status and a part of the answer.
+func (b *browser) want(method, path, body string, status int, part string) *httptest.ResponseRecorder {
+	b.Helper()
+	a := b.send(method, path, body)
+	if a.Code != status || !strings.Contains(a.Body.String(), part) {
+		b.Errorf("%s %s %s: %d %s, want %d with %s", method, path, body, a.Code, a.Body, status, part)
+	}
+	return a
+}
+
+func (b *browser) signIn(password string) {
+	b.Helper()
+	b.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"Ann@example.com","password":%q}`, password), 200, `{"code_needed":false}`)
+}
+
+// office is a server with Ann, who has a password. open gives another browser, each in a network of its own.
+func office(t *testing.T, name string) (open func() *browser, exec func(string, ...any), log *lines) {
+	d, admin := dbtest.Open(t, name)
+	dbtest.Fill(t, admin)
+	conn := dbtest.Connect(t, admin)
+	exec = func(sql string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Takes almost no time to check.
+	encode, salt := base64.RawStdEncoding.EncodeToString, []byte("some salt")
+	exec("update auth.users set email = 'ann@example.com', name = 'Ann', password_hash = $2 where id = $1", dbtest.ID("both"),
+		fmt.Sprintf("$argon2id$v=19$m=8,t=1,p=1$%s$%s", encode(salt), encode(argon2.IDKey([]byte(annsPassword), salt, 1, 8, 1, 32))))
+	log = &lines{}
+	s := newServerWith(Parts{Log: slog.New(slog.NewJSONHandler(log, nil)), DB: d, Accounts: identity.NewAccounts(d)})
+	networks := 0
+	return func() *browser { networks++; return &browser{t, s, fmt.Sprintf("192.0.2.%d", networks), ""} }, exec, log
+}
+
+func TestSignInAndOut(t *testing.T) {
+	open, exec, log := office(t, "http_sign_in")
+	ann, stranger := open(), open()
+	wrong := ann.want("POST", "/api/v1/auth/sign-in", `{"email":"ann@example.com","password":"guess"}`, 422, `"errors":[{"field":"password","code":"wrong"`)
+	unknown := stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 422, `"code":"wrong"`)
+	withoutID := func(a *httptest.ResponseRecorder) string { return strings.Split(a.Body.String(), `"request_id"`)[0] }
+	if withoutID(wrong) != withoutID(unknown) || len(wrong.Result().Cookies())+len(unknown.Result().Cookies()) != 0 {
+		t.Errorf("the answers tell who has an account:\n%s\n%s", wrong.Body, unknown.Body)
+	}
+	for range 4 {
+		stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 422, `"wrong"`)
+	}
+	if a := stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 429, `"too_many_requests"`); a.Header().Get("Retry-After") != "60" {
+		t.Errorf("Retry-After: %s", a.Header().Get("Retry-After"))
+	}
+	stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com"}`, 422, `"field":"password","code":"required"`)
+	stranger.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+
+	a := ann.want("POST", "/api/v1/auth/sign-in", `{"email":" ANN@example.com","password":"`+annsPassword+`"}`, 200, `{"code_needed":false}`)
+	token := ann.cookie
+	if got, want := a.Header().Values("Set-Cookie"), []string{"__Host-taskpro=" + token + "; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"}; !slices.Equal(got, want) || len(token) < 43 {
+		t.Errorf("cookie %q, want %q", got, want)
+	}
+	ann.want("GET", "/api/v1/me", "", 200, `"email":"ann@example.com","name":"Ann","locale":"en"`)
+	if a := ann.want("POST", "/api/v1/auth/sign-out", "", 204, ""); a.Header().Get("Set-Cookie") != "__Host-taskpro=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" {
+		t.Errorf("sign-out sets %q", a.Header().Get("Set-Cookie"))
+	}
+	ann.cookie = token // somebody has kept it
+	ann.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+	ann.want("POST", "/api/v1/auth/sign-out", "", 401, `"not_signed_in"`)
+
+	ann.signIn(annsPassword)
+	exec("update auth.users set deactivated_at = now() where id = $1", dbtest.ID("both"))
+	ann.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+	for _, secret := range []string{"ann@example.com", "guess", "kettle", token, "192.0.2."} {
+		if strings.Contains(strings.ToLower(log.String()), strings.ToLower(secret)) {
+			t.Errorf("the log contains %q", secret)
+		}
+	}
+}
+
+func TestOwnProfile(t *testing.T) {
+	open, _, _ := office(t, "http_profile")
+	ann := open()
+	ann.signIn(annsPassword)
+	var me struct {
+		Workspaces []struct{ Slug, Role string }
+	}
+	if err := json.Unmarshal(ann.want("GET", "/api/v1/me", "", 200, `"is_instance_admin":false`).Body.Bytes(), &me); err != nil || fmt.Sprint(me.Workspaces) != "[{one member} {three member} {two admin}]" {
+		t.Errorf("workspaces %v, %v", me.Workspaces, err)
+	}
+	for _, c := range []struct {
+		body   string
+		status int
+		part   string
+	}{
+		{`{"name":" Ann Lee "}`, 200, `"name":"Ann Lee","locale":"en"`},
+		{`{"timezone":"Asia/Kolkata"}`, 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`},
+		{`{}`, 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`},
+		{`{"name":null}`, 422, `{"field":"name","code":"required"`},
+		{`{"name":"","timezone":"Mars"}`, 422, `{"field":"name","code":"invalid","message":"The name needs 1 to 100 characters, in one line"},{"field":"timezone","code":"unknown"`},
+		{`{"locale":"xx"}`, 422, `{"field":"locale","code":"unknown"`},
+		{`{"name":7}`, 422, `{"field":"name"`},
+		{`{"email":"other@example.com"}`, 422, `{"field":"email","code":"unknown"`},
+	} {
+		ann.want("PATCH", "/api/v1/me", c.body, c.status, c.part)
+	}
+	ann.want("GET", "/api/v1/me", "", 200, `"name":"Ann Lee","locale":"en","timezone":"Asia/Kolkata"`)
+}
+
+func TestNewPasswordEndsOtherSessions(t *testing.T) {
+	open, exec, _ := office(t, "http_password")
+	ann, phone := open(), open()
+	ann.signIn(annsPassword)
+	phone.signIn(annsPassword)
+	exec("update auth.sessions set confirmed_at = now() - interval '11 minutes'")
+	change := fmt.Sprintf(`{"password":%q}`, newPassword)
+	ann.want("POST", "/api/v1/me/password", change, 403, `"confirmation_required"`)
+	ann.want("POST", "/api/v1/me/confirm", `{"password":"guess"}`, 422, `{"field":"password","code":"wrong","message":"This is not your password"}`)
+	ann.want("POST", "/api/v1/me/password", change, 403, `"confirmation_required"`)
+	ann.want("POST", "/api/v1/me/confirm", fmt.Sprintf(`{"password":%q}`, annsPassword), 204, "")
+	ann.want("POST", "/api/v1/me/password", `{"password":"short"}`, 422, `{"field":"password","code":"too_short"`)
+	ann.want("POST", "/api/v1/me/password", change, 204, "")
+	ann.want("GET", "/api/v1/me", "", 200, "")
+	phone.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
+	phone.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"ann@example.com","password":%q}`, annsPassword), 422, `"wrong"`)
+	phone.signIn(newPassword)
+}
+
+func TestOwnSessions(t *testing.T) {
+	open, exec, _ := office(t, "http_sessions")
+	ann, phone, tablet := open(), open(), open()
+	for _, b := range []*browser{ann, phone, tablet} {
+		b.signIn(annsPassword)
+	}
+	list := func() (ids map[string]string) {
+		var got struct {
+			Items []struct {
+				ID, Device, IP, Kind string
+				Current              bool
+			}
+		}
+		if err := json.Unmarshal(ann.want("GET", "/api/v1/me/sessions", "", 200, `"next_cursor":null`).Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		ids = map[string]string{}
+		for _, item := range got.Items {
+			ids[item.IP] = item.ID
+			if item.Device != "Firefox on Windows" || item.Kind != "web" || item.Current != (item.IP == ann.ip) {
+				t.Errorf("%+v", item)
+			}
+		}
+		return ids
+	}
+	ids := list()
+	if len(ids) != 3 {
+		t.Fatalf("sessions: %v", ids)
+	}
+	ann.want("DELETE", "/api/v1/me/sessions/"+ids[phone.ip], "", 204, "")
+	phone.want("GET", "/api/v1/me", "", 401, "")
+	ann.want("DELETE", "/api/v1/me/sessions/"+ids[phone.ip], "", 404, `"not_found"`)
+	ann.want("DELETE", "/api/v1/me/sessions/x", "", 404, `"not_found"`)
+	// Somebody else's session looks as if it did not exist.
+	exec("update auth.users set email = 'bob@example.com', password_hash = (select password_hash from auth.users where id = $1) where id = $2", dbtest.ID("both"), dbtest.ID("owner"))
+	bob := open()
+	bob.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"bob@example.com","password":%q}`, annsPassword), 200, "")
+	bob.want("DELETE", "/api/v1/me/sessions/"+ids[tablet.ip], "", 404, `"not_found"`)
+	tablet.want("GET", "/api/v1/me", "", 200, "")
+	ann.want("DELETE", "/api/v1/me/sessions", "", 204, "")
+	tablet.want("GET", "/api/v1/me", "", 401, "")
+	if ids := list(); len(ids) != 1 {
+		t.Errorf("sessions afterwards: %v", ids)
+	}
+	bob.want("GET", "/api/v1/me", "", 200, `"email":"bob@example.com"`)
+
+	// Page by page: three sign-ins, one ended session, and the others ended.
+	var kinds []string
+	for path := "/api/v1/me/security-events?limit=2"; path != ""; {
+		var page struct {
+			Items      []struct{ Kind, Device, IP string }
+			NextCursor *string `json:"next_cursor"`
+		}
+		if err := json.Unmarshal(ann.want("GET", path, "", 200, `"items":[`).Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			kinds = append(kinds, item.Kind)
+			if item.Device != "Firefox on Windows" || !strings.HasPrefix(item.IP, "192.0.2.") {
+				t.Errorf("%+v", item)
+			}
+		}
+		if path = ""; page.NextCursor != nil {
+			path = "/api/v1/me/security-events?limit=2&cursor=" + *page.NextCursor
+		}
+	}
+	if want := []string{"sessions_ended", "session_ended", "sign_in", "sign_in", "sign_in"}; !slices.Equal(kinds, want) {
+		t.Errorf("events %v, want %v", kinds, want)
+	}
+	for query, part := range map[string]string{"limit=0": `"field":"limit"`, "limit=201": `"field":"limit"`, "cursor=x": `"field":"cursor"`, "page=2": `"field":"page"`} {
+		ann.want("GET", "/api/v1/me/security-events?"+query, "", 422, part)
+	}
+}

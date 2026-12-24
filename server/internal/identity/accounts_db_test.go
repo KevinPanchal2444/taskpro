@@ -189,6 +189,9 @@ func TestLimitInARow(t *testing.T) {
 	if n := a.count(`select count(*) from auth.security_events where kind = 'password_stopped' and user_id = $1`, a.user); n != 1 {
 		t.Errorf("%d events say that the password was stopped, want 1", n)
 	}
+	if n := a.count(`select count(*) from river.river_job where args->>'mail' = 'password_stopped' and args->>'id' = $1`, a.user.String()); n != 1 {
+		t.Errorf("%d mails say that the password was stopped, want 1", n)
+	}
 }
 
 func TestLimitsAtTheSameMoment(t *testing.T) {
@@ -216,6 +219,9 @@ func TestLimitsAtTheSameMoment(t *testing.T) {
 	atOnce(10, func() bool { return a.try(fmt.Sprintf("192.0.2.%d", next.Add(1)), "ann@example.com", "guess") == nil })
 	if n := a.count(`select count(*) from auth.security_events where kind = 'password_stopped'`); n != 1 {
 		t.Errorf("the person is told %d times, want once", n)
+	}
+	if n := a.count(`select count(*) from river.river_job`); n != 1 {
+		t.Errorf("%d mails, want 1", n)
 	}
 }
 
