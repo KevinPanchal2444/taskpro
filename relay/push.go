@@ -134,7 +134,7 @@ func (r *relay) finish(ctx context.Context, handles []digest, devices map[digest
 	if err := errors.Join(r.store.used(ctx, used), r.store.forget(ctx, gone)); err != nil {
 		faults["finish: "+kind(err)]++
 	}
-	log.Printf("push: %v, forgotten %d, faults %v", results, len(gone), faults)
+	log.Printf("push: %v, forgotten %d, faults %v", results, len(gone), faults) // #nosec G706 -- texts from Google are quoted
 }
 
 // signedText is what a server signs: a fixed line with a version, the time in Unix seconds as in the header, and the

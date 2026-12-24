@@ -45,7 +45,7 @@ func run(ctx context.Context) error {
 	if database == "" { // the driver would quietly use its own defaults
 		return errors.New("TASKPRO_RELAY_DATABASE is not set")
 	}
-	account, err := os.ReadFile(os.Getenv("TASKPRO_RELAY_GOOGLE"))
+	account, err := os.ReadFile(os.Getenv("TASKPRO_RELAY_GOOGLE")) // #nosec G703 -- whoever runs the relay names the file
 	if err != nil {
 		return errors.Join(errors.New("TASKPRO_RELAY_GOOGLE must name the service-account file"), err)
 	}

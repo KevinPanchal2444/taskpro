@@ -24,9 +24,9 @@ import (
 )
 
 const (
-	tokenAddress = "https://oauth2.googleapis.com/token"
-	googleTime   = 10 * time.Second // for one request to Google
-	keptFor      = 24 * time.Hour   // how long Google and Apple keep a message for a phone that is off
+	tokenAddress = "https://oauth2.googleapis.com/token" // #nosec G101 -- a public address, no secret
+	googleTime   = 10 * time.Second                      // for one request to Google
+	keptFor      = 24 * time.Hour                        // how long Google and Apple keep a message for a phone that is off
 )
 
 // google sends messages through Firebase Cloud Messaging, HTTP v1.
