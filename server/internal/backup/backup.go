@@ -210,7 +210,7 @@ func (p Place) copyFiles(ctx context.Context, root *os.Root, b *Backup, files []
 	}
 	defer server.Close()
 	known := map[string]stored{}
-	for _, old := range before {
+	for _, old := range slices.Backward(before) { // the newest last, because it says what lies there now
 		for _, file := range old.Files {
 			known[file.Path] = file
 		}
@@ -378,7 +378,15 @@ func store(root *os.Root, name string, publicKeys []string, write func(io.Writer
 	if err = errors.Join(file.Sync(), file.Close()); err != nil {
 		return s, err
 	}
-	return stored{name, info.Size(), hex.EncodeToString(sum.Sum(nil))}, root.Rename(half, name)
+	if err = root.Rename(half, name); err != nil {
+		return s, err
+	}
+	// Otherwise the new name can be gone after a power cut. Windows cannot do this with a folder.
+	if folder, err := root.Open(path.Dir(name)); err == nil {
+		_ = folder.Sync()
+		_ = folder.Close()
+	}
+	return stored{name, info.Size(), hex.EncodeToString(sum.Sum(nil))}, nil
 }
 
 // tool runs a program of PostgreSQL. The image has them for several versions; elsewhere the one in the PATH is taken.

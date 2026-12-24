@@ -2,8 +2,10 @@ package backup
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,10 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"filippo.io/age"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 func TestKeep(t *testing.T) {
@@ -147,5 +153,70 @@ func TestLatestInTheFuture(t *testing.T) {
 	}
 	if made, ahead, err := Newest(folder, noon.Add(-9*time.Hour-32*time.Minute)); err != nil || made.Format(form) != night || !slices.Equal(ahead, []string{wrong}) {
 		t.Errorf("two minutes are no fault of the clock: %v %v %v", made, ahead, err)
+	}
+}
+
+// An administrator removes a damaged file, as the program says, and the next backup stores it again. An encrypted one then
+// has another checksum than in the backups from before.
+func TestNewestChecksumCounts(t *testing.T) {
+	p := Place{Folder: t.TempDir(), Files: t.TempDir()}
+	root, err := p.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	name, err := place(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name = "files/" + name
+	write(t, filepath.Join(p.Folder, name), "same size")
+	with := func(sum string) Backup {
+		return Backup{manifest: manifest{Files: map[string]stored{kept: {name, 9, sum}}}}
+	}
+	b := Backup{manifest: manifest{Files: map[string]stored{}}}
+	if err := p.copyFiles(t.Context(), root, &b, []gen.StoredFilesRow{{StorageKey: kept}}, []Backup{with("new"), with("old")}); err != nil || b.Files[kept].SHA256 != "new" {
+		t.Errorf("%v %v", b.Files, err)
+	}
+}
+
+// Whoever has lost the private key makes a new pair. From then on nothing may need the old one.
+func TestNewKeyStoresFilesAgain(t *testing.T) {
+	p := Place{Folder: t.TempDir(), Files: t.TempDir()}
+	root, err := p.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	name, err := place(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(p.Files, name), "ours")
+	sum := sha256.Sum256([]byte("ours"))
+	var before []Backup
+	for range 2 {
+		key, err := age.GenerateHybridIdentity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.PublicKey = key.Recipient().String()
+		b := Backup{manifest: manifest{Files: map[string]stored{}}}
+		if err := p.copyFiles(t.Context(), root, &b, []gen.StoredFilesRow{{StorageKey: kept, Sha256: sum[:]}}, before); err != nil {
+			t.Fatal(err)
+		}
+		file, err := root.Open(b.Files[kept].Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := age.Decrypt(file, key)
+		if err != nil {
+			t.Fatalf("the key of the backup does not open its file: %v", err)
+		}
+		if content, err := io.ReadAll(plain); err != nil || string(content) != "ours" {
+			t.Errorf("%q %v", content, err)
+		}
+		_ = file.Close()
+		before = append(before, b)
 	}
 }

@@ -405,7 +405,7 @@ func TestMailsNobodyNeeds(t *testing.T) {
 		kind   mail.Kind
 		reason string
 	}{
-		newID(): {mail.ResetPassword, "missing"},
+		newID(): {mail.ResetPassword, "missing"}, newID(): {mail.ConfirmAddress, "missing"},
 		w.token(newID(), "reset_password", "", "used_at = now()"):     {mail.ResetPassword, "used"},
 		w.token(newID(), "reset_password", "", "expires_at = now()"):  {mail.ResetPassword, "ended"},
 		w.token(newID(), "reset_password", "", "user_id = '"+bob+"'"): {mail.ResetPassword, "person gone"},
@@ -423,12 +423,12 @@ func TestMailsNobodyNeeds(t *testing.T) {
 		reasons[m.reason]++
 	}
 	w.start(senderTo(w.post.Addr().String()))
-	w.until("thirteen quiet ends", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 13), ", ")))
+	w.until("fourteen quiet ends", w.are(strings.TrimSuffix(strings.Repeat("completed 1 faults 0, ", 14), ", ")))
 	if mails := w.post.got(); len(mails) != 0 {
 		t.Errorf("sent: %+v", mails)
 	}
 	for reason, times := range reasons {
-		if got := strings.Count(w.log.String(), `"msg":"not needed"`); got != 13 {
+		if got := strings.Count(w.log.String(), `"msg":"not needed"`); got != 14 {
 			t.Errorf("%d lines", got)
 		}
 		if got := strings.Count(w.log.String(), `"reason":"`+reason+`"`); got != times {

@@ -96,7 +96,7 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			token := tokens[job.Mail]
 			row, err := tx.MailForToken(ctx, gen.MailForTokenParams{ID: job.ID, Purpose: token.row})
 			key, linkEnds, m.To, m.Language = token.key, row.ExpiresAt, row.Email, row.Locale
-			if job.Mail == mail.ConfirmAddress {
+			if err == nil && job.Mail == mail.ConfirmAddress {
 				m.To = *row.NewEmail // the table wants one for this purpose
 			}
 			return needed(row.NotNeeded, err)
