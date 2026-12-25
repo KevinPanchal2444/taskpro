@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -705,4 +706,36 @@ func TestMemory(t *testing.T) {
 	if most-before > 100*mb {
 		t.Errorf("20 sign-ins at once took %d MB more, want at most 100", (most-before)/mb)
 	}
+}
+
+// What is still written for somebody who has hung up must not hold the request much longer, or hide why it failed.
+func TestWritingThatHangs(t *testing.T) {
+	a := people(t, "writing_hangs")
+	hang := func(table string) {
+		a.exec(`create or replace function public.hang() returns trigger language plpgsql as 'begin perform pg_sleep(30); return new; end'`)
+		a.exec(`create trigger hang before insert or update on ` + table + ` for each row execute function public.hang()`)
+	}
+	within := func(what string, began time.Time) {
+		t.Helper()
+		if took := time.Since(began); took > 10*time.Second {
+			t.Errorf("%s: %v", what, took)
+		}
+	}
+	hang("auth.security_events")
+	began := time.Now()
+	if err := a.try("192.0.2.1", "ann@example.com", "guess"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("wrong password: %v", err)
+	}
+	within("wrong password", began)
+
+	broken := errors.New("broken")
+	err := a.MailAgain(t.Context(), uuid.New(), func() error {
+		hang("auth.throttles")
+		began = time.Now()
+		return broken
+	})
+	if err != broken { // joined with the second fault it would be told as "busy"
+		t.Errorf("mail again: %v", err)
+	}
+	within("mail again", began)
 }
