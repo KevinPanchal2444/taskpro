@@ -177,6 +177,11 @@ export type PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   name?: string
 }
+export type PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest = {
+  /** The version that the person had before them */
+  base_version: number
+  changes: TaskFields
+}
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
   members_create_tokens?: boolean
@@ -223,6 +228,24 @@ export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
   name: string
   visibility?: 'workspace' | 'private'
 }
+export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
+  ids: Array<string>
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksRequest = {
+  /** Somebody who can see the project */
+  assignee_id?: string
+  /** Markdown */
+  description?: string
+  due_date?: string
+  /** Another task of the project. Four levels at most */
+  parent_id?: string
+  priority?: number
+  project_id: string
+  start_date?: string
+  status_id?: string
+  title?: string
+  type_id?: string
+}
 export type PostApiV1WorkspacesRequest = {
   name: string
   slug: string
@@ -235,6 +258,7 @@ export type PrivateItem = {
 }
 export type Problem = {
   code: 'already_exists' | 'app_too_old' | 'busy' | 'confirmation_required' | 'conflict' | 'feed_expired' | 'filter_invalid' | 'forbidden' | 'idempotency_mismatch' | 'internal' | 'last_owner' | 'not_found' | 'not_signed_in' | 'still_in_use' | 'storage_full' | 'too_large' | 'too_many_requests' | 'unsupported_media_type' | 'validation_failed'
+  current?: unknown
   errors?: Array<FieldFault>
   request_id: string
   status: number
@@ -364,6 +388,68 @@ export type StatusItem = {
   name: string
   position: number
 }
+export type TaskBody = {
+  /** Markdown */
+  description: string
+  /** Number of the newest event */
+  seq: number
+  /** The first 200 of those directly below, in the manual order */
+  subtasks: Array<TaskItem>
+}
+export type TaskFields = {
+  /** Somebody who can see the project */
+  assignee_id?: string
+  /** Markdown */
+  description?: string
+  due_date?: string
+  /** Another task of the project. Four levels at most */
+  parent_id?: string
+  priority?: number
+  start_date?: string
+  status_id?: string
+  title?: string
+  type_id?: string
+}
+export type TaskItem = {
+  assignee_id: string | null
+  completed_at: string | null
+  counts: TaskItemCountsStruct
+  created_at: string
+  created_by: string
+  /** It is in the bin */
+  deleted_at: string | null
+  due_date: string | null
+  /** Name from the old system, for an imported task whose author has no account */
+  external_author: string | null
+  id: string
+  key: string
+  label_ids: Array<string>
+  number: number
+  parent_id: string | null
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
+  priority: number
+  project_id: string
+  /** Place in the manual order: sorts by its bytes, then by id. It cannot be sent */
+  rank: string
+  start_date: string | null
+  status_id: string
+  title: string
+  type_id: string
+  updated_at: string
+  version: number
+}
+export type TaskItemCountsStruct = {
+  comments: number
+  files: number
+  subtasks: number
+  subtasks_done: number
+}
+export type TaskListBody = {
+  /** In the order in which they were asked for. Those that do not exist, or that one may not see, are missing */
+  items: Array<TaskItem>
+  /** Number of the newest event */
+  seq: number
+}
 export type WorkspaceBody = {
   id: string
   members_create_projects: boolean
@@ -435,4 +521,9 @@ export type Endpoints = {
   'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
+  'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksRequest; answer: TaskBody }
+  'GET /workspaces/{workspace_id}/tasks/by-key/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
+  'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
+  'GET /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: TaskBody }
+  'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
 }

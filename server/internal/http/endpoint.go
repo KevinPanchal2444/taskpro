@@ -2,7 +2,10 @@ package http
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -20,10 +23,10 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/danielgtaylor/huma/v2/validation"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
@@ -63,7 +66,62 @@ func change[I, O any](s *Server, method, path string, p access.Permission, fn fu
 // changeIf is change for the endpoints of a project in which the request decides which of the permissions it needs. fn asks
 // for them; before it only project.read is certain.
 func changeIf[I, O any](s *Server, method, path string, needs []access.Permission, fn func(context.Context, *db.Tx, *I) (*O, error)) {
-	endpointAsking(s, method, path, access.ProjectRead, needs, s.changing(), fn)
+	endpointAsking(s, method, path, access.ProjectRead, needs, s.changing(), place(fn), fn)
+}
+
+// create is change for a POST that makes something new. With the header Idempotency-Key, a request that is sent again gets
+// the answer of the first one, and nothing is made twice. The answer is stored for a day, so it must not contain a secret.
+func create[I, O any](s *Server, path string, asks access.Permission, needs []access.Permission, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	endpointAsking(s, "POST", path, asks, needs, s.changing(), place(fn), once(fn))
+	s.api.OpenAPI().Paths[inWorkspace+path].Post.Parameters = append(s.api.OpenAPI().Paths[inWorkspace+path].Post.Parameters, &huma.Param{Name: repeatKey, In: "header",
+		Description: "8 to 100 letters, digits or signs, chosen by the client. The same request with the same key does nothing twice for 24 hours",
+		Schema:      &huma.Schema{Type: "string", MinLength: new(8), MaxLength: new(100)}})
+}
+
+const repeatKey = "Idempotency-Key"
+
+var repeatKeyForm = regexp.MustCompile(`^[!-~]{8,100}$`)
+
+func once[I, O any](fn func(context.Context, *db.Tx, *I) (*O, error)) func(context.Context, *db.Tx, *I) (*O, error) {
+	return func(ctx context.Context, tx *db.Tx, in *I) (*O, error) {
+		r := answerOf(ctx).r
+		key := r.Header.Get(repeatKey)
+		if key == "" {
+			return fn(ctx, tx, in)
+		}
+		if !repeatKeyForm.MatchString(key) {
+			return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{repeatKey, "invalid", "The key needs 8 to 100 letters, digits or signs without spaces"}}}
+		}
+		sent, err := json.Marshal(in)
+		if err != nil {
+			return nil, err
+		}
+		hash := sha256.Sum256(append([]byte(r.URL.Path+"\n"), sent...))
+		first, err := tx.UseKey(ctx, gen.UseKeyParams{Key: key, Hash: hash[:]})
+		if err != nil {
+			return nil, err
+		}
+		if first == 0 {
+			stored, err := tx.StoredAnswer(ctx, key)
+			if err != nil {
+				return nil, err
+			}
+			if !bytes.Equal(stored.RequestHash, hash[:]) {
+				return nil, Fault{Code: IdempotencyMismatch}
+			}
+			out := new(O)
+			return out, cmp.Or(json.Unmarshal(stored.ResponseBody, out), feed.ErrUnchanged)
+		}
+		out, err := fn(ctx, tx, in)
+		if err != nil {
+			return out, err
+		}
+		answer, err := json.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		return out, tx.StoreAnswer(ctx, gen.StoreAnswerParams{Key: key, Body: answer})
+	}
 }
 
 // changing is the transaction of change.
@@ -104,25 +162,29 @@ func changeWithoutEvent[I, O any](s *Server, method, path string, p access.Permi
 
 func workspaceEndpoint[I, O any](s *Server, method, path string, p access.Permission,
 	transaction func(context.Context, db.Who, func(*db.Tx) error) error, fn func(context.Context, *db.Tx, *I) (*O, error)) {
-	endpointAsking(s, method, path, p, []access.Permission{p}, transaction, fn)
+	endpointAsking(s, method, path, p, []access.Permission{p}, transaction, place(fn), fn)
 }
 
 // projectOf finds the project of what a path names. Its permissions decide.
 var projectOf = map[string]func(tx *db.Tx, ctx context.Context, id uuid.UUID) (uuid.UUID, error){
 	"/projects/{id}": func(_ *db.Tx, _ context.Context, id uuid.UUID) (uuid.UUID, error) { return id, nil },
 	"/statuses/{id}": (*db.Tx).ProjectOfStatus,
+	"/tasks/{id}":    (*db.Tx).ProjectOfTask,
 }
 
 // endpointAsking asks for one permission before fn, and says in the lists which ones the endpoint needs. A permission in a
 // project is asked for the project of what the path names.
 func endpointAsking[I, O any](s *Server, method, path string, asks access.Permission, needs []access.Permission,
-	transaction func(context.Context, db.Who, func(*db.Tx) error) error, fn func(context.Context, *db.Tx, *I) (*O, error)) {
-	scope := asks.Scope()
+	transaction func(context.Context, db.Who, func(*db.Tx) error) error, origin string, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	scope := "workspace"
+	if asks != "" { // otherwise fn asks
+		scope = asks.Scope()
+	}
 	find := projectOf[strings.SplitAfter(path, "}")[0]]
 	if scope != "workspace" && (scope != "project" || find == nil) {
 		panic(fmt.Sprintf("%s %s: read and change can ask only for permissions in a workspace or in the project of the path, not for %q", method, path, asks))
 	}
-	register(s, method, inWorkspace+path, needs, place(fn), func(ctx context.Context, in *I) (out *O, err error) {
+	register(s, method, inWorkspace+path, needs, origin, func(ctx context.Context, in *I) (out *O, err error) {
 		a := answerOf(ctx)
 		workspace, err := uuid.Parse(a.r.PathValue("workspace_id"))
 		if err != nil {
@@ -136,15 +198,15 @@ func endpointAsking[I, O any](s *Server, method, path string, asks access.Permis
 		}
 		err = transaction(ctx, db.Who{User: a.session.UserID, Workspace: workspace}, func(tx *db.Tx) error {
 			if scope == "project" {
-				if project, err = find(tx, ctx, id); errors.Is(err, pgx.ErrNoRows) {
-					return access.ErrHidden
-				} else if err != nil {
-					return err
+				if project, err = find(tx, ctx, id); err != nil {
+					return db.Found(err)
 				}
 			}
 			// In the same transaction as the change, so that nothing happens in between.
-			if err := tx.May(ctx, asks, project); err != nil {
-				return err
+			if asks != "" {
+				if err := tx.May(ctx, asks, project); err != nil {
+					return err
+				}
 			}
 			out, err = fn(ctx, tx, in)
 			return err

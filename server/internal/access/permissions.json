@@ -89,6 +89,11 @@
     "PUT /api/v1/workspaces/{workspace_id}/projects/{id}/statuses/order": ["project.manage"],
     "PATCH /api/v1/workspaces/{workspace_id}/statuses/{id}": ["project.manage"],
     "DELETE /api/v1/workspaces/{workspace_id}/statuses/{id}": ["project.manage"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks": ["tasks.create"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks/read": ["workspace.read"],
+    "GET /api/v1/workspaces/{workspace_id}/tasks/by-key/{key}": ["project.read"],
+    "GET /api/v1/workspaces/{workspace_id}/tasks/{id}": ["project.read"],
+    "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}": ["tasks.edit"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

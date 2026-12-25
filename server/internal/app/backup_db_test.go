@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -69,11 +70,15 @@ func TestFailedUpdate(t *testing.T) {
 		t.Errorf("the message does not name the migration and the reason: %v", err)
 	}
 	unchanged()
+	var before int
+	if err := conn.QueryRow(t.Context(), "select max(version_id) from goose_db_version").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	made, err := filepath.Glob(filepath.Join(backupFolder, "*", "manifest.json"))
 	if err != nil || len(made) != 1 {
 		t.Fatalf("backups: %v %v", made, err)
 	}
-	if text, err := os.ReadFile(made[0]); err != nil || !strings.Contains(string(text), `"schema": 2,`) {
+	if text, err := os.ReadFile(made[0]); err != nil || !strings.Contains(string(text), fmt.Sprintf(`"schema": %d,`, before)) {
 		t.Errorf("not the version from before: %v %s", err, text)
 	}
 	if err := Migrate(t.Context(), env, io.Discard); err != nil { // the old version starts again

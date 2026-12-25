@@ -1,0 +1,14 @@
+[
+  {"name": "different fields", "first": {"title": "Theirs"}, "second": {"priority": 3}, "conflict": []},
+  {"name": "the same field", "first": {"title": "Theirs"}, "second": {"title": "Mine"}, "conflict": ["title"]},
+  {"name": "the same field and another one", "first": {"title": "Theirs"}, "second": {"title": "Mine", "priority": 3}, "conflict": ["title"]},
+  {"name": "two fields that both changed", "first": {"title": "Theirs", "priority": 1}, "second": {"title": "Mine", "priority": 3}, "conflict": ["priority", "title"]},
+  {"name": "both do the same", "first": {"title": "Same"}, "second": {"title": "Same"}, "conflict": []},
+  {"name": "both do the same, and one does more", "first": {"title": "Same"}, "second": {"title": "Same", "priority": 3}, "conflict": []},
+  {"name": "the description", "first": {"description": "Theirs"}, "second": {"description": "Mine"}, "conflict": ["description"]},
+  {"name": "the description and the title", "first": {"description": "Theirs"}, "second": {"title": "Mine"}, "conflict": []},
+  {"name": "one empties what the other changes", "first": {"due_date": null}, "second": {"due_date": "2027-03-08"}, "conflict": ["due_date"]},
+  {"name": "start and due are two fields", "first": {"start_date": "2027-02-01"}, "second": {"due_date": "2027-03-08"}, "conflict": []},
+  {"name": "changed and changed back is still a change", "first": {"priority": 4}, "then": {"priority": 0}, "second": {"priority": 2}, "conflict": ["priority"]},
+  {"name": "changed in the edit before the last", "first": {"title": "Theirs"}, "then": {"priority": 1}, "second": {"title": "Mine"}, "conflict": ["title"]}
+]

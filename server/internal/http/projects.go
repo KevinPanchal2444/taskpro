@@ -20,7 +20,7 @@ import (
 func (s *Server) projectEndpoints() {
 	read(s, "/projects", access.WorkspaceRead, projectList)
 	read(s, "/projects/private", access.ProjectsJoin, privateProjects)
-	change(s, "POST", "/projects", access.ProjectsCreate, s.createProject)
+	create(s, "/projects", access.ProjectsCreate, []access.Permission{access.ProjectsCreate}, s.createProject)
 	const one = "/projects/{id}"
 	read(s, one, access.ProjectRead, func(ctx context.Context, tx *db.Tx, in *projectID) (*project, error) {
 		return showProject(ctx, tx, in.ID)

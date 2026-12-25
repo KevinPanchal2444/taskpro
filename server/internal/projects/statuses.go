@@ -38,7 +38,7 @@ func statusDone(rows int64, err error) error {
 func checkStatusName(name *string) error {
 	var faults identity.Invalid
 	*name = strings.TrimSpace(*name)
-	faults.CheckName(*name, 40)
+	faults.CheckName("name", *name, 40)
 	if faults != nil {
 		return faults
 	}
@@ -98,7 +98,7 @@ func ChangeStatus(ctx context.Context, tx *db.Tx, by workspaces.Actor, status uu
 // lockStatus gives back all statuses of the project, among them this one.
 func lockStatus(ctx context.Context, tx *db.Tx, status uuid.UUID) (project uuid.UUID, all []gen.StatusesOfRow, err error) {
 	if project, err = tx.ProjectOfStatus(ctx, status); err != nil {
-		return project, nil, err
+		return project, nil, db.Found(err)
 	}
 	if err = lock(ctx, tx, access.ProjectManage, project); err != nil {
 		return project, nil, err

@@ -72,7 +72,7 @@ func (c *Change) check() error {
 	var faults identity.Invalid
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
-		faults.CheckName(name, 80)
+		faults.CheckName("name", name, 80)
 		c.Name = &name
 	}
 	if c.Slug != nil {

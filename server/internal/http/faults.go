@@ -77,6 +77,7 @@ var codes = map[Code]struct {
 type Fault struct {
 	Code       Code
 	Fields     []FieldFault
+	Current    any           // for Conflict: how the thing looks now
 	RetryAfter time.Duration // for TooManyRequests and Busy; at least a second is sent
 }
 
@@ -181,13 +182,14 @@ type problem struct {
 	Status     int          `json:"status"`
 	Code       Code         `json:"code"`
 	Errors     []FieldFault `json:"errors,omitempty"`
+	Current    any          `json:"current,omitempty"`
 	RequestID  string       `json:"request_id"`
 	retryAfter int
 }
 
 func newProblem(fault Fault, requestID string) *problem {
 	kind := codes[fault.Code]
-	p := &problem{"https://docs.taskpro.example/errors/" + string(fault.Code), kind.title, kind.status, fault.Code, fault.Fields, requestID, 0}
+	p := &problem{"https://docs.taskpro.example/errors/" + string(fault.Code), kind.title, kind.status, fault.Code, fault.Fields, fault.Current, requestID, 0}
 	if fault.Code == TooManyRequests || fault.Code == Busy {
 		p.retryAfter = max(1, int((fault.RetryAfter+time.Second-1)/time.Second))
 	}

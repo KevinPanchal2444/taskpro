@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Server) statusEndpoints() {
-	change(s, "POST", "/projects/{id}/statuses", access.ProjectManage, s.addStatus)
+	create(s, "/projects/{id}/statuses", access.ProjectManage, []access.Permission{access.ProjectManage}, s.addStatus)
 	change(s, "PUT", "/projects/{id}/statuses/order", access.ProjectManage, func(ctx context.Context, tx *db.Tx, in *struct {
 		ID   uuid.UUID `path:"id"`
 		Body struct {

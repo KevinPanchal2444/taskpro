@@ -1,0 +1,86 @@
+-- The project whose permissions decide about a task. No row if the person cannot see it.
+-- name: ProjectOfTask :one
+select project_id from tasks where id = @id;
+
+-- An old key keeps working after a task has moved to another project.
+-- name: TaskByKey :one
+select t.id from tasks t join projects p on p.id = t.project_id where p.key = @key::text and t.number = @number::int
+union all
+select a.task_id from task_aliases a where a.workspace_id = app.workspace_id() and a.alias = @key::text || '-' || (@number::int)::text
+limit 1;
+
+-- The lines of a list and the fields of a single task. Those that the person cannot see are missing.
+-- name: TasksByID :many
+select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id, t.title, t.priority, t.assignee_id, t.start_date, t.due_date, t.rank,
+  t.version, t.created_by, t.external_author, t.created_at, t.updated_at, t.completed_at, t.deleted_at,
+  array(select l.label_id from task_labels l where l.task_id = t.id order by l.label_id)::uuid[] as label_ids,
+  (select count(*) from comments c where c.task_id = t.id) as comments,
+  (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
+  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null) as subtasks,
+  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null and s.completed_at is not null) as subtasks_done
+from tasks t join projects p on p.id = t.project_id
+where t.id = any(@ids::uuid[]) order by array_position(@ids::uuid[], t.id);
+
+-- name: DescriptionOf :one
+select description from tasks where id = @id;
+
+-- name: SubtasksOf :many
+select id from tasks where project_id = @project and parent_id = @parent and deleted_at is null order by rank, id limit 200;
+
+-- One change after another where they need a new number, a place in the manual order or a place in the tree.
+-- name: LockProject :exec
+select pg_advisory_xact_lock(hashtextextended((@project::uuid)::text, 0));
+
+-- name: TakeTaskNumber :one
+select app.take_task_numbers(@project, 1)::int;
+
+-- name: LastRank :one
+select rank from tasks where project_id = @project and deleted_at is null order by rank desc, id desc limit 1;
+
+-- name: DefaultType :one
+select id from task_types where is_default;
+
+-- name: IsType :one
+select exists (select 1 from task_types where id = @id and archived_at is null);
+
+-- name: CreateTask :one
+insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, created_by)
+values (app.workspace_id(), @project, @number, @type, @status, @parent, @title, @description, @priority, @assignee, @start_date, @due_date, @rank, app.user_id())
+returning id;
+
+-- name: TaskToChange :one
+select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, version
+from tasks where id = @id and deleted_at is null for update;
+
+-- name: ChangeTask :one
+update tasks set type_id = @type_id, status_id = @status_id, parent_id = @parent_id, title = @title, description = @description, priority = @priority,
+  assignee_id = @assignee_id, start_date = @start_date, due_date = @due_date
+where id = @id returning version;
+
+-- What has become of a task since a version: one line for each later edit.
+-- name: EditsSince :many
+select subject_version::int as version, data from events where task_id = @task and subject_version > @version::int;
+
+-- Whether somebody could open the project: as one of its people, or because it is open to the workspace.
+-- name: SeesProject :one
+select exists (
+  select 1 from projects p join people pe on pe.id = @person left join project_members pm on pm.project_id = p.id and pm.user_id = pe.id
+  where p.id = @project and pe.removed_at is null and (pm.user_id is not null or p.visibility = 'workspace' and pe.role <> 'guest'));
+
+-- The task and all above it. The limit only guards against a loop, which cannot exist.
+-- name: TasksAbove :many
+with recursive up as (
+  select t.id, t.parent_id, 1 as step from tasks t where t.id = @id and t.project_id = @project and t.deleted_at is null
+  union all
+  select t.id, t.parent_id, up.step + 1 from up join tasks t on t.project_id = @project and t.id = up.parent_id where up.step < 10
+)
+select id from up;
+
+-- How many levels a task has with everything below it.
+-- name: LevelsBelow :one
+with recursive down as (
+  select t.id, 1 as step from tasks t where t.id = @id and t.project_id = @project
+  union all
+  select t.id, down.step + 1 from down join tasks t on t.project_id = @project and t.parent_id = down.id where down.step < 10
+)
+select coalesce(max(step), 1)::int from down;

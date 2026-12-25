@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -93,21 +94,44 @@ type changer struct {
 
 // changing has an example for every endpoint declared with change.
 var changing = map[string]changer{
-	"PATCH " + inWorkspace:                         {"owner", "", `{"name":"New"}`, "", "workspace.updated"},
-	"DELETE " + inWorkspace:                        {"owner", "", `{"name":"One"}`, "", "workspace.deleted"},
-	"POST " + inWorkspace + "/leave":               {"member", "/leave", "", "member", "member.removed"},
-	"PATCH " + inWorkspace + "/members/{user_id}":  {"admin", "/members/" + dbtest.ID("member2"), `{"role":"admin"}`, "member2", "member.role_changed access.changed"},
-	"DELETE " + inWorkspace + "/members/{user_id}": {"admin", "/members/" + dbtest.ID("member2"), "", "member2", "member.removed"},
-	"PUT " + inWorkspace + "/owners/{user_id}":     {"owner", "/owners/" + dbtest.ID("admin"), "", "admin", "member.role_changed access.changed"},
-	"DELETE " + inWorkspace + "/owners/{user_id}":  {"owner", "/owners/" + dbtest.ID("owner2"), "", "owner2", "member.role_changed access.changed"},
-	"POST " + inWorkspace + "/invitations":         {"admin", "/invitations", `{"emails":["fresh@x.test"],"role":"member"}`, "", "invitation.created"},
-	"DELETE " + inWorkspace + "/invitations/{id}":  {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
+	"PATCH " + inWorkspace:                                       {"owner", "", `{"name":"New"}`, "", "workspace.updated"},
+	"DELETE " + inWorkspace:                                      {"owner", "", `{"name":"One"}`, "", "workspace.deleted"},
+	"POST " + inWorkspace + "/leave":                             {"member", "/leave", "", "member", "member.removed"},
+	"PATCH " + inWorkspace + "/members/{user_id}":                {"admin", "/members/" + dbtest.ID("member2"), `{"role":"admin"}`, "member2", "member.role_changed access.changed"},
+	"DELETE " + inWorkspace + "/members/{user_id}":               {"admin", "/members/" + dbtest.ID("member2"), "", "member2", "member.removed"},
+	"PUT " + inWorkspace + "/owners/{user_id}":                   {"owner", "/owners/" + dbtest.ID("admin"), "", "admin", "member.role_changed access.changed"},
+	"DELETE " + inWorkspace + "/owners/{user_id}":                {"owner", "/owners/" + dbtest.ID("owner2"), "", "owner2", "member.role_changed access.changed"},
+	"POST " + inWorkspace + "/invitations":                       {"admin", "/invitations", `{"emails":["fresh@x.test"],"role":"member"}`, "", "invitation.created"},
+	"POST " + inWorkspace + "/projects":                          {"member", "/projects", `{"key":"NEW","name":"New"}`, "", "project.created"},
+	"PATCH " + inWorkspace + "/projects/{id}":                    {"pman", "/projects/" + dbtest.ID("open"), `{"visibility":"private"}`, "", "project.updated project.access_changed"},
+	"DELETE " + inWorkspace + "/projects/{id}":                   {"pman", "/projects/" + dbtest.ID("open"), "", "", "project.deleted"},
+	"POST " + inWorkspace + "/projects/{id}/restore":             {"pman", "/projects/" + dbtest.ID("dele") + "/restore", "", "", "project.restored"},
+	"POST " + inWorkspace + "/projects/{id}/join":                {"admin", "/projects/" + dbtest.ID("priv") + "/join", "", "admin", "project.joined access.changed"},
+	"PUT " + inWorkspace + "/projects/{id}/members/{user_id}":    {"pman", "/projects/" + dbtest.ID("priv") + "/members/" + dbtest.ID("member2"), `{"role":"viewer"}`, "member2", "project.member_added access.changed"},
+	"DELETE " + inWorkspace + "/projects/{id}/members/{user_id}": {"pman", "/projects/" + dbtest.ID("open") + "/members/" + dbtest.ID("guest"), "", "guest", "project.member_removed access.changed"},
+	"POST " + inWorkspace + "/projects/{id}/statuses":            {"pman", "/projects/" + dbtest.ID("open") + "/statuses", `{"name":"New","category":"todo","color":"red"}`, "", "status.created"},
+	"PUT " + inWorkspace + "/projects/{id}/statuses/order":       {"pman", "/projects/" + dbtest.ID("open") + "/statuses/order", `{"ids":["` + dbtest.ID("dopen") + `","` + dbtest.ID("sopen") + `"]}`, "", "status.updated status.updated"},
+	"PATCH " + inWorkspace + "/statuses/{id}":                    {"pman", "/statuses/" + dbtest.ID("sopen"), `{"category":"done"}`, "", "status.updated"},
+	"DELETE " + inWorkspace + "/statuses/{id}":                   {"pman", "/statuses/" + dbtest.ID("sopen") + "?move_to=" + dbtest.ID("dopen"), "", "", "status.deleted"},
+	"POST " + inWorkspace + "/tasks":                             {"member", "/tasks", `{"project_id":"` + dbtest.ID("open") + `","title":"New"}`, "", "task.created"},
+	"PATCH " + inWorkspace + "/tasks/{id}":                       {"pman", "/tasks/" + dbtest.ID("tpriv"), `{"base_version":1,"changes":{"title":"New"}}`, "", "task.updated"},
+	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 
-// sentTo is the column "Sent to" of the plan.
-var sentTo = map[string]string{
-	"workspace.updated": "workspace", "workspace.deleted": "members", "member.joined": "members", "member.role_changed": "members",
-	"member.removed": "members", "access.changed": "person", "invitation.created": "admins", "invitation.cancelled": "admins",
+// sentTo reads the columns "Sent to" and "Audit" of the plan, which TestKindsAreWrittenDown compares with the code.
+func sentTo(t *testing.T) (audience map[string]string, audited map[string]bool) {
+	t.Helper()
+	text, err := os.ReadFile("../feed/testdata/events.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	audience, audited = map[string]string{}, map[string]bool{}
+	for line := range strings.Lines(string(text)) {
+		if f := strings.Split(line, " | "); len(f) == 5 {
+			audience[f[0]], audited[f[0]] = f[1], f[2] == "yes"
+		}
+	}
+	return audience, audited
 }
 
 func TestEveryChangeSendsItsEvents(t *testing.T) {
@@ -124,51 +148,62 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 			t.Errorf("%s has no example in the map changing", pattern)
 		}
 	}
+	audience, audited := sentTo(t)
 	n := 0
 	for pattern, e := range examples {
 		n++
-		s, conn, ask := space(t, fmt.Sprint("events_", n))
-		change(s, "POST", "/every-kind", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
-			person, invitation := uuid.MustParse(dbtest.ID("member2")), uuid.New()
-			return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{}, feed.MemberJoined{Person: person}, feed.MemberRoleChanged{Person: person},
-				feed.MemberRemoved{Person: person}, feed.AccessChanged{Person: person}, feed.InvitationCreated{Invitation: invitation},
-				feed.InvitationCancelled{Invitation: invitation}, feed.WorkspaceDeleted{})
-		})
-		if a := ask(e.who, strings.Fields(pattern)[0], e.path, e.body); a.Code >= 300 {
-			t.Errorf("%s: %d %s", pattern, a.Code, a.Body)
-		}
-		var kinds string
-		if err := conn.QueryRow(t.Context(), "select coalesce(string_agg(kind, ' ' order by seq), '') from events where workspace_id = $1 and seq > 100 and actor_id = $2",
-			dbtest.One, dbtest.ID(e.who)).Scan(&kinds); err != nil || kinds != e.events {
-			t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
-		}
-		for _, reader := range []string{"owner", "admin", "auditor", "member", "member2", "guest"} {
-			var stays bool // after leaving or deleting the workspace nobody can ask any more
-			if err := conn.QueryRow(t.Context(), `select exists (select 1 from workspace_members m join workspaces w on w.id = m.workspace_id
+		t.Run(strings.Replace(pattern, inWorkspace, "", 1), func(t *testing.T) {
+			s, conn, ask := space(t, fmt.Sprint("events_", n))
+			change(s, "POST", "/every-kind", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
+				person, invitation := uuid.MustParse(dbtest.ID("member2")), uuid.New()
+				return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{}, feed.MemberJoined{Person: person}, feed.MemberRoleChanged{Person: person},
+					feed.MemberRemoved{Person: person}, feed.AccessChanged{Person: person}, feed.InvitationCreated{Invitation: invitation},
+					feed.InvitationCancelled{Invitation: invitation}, feed.WorkspaceDeleted{})
+			})
+			if a := ask(e.who, strings.Fields(pattern)[0], e.path, e.body); a.Code >= 300 {
+				t.Errorf("%s: %d %s", pattern, a.Code, a.Body)
+			}
+			var kinds string
+			if err := conn.QueryRow(t.Context(), "select coalesce(string_agg(kind, ' ' order by seq), '') from events where workspace_id = $1 and seq > 100 and actor_id = $2",
+				dbtest.One, dbtest.ID(e.who)).Scan(&kinds); err != nil || kinds != e.events {
+				t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
+			}
+			project := dbtest.ID("open")
+			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) {
+				project = dbtest.ID("priv")
+			}
+			for _, reader := range []string{"owner", "admin", "auditor", "member", "member2", "guest", "pman", "pcom"} {
+				var stays bool // after leaving or deleting the workspace nobody can ask any more
+				if err := conn.QueryRow(t.Context(), `select exists (select 1 from workspace_members m join workspaces w on w.id = m.workspace_id
 				where w.id = $1 and w.deleted_at is null and m.user_id = $2 and m.removed_at is null)`, dbtest.One, dbtest.ID(reader)).Scan(&stays); err != nil {
-				t.Fatal(err)
-			}
-			a := ask(reader, "GET", "/changes?since=100", "")
-			if !stays {
-				if a.Code != 404 {
-					t.Errorf("%s: %s, who is no longer there, gets %d %s", pattern, reader, a.Code, a.Body)
+					t.Fatal(err)
 				}
-				continue
-			}
-			var want, got []string
-			for _, kind := range strings.Fields(e.events) {
-				audits := dbtest.InWorkspace(reader)["audit.read"]
-				if map[string]bool{"workspace": true, "members": dbtest.People[reader].Role != "guest", "person": reader == e.person, "admins": audits}[sentTo[kind]] {
-					want = append(want, kind)
+				a := ask(reader, "GET", "/changes?since=100", "")
+				if !stays {
+					if a.Code != 404 {
+						t.Errorf("%s: %s, who is no longer there, gets %d %s", pattern, reader, a.Code, a.Body)
+					}
+					continue
+				}
+				var want, got []string
+				for _, kind := range strings.Fields(e.events) {
+					// Whoever may read the audit log gets what stands in it, also about projects they cannot see.
+					audits, sees := audited[kind] && dbtest.InWorkspace(reader)["audit.read"], false
+					if audience[kind] == "project" {
+						sees = ask(reader, "GET", "/projects/"+project, "").Code == 200
+					}
+					if audits || map[string]bool{"workspace": true, "members": dbtest.People[reader].Role != "guest", "person": reader == e.person, "project": sees}[audience[kind]] {
+						want = append(want, kind)
+					}
+				}
+				for _, event := range pageOf(t, a).Events {
+					got = append(got, event.Kind)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: %s gets %q, want %q", pattern, reader, got, want)
 				}
 			}
-			for _, event := range pageOf(t, a).Events {
-				got = append(got, event.Kind)
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%s: %s gets %q, want %q", pattern, reader, got, want)
-			}
-		}
+		})
 	}
 }
 

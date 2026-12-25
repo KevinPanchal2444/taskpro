@@ -140,7 +140,7 @@ func TestCheckName(t *testing.T) {
 		"\u202egnitset": false, "a\u2066b": false, "\u200fשלום": true, "\u200f": false,
 	} {
 		var faults Invalid
-		if faults.CheckName(name, 10); (faults == nil) != fits {
+		if faults.CheckName("name", name, 10); (faults == nil) != fits {
 			t.Errorf("%+q: %v, want %t", name, faults, fits)
 		}
 	}

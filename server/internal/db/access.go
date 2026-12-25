@@ -2,9 +2,11 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
@@ -35,4 +37,12 @@ func (tx *Tx) May(ctx context.Context, permission access.Permission, project uui
 		return access.ErrForbidden
 	}
 	return access.ErrHidden
+}
+
+// Found turns "no row" into the answer for what does not exist, or what the person may not see.
+func Found(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrHidden
+	}
+	return err
 }

@@ -53,7 +53,7 @@ type New struct{ Key, Name, Visibility, DefaultRole string }
 func Create(ctx context.Context, tx *db.Tx, by workspaces.Actor, p New) (uuid.UUID, error) {
 	var faults identity.Invalid
 	p.Name = strings.TrimSpace(p.Name)
-	faults.CheckName(p.Name, 120)
+	faults.CheckName("name", p.Name, 120)
 	if !keyForm.MatchString(p.Key) {
 		faults.Refuse("key", "invalid", "Use 2 to 10 capital letters and digits, and begin with a letter")
 	}
@@ -81,7 +81,7 @@ func (c *Change) check() error {
 	var faults identity.Invalid
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
-		faults.CheckName(name, 120)
+		faults.CheckName("name", name, 120)
 		c.Name = &name
 	}
 	if c.Description != nil && utf8.RuneCountInString(*c.Description) > 20_000 {

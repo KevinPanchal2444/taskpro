@@ -364,6 +364,11 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PUT /projects/{id}/statuses/order":       {path: "/statuses/order", body: `{"ids":["STATUS","OTHER"]}`, status: 204},
 		"PATCH /statuses/{id}":                    {body: `{"color":"pink"}`, status: 204, undo: "update statuses set color = 'gray' where color = 'pink'"},
 		"DELETE /statuses/{id}":                   {path: "?move_to=OTHER", status: 204, undo: undoStatuses},
+		"POST /tasks":                             {path: "/tasks", body: `{"project_id":"PROJECT","title":"New"}`, status: 200, undo: "delete from tasks where title = 'New'"},
+		"POST /tasks/read":                        {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
+		"GET /tasks/by-key/{key}":                 {path: "/tasks/by-key/NAME", status: 200},
+		"GET /tasks/{id}":                         {status: 200},
+		"PATCH /tasks/{id}":                       {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
 		"GET /projects/{id}/members":              {path: "/members", status: 200},
 		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
 		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
@@ -381,6 +386,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 	if _, err := conn.Exec(t.Context(), "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'matrix@x.test', 'member', $3, now())",
 		dbtest.ID("matrix"), dbtest.One, dbtest.ID("gone")); err != nil {
 		t.Fatal(err)
+	}
+	names := map[string]string{"theirs": "PRT-1", "nothing": "NO-1"}
+	for project := range dbtest.Projects {
+		names[project] = value[string](t, conn, "select p.key || '-' || t.number from tasks t join projects p on p.id = t.project_id where t.id = $1", dbtest.ID("t"+project))
 	}
 	everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
 	asked := 0
@@ -409,15 +418,17 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				switch {
 				case strings.HasPrefix(path, "/statuses/{id}"):
 					at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
-				case project != "":
+				case strings.HasPrefix(path, "/tasks/{id}"):
+					at = inside + dbtest.One + "/tasks/" + dbtest.ID("t"+project) + e.path
+				case project != "" && strings.HasPrefix(path, "/projects/{id}"):
 					at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
 				}
-				fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project))
+				fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "NAME", names[project])
 				at, body := fill.Replace(at), fill.Replace(body)
 				for _, who := range everybody {
 					status, code := e.status, ""
 					expected := dbtest.Expected(who, permission, project)
-					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") {
+					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" {
 						expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
 					}
 					switch expected {

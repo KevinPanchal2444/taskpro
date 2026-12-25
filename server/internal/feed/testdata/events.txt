@@ -22,3 +22,5 @@ project.member_removed | project | yes | project_id person_id | {"left":true}
 status.created | project | no | project_id subject_id | {"name":"Review","category":"in_progress","color":"amber","position":4}
 status.updated | project | no | project_id subject_id | {"changes":{"name":["Review","Checked"],"category":["in_progress","done"],"color":["amber","green"],"position":[4,1]}}
 status.deleted | project | no | project_id subject_id | {"moved_to":"0198f3c1-0000-7000-8000-000000000001"}
+task.created | project | no | project_id task_id | {"number":12,"rank":"V","title":"Replace the filter","type_id":"0198f3c1-0000-7000-8000-000000000001","status_id":"0198f3c1-0000-7000-8000-000000000001","parent_id":null,"priority":3,"assignee_id":"0198f3c1-0000-7000-8000-000000000001","start_date":null,"due_date":"2027-03-01"}
+task.updated | project | no | project_id task_id | {"changes":{"due_date":[null,"2027-03-01"],"priority":[0,3]},"description_changed":true}

@@ -1,6 +1,10 @@
 package feed
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // Kind is one kind of event, with the fields that it always has. There is no other way to write an event, so clients
 // never meet one that they do not know. testdata/events.txt shows what each becomes.
@@ -215,4 +219,58 @@ type StatusDeleted struct {
 
 func (e StatusDeleted) row() row {
 	return row{Kind: "status.deleted", Audience: "project", ProjectID: &e.Project, SubjectID: &e.Status, Data: e}
+}
+
+// Day is a date without a time, written 2027-03-01.
+type Day string
+
+// DayOf gives back nil for nil.
+func DayOf(t *time.Time) *Day {
+	if t == nil {
+		return nil
+	}
+	day := Day(t.Format(time.DateOnly))
+	return &day
+}
+
+// TaskFields are the short fields of a task, under their names in the API. A client that has them needs not ask again.
+type TaskFields struct {
+	Title    string     `json:"title"`
+	Type     uuid.UUID  `json:"type_id"`
+	Status   uuid.UUID  `json:"status_id"`
+	Parent   *uuid.UUID `json:"parent_id"`
+	Priority int16      `json:"priority"`
+	Assignee *uuid.UUID `json:"assignee_id"`
+	Start    *Day       `json:"start_date"`
+	Due      *Day       `json:"due_date"`
+}
+
+// TaskCreated has version 1. Its description, if it has one, is not here.
+type TaskCreated struct {
+	Project uuid.UUID `json:"-"`
+	Task    uuid.UUID `json:"-"`
+	Number  int32     `json:"number"`
+	Rank    string    `json:"rank"`
+	TaskFields
+}
+
+func (e TaskCreated) row() row {
+	version := int32(1)
+	return row{Kind: "task.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &version, Data: e}
+}
+
+// TaskUpdated holds the changed fields, old and new, under the names of TaskFields. The description is only named.
+type TaskUpdated struct {
+	Project, Task uuid.UUID
+	Version       int32
+	Changes       map[string][2]any
+	Description   bool
+}
+
+func (e TaskUpdated) row() row {
+	data := map[string]any{"changes": e.Changes}
+	if e.Description {
+		data["description_changed"] = true
+	}
+	return row{Kind: "task.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: data}
 }

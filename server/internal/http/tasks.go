@@ -1,0 +1,256 @@
+package http
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/tasks"
+)
+
+func (s *Server) taskEndpoints() {
+	// These find the project only in the request, so tasks.Create asks for the permission, and the rules of the database decide
+	// who finds a key.
+	create(s, "/tasks", "", []access.Permission{access.TasksCreate}, s.createTask)
+	const some = "/tasks/read"
+	s.withoutEvent["POST "+inWorkspace+some] = "it only reads"
+	workspaceEndpoint(s, "POST", some, access.WorkspaceRead, s.DB.Read, readTasks)
+	endpointAsking(s, "GET", "/tasks/by-key/{key}", "", []access.Permission{access.ProjectRead}, s.DB.Read, place(taskByKey), taskByKey)
+	read(s, "/tasks/{id}", access.ProjectRead, func(ctx context.Context, tx *db.Tx, in *struct {
+		ID uuid.UUID `path:"id"`
+	}) (*task, error) {
+		return showTask(ctx, tx, in.ID)
+	})
+	change(s, "PATCH", "/tasks/{id}", access.TasksEdit, s.changeTask)
+}
+
+type taskItem struct {
+	ID             uuid.UUID   `json:"id"`
+	Key            string      `json:"key"`
+	ProjectID      uuid.UUID   `json:"project_id"`
+	Number         int32       `json:"number"`
+	TypeID         uuid.UUID   `json:"type_id"`
+	StatusID       uuid.UUID   `json:"status_id"`
+	ParentID       *uuid.UUID  `json:"parent_id" nullable:"true"`
+	Title          string      `json:"title"`
+	Priority       int16       `json:"priority" doc:"0: none, 1: low, 2: medium, 3: high, 4: urgent"`
+	AssigneeID     *uuid.UUID  `json:"assignee_id" nullable:"true"`
+	StartDate      *feed.Day   `json:"start_date" format:"date"`
+	DueDate        *feed.Day   `json:"due_date" format:"date"`
+	Rank           string      `json:"rank" doc:"Place in the manual order: sorts by its bytes, then by id. It cannot be sent"`
+	LabelIDs       []uuid.UUID `json:"label_ids"`
+	Version        int32       `json:"version"`
+	CreatedBy      uuid.UUID   `json:"created_by"`
+	ExternalAuthor *string     `json:"external_author" doc:"Name from the old system, for an imported task whose author has no account"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	CompletedAt    *time.Time  `json:"completed_at"`
+	DeletedAt      *time.Time  `json:"deleted_at" doc:"It is in the bin"`
+	Counts         struct {
+		Comments     int64 `json:"comments"`
+		Files        int64 `json:"files"`
+		Subtasks     int64 `json:"subtasks"`
+		SubtasksDone int64 `json:"subtasks_done"`
+	} `json:"counts"`
+}
+
+// taskItems gives back the tasks in the order of ids, without those that the person cannot see.
+func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]taskItem, error) {
+	rows, err := tx.TasksByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]taskItem, len(rows))
+	for i, r := range rows {
+		items[i] = taskItem{ID: r.ID, Key: r.Key + "-" + strconv.Itoa(int(r.Number)), ProjectID: r.ProjectID, Number: r.Number, TypeID: r.TypeID, StatusID: r.StatusID,
+			ParentID: r.ParentID, Title: r.Title, Priority: r.Priority, AssigneeID: r.AssigneeID, StartDate: feed.DayOf(r.StartDate), DueDate: feed.DayOf(r.DueDate),
+			Rank: r.Rank, LabelIDs: r.LabelIds, Version: r.Version, CreatedBy: r.CreatedBy, ExternalAuthor: r.ExternalAuthor, CreatedAt: r.CreatedAt.UTC(),
+			UpdatedAt: r.UpdatedAt.UTC(), CompletedAt: inUTC(r.CompletedAt), DeletedAt: inUTC(r.DeletedAt)}
+		c := &items[i].Counts
+		c.Comments, c.Files, c.Subtasks, c.SubtasksDone = r.Comments, r.Files, r.Subtasks, r.SubtasksDone
+	}
+	return items, nil
+}
+
+type taskBody struct {
+	taskItem
+	Description string     `json:"description" doc:"Markdown"`
+	Subtasks    []taskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
+	Seq         int64      `json:"seq" doc:"Number of the newest event"`
+}
+
+type task struct {
+	Body taskBody
+}
+
+func showTask(ctx context.Context, tx *db.Tx, id uuid.UUID) (*task, error) {
+	items, err := taskItems(ctx, tx, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, access.ErrHidden
+	}
+	out := task{taskBody{taskItem: items[0]}}
+	if out.Body.Description, err = tx.DescriptionOf(ctx, id); err != nil {
+		return nil, err
+	}
+	below, err := tx.SubtasksOf(ctx, gen.SubtasksOfParams{Project: items[0].ProjectID, Parent: &id})
+	if err != nil {
+		return nil, err
+	}
+	if out.Body.Subtasks, err = taskItems(ctx, tx, below); err != nil {
+		return nil, err
+	}
+	out.Body.Seq, err = tx.NewestNumber(ctx)
+	return &out, err
+}
+
+var taskKey = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$`)
+
+func taskByKey(ctx context.Context, tx *db.Tx, in *struct {
+	Key string `path:"key" doc:"Such as OPS-12. An old key works too; the answer has the new one"`
+}) (*task, error) {
+	parts := taskKey.FindStringSubmatch(strings.ToUpper(in.Key))
+	if parts == nil {
+		return nil, access.ErrHidden
+	}
+	number, err := strconv.ParseInt(parts[2], 10, 32)
+	if err != nil {
+		return nil, err
+	}
+	id, err := tx.TaskByKey(ctx, gen.TaskByKeyParams{Key: parts[1], Number: int32(number)})
+	if err != nil {
+		return nil, db.Found(err)
+	}
+	return showTask(ctx, tx, id)
+}
+
+type taskList struct {
+	Body struct {
+		Items []taskItem `json:"items" doc:"In the order in which they were asked for. Those that do not exist, or that one may not see, are missing"`
+		Seq   int64      `json:"seq" doc:"Number of the newest event"`
+	}
+}
+
+func readTasks(ctx context.Context, tx *db.Tx, in *struct {
+	Body struct {
+		IDs []uuid.UUID `json:"ids" minItems:"1" maxItems:"200"`
+	}
+}) (*taskList, error) {
+	var out taskList
+	var err error
+	if out.Body.Items, err = taskItems(ctx, tx, in.Body.IDs); err != nil {
+		return nil, err
+	}
+	out.Body.Seq, err = tx.NewestNumber(ctx)
+	return &out, err
+}
+
+// TaskFields are what a request can say about a task. What is not sent stays as it is.
+type TaskFields struct {
+	Title       sent[string]    `json:"title,omitzero"`
+	Description sent[string]    `json:"description,omitzero" doc:"Markdown"`
+	TypeID      sent[uuid.UUID] `json:"type_id,omitzero"`
+	StatusID    sent[uuid.UUID] `json:"status_id,omitzero"`
+	ParentID    sent[uuid.UUID] `json:"parent_id,omitzero" doc:"Another task of the project. Four levels at most"`
+	Priority    sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4"`
+	AssigneeID  sent[uuid.UUID] `json:"assignee_id,omitzero" doc:"Somebody who can see the project"`
+	StartDate   sent[string]    `json:"start_date,omitzero" format:"date"`
+	DueDate     sent[string]    `json:"due_date,omitzero" format:"date"`
+}
+
+func (f TaskFields) change() (tasks.Change, error) {
+	if err := notEmpty(map[string]bool{"title": f.Title.null(), "description": f.Description.null(), "type_id": f.TypeID.null(),
+		"status_id": f.StatusID.null(), "priority": f.Priority.null()}); err != nil {
+		return tasks.Change{}, err
+	}
+	c := tasks.Change{Title: f.Title.Value, Description: f.Description.Value, Type: f.TypeID.Value, Status: f.StatusID.Value, Priority: f.Priority.Value,
+		Parent: tasks.Optional[uuid.UUID](f.ParentID), Assignee: tasks.Optional[uuid.UUID](f.AssigneeID)}
+	c.Start.Is, c.Due.Is = f.StartDate.Is, f.DueDate.Is
+	for _, d := range []struct {
+		name string
+		from *string
+		to   **time.Time
+	}{{"start_date", f.StartDate.Value, &c.Start.Value}, {"due_date", f.DueDate.Value, &c.Due.Value}} {
+		if d.from == nil {
+			continue
+		}
+		t, err := time.Parse(time.DateOnly, *d.from)
+		if err != nil || t.Year() < 1 {
+			return c, Fault{Code: ValidationFailed, Fields: []FieldFault{{d.name, "invalid", "Write a day like 2027-03-01"}}}
+		}
+		*d.to = &t
+	}
+	return c, nil
+}
+
+// showChanged adds the event after everything has been read, so that the rest of the workspace waits as short as possible.
+func (s *Server) showChanged(ctx context.Context, tx *db.Tx, id uuid.UUID, event feed.Kind) (*task, error) {
+	out, err := showTask(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	err = feed.Add(ctx, tx, s.sentFrom(ctx), event)
+	out.Body.Seq = tx.NewestEvent
+	return out, err
+}
+
+func (s *Server) createTask(ctx context.Context, tx *db.Tx, in *struct {
+	Body struct {
+		ProjectID uuid.UUID `json:"project_id"`
+		TaskFields
+	}
+}) (*task, error) {
+	c, err := in.Body.change()
+	if err != nil {
+		return nil, err
+	}
+	id, event, err := tasks.Create(ctx, tx, in.Body.ProjectID, c)
+	if err != nil {
+		return nil, err
+	}
+	return s.showChanged(ctx, tx, id, event)
+}
+
+func (s *Server) changeTask(ctx context.Context, tx *db.Tx, in *struct {
+	ID   uuid.UUID `path:"id"`
+	Body struct {
+		BaseVersion int32      `json:"base_version" minimum:"1" doc:"The version that the person had before them"`
+		Changes     TaskFields `json:"changes"`
+	}
+}) (*task, error) {
+	c, err := in.Body.Changes.change()
+	if err != nil {
+		return nil, err
+	}
+	event, changed := tasks.Update(ctx, tx, in.ID, in.Body.BaseVersion, c)
+	if changed == nil {
+		return s.showChanged(ctx, tx, in.ID, event)
+	}
+	conflict, both := errors.AsType[tasks.Conflict](changed)
+	if !both && !errors.Is(changed, feed.ErrUnchanged) {
+		return nil, changed
+	}
+	out, err := showTask(ctx, tx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if both {
+		fault := Fault{Code: Conflict, Current: out.Body}
+		for _, field := range conflict.Fields {
+			fault.Fields = append(fault.Fields, FieldFault{field, "conflict", "Somebody else has changed this meanwhile"})
+		}
+		return nil, fault
+	}
+	return out, changed
+}
