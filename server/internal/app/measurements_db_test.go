@@ -147,6 +147,13 @@ func TestMeasurements(t *testing.T) {
 	}
 }
 
+// Without this Docker passes on everybody who comes with IPv6 from one and the same address, and the limits count by address.
+func TestVisitorsKeepTheirAddress(t *testing.T) {
+	if !strings.Contains(compose, "\n  outside: { enable_ipv6: true }") {
+		t.Error("the network outside in compose.yaml has no IPv6")
+	}
+}
+
 // Nothing but the web app has a port outside, and the measurements are off.
 func TestMeasurementsStayInside(t *testing.T) {
 	ports := regexp.MustCompile(`(?m)^ *(ports|expose|network_mode):.*$`).FindAllString(compose, -1)

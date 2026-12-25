@@ -81,7 +81,7 @@ configs:
 
 networks:
   inside: { internal: true }     # no way out: database, migration and backup cannot reach the internet
-  outside: {}
+  outside: { enable_ipv6: true } # or everybody who comes with IPv6 has the same address here. Needs Docker 27
 
 volumes:
   db: {}
