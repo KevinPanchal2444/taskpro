@@ -119,6 +119,9 @@ var changing = map[string]changer{
 	"DELETE " + inWorkspace + "/labels/{id}":                     {"admin", "/labels/" + dbtest.ID("used one"), "", "", "label.deleted"},
 	"POST " + inWorkspace + "/tasks/{id}/move":                   {"pman", "/tasks/" + dbtest.ID("tpriv") + "/move", `{"status_id":"` + dbtest.ID("dpriv") + `"}`, "", "task.updated"},
 	"PATCH " + inWorkspace + "/tasks/{id}":                       {"pman", "/tasks/" + dbtest.ID("tpriv"), `{"base_version":1,"changes":{"title":"New"}}`, "", "task.updated"},
+	"POST " + inWorkspace + "/tasks/{id}/comments":               {"pcom", "/tasks/" + dbtest.ID("tpriv") + "/comments", `{"body":"New"}`, "", "comment.created"},
+	"PATCH " + inWorkspace + "/comments/{id}":                    {"owner", "/comments/" + dbtest.ID("copen"), `{"body":"New"}`, "", "comment.updated"},
+	"DELETE " + inWorkspace + "/comments/{id}":                   {"pman", "/comments/" + dbtest.ID("cpriv"), "", "", "comment.deleted"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 
@@ -173,7 +176,7 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 				t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
 			}
 			project := dbtest.ID("open")
-			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) {
+			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) || strings.Contains(e.path, dbtest.ID("cpriv")) {
 				project = dbtest.ID("priv")
 			}
 			for _, reader := range []string{"owner", "admin", "auditor", "member", "member2", "guest", "pman", "pcom"} {

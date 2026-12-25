@@ -330,7 +330,8 @@ const (
 		where w.id = p.id and (p.name, p.default_role, p.deleted_at is null) is distinct from (w.name, w.default_role, w.deleted_at is null)`
 	undoStatuses = `insert into statuses table was_statuses on conflict do nothing;
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
-	undoMembers = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
+	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
+	undoMembers  = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
 		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
 )
 
@@ -373,10 +374,15 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET /task-types":                         {path: "/task-types", status: 200},
 		"POST /tasks":                             {path: "/tasks", body: `{"project_id":"PROJECT","title":"New"}`, status: 200, undo: "delete from tasks where title = 'New'"},
 		"POST /tasks/read":                        {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
-		"GET /tasks/by-key/{key}":                 {path: "/tasks/by-key/NAME", status: 200},
+		"GET /task-keys/{key}":                    {path: "/task-keys/NAME", status: 200},
 		"POST /tasks/{id}/move":                   {path: "/move", body: `{"status_id":"OTHER"}`, status: 200, undo: undoStatuses},
 		"GET /tasks/{id}":                         {status: 200},
 		"PATCH /tasks/{id}":                       {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
+		"GET /tasks/{id}/comments":                {path: "/comments", status: 200},
+		"POST /tasks/{id}/comments":               {path: "/comments", body: `{"body":"New"}`, status: 200},
+		"GET /tasks/{id}/history":                 {path: "/history", status: 200},
+		"PATCH /comments/{id}":                    {body: `{"body":"Other"}`, status: 200},
+		"DELETE /comments/{id}":                   {status: 204, undo: undoComments},
 		"GET /projects/{id}/members":              {path: "/members", status: 200},
 		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
 		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
@@ -390,8 +396,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			if _, err := conn.Exec(t.Context(), fmt.Sprintf(`insert into auth.users (id, email, name) values ('%[1]s', 'extra@x.test', 'extra'), ('%[3]s', 'extra2@x.test', 'extra2');
 				insert into workspace_members (workspace_id, user_id, role) values ('%[2]s', '%[1]s', 'guest'), ('%[2]s', '%[3]s', 'guest');
 				insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
-				create table was_projects as table projects; create table was_members as table project_members;
-				create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
+				insert into comments (id, workspace_id, project_id, task_id, author_id, body) select t.id('comment ' || p.name || ' ' || u.name), p.workspace_id, p.id, t.id('t' || p.name), u.id, 'theirs'
+			from projects p, workspace_members m join auth.users u on u.id = m.user_id where p.workspace_id = '%[2]s' and m.workspace_id = p.workspace_id;
+		create table was_projects as table projects; create table was_members as table project_members;
+				create table was_comments as select id, workspace_id, project_id, task_id, author_id, body from comments; create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
 				t.Fatal(err)
 			}
 			// By somebody who has left, because the invitations of all others end while the endpoints are tried.
@@ -433,6 +441,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						switch {
 						case strings.HasPrefix(path, "/statuses/{id}"):
 							at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
+						case strings.HasPrefix(path, "/comments/{id}"):
+							at = inside + dbtest.One + "/comments/COMMENT"
 						case strings.HasPrefix(path, "/tasks/{id}"):
 							at = inside + dbtest.One + "/tasks/" + dbtest.ID("t"+project) + e.path
 						case project != "" && strings.HasPrefix(path, "/projects/{id}"):
@@ -452,7 +462,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							case access.ErrHidden:
 								status, code = 404, `"code":"not_found"`
 							}
-							if a := as(who).send(method, at, body); a.Code != status || !strings.Contains(a.Body.String(), code) {
+							// Everybody has a comment of their own in each project. The second permission is for those of others.
+							comment := dbtest.ID("comment " + project + " " + map[bool]string{true: who, false: "extra2"}[i == 0])
+							if a := as(who).send(method, strings.Replace(at, "COMMENT", comment, 1), body); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
 							}
 							if method != "GET" {

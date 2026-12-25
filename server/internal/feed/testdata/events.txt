@@ -28,3 +28,6 @@ project.reordered | project | no | project_id | {}
 label.created | workspace | no | subject_id | {}
 label.updated | workspace | no | subject_id | {}
 label.deleted | workspace | no | subject_id | {}
+comment.created | project | no | project_id task_id subject_id | {}
+comment.updated | project | no | project_id task_id subject_id | {}
+comment.deleted | project | no | project_id task_id subject_id | {}

@@ -25,7 +25,7 @@ func (s *Server) taskEndpoints() {
 	const some = "/tasks/read"
 	s.withoutEvent["POST "+inWorkspace+some] = "it only reads"
 	workspaceEndpoint(s, "POST", some, access.WorkspaceRead, s.DB.Read, readTasks)
-	endpointAsking(s, "GET", "/tasks/by-key/{key}", "", []access.Permission{access.ProjectRead}, s.DB.Read, place(taskByKey), taskByKey)
+	endpointAsking(s, "GET", "/task-keys/{key}", "", []access.Permission{access.ProjectRead}, s.DB.Read, place(taskByKey), taskByKey)
 	read(s, "/tasks/{id}", access.ProjectRead, func(ctx context.Context, tx *db.Tx, in *struct {
 		ID uuid.UUID `path:"id"`
 	}) (*task, error) {

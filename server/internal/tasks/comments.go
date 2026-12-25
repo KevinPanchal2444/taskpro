@@ -1,0 +1,91 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+const longestComment = 50_000
+
+func checkComment(body string) error {
+	switch {
+	case strings.TrimSpace(body) == "":
+		return identity.Invalid{{Field: "body", Code: "required", Message: "This needs a value"}}
+	case utf8.RuneCountInString(body) > longestComment:
+		return identity.Invalid{{Field: "body", Code: "too_long", Message: "Use at most 50,000 characters"}}
+	}
+	return nil
+}
+
+// AddComment writes a comment below a task, in Markdown.
+func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, body string) (gen.AddCommentRow, error) {
+	if err := checkComment(body); err != nil {
+		return gen.AddCommentRow{}, err
+	}
+	project, err := tx.ProjectOfTask(ctx, task)
+	if err != nil {
+		return gen.AddCommentRow{}, db.Found(err)
+	}
+	c, err := tx.AddComment(ctx, gen.AddCommentParams{Task: task, Body: body})
+	if err != nil {
+		return c, done(db.Found(err)) // in the bin nothing can be added
+	}
+	return c, feed.Add(ctx, tx, by, feed.CommentCreated{Project: project, Task: task, Comment: c.ID})
+}
+
+// ChangeComment is only for the person who wrote it.
+func ChangeComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid.UUID, body string) (gen.ShowCommentRow, error) {
+	was, err := tx.CommentToChange(ctx, id)
+	if err != nil {
+		return gen.ShowCommentRow{}, db.Found(err)
+	}
+	if err := tx.May(ctx, access.CommentsWrite, was.ProjectID); err != nil {
+		return gen.ShowCommentRow{}, err
+	}
+	if was.AuthorID != user {
+		return gen.ShowCommentRow{}, access.ErrForbidden
+	}
+	if err := checkComment(body); err != nil {
+		return gen.ShowCommentRow{}, err
+	}
+	if body == was.Body {
+		c, err := tx.ShowComment(ctx, id)
+		return c, errors.Join(err, feed.ErrUnchanged)
+	}
+	c, err := tx.ChangeComment(ctx, gen.ChangeCommentParams{ID: id, Body: body})
+	if err != nil {
+		return gen.ShowCommentRow{}, done(db.Found(err))
+	}
+	return gen.ShowCommentRow(c), feed.Add(ctx, tx, by, feed.CommentUpdated{Project: was.ProjectID, Task: was.TaskID, Comment: id})
+}
+
+// DeleteComment is for the person who wrote it, and for those who may moderate. Nothing stays of the text.
+func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid.UUID) error {
+	was, err := tx.CommentToChange(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	err = tx.May(ctx, access.CommentsModerate, was.ProjectID)
+	if errors.Is(err, access.ErrForbidden) && was.AuthorID == user {
+		err = tx.May(ctx, access.CommentsWrite, was.ProjectID)
+	}
+	if err != nil {
+		return err
+	}
+	if n, err := tx.DeleteComment(ctx, id); err != nil {
+		return done(err)
+	} else if n == 0 {
+		return access.ErrHidden
+	}
+	return feed.Add(ctx, tx, by, feed.CommentDeleted{Project: was.ProjectID, Task: was.TaskID, Comment: id})
+}

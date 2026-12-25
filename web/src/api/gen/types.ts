@@ -68,6 +68,18 @@ export type ChangesStruct = {
   title?: string
   type_id?: string
 }
+export type CommentItem = {
+  author_id: string
+  /** Markdown */
+  body: string
+  created_at: string
+  /** null: never changed */
+  edited_at: string | null
+  /** Name from the old system, for an imported comment whose author has no account */
+  external_author: string | null
+  id: string
+  task_id: string
+}
 export type Condition = {
   /** project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text */
   field: string
@@ -146,6 +158,20 @@ export type LinkRequestBody = {
   /** What stands after # in the mailed link */
   token: string
 }
+export type ListCommentItem = {
+  items: Array<CommentItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListEvent = {
+  items: Array<Event>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListEventItem = {
   items: Array<EventItem>
   /** For the next page; null: this is the last one */
@@ -211,6 +237,9 @@ export type MemberItem = {
 }
 export type PasswordRequestBody = {
   password: string
+}
+export type PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest = {
+  body: string
 }
 export type PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -290,6 +319,10 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest = {
   /** Without one for projects, because a board shows one */
   filter?: Array<Condition>
   project_id: string
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest = {
+  /** Markdown, 50,000 characters at most */
+  body: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest = {
   /** The task above. It decides if both are sent and are no longer next to each other */
@@ -589,6 +622,8 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}': { path: { workspace_id: string }; answer: WorkspaceBody }
   'PATCH /workspaces/{workspace_id}': { path: { workspace_id: string }; body: PatchApiV1WorkspacesByWorkspaceIdRequest; answer: WorkspaceBody }
   'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
+  'DELETE /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest; answer: CommentItem }
   'GET /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListInvitationItem }
   'POST /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdInvitationsRequest; answer: InvitedListBody }
   'DELETE /workspaces/{workspace_id}/invitations/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
@@ -619,13 +654,16 @@ export type Endpoints = {
   'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/task-keys/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'GET /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; answer: TaskTypeListBody }
   'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/board': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest; answer: BoardAnswerBody }
-  'GET /workspaces/{workspace_id}/tasks/by-key/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
   'GET /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: TaskBody }
   'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
+  'GET /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListCommentItem }
+  'POST /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest; answer: CommentItem }
+  'GET /workspaces/{workspace_id}/tasks/{id}/history': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListEvent }
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
 }

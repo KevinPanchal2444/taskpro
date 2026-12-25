@@ -222,6 +222,23 @@ CREATE FUNCTION app.fixed_role(role text) RETURNS text[]
 ALTER FUNCTION app.fixed_role(role text) OWNER TO taskpro_owner;
 
 --
+-- Name: forget_comment(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.forget_comment() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  begin
+    update public.idempotency_keys set response_body = jsonb_set(response_body, '{Body,body}', '""')
+      where user_id = old.author_id and response_body #>> '{Body,id}' = old.id::text;
+    return null;
+  end $$;
+
+
+ALTER FUNCTION app.forget_comment() OWNER TO taskpro_owner;
+
+--
 -- Name: guard_archived(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -2894,6 +2911,13 @@ CREATE TRIGGER deletion_time BEFORE UPDATE ON public.workspaces FOR EACH ROW WHE
 
 
 --
+-- Name: comments forget_comment; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER forget_comment AFTER DELETE OR UPDATE OF body ON public.comments FOR EACH ROW EXECUTE FUNCTION app.forget_comment();
+
+
+--
 -- Name: projects guard_access; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -4719,6 +4743,15 @@ GRANT ALL ON FUNCTION app.deletion_time() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.fixed_role(role text) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.fixed_role(role text) TO taskpro_app;
 GRANT ALL ON FUNCTION app.fixed_role(role text) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION forget_comment(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.forget_comment() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.forget_comment() TO taskpro_app;
+GRANT ALL ON FUNCTION app.forget_comment() TO taskpro_worker;
 
 
 --

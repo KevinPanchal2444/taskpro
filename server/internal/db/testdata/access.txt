@@ -6,6 +6,7 @@ function app.create_workspace(new_name text, new_slug text, type_names text[]): 
 function app.deleted_projects(): taskpro_app, taskpro_worker, as the owner
 function app.deletion_time(): taskpro_app, taskpro_worker
 function app.fixed_role(role text): taskpro_app, taskpro_worker
+function app.forget_comment(): taskpro_app, taskpro_worker, as the owner
 function app.guard_archived(): taskpro_app, taskpro_worker
 function app.guard_change(): taskpro_app, taskpro_worker
 function app.is_full_member(): taskpro_app, taskpro_worker, as the owner

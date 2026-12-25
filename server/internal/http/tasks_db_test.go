@@ -82,21 +82,21 @@ func TestTasks(t *testing.T) {
 	}
 
 	// By id, by key and in a list, with what lies below.
-	for _, at := range []string{"/" + short.ID, "/by-key/" + short.Key, "/by-key/" + strings.ToLower(short.Key)} {
-		s := taskOf(t, pcon.want("GET", path+at, "", 200, `"subtasks":1,"subtasks_done":1`))
+	for _, at := range []string{"/tasks/" + short.ID, "/task-keys/" + short.Key, "/task-keys/" + strings.ToLower(short.Key)} {
+		s := taskOf(t, pcon.want("GET", inside+dbtest.One+at, "", 200, `"subtasks":1,"subtasks_done":1`))
 		if len(s.Subtasks) != 1 || s.Subtasks[0].Key != long.Key {
 			t.Errorf("below %s: %+v", at, s.Subtasks)
 		}
 	}
 	for _, wrong := range []string{"NO-1", key + "-0", key + "-999", key + "-01", key, "-", key + "-99999999999", key + "-1%20or%201=1"} {
-		pcon.want("GET", path+"/by-key/"+wrong, "", 404, `"not_found"`)
+		pcon.want("GET", inside+dbtest.One+"/task-keys/"+wrong, "", 404, `"not_found"`)
 	}
 	if _, err := conn.Exec(t.Context(), "insert into task_aliases (workspace_id, alias, project_id, task_id) values ($1, 'OLD-7', $2, $3), ($1, 'OLD-8', $4, $5)",
 		dbtest.One, project, short.ID, dbtest.ID("priv"), dbtest.ID("tpriv")); err != nil {
 		t.Fatal(err)
 	}
-	pcon.want("GET", path+"/by-key/OLD-7", "", 200, `"key":"`+short.Key+`"`)
-	pcon.want("GET", path+"/by-key/OLD-8", "", 404, `"not_found"`)
+	pcon.want("GET", inside+dbtest.One+"/task-keys/OLD-7", "", 200, `"key":"`+short.Key+`"`)
+	pcon.want("GET", inside+dbtest.One+"/task-keys/OLD-8", "", 404, `"not_found"`)
 	ids := []string{long.ID, dbtest.ID("tpriv"), dbtest.ID("ttheirs"), dbtest.ID("tdele"), dbtest.ID("nothing"), dbtest.ID("topen"), short.ID}
 	var list struct{ Items []shown }
 	if err := json.Unmarshal(pcon.want("POST", path+"/read", `{"ids":["`+strings.Join(ids, `","`)+`"]}`, 200, "").Body.Bytes(), &list); err != nil {
@@ -286,18 +286,20 @@ func TestSubtasks(t *testing.T) {
 	}
 }
 
+// keyed sends a request that may be sent again.
+func keyed(who *browser, key, path, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", path, strings.NewReader(body))
+	r.RemoteAddr = who.ip + ":1234"
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Idempotency-Key", key)
+	r.Header.Set("Cookie", cookieName+"="+who.cookie)
+	return send(who.s, r)
+}
+
 func TestTasksAtTheSameMoment(t *testing.T) {
 	as, conn := world(t, "http_tasks_at_once")
 	path := inside + dbtest.One + "/tasks"
 	pman, body := as("pman"), fmt.Sprintf(`{"project_id":%q,"title":"At once"}`, dbtest.ID("open"))
-	keyed := func(who *browser, key, path, body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", path, strings.NewReader(body))
-		r.RemoteAddr = who.ip + ":1234"
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Idempotency-Key", key)
-		r.Header.Set("Cookie", cookieName+"="+who.cookie)
-		return send(who.s, r)
-	}
 	atOnce := func(n int, do func(i int) *httptest.ResponseRecorder) []shown {
 		t.Helper()
 		answers := make([]*httptest.ResponseRecorder, n)

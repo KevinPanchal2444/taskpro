@@ -302,3 +302,22 @@ type LabelDeleted struct{ Label uuid.UUID }
 func (e LabelDeleted) row() row {
 	return row{Kind: "label.deleted", Audience: "workspace", SubjectID: &e.Label}
 }
+
+// CommentCreated and the two after it carry no text. Clients ask for it, if somebody looks at the task.
+type CommentCreated struct{ Project, Task, Comment uuid.UUID }
+
+func (e CommentCreated) row() row {
+	return row{Kind: "comment.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
+}
+
+type CommentUpdated struct{ Project, Task, Comment uuid.UUID }
+
+func (e CommentUpdated) row() row {
+	return row{Kind: "comment.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
+}
+
+type CommentDeleted struct{ Project, Task, Comment uuid.UUID }
+
+func (e CommentDeleted) row() row {
+	return row{Kind: "comment.deleted", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
+}
