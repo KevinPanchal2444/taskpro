@@ -1,6 +1,8 @@
 package http
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,6 +56,40 @@ func TestWebApp(t *testing.T) {
 	s.mux.HandleFunc("/", webApp(fstest.MapFS{}))
 	if a := get(s, "/"); a.Code != 404 {
 		t.Errorf("a program without the web app: %d", a.Code)
+	}
+}
+
+// The limit for the scripts of a page counts them packed.
+func TestScriptsArePacked(t *testing.T) {
+	long := strings.Repeat("script ", 1000)
+	files := fstest.MapFS{"assets/main-1.js": {Data: []byte(long)}, "assets/look-1.css": {Data: []byte(long)}, "assets/face-1.woff2": {Data: []byte(long)}}
+	s, _ := newServer()
+	s.mux = http.NewServeMux()
+	s.mux.HandleFunc("/", webApp(files))
+	for path, kind := range map[string]string{"/assets/main-1.js": "text/javascript; charset=utf-8", "/assets/look-1.css": "text/css; charset=utf-8", "/assets/face-1.woff2": ""} {
+		for _, accepts := range []string{"gzip, deflate, br", ""} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Accept-Encoding", accepts)
+			a := send(s, r)
+			content, packed := a.Body.String(), a.Header().Get("Content-Encoding") == "gzip"
+			if packed != (accepts != "" && kind != "") || (a.Header().Get("Vary") == "Accept-Encoding") != (kind != "") || kind != "" && a.Header().Get("Content-Type") != kind {
+				t.Errorf("%s for %q: %v", path, accepts, a.Header())
+			}
+			if packed {
+				unpacked, err := gzip.NewReader(a.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				all, err := io.ReadAll(unpacked)
+				if err != nil || len(content) > 100 {
+					t.Errorf("%s: %v, %d bytes", path, err, len(content))
+				}
+				content = string(all)
+			}
+			if content != long {
+				t.Errorf("%s for %q is another file", path, accepts)
+			}
+		}
 	}
 }
 

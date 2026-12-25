@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/rand"
 	"io"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 // webApp answers everything that is not an endpoint: with a file of the web app or, because its pages have addresses
 // of their own, with index.html.
 func webApp(files fs.FS) http.HandlerFunc {
+	packed := pack(files)
 	return func(w http.ResponseWriter, r *http.Request) {
 		first, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead || first == "api" || first == ".well-known" {
@@ -36,6 +38,15 @@ func webApp(files fs.FS) http.HandlerFunc {
 			indexPage(w, r, files)
 			return
 		}
+		if small := packed[name]; small != nil {
+			w.Header().Set("Vary", "Accept-Encoding")
+			if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+				w.Header().Set("Content-Encoding", "gzip")
+				w.Header().Set("Cache-Control", keep)
+				http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(small))
+				return
+			}
+		}
 		file, err := files.Open(name)
 		if err != nil {
 			Fail(w, r, err)
@@ -48,6 +59,26 @@ func webApp(files fs.FS) http.HandlerFunc {
 		}
 		http.ServeContent(w, r, name, time.Time{}, file.(io.ReadSeeker)) // files of embed and os can do this
 	}
+}
+
+// pack compresses the scripts and styles once, when the server starts. The typeface is compressed already.
+func pack(files fs.FS) map[string][]byte {
+	packed := map[string][]byte{}
+	for _, pattern := range []string{"assets/*.js", "assets/*.css"} {
+		names, _ := fs.Glob(files, pattern) // fails only for a wrong pattern
+		for _, name := range names {
+			content, err := fs.ReadFile(files, name)
+			if err != nil {
+				continue // it is sent as it is, or the request says what is wrong
+			}
+			var small bytes.Buffer
+			to, _ := gzip.NewWriterLevel(&small, gzip.BestCompression) // fails only for a wrong level
+			_, _ = to.Write(content)                                   // memory takes everything
+			_ = to.Close()
+			packed[name] = small.Bytes()
+		}
+	}
+	return packed
 }
 
 // indexPage sends index.html with a new random value for the styles that dialogs create, in the policy and in the page.

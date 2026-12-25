@@ -259,7 +259,7 @@ func packedSize(folder string, files []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		// The strongest level, because the ordinary one of Go packs these files 3% worse than that of zlib, which servers use.
+		// The level with which server/internal/http/webapp.go packs.
 		w, err := gzip.NewWriterLevel(&packed, gzip.BestCompression)
 		if err != nil {
 			return 0, err
