@@ -228,6 +228,7 @@ $`; !regexp.MustCompile(want).MatchString(out) {
 		{"another name", "certificate", nil, with(foreign, foreignKey), "FAIL  Certificate     It is not for 127.0.0.1"},
 		{"another key file", "certificate", nil, with(certificate, soonKey), "FAIL  Certificate     tls: private key does not match"},
 		{"not fetched yet", "certificate", nil, append(env, "TASKPRO_TLS=auto"), "FAIL  Certificate     There is none yet"},
+		{"this computer only", "certificate", nil, append(env, "TASKPRO_URL=http://localhost", "TASKPRO_TLS=auto"), "ok    Certificate     Nothing is encrypted"},
 		{"wrong mail password", "mail", nil, append(env, "TASKPRO_SMTP_URL=smtp://tasks:other@"+mailServer(t, password)), "refuses the password (535 5.7.8)\n"},
 		{"mail port closed", "mail", nil, append(env, "TASKPRO_SMTP_URL=smtp://127.0.0.1:1"), "FAIL  Mail            no connection to 127.0.0.1:1"},
 		{"no mail server", "mail", nil, append(env, "TASKPRO_SMTP_URL="), "warn  Mail            There is no mail server"},

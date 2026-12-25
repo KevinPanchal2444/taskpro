@@ -220,6 +220,9 @@ func checkCertificate(_ context.Context, i installation) finding {
 	advice := "Replace the files in TASKPRO_TLS_CERT and TASKPRO_TLS_KEY. The server takes new ones within a minute"
 	switch i.settings.TLS {
 	case "off":
+		if i.address.Scheme == "http" { // only localhost
+			return finding{well, "Nothing is encrypted. For localhost that is all right", ""}
+		}
 		return finding{well, "Something in front of the server encrypts (TASKPRO_TLS=off)", ""}
 	case "auto":
 		advice = "The name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet. docker compose logs server says why it failed; a renewal is tried and logged every day from 21 days before the end"
