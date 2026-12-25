@@ -233,11 +233,10 @@ func (a *Accounts) MailAgain(ctx context.Context, id uuid.UUID, send func() erro
 		return err
 	}
 	if err = send(); err != nil {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second) // also for somebody who has hung up
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // also for somebody who has hung up
 		defer cancel()
-		if fault := a.db.AuthQuery(ctx, func(q *gen.Queries) error { return q.TakeBackThrottle(ctx, invitationMail(id)) }); fault != nil {
-			return errors.Join(err, fault) // alone, err keeps its kind for the log
-		}
+		// If this fails too, the person has one try less, and err stays what is told.
+		_ = a.db.AuthQuery(ctx, func(q *gen.Queries) error { return q.TakeBackThrottle(ctx, invitationMail(id)) })
 	}
 	return err
 }

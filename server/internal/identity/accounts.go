@@ -180,7 +180,7 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 		})
 	}
 	// Also for somebody who has hung up already. Otherwise a guesser could keep the tries out of the list.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	err = a.db.Auth(ctx, func(tx *db.Tx) error {
 		var user *uuid.UUID

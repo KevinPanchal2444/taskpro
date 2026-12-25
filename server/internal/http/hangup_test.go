@@ -93,7 +93,7 @@ func TestDatabaseThatHangs(t *testing.T) {
 			defer cancel()
 			began := time.Now()
 			a := send(s, post("/api/v1/hanging", "", nil).WithContext(ctx))
-			if took := time.Since(began); a.Code != 503 || took < 16*time.Second || took > 25*time.Second {
+			if took := time.Since(began); a.Code != 503 || took < 16*time.Second || took > 25*time.Second || !strings.Contains(log.String(), "out of time") {
 				t.Errorf("%s: %d after %v\n%s", during, a.Code, took, log)
 			}
 		})
