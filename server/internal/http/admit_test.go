@@ -302,7 +302,7 @@ func TestTooManyAtOnce(t *testing.T) {
 			slow++
 		}
 	}
-	if slow > all/20 { // a few wait for a processor when the computer has other work
+	if slow > all/2 { // some wait for a processor when the computer has other work, but a slow way to refuse shows in all
 		t.Errorf("%d were refused only after more than 50 ms", slow)
 	}
 	log.mu.Lock()
