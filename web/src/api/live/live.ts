@@ -311,10 +311,10 @@ export class Live {
     const { client, id } = this
     const me = client.getQueryData(queries.me.queryKey)
     // What is about to be loaded again is not known until then.
-    const valid = <T>(queryKey: QueryKey) =>
-      client.getQueryCache().findAll({ queryKey, predicate: q => !q.state.isInvalidated && !!q.state.data }).map(q => q.state.data as T)
+    const valid = <T>(queryKey: QueryKey, exact = false) =>
+      client.getQueryCache().findAll({ queryKey, exact, predicate: q => !q.state.isInvalidated && !!q.state.data }).map(q => q.state.data as T)
     const known = valid<ProjectBody>(['workspace', id, 'project']).flatMap(p => p.statuses ?? [])
-    const [projects] = valid<ProjectItem[]>(queries.projects(id).queryKey)
+    const [projects] = valid<ProjectItem[]>(queries.projects(id).queryKey, true) // and not the archived ones, which stand below it
     return {
       me: me?.id ?? '',
       timezone: me?.timezone ?? 'UTC',
@@ -462,6 +462,7 @@ export class Live {
       if (area === 'project' && what !== 'reordered') {
         stale('projects')
         stale('project', project!)
+        stale('people', project!)
       }
       if (task) {
         const shown = this.client.getQueryData<TaskBody>(['workspace', this.id, 'task', task])
@@ -483,7 +484,7 @@ export class Live {
   }
 
   /** The next page of a list, or of one column of a board. */
-  async more(asked: Asked, status?: string) {
+  async more(asked: Asked, status?: string): Promise<void> {
     const { queryKey } = queries.tasks(this.id, asked)
     const find = () => this.client.getQueryCache().find({ queryKey, exact: true }) as unknown as TaskQuery | undefined
     const sectionOf = (data?: Tasks) => data?.sections.find(s => s.status === status)
@@ -495,6 +496,8 @@ export class Live {
     const list = find()
     const now = sectionOf(list?.state.data)
     if (!list || !now || now.next !== section.next || life !== this.#life) return // it was loaded anew meanwhile
+    // The list came anew and begins its next page at the same task, but knows more than this page, which would hide that.
+    if (page.seq! < list.state.data!.seq) return this.more(asked, status)
     this.#catchUp(list)
     this.#note(page.items, page.seq!)
     const data = list.state.data!

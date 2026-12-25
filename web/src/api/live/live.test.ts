@@ -253,6 +253,23 @@ function randomly(seed: number) {
   return { next, below, one: <T>(all: readonly T[]) => all[below(all.length)]! }
 }
 
+test('a page that was read before its list was loaded anew is read again', async () => {
+  setUp(130)
+  const asked: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }] }
+  const { live, shown } = await open(asked)
+  // The answer with the next page is on its way for two seconds. Meanwhile a task is added that belongs there, and the list comes anew.
+  let asks = 0
+  slowness = () => (asks++ === 1 ? 2_000 : 0)
+  const loaded = live.more(asked)
+  await seconds(0.1)
+  server.create('ops')
+  void client.refetchQueries({ queryKey: queries.tasks('w', asked).queryKey })
+  await seconds(3)
+  await loaded
+  expect(shown[0]!().sections[0]!.next).toBe(null)
+  expectRight(shown[0]!(), asked)
+})
+
 const lists: Asked[] = [
   board,
   mine,
