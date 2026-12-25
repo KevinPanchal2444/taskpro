@@ -49,6 +49,8 @@
     {"name": "created since Monday", "filter": [{"field": "created_at", "op": "between", "values": ["week_start", "today"]}], "matches": ["seal", "roof", "fence"]},
     {"name": "changed before today", "filter": [{"field": "updated_at", "op": "before", "values": ["today"]}], "matches": ["pump", "paint", "lamp", "roof", "fence"]},
     {"name": "changed after a day", "filter": [{"field": "updated_at", "op": "after", "values": ["2027-03-08"]}], "matches": ["pump", "seal", "roof"]},
+    {"name": "completed in the last 14 days, or not at all", "filter": [{"field": "completed_at", "op": "not_before", "values": ["today-13"]}], "matches": ["pump", "seal", "paint", "roof", "fence"]},
+    {"name": "due today or later, or never", "filter": [{"field": "due_date", "op": "not_before", "values": ["today"]}], "matches": ["pump", "lamp", "roof", "fence"]},
     {"name": "completed in the last 30 days", "filter": [{"field": "completed_at", "op": "after", "values": ["today-30"]}], "matches": ["paint"]},
     {"name": "completed never", "filter": [{"field": "completed_at", "op": "empty"}], "matches": ["pump", "seal", "roof", "fence"]},
     {"name": "a word in the title or the description", "filter": [{"field": "text", "op": "contains", "values": ["pump"]}], "matches": ["pump", "lamp"]},

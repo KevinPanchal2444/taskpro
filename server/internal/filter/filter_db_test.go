@@ -95,6 +95,9 @@ func matches(filter []Condition, t task, me string, now time.Time) bool {
 			return &day
 		}
 		day := func(value *string) bool {
+			if value == nil && c.Op == "not_before" {
+				return true
+			}
 			if value == nil || c.Op == "empty" || c.Op == "not_empty" {
 				return (value == nil) == (c.Op == "empty")
 			}
@@ -106,6 +109,8 @@ func matches(filter []Condition, t task, me string, now time.Time) bool {
 			switch c.Op {
 			case "before":
 				return *value < at[0]
+			case "not_before":
+				return *value >= at[0]
 			case "after":
 				return *value > at[0]
 			case "on":
@@ -316,7 +321,7 @@ func TestRandomFilters(t *testing.T) {
 		"label": {"red", "blue", "green"}, "parent": {"t1", "t2", "t3"}, "priority": {0.0, 1.0, 2.0, 3.0, 4.0, 9.0}, "status_category": {"todo", "done", "backlog", "open"},
 		"text": {"pump", "DOOR", "100% a_b", "%", "'"}, "": {"today", "today-3", "today+7", "week_start", "month_start", "2027-03-08", "never", "0001-01-01", "9999-12-31"},
 	}
-	ops := []string{"in", "not_in", "empty", "not_empty", "any_of", "all_of", "none_of", "before", "after", "on", "between", "contains", "is"}
+	ops := []string{"in", "not_in", "empty", "not_empty", "any_of", "all_of", "none_of", "before", "not_before", "after", "on", "between", "contains", "is"}
 	fitting := map[kind][]string{ids: ops[:4], people: ops[:4], category: ops[:2], number: ops[:2], labels: ops[2:7], days: append(slices.Clone(ops[2:4]), ops[7:11]...), moments: append(slices.Clone(ops[7:9]), "between"), text: ops[11:12]}
 	random := func() (filter []Condition, sort []Sort) {
 		for range r.IntN(4) {
@@ -332,7 +337,7 @@ func TestRandomFilters(t *testing.T) {
 			switch c.Op {
 			case "empty", "not_empty":
 				n = 0
-			case "before", "after", "on", "contains":
+			case "before", "not_before", "after", "on", "contains":
 				n = 1
 			case "between":
 				n = 2

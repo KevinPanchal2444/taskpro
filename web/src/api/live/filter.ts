@@ -38,9 +38,9 @@ function holds({ field, op, values = [] }: Condition, task: TaskItem, around: Ar
   const isIn = (value: unknown) => (op === 'empty' ? value === null : op === 'not_empty' ? value !== null : oneOf(value) === (op === 'in'))
   const isWhen = (day: string | null) => {
     if (op === 'empty' || op === 'not_empty') return (day === null) === (op === 'empty')
-    if (day === null) return false
+    if (day === null) return op === 'not_before'
     const [from, to] = values.map(v => dayOf(v, dayAt(around.now, around.timezone))) as [string, string]
-    return op === 'before' ? day < from : op === 'after' ? day > from : op === 'on' ? day === from : day >= from && day <= to
+    return op === 'before' ? day < from : op === 'after' ? day > from : op === 'on' ? day === from : op === 'not_before' ? day >= from : day >= from && day <= to
   }
   const dayIn = (moment: string | null) => moment && dayAt(new Date(moment), around.timezone)
   switch (field) {

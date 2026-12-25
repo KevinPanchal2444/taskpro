@@ -274,6 +274,7 @@ const lists: Asked[] = [
   board,
   mine,
   { board: 'ops', filter: [{ field: 'label', op: 'any_of', values: ['red', 'blue'] }] },
+  { board: 'ops', filter: [{ field: 'completed_at', op: 'not_before', values: ['today+1'] }] }, // as a board that leaves out what was finished long ago
   { filter: [{ field: 'project', op: 'in', values: ['ops'] }], counts: true },
   { filter: [{ field: 'priority', op: 'in', values: [3, 4] }], sort: [{ field: 'priority', direction: 'desc' }, { field: 'key', direction: 'asc' }], counts: true },
   { filter: [{ field: 'text', op: 'contains', values: ['7'] }] },
@@ -317,5 +318,5 @@ test.each(Array.from({ length: last - first + 1 }, (_, i) => first + i))('500 ra
   }
   await seconds(60)
   lists.forEach((asked, i) => expectRight(shown[i]!(), asked))
-  expect(shown[3]!().sections[0]!.items.length).toBeGreaterThan(15)
+  expect(shown[4]!().sections[0]!.items.length).toBeGreaterThan(15)
 })

@@ -23,7 +23,7 @@ const (
 // Condition is one line of the filter bar. All of them must hold; of several values one is enough.
 type Condition struct {
 	Field  string `json:"field" doc:"project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text"`
-	Op     string `json:"op" doc:"in, not_in, empty, not_empty, any_of, all_of, none_of, before, after, on, between or contains; not every field knows all"`
+	Op     string `json:"op" doc:"in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty"`
 	Values []any  `json:"values,omitempty" maxItems:"100" doc:"Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person"`
 }
 
@@ -157,7 +157,7 @@ func (q *query) condition(f field, c Condition, reader Reader) (string, *Invalid
 			return "(" + not + "not exists (select 1 from task_labels l where l.task_id = t.id))", nil
 		}
 		return "(" + f.column + " is " + not + "null)", nil
-	case "in", "not_in", "any_of", "all_of", "none_of", "before", "after", "on", "between", "contains":
+	case "in", "not_in", "any_of", "all_of", "none_of", "before", "not_before", "after", "on", "between", "contains":
 	default:
 		return "", unknown
 	}
@@ -261,7 +261,7 @@ func (q *query) when(f field, c Condition, reader Reader, unknown *Invalid) (str
 	switch c.Op {
 	case "between":
 		most = 2
-	case "before", "after":
+	case "before", "not_before", "after":
 	case "on":
 		if f.kind == moments {
 			return "", unknown
@@ -286,6 +286,8 @@ func (q *query) when(f field, c Condition, reader Reader, unknown *Invalid) (str
 		switch c.Op {
 		case "before":
 			return "(" + compare("<", at[0]) + ")", nil
+		case "not_before":
+			return "(" + compare("<", at[0]) + ") is not true", nil // what is empty is not before anything
 		case "after":
 			return "(" + compare(">", at[0]) + ")", nil
 		case "on":
@@ -301,6 +303,8 @@ func (q *query) when(f field, c Condition, reader Reader, unknown *Invalid) (str
 	switch c.Op {
 	case "before":
 		return "(" + compare("<", at[0], 0) + ")", nil
+	case "not_before":
+		return "(" + compare("<", at[0], 0) + ") is not true", nil
 	case "after":
 		return "(" + compare(">=", at[0], 1) + ")", nil
 	}

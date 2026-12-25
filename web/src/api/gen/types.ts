@@ -118,7 +118,7 @@ export type CommentItem = {
 export type Condition = {
   /** project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text */
   field: string
-  /** in, not_in, empty, not_empty, any_of, all_of, none_of, before, after, on, between or contains; not every field knows all */
+  /** in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty */
   op: string
   /** Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person */
   values?: Array<unknown>
