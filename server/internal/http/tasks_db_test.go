@@ -71,7 +71,7 @@ func TestTasks(t *testing.T) {
 		t.Errorf("made %+v", short)
 	}
 	wantEvents(t, conn, `member task.created project web {"rank": "`+short.Rank+`", "title": "New", "number": `+strings.TrimPrefix(short.Key, key+"-")+`, "type_id": "`+dbtest.ID("type one")+
-		`", "due_date": null, "priority": 0, "parent_id": null, "status_id": "`+dbtest.ID("sopen")+`", "start_date": null, "assignee_id": null}`)
+		`", "due_date": null, "priority": 0, "label_ids": [], "parent_id": null, "status_id": "`+dbtest.ID("sopen")+`", "start_date": null, "assignee_id": null}`)
 	long := taskOf(t, pcon.want("POST", path, body(`,"description":"**What**\nand why","status_id":"`+dbtest.ID("dopen")+`","priority":4,"assignee_id":"`+dbtest.ID("guest")+
 		`","start_date":"2027-03-01","due_date":"2027-03-01","parent_id":"`+short.ID+`"`), 200, `"assignee_id":"`+dbtest.ID("guest")+`","start_date":"2027-03-01","due_date":"2027-03-01"`))
 	if long.Description != "**What**\nand why" || long.Rank <= short.Rank {
@@ -549,4 +549,94 @@ func TestSpreadingOutManyTasks(t *testing.T) {
 	if got := value[string](t, conn, "select concat_ws(' ', (select id from tasks where project_id = m.project_id and rank < m.rank order by rank desc limit 1), (select id from tasks where project_id = m.project_id and rank > m.rank order by rank limit 1)) from tasks m where m.id = $1", dbtest.ID("topen")); got != after+" "+below {
 		t.Errorf("it stands between %s", got)
 	}
+}
+
+func TestLabels(t *testing.T) {
+	as, conn := world(t, "http_labels")
+	path := inside + dbtest.One
+	admin, member, guest := as("admin"), as("member"), as("guest")
+	names := func(who *browser) string {
+		var list struct{ Items []struct{ Name string } }
+		if err := json.Unmarshal(who.want("GET", path+"/labels", "", 200, "").Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, l := range list.Items {
+			all = append(all, l.Name)
+		}
+		return strings.Join(all, " ")
+	}
+	for _, c := range []struct {
+		who        *browser
+		body       string
+		status     int
+		part       string
+		afterwards string
+	}{
+		{member, `{"name":" ","color":"red"}`, 422, `"field":"name","code":"invalid"`, "red unused"},
+		{member, `{"name":"RED","color":"blue"}`, 409, `"field":"name","code":"taken"`, "red unused"},
+		{member, `{"name":"Garden","color":"mauve"}`, 422, `"field":"color"`, "red unused"},
+		{guest, `{"name":"Garden","color":"green"}`, 403, `"forbidden"`, "red unused"},
+		{member, `{"name":" Garden ","color":"green"}`, 200, `"name":"Garden","color":"green"`, "Garden red unused"},
+	} {
+		c.who.want("POST", path+"/labels", c.body, c.status, c.part)
+		if got := names(member); got != c.afterwards {
+			t.Errorf("after %s: %s, want %s", c.body, got, c.afterwards)
+		}
+	}
+	wantEvents(t, conn, `member label.created workspace web`)
+	if got := names(guest); got != "red" {
+		t.Errorf("a guest sees %s, want only what is used in their projects", got)
+	}
+	garden, red := value[string](t, conn, "select id::text from labels where name = 'Garden'"), dbtest.ID("used one")
+
+	// On tasks: adding and removing never conflicts, however old the version is.
+	made := taskOf(t, member.want("POST", path+"/tasks", fmt.Sprintf(`{"project_id":%q,"title":"T","labels_add":[%q,%q,%q]}`, dbtest.ID("open"), garden, red, red), 200, ""))
+	task := path + "/tasks/" + made.ID
+	has := func(want ...string) {
+		t.Helper()
+		if got := value[[]string](t, conn, "select array(select l.name from task_labels tl join labels l on l.id = tl.label_id where tl.task_id = $1 order by l.name)", made.ID); !slices.Equal(got, want) {
+			t.Errorf("the task has %q, want %q", got, want)
+		}
+	}
+	has("Garden", "red")
+	if got := names(guest); got != "Garden red" {
+		t.Errorf("a guest sees %s", got)
+	}
+	unused := dbtest.ID("unused one")
+	member.want("PATCH", task, fmt.Sprintf(`{"base_version":1,"changes":{"labels_add":[%q]}}`, unused), 200, `"version":2`)
+	admin.want("PATCH", task, fmt.Sprintf(`{"base_version":1,"changes":{"labels_remove":[%q],"title":"Another"}}`, red), 200, `"version":3`)
+	has("Garden", "unused")
+	member.want("PATCH", task, fmt.Sprintf(`{"base_version":3,"changes":{"labels_add":[%q],"labels_remove":[%q]}}`, garden, red), 200, `"version":3`) // is so already
+	guest.want("PATCH", task, fmt.Sprintf(`{"base_version":3,"changes":{"labels_remove":[%q]}}`, unused), 200, `"version":4`)
+	guest.want("PATCH", task, fmt.Sprintf(`{"base_version":4,"changes":{"labels_add":[%q]}}`, unused), 422, `"field":"labels_add","code":"unknown"`) // they do not know it now
+	for _, wrong := range []string{dbtest.ID("used two"), dbtest.ID("nothing")} {
+		member.want("PATCH", task, fmt.Sprintf(`{"base_version":4,"changes":{"labels_add":[%q],"title":"Never"}}`, wrong), 422, `"field":"labels_add","code":"unknown"`)
+	}
+	has("Garden")
+	last := value[string](t, conn, "select data::text from events where kind = 'task.updated' order by seq desc limit 1")
+	if !strings.Contains(last, `"label_ids": [["`) {
+		t.Errorf("the event says %s", last)
+	}
+
+	admin.want("PATCH", path+"/labels/"+garden, `{"name":"Outside"}`, 204, "")
+	admin.want("PATCH", path+"/labels/"+garden, `{"name":"Red"}`, 409, `"taken"`)
+	admin.want("PATCH", path+"/labels/"+garden, `{"color":"green"}`, 204, "") // has it already
+	admin.want("PATCH", path+"/labels/"+garden, `{"name":null}`, 422, `"field":"name","code":"required"`)
+	admin.want("PATCH", path+"/labels/"+dbtest.ID("used two"), `{"name":"Mine"}`, 404, `"not_found"`)
+	admin.want("DELETE", path+"/labels/"+dbtest.ID("used two"), "", 404, `"not_found"`)
+	admin.want("DELETE", path+"/labels/"+garden, "", 204, "")
+	has()
+	// Also from a task in a private project that this administrator cannot see.
+	admin.want("DELETE", path+"/labels/"+red, "", 204, "")
+	if n := value[int](t, conn, "select count(*) from task_labels where label_id = $1", red); n != 0 {
+		t.Errorf("%d tasks still have the label", n)
+	}
+	guest.want("GET", path+"/changes?since=100", "", 200, `"kind":"label.deleted"`)
+	member.want("GET", path+"/task-types", "", 200, `"name":"Task","icon":"check","color":"blue","position":1,"is_default":true,"archived_at":null`)
+
+	if _, err := conn.Exec(t.Context(), "insert into labels (workspace_id, name, color) select $1, 'L' || n, 'red' from generate_series(1, 499) n", dbtest.One); err != nil {
+		t.Fatal(err)
+	}
+	member.want("POST", path+"/labels", `{"name":"One more","color":"red"}`, 422, `"code":"too_many"`)
 }

@@ -2,6 +2,7 @@
 package tasks
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,8 @@ type Change struct {
 	Priority           *int16
 	Parent, Assignee   Optional[uuid.UUID]
 	Start, Due         Optional[time.Time]
+	AddLabels          []uuid.UUID
+	RemoveLabels       []uuid.UUID
 }
 
 type row = gen.TaskToChangeRow
@@ -170,10 +173,36 @@ func checkParent(ctx context.Context, tx *db.Tx, faults *identity.Invalid, id uu
 }
 
 func done(err error) error {
-	if code, _ := db.Refused(err); code == "42501" {
+	switch code, _ := db.Refused(err); code {
+	case "42501":
 		return access.ErrForbidden
+	case "23503": // a status, a label or a person has gone since check looked. Trying again says which
+		return fmt.Errorf("%w: %w", db.ErrBusy, err)
 	}
 	return err
+}
+
+// label adds and removes labels, and gives back all of the task before and after. No two such edits can conflict.
+func (c Change) label(ctx context.Context, tx *db.Tx, project, id uuid.UUID) (was, becomes []uuid.UUID, err error) {
+	if was, err = tx.LabelsOfTask(ctx, id); err != nil || len(c.AddLabels)+len(c.RemoveLabels) == 0 {
+		return was, was, err
+	}
+	add := slices.Clone(c.AddLabels)
+	slices.SortFunc(add, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) }) // in one order, whoever comes first
+	add = slices.Compact(add)
+	if n, err := tx.CountLabels(ctx, add); err != nil {
+		return nil, nil, err
+	} else if int(n) != len(add) {
+		return nil, nil, identity.Invalid{{Field: "labels_add", Code: "unknown", Message: "One of these labels does not exist here"}}
+	}
+	if err := tx.RemoveTaskLabels(ctx, gen.RemoveTaskLabelsParams{Task: id, Ids: c.RemoveLabels}); err != nil {
+		return nil, nil, done(err)
+	}
+	if err := tx.AddTaskLabels(ctx, gen.AddTaskLabelsParams{Project: project, Task: id, Ids: add}); err != nil {
+		return nil, nil, done(err)
+	}
+	becomes, err = tx.LabelsOfTask(ctx, id)
+	return was, becomes, err
 }
 
 // Create makes a task at the end of the manual order. What the request leaves out gets a sensible value. The caller adds
@@ -225,7 +254,8 @@ func Create(ctx context.Context, tx *db.Tx, project uuid.UUID, c Change) (uuid.U
 	if err != nil {
 		return uuid.Nil, nil, done(err)
 	}
-	return id, feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t)}, nil
+	_, labels, err := c.label(ctx, tx, project, id)
+	return id, feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t), Labels: labels}, err
 }
 
 func trim(c *Change) {
@@ -260,8 +290,12 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	if err != nil {
 		return nil, err
 	}
-	described := t.Description != was.Description
-	if len(changed) == 0 && !described {
+	labelled, labels, err := c.label(ctx, tx, project, id)
+	if err != nil {
+		return nil, err
+	}
+	described, others := t.Description != was.Description, !slices.Equal(labelled, labels)
+	if len(changed) == 0 && !described && !others {
 		return nil, feed.ErrUnchanged // also if somebody else has done the same
 	}
 	if base < was.Version {
@@ -271,6 +305,9 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	}
 	if err := check(ctx, tx, id, was, t); err != nil {
 		return nil, err
+	}
+	if others {
+		changed["label_ids"] = [2]any{labelled, labels}
 	}
 	version, err := tx.ChangeTask(ctx, gen.ChangeTaskParams{ID: id, TypeID: t.TypeID, StatusID: t.StatusID, ParentID: t.ParentID, Title: t.Title,
 		Description: t.Description, Priority: t.Priority, AssigneeID: t.AssigneeID, StartDate: t.StartDate, DueDate: t.DueDate})

@@ -165,6 +165,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
 	case errors.Is(err, projects.ErrKeyTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"key", "taken", "This key is taken, perhaps by a project that was deleted or that you cannot see"}}}, true
+	case errors.Is(err, workspaces.ErrLabelTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a label with this name already"}}}, true
 	case errors.Is(err, projects.ErrStatusTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "This project has a status with this name already"}}}, true
 	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere), errors.Is(err, context.DeadlineExceeded): // see workTime

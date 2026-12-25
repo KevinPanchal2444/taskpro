@@ -95,6 +95,11 @@
     "GET /api/v1/workspaces/{workspace_id}/tasks/{id}": ["project.read"],
     "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}": ["tasks.edit"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/move": ["tasks.edit"],
+    "GET /api/v1/workspaces/{workspace_id}/labels": ["workspace.read"],
+    "POST /api/v1/workspaces/{workspace_id}/labels": ["labels.create"],
+    "PATCH /api/v1/workspaces/{workspace_id}/labels/{id}": ["labels.manage"],
+    "DELETE /api/v1/workspaces/{workspace_id}/labels/{id}": ["labels.manage"],
+    "GET /api/v1/workspaces/{workspace_id}/task-types": ["workspace.read"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

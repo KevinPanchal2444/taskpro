@@ -47,9 +47,12 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		StatusCreated{id, id, "Review", "in_progress", "amber", 4},
 		StatusUpdated{id, id, &[2]string{"Review", "Checked"}, &[2]string{"in_progress", "done"}, &[2]string{"amber", "green"}, &[2]int32{4, 1}},
 		StatusDeleted{id, id, &id},
-		TaskCreated{id, id, 12, "V", TaskFields{"Replace the filter", id, id, nil, 3, &id, nil, new(Day("2027-03-01"))}},
+		TaskCreated{id, id, 12, "V", TaskFields{"Replace the filter", id, id, nil, 3, &id, nil, new(Day("2027-03-01"))}, []uuid.UUID{id}},
 		TaskUpdated{id, id, 8, map[string][2]any{"due_date": {nil, "2027-03-01"}, "priority": {0, 3}}, true},
 		ProjectReordered{id},
+		LabelCreated{id},
+		LabelUpdated{id},
+		LabelDeleted{id},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

@@ -130,6 +130,67 @@
         ],
         "type": "object"
       },
+      "ChangesStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_id": {
+            "description": "Somebody who can see the project",
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "description": "Markdown",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "labels_add": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "labels_remove": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "parent_id": {
+            "description": "Another task of the project. Four levels at most",
+            "format": "uuid",
+            "type": "string"
+          },
+          "priority": {
+            "format": "int32",
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "status_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Delete-api-v1-workspaces-by-workspace-idRequest": {
         "additionalProperties": false,
         "properties": {
@@ -387,6 +448,59 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "LabelItem": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "type": "object"
+      },
+      "LabelListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "All of them, by name. Guests get those that are used in their projects",
+            "items": {
+              "$ref": "#/components/schemas/LabelItem"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "seq"
         ],
         "type": "object"
       },
@@ -675,6 +789,28 @@
         ],
         "type": "object"
       },
+      "Patch-api-v1-workspaces-by-workspace-id-labels-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Patch-api-v1-workspaces-by-workspace-id-projects-by-idRequest": {
         "additionalProperties": false,
         "properties": {
@@ -750,7 +886,7 @@
             "type": "integer"
           },
           "changes": {
-            "$ref": "#/components/schemas/TaskFields"
+            "$ref": "#/components/schemas/ChangesStruct"
           }
         },
         "required": [
@@ -884,6 +1020,32 @@
         ],
         "type": "object"
       },
+      "Post-api-v1-workspaces-by-workspace-id-labelsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "type": "object"
+      },
       "Post-api-v1-workspaces-by-workspace-id-projects-by-id-statusesRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1009,6 +1171,14 @@
           "due_date": {
             "format": "date",
             "type": "string"
+          },
+          "labels_add": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           },
           "parent_id": {
             "description": "Another task of the project. Four levels at most",
@@ -1710,51 +1880,6 @@
         ],
         "type": "object"
       },
-      "TaskFields": {
-        "additionalProperties": false,
-        "properties": {
-          "assignee_id": {
-            "description": "Somebody who can see the project",
-            "format": "uuid",
-            "type": "string"
-          },
-          "description": {
-            "description": "Markdown",
-            "type": "string"
-          },
-          "due_date": {
-            "format": "date",
-            "type": "string"
-          },
-          "parent_id": {
-            "description": "Another task of the project. Four levels at most",
-            "format": "uuid",
-            "type": "string"
-          },
-          "priority": {
-            "format": "int32",
-            "maximum": 4,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "start_date": {
-            "format": "date",
-            "type": "string"
-          },
-          "status_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "TaskItem": {
         "additionalProperties": false,
         "properties": {
@@ -1933,6 +2058,82 @@
             "description": "In the order in which they were asked for. Those that do not exist, or that one may not see, are missing",
             "items": {
               "$ref": "#/components/schemas/TaskItem"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "TaskTypeItem": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "description": "Old tasks keep it, new ones cannot get it",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_default": {
+            "description": "Of a new task, if nothing else is chosen",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "color",
+          "position",
+          "is_default",
+          "archived_at"
+        ],
+        "type": "object"
+      },
+      "TaskTypeListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In their order",
+            "items": {
+              "$ref": "#/components/schemas/TaskTypeItem"
             },
             "type": "array"
           },
@@ -3198,6 +3399,208 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/labels": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-labels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-labels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8 to 100 letters, digits or signs, chosen by the client. The same request with the same key does nothing twice for 24 hours",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 8,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-labelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/labels/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-labels-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-labels-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-labels-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/leave": {
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-leave",
@@ -4409,6 +4812,49 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/task-types": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-task-types",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTypeListBody"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {

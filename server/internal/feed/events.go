@@ -252,6 +252,7 @@ type TaskCreated struct {
 	Number  int32     `json:"number"`
 	Rank    string    `json:"rank"`
 	TaskFields
+	Labels []uuid.UUID `json:"label_ids"`
 }
 
 func (e TaskCreated) row() row {
@@ -259,7 +260,7 @@ func (e TaskCreated) row() row {
 	return row{Kind: "task.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &version, Data: e}
 }
 
-// TaskUpdated holds the changed fields, old and new, under the names of TaskFields. The description is only named.
+// TaskUpdated holds the changed fields, old and new, under the names of TaskFields, and rank and label_ids. The description is only named.
 type TaskUpdated struct {
 	Project, Task uuid.UUID
 	Version       int32
@@ -280,4 +281,24 @@ type ProjectReordered struct{ Project uuid.UUID }
 
 func (e ProjectReordered) row() row {
 	return row{Kind: "project.reordered", Audience: "project", ProjectID: &e.Project}
+}
+
+// LabelCreated and the two after it carry no name, because guests get them too, who see only some labels.
+type LabelCreated struct{ Label uuid.UUID }
+
+func (e LabelCreated) row() row {
+	return row{Kind: "label.created", Audience: "workspace", SubjectID: &e.Label}
+}
+
+type LabelUpdated struct{ Label uuid.UUID }
+
+func (e LabelUpdated) row() row {
+	return row{Kind: "label.updated", Audience: "workspace", SubjectID: &e.Label}
+}
+
+// LabelDeleted means that no task has this label any more. The versions of the tasks stay.
+type LabelDeleted struct{ Label uuid.UUID }
+
+func (e LabelDeleted) row() row {
+	return row{Kind: "label.deleted", Audience: "workspace", SubjectID: &e.Label}
 }

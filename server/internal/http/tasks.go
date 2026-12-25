@@ -169,6 +169,7 @@ type TaskFields struct {
 	AssigneeID  sent[uuid.UUID] `json:"assignee_id,omitzero" doc:"Somebody who can see the project"`
 	StartDate   sent[string]    `json:"start_date,omitzero" format:"date"`
 	DueDate     sent[string]    `json:"due_date,omitzero" format:"date"`
+	LabelsAdd   []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
 }
 
 func (f TaskFields) change() (tasks.Change, error) {
@@ -177,7 +178,7 @@ func (f TaskFields) change() (tasks.Change, error) {
 		return tasks.Change{}, err
 	}
 	c := tasks.Change{Title: f.Title.Value, Description: f.Description.Value, Type: f.TypeID.Value, Status: f.StatusID.Value, Priority: f.Priority.Value,
-		Parent: tasks.Optional[uuid.UUID](f.ParentID), Assignee: tasks.Optional[uuid.UUID](f.AssigneeID)}
+		Parent: tasks.Optional[uuid.UUID](f.ParentID), Assignee: tasks.Optional[uuid.UUID](f.AssigneeID), AddLabels: f.LabelsAdd}
 	c.Start.Is, c.Due.Is = f.StartDate.Is, f.DueDate.Is
 	for _, d := range []struct {
 		name string
@@ -227,14 +228,18 @@ func (s *Server) createTask(ctx context.Context, tx *db.Tx, in *struct {
 func (s *Server) changeTask(ctx context.Context, tx *db.Tx, in *struct {
 	ID   uuid.UUID `path:"id"`
 	Body struct {
-		BaseVersion int32      `json:"base_version" minimum:"1" doc:"The version that the person had before them"`
-		Changes     TaskFields `json:"changes"`
+		BaseVersion int32 `json:"base_version" minimum:"1" doc:"The version that the person had before them"`
+		Changes     struct {
+			TaskFields
+			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50"`
+		} `json:"changes"`
 	}
 }) (*task, error) {
 	c, err := in.Body.Changes.change()
 	if err != nil {
 		return nil, err
 	}
+	c.RemoveLabels = in.Body.Changes.LabelsRemove
 	event, changed := tasks.Update(ctx, tx, in.ID, in.Body.BaseVersion, c)
 	if changed == nil {
 		return s.showChanged(ctx, tx, in.ID, event)

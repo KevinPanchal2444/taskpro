@@ -37,6 +37,22 @@ export type ChangesAnswerBody = {
   /** Ask for what comes after this number next. It can be higher than that of the last event */
   seq: number
 }
+export type ChangesStruct = {
+  /** Somebody who can see the project */
+  assignee_id?: string
+  /** Markdown */
+  description?: string
+  due_date?: string
+  labels_add?: Array<string>
+  labels_remove?: Array<string>
+  /** Another task of the project. Four levels at most */
+  parent_id?: string
+  priority?: number
+  start_date?: string
+  status_id?: string
+  title?: string
+  type_id?: string
+}
 export type DeleteApiV1WorkspacesByWorkspaceIdRequest = {
   /** The name of the workspace, typed by the person */
   name: string
@@ -91,6 +107,17 @@ export type InvitedItem = {
 export type InvitedListBody = {
   /** One for each address, in the same order */
   items: Array<InvitedItem>
+}
+export type LabelItem = {
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  id: string
+  name: string
+}
+export type LabelListBody = {
+  /** All of them, by name. Guests get those that are used in their projects */
+  items: Array<LabelItem>
+  /** Number of the newest event */
+  seq: number
 }
 export type LinkRequestBody = {
   /** What stands after # in the mailed link */
@@ -162,6 +189,10 @@ export type MemberItem = {
 export type PasswordRequestBody = {
   password: string
 }
+export type PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest = {
+  color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  name?: string
+}
 export type PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest = {
   /** False, alone, is the only change that an archived project takes */
   archived?: boolean
@@ -180,7 +211,7 @@ export type PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest = {
 export type PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest = {
   /** The version that the person had before them */
   base_version: number
-  changes: TaskFields
+  changes: ChangesStruct
 }
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
@@ -216,6 +247,10 @@ export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   /** A guest needs a project */
   role: 'admin' | 'member' | 'guest'
 }
+export type PostApiV1WorkspacesByWorkspaceIdLabelsRequest = {
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  name: string
+}
 export type PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest = {
   category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -245,6 +280,7 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksRequest = {
   /** Markdown */
   description?: string
   due_date?: string
+  labels_add?: Array<string>
   /** Another task of the project. Four levels at most */
   parent_id?: string
   priority?: number
@@ -404,20 +440,6 @@ export type TaskBody = {
   /** The first 200 of those directly below, in the manual order */
   subtasks: Array<TaskItem>
 }
-export type TaskFields = {
-  /** Somebody who can see the project */
-  assignee_id?: string
-  /** Markdown */
-  description?: string
-  due_date?: string
-  /** Another task of the project. Four levels at most */
-  parent_id?: string
-  priority?: number
-  start_date?: string
-  status_id?: string
-  title?: string
-  type_id?: string
-}
 export type TaskItem = {
   assignee_id: string | null
   completed_at: string | null
@@ -455,6 +477,23 @@ export type TaskItemCountsStruct = {
 export type TaskListBody = {
   /** In the order in which they were asked for. Those that do not exist, or that one may not see, are missing */
   items: Array<TaskItem>
+  /** Number of the newest event */
+  seq: number
+}
+export type TaskTypeItem = {
+  /** Old tasks keep it, new ones cannot get it */
+  archived_at: string | null
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  icon: string
+  id: string
+  /** Of a new task, if nothing else is chosen */
+  is_default: boolean
+  name: string
+  position: number
+}
+export type TaskTypeListBody = {
+  /** In their order */
+  items: Array<TaskTypeItem>
   /** Number of the newest event */
   seq: number
 }
@@ -507,6 +546,10 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdInvitationsRequest; answer: InvitedListBody }
   'DELETE /workspaces/{workspace_id}/invitations/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/invitations/{id}/resend': { path: { workspace_id: string; id: string }; answer: SentInvitation }
+  'GET /workspaces/{workspace_id}/labels': { path: { workspace_id: string }; answer: LabelListBody }
+  'POST /workspaces/{workspace_id}/labels': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdLabelsRequest; answer: LabelItem }
+  'DELETE /workspaces/{workspace_id}/labels/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/labels/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/leave': { path: { workspace_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
   'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
@@ -529,6 +572,7 @@ export type Endpoints = {
   'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; answer: TaskTypeListBody }
   'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksRequest; answer: TaskBody }
   'GET /workspaces/{workspace_id}/tasks/by-key/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
