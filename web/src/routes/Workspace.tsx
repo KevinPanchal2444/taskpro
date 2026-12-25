@@ -1,5 +1,6 @@
 import { Link, Outlet } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { useLive } from '../api/live/useLive'
 import { Head, PersonButton, PlaceButton } from '../features/account'
 import { Entry, Frame } from '../features/navigation'
 import { buttonLooks } from '../ui/Button'
@@ -9,7 +10,8 @@ import { useWorkspace } from './useWorkspace'
 /** The frame of every page of a workspace. It shows only the places that somebody's permissions open. */
 export function Workspace() {
   const { formatMessage } = useIntl()
-  const { name, slug, permissions } = useWorkspace()
+  const { id, name, slug, permissions } = useWorkspace()
+  useLive(id)
   const entries = (
     <>
       <Entry icon="house" name={formatMessage({ id: 'navigation.start' })} to="/w/$slug" params={{ slug }} />

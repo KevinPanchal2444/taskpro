@@ -97,3 +97,29 @@ export async function ask<E extends keyof Endpoints>(endpoint: E, ...given: obje
     }
   }
 }
+
+/**
+ * Waits at the live connection of a workspace and calls `hear` when something is new there. Ends with the connection, also
+ * if nothing has come for a minute, not even a sign of life.
+ */
+export async function listen(workspace: string, signal: AbortSignal, hear: () => void) {
+  const end = new AbortController()
+  const stop = () => end.abort()
+  signal.addEventListener('abort', stop)
+  let silence = setTimeout(stop, 60_000)
+  try {
+    const headers = { Accept: 'text/event-stream', ...(person && { 'Taskpro-Person': person }) }
+    const { ok, body } = await fetch(`/api/v1/workspaces/${workspace}/stream`, { headers, signal: end.signal })
+    if (!ok || !body) return
+    const reader = body.getReader()
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      clearTimeout(silence)
+      silence = setTimeout(stop, 60_000)
+      if (part.value.includes(100)) hear() // the "d" of "data:"; signs of life have no letters but ": open"
+    }
+  } finally {
+    clearTimeout(silence)
+    signal.removeEventListener('abort', stop)
+    stop()
+  }
+}

@@ -44,7 +44,8 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await bob.arrives('**/w/blue-door')
   expect(await server.ask(roles)).toBe('Ann Lee owner, Bob Ray member')
 
-  await ann.page.reload()
+  // Ann's page hears of him by itself.
+  await ann.page.getByRole('button', { name: 'Change Bob Ray' }).waitFor({ timeout: 2_000 })
   await ann.button('Change Bob Ray')
   await ann.to(ann.page.getByRole('menuitem', { name: 'Make admin' }), 'ArrowDown')
   await ann.press('Enter')

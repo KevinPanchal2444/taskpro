@@ -30,7 +30,7 @@ export async function request(method: string, path: string, { body, idempotencyK
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   if (person) headers.set('Taskpro-Person', person)
   // Without a key nobody knows whether a change was made before the server gave up, so it is not sent twice.
-  const repeats = method === 'GET' || idempotencyKey ? 3 : 0
+  const repeats = method === 'GET' || idempotencyKey || /\/tasks\/(query|board|read)$/.test(path) ? 3 : 0
   for (let repeated = 0; ; repeated++) {
     try {
       return await once(path, { method, headers, body: JSON.stringify(body), signal })

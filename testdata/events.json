@@ -1,0 +1,118 @@
+{
+  "note": "A list, what happens on the server, and what a client shows then. `before` are tasks of the project ops, with what is left out of them as in `task`. `events` come from /changes, `after` are the tasks that the server answers when it is asked for them, null: not any more. `asks` are the tasks that the client has to ask for, because the events do not say enough; `shows` is the list afterwards, or for a board each of its columns.",
+  "task": {"version": 3, "title": "Task", "status_id": "todo", "priority": 0, "assignee_id": null, "parent_id": null, "due_date": null, "label_ids": [], "counts": {"comments": 0, "files": 0, "subtasks": 0, "subtasks_done": 0}},
+  "statuses": {"todo": "todo", "doing": "in_progress", "done": "done"},
+  "before": [
+    {"id": "pump", "rank": "b", "priority": 3, "assignee_id": "me"},
+    {"id": "seal", "rank": "d", "parent_id": "pump"},
+    {"id": "lamp", "rank": "f", "status_id": "doing"}
+  ],
+  "cases": [
+    {
+      "name": "the next version brings its new values along",
+      "list": {"board": true},
+      "events": [{"kind": "task.updated", "task_id": "seal", "version": 4, "data": {"changes": {"title": ["Task", "Order a seal"], "priority": [0, 2]}}}],
+      "asks": [],
+      "shows": [["pump", "seal"], ["lamp"], []],
+      "has": {"seal": {"title": "Order a seal", "priority": 2, "version": 4}}
+    },
+    {
+      "name": "a new place in the manual order",
+      "list": {"board": true},
+      "events": [{"kind": "task.updated", "task_id": "pump", "version": 4, "data": {"changes": {"rank": ["b", "e"]}}}],
+      "asks": [],
+      "shows": [["seal", "pump"], ["lamp"], []]
+    },
+    {
+      "name": "another status, because the day of completion does not stand in the event",
+      "list": {"board": true},
+      "events": [{"kind": "task.updated", "task_id": "lamp", "version": 4, "data": {"changes": {"status_id": ["doing", "done"]}}}],
+      "after": {"lamp": {"version": 4, "status_id": "done", "completed_at": "2027-03-10T12:00:00Z"}},
+      "asks": ["lamp"],
+      "shows": [["pump", "seal"], [], ["lamp"]]
+    },
+    {
+      "name": "a version that never arrived",
+      "list": {"board": true},
+      "events": [{"kind": "task.updated", "task_id": "seal", "version": 5, "data": {"changes": {"priority": [0, 2]}}}],
+      "after": {"seal": {"version": 5, "title": "Changed before", "priority": 2}},
+      "asks": ["seal"],
+      "shows": [["pump", "seal"], ["lamp"], []],
+      "has": {"seal": {"title": "Changed before", "priority": 2, "version": 5}}
+    },
+    {
+      "name": "a version that is known already",
+      "list": {"board": true},
+      "events": [{"kind": "task.updated", "task_id": "seal", "version": 2, "data": {"changes": {"title": ["Older", "Old"]}}}],
+      "asks": [],
+      "shows": [["pump", "seal"], ["lamp"], []],
+      "has": {"seal": {"title": "Task", "version": 3}}
+    },
+    {
+      "name": "a change after which the filter no longer matches",
+      "list": {"filter": [{"field": "priority", "op": "in", "values": [3, 4]}]},
+      "events": [{"kind": "task.updated", "task_id": "pump", "version": 4, "data": {"changes": {"priority": [3, 1]}}}],
+      "asks": [],
+      "shows": [[]]
+    },
+    {
+      "name": "a change after which the filter matches",
+      "list": {"filter": [{"field": "priority", "op": "in", "values": [3, 4]}], "sort": [{"field": "priority", "direction": "desc"}]},
+      "events": [{"kind": "task.updated", "task_id": "seal", "version": 4, "data": {"changes": {"priority": [0, 4]}}}],
+      "after": {"seal": {"version": 4, "priority": 4}},
+      "asks": ["seal"],
+      "shows": [["seal", "pump"]]
+    },
+    {
+      "name": "a new task",
+      "list": {"board": true},
+      "events": [{"kind": "task.created", "task_id": "door", "version": 1, "data": {"parent_id": null}}],
+      "after": {"door": {"version": 1, "rank": "c"}},
+      "asks": ["door"],
+      "shows": [["pump", "door", "seal"], ["lamp"], []]
+    },
+    {
+      "name": "a new task that does not match",
+      "list": {"filter": [{"field": "assignee", "op": "in", "values": ["me"]}]},
+      "events": [{"kind": "task.created", "task_id": "door", "version": 1, "data": {"parent_id": null}}],
+      "after": {"door": {"version": 1, "rank": "c", "assignee_id": "you"}},
+      "asks": ["door"],
+      "shows": [["pump"]]
+    },
+    {
+      "name": "a deleted subtask: its parent counts one less",
+      "list": {"board": true},
+      "events": [{"kind": "task.deleted", "task_id": "seal", "version": 4, "data": {"parent_id": "pump"}}],
+      "after": {"seal": null},
+      "asks": ["pump"],
+      "shows": [["pump"], ["lamp"], []]
+    },
+    {
+      "name": "deleted and restored at once",
+      "list": {"board": true},
+      "events": [
+        {"kind": "task.deleted", "task_id": "lamp", "version": 4, "data": {"parent_id": null}},
+        {"kind": "task.restored", "task_id": "lamp", "version": 5, "data": {}}
+      ],
+      "after": {"lamp": {"version": 5}},
+      "asks": ["lamp"],
+      "shows": [["pump", "seal"], ["lamp"], []]
+    },
+    {
+      "name": "a comment changes a number, not the version",
+      "list": {"board": true},
+      "events": [{"kind": "comment.created", "task_id": "lamp", "version": null, "data": {}}],
+      "after": {"lamp": {"counts": {"comments": 1, "files": 0, "subtasks": 0, "subtasks_done": 0}}},
+      "asks": ["lamp"],
+      "shows": [["pump", "seal"], ["lamp"], []],
+      "has": {"lamp": {"counts": {"comments": 1, "files": 0, "subtasks": 0, "subtasks_done": 0}}}
+    },
+    {
+      "name": "another project, of which this list shows nothing",
+      "list": {"board": true},
+      "events": [{"kind": "task.created", "task_id": "roof", "project_id": "yard", "version": 1, "data": {"parent_id": null}}],
+      "asks": [],
+      "shows": [["pump", "seal"], ["lamp"], []]
+    }
+  ]
+}

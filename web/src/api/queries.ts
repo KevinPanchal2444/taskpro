@@ -1,5 +1,9 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { ask, recognise } from './ask'
+import type { Asked, Tasks } from './live/lists'
+
+/** `live` keeps what has this up to date, so that nobody needs to ask again. */
+const kept = { staleTime: Infinity }
 
 /** Everything that is loaded, with its place in memory. */
 export const queries = {
@@ -24,6 +28,27 @@ export const queries = {
     queryOptions({
       queryKey: ['workspace', id, 'invitations'],
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/invitations', { signal, query, path: { workspace_id: id } })),
+    }),
+  /** Those that can be worked in. */
+  projects: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'projects'],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects', { signal, query, path: { workspace_id: id } })),
+      ...kept,
+    }),
+  project: (id: string, project: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'project', project],
+      queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/projects/{id}', { signal, path: { workspace_id: id, id: project } }),
+      ...kept,
+    }),
+  /** A list or a board. Its rules come later than the page's frame, because they are not small. */
+  tasks: (id: string, asked: Asked) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'tasks', asked],
+      queryFn: async ({ signal, client, queryKey }) => (await import('./live/lists')).loadTasks(id, asked, client.getQueryData<Tasks>(queryKey), signal),
+      structuralSharing: false, // comparing 20,000 tasks field by field would take longer than drawing them
+      ...kept,
     }),
 }
 

@@ -80,16 +80,17 @@ test('no network is told as such, and the next answer ends it', async () => {
 test.each([
   ['a question', 'GET', undefined, '1', [0, 1500, 4000, 8500]],
   ['a change with its key', 'POST', 'k', '1', [0, 1500, 4000, 8500]],
+  ['a question that needs a body', 'POST', undefined, '1', [0, 1500, 4000, 8500], '/workspaces/1/tasks/query'],
   ['a change without a key', 'POST', undefined, '1', [0]],
   ['a server that needs longer', 'GET', undefined, '3', [0, 3500, 7000, 11500]],
-])('busy: %s', async (_, method, idempotencyKey, seconds, times) => {
+])('busy: %s', async (_, method, idempotencyKey, seconds, times, path = '/x') => {
   const start = Date.now()
   const asked: number[] = []
   answers(() => {
     asked.push(Date.now() - start)
     return busy(seconds)
   })
-  const end = expect(request(method, '/x', { idempotencyKey })).rejects.toMatchObject({ code: 'busy' })
+  const end = expect(request(method, path, { idempotencyKey })).rejects.toMatchObject({ code: 'busy' })
   await vi.runAllTimersAsync()
   await end
   expect(asked).toEqual(times)
