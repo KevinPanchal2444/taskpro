@@ -7,7 +7,7 @@ member.removed | members | yes | person_id | {"left":true}
 access.changed | person | no | person_id | {}
 invitation.created | admins | yes | project_id subject_id | {"role":"guest"}
 invitation.cancelled | admins | yes | subject_id | {}
-task.deleted | project | no | project_id task_id | {}
+task.deleted | project | no | project_id task_id | {"parent_id":"0198f3c1-0000-7000-8000-000000000001"}
 task.restored | project | no | project_id task_id | {"changes":{"parent_id":["0198f3c1-0000-7000-8000-000000000001",null]}}
 task.purged | project | yes | project_id task_id | {"key":"OPS-12"}
 project.created | workspace | yes | project_id | {}

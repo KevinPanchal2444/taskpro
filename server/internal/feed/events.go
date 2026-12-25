@@ -80,13 +80,15 @@ func (e InvitationCancelled) row() row {
 	return row{Kind: "invitation.cancelled", Audience: "admins", Audit: true, SubjectID: &e.Invitation}
 }
 
+// TaskDeleted names the parent, because whoever shows it counts its subtasks and can no longer ask for this one.
 type TaskDeleted struct {
 	Project, Task uuid.UUID
 	Version       int32
+	Parent        *uuid.UUID
 }
 
 func (e TaskDeleted) row() row {
-	return row{Kind: "task.deleted", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version}
+	return row{Kind: "task.deleted", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: map[string]any{"parent_id": e.Parent}}
 }
 
 // TaskRestored holds the parent only if the task has lost it, because that is still in the bin.

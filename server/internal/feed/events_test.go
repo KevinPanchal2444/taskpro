@@ -32,7 +32,7 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		AccessChanged{id},
 		InvitationCreated{id, &id, "guest"},
 		InvitationCancelled{id},
-		TaskDeleted{id, id, 9},
+		TaskDeleted{id, id, 9, &id},
 		TaskRestored{id, id, 10, &id},
 		TaskPurged{id, id, "OPS-12"},
 		ProjectCreated{id},

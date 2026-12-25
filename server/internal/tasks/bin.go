@@ -34,7 +34,7 @@ func Delete(ctx context.Context, tx *db.Tx, id uuid.UUID) ([]feed.Kind, error) {
 	}
 	var events []feed.Kind
 	for _, t := range gone {
-		events = append(events, feed.TaskDeleted{Project: was.ProjectID, Task: t.ID, Version: t.Version})
+		events = append(events, feed.TaskDeleted{Project: was.ProjectID, Task: t.ID, Version: t.Version, Parent: t.ParentID})
 	}
 	return events, nil
 }

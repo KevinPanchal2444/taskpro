@@ -58,10 +58,11 @@ func TestBin(t *testing.T) {
 	}
 
 	pcon.want("DELETE", in+"/tasks/"+early, "", 200, `"count":1`)
-	wantEvents(t, conn, "member task.deleted project web")
+	gone := func(parent string) string { return `member task.deleted project web {"parent_id": ` + parent + `}` }
+	wantEvents(t, conn, gone(`"`+root+`"`))
 	pcon.want("GET", in+"/tasks/"+root, "", 200, `"subtasks":2,"subtasks_done":0`)
 	pcon.want("DELETE", in+"/tasks/"+root, "", 200, `"count":4`)
-	wantEvents(t, conn, "member task.deleted project web", "member task.deleted project web", "member task.deleted project web", "member task.deleted project web")
+	wantEvents(t, conn, gone("null"), gone(`"`+root+`"`), gone(`"`+root+`"`), gone(`"`+middle+`"`))
 	pcon.want("DELETE", in+"/tasks/"+root, "", 200, `"count":0`) // sent twice
 
 	// It counts nowhere, and nothing about it can be edited. Whoever has a link still sees it.

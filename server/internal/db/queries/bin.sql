@@ -13,7 +13,7 @@ with recursive down as (
 select id from down;
 
 -- name: PutInBin :many
-with gone as (update tasks set deleted_at = now() where id = any(@ids::uuid[]) returning id, version) select id, version from gone order by id;
+with gone as (update tasks set deleted_at = now() where id = any(@ids::uuid[]) returning id, version, parent_id) select id, version, parent_id from gone order by id;
 
 -- name: IsInBin :one
 select (deleted_at is not null)::boolean from tasks where id = @id;

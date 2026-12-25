@@ -70,12 +70,13 @@ func (q *Queries) IsInBin(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 const putInBin = `-- name: PutInBin :many
-with gone as (update tasks set deleted_at = now() where id = any($1::uuid[]) returning id, version) select id, version from gone order by id
+with gone as (update tasks set deleted_at = now() where id = any($1::uuid[]) returning id, version, parent_id) select id, version, parent_id from gone order by id
 `
 
 type PutInBinRow struct {
-	ID      uuid.UUID
-	Version int32
+	ID       uuid.UUID
+	Version  int32
+	ParentID *uuid.UUID
 }
 
 func (q *Queries) PutInBin(ctx context.Context, ids []uuid.UUID) ([]PutInBinRow, error) {
@@ -87,7 +88,7 @@ func (q *Queries) PutInBin(ctx context.Context, ids []uuid.UUID) ([]PutInBinRow,
 	var items []PutInBinRow
 	for rows.Next() {
 		var i PutInBinRow
-		if err := rows.Scan(&i.ID, &i.Version); err != nil {
+		if err := rows.Scan(&i.ID, &i.Version, &i.ParentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
