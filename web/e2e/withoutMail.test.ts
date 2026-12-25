@@ -15,7 +15,7 @@ test('without a mail server the copied link of an invitation is enough, with the
   await ann.press('Enter')
   await ann.field('Name of the workspace', 'Blue Door')
   await ann.press('Enter')
-  await ann.page.waitForURL('**/w/blue-door')
+  await ann.arrives('**/w/blue-door')
 
   await ann.link('People')
   await ann.button('Invite people')
@@ -33,7 +33,7 @@ test('without a mail server the copied link of an invitation is enough, with the
   await bob.field('Your name', 'Bob Ray')
   await bob.field('Password', 'nine loud lighthouses')
   await bob.press('Enter')
-  await bob.page.waitForURL('**/w/blue-door')
+  await bob.arrives('**/w/blue-door')
 
   await ann.page.reload()
   await ann.sees('Bob Ray')

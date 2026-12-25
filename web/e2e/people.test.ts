@@ -26,7 +26,7 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await ann.press('Enter')
   await ann.field('Name of the workspace', 'Blue Door')
   await ann.press('Enter')
-  await ann.page.waitForURL('**/w/blue-door')
+  await ann.arrives('**/w/blue-door')
 
   await ann.link('People')
   await ann.button('Invite people')
@@ -41,7 +41,7 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await bob.field('Your name', 'Bob Ray')
   await bob.field('Password', first)
   await bob.press('Enter')
-  await bob.page.waitForURL('**/w/blue-door')
+  await bob.arrives('**/w/blue-door')
   expect(await server.ask(roles)).toBe('Ann Lee owner, Bob Ray member')
 
   await ann.page.reload()
@@ -57,7 +57,7 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await elsewhere.field('Mail address', 'bob@example.com')
   await elsewhere.field('Password', first)
   await elsewhere.press('Enter')
-  await elsewhere.page.waitForURL('**/account/sessions')
+  await elsewhere.arrives('**/account/sessions')
   expect(await server.ask(sessionsOf('Bob Ray'))).toBe('2')
   await elsewhere.link('Profile')
   await elsewhere.field('Your name', 'Robert Ray')
@@ -96,9 +96,9 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   // Signing out leaves nothing of the person behind, not even with the way back.
   await elsewhere.button('Account and appearance')
   await elsewhere.button('Sign out')
-  await elsewhere.page.waitForURL('**/sign-in')
+  await elsewhere.arrives('**/sign-in')
   await elsewhere.page.goBack()
-  await elsewhere.page.waitForURL('**/sign-in*')
+  await elsewhere.arrives('**/sign-in*')
   expect(await elsewhere.page.getByText('Robert').count()).toBe(0)
 
   expect([ann.faults, bob.faults, elsewhere.faults]).toEqual([[], [], []])
@@ -124,7 +124,7 @@ test('a new password and a new address by mailed links', { timeout: 120_000 }, a
   await ann.field('Mail address', 'ann@example.com')
   await ann.field('Password', second)
   await ann.press('Enter')
-  await ann.page.waitForURL('**/w/blue-door')
+  await ann.arrives('**/w/blue-door')
 
   // More than ten minutes later the password is asked for once more, and then the change goes on by itself, with a new token.
   await ann.page.goto('/account')
@@ -159,7 +159,7 @@ test('whoever signs in as somebody else over a page gets a fresh one, and what t
   await page.field('Mail address', 'bob@example.com')
   await page.field('Password', second)
   await page.press('Enter')
-  await page.page.waitForURL('**/w/blue-door')
+  await page.arrives('**/w/blue-door')
   await page.page.goto('/account/profile')
   await page.sees('bob@example.com')
   expect(await server.ask(`select string_agg(name, ', ' order by name) from auth.users`)).toBe('Ann Lee, Robert Ray')
@@ -227,7 +227,7 @@ test('signing out leaves nothing behind, also without the server', { timeout: 60
 
   await ann.page.context().setOffline(false)
   await ann.button('Try again')
-  await ann.page.waitForURL('**/sign-in')
+  await ann.arrives('**/sign-in')
   await tab.waitForURL('**/sign-in')
   await ann.sees('Forgot your password?')
   expect(await server.ask(sessionsOf('Ann Lee-Ray'))).toBe(String(Number(alive) - 1))

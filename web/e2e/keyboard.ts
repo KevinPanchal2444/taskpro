@@ -8,13 +8,14 @@ export async function person(browser: Browser, address: string) {
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => m.text().includes('Content Security Policy') && faults.push(m.text()))
 
-  async function isThere(what: Locator) {
+  async function orSay(what: string, waiting: Promise<unknown>) {
     try {
-      await what.waitFor()
+      await waiting
     } catch {
-      throw new Error(`${what.toString()} is not on the page ${page.url()}, but this:\n${await page.locator('body').innerText()}\n${faults.join('\n')}`)
+      throw new Error(`${what} is not on the page ${page.url()}, but this:\n${await page.locator('body').innerText()}\n${faults.join('\n')}`)
     }
   }
+  const isThere = (what: Locator) => orSay(what.toString(), what.waitFor())
 
   /** Goes on with the tab key, in a menu with an arrow, until this has the focus, as somebody without a mouse has to. */
   async function to(target: Locator, key = 'Tab') {
@@ -55,6 +56,7 @@ export async function person(browser: Browser, address: string) {
       await to(page.getByRole('link', { name, exact: true }))
       await page.keyboard.press('Enter')
     },
+    arrives: (address: string) => orSay(address, page.waitForURL(address)),
     sees: (text: string | RegExp) => isThere(page.getByText(text).first()),
   }
 }
