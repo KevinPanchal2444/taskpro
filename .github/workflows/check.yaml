@@ -5,6 +5,7 @@ on:
   pull_request:
   schedule:
     - cron: "17 2 * * *"
+  workflow_dispatch: # the nightly part by hand, because GitHub sometimes leaves out a night
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +50,7 @@ jobs:
 
   # Every night: the commands of the guide lead to a running server on a new machine.
   install:
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -61,7 +62,7 @@ jobs:
 
   # Every night: the web app in the browsers that nobody here has installed. WebKit is the engine of Safari.
   browsers:
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +92,7 @@ jobs:
 
   # Every night, because it takes too long for each change: does the server touch the same memory from two sides at once?
   race:
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
