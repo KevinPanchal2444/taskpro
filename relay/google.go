@@ -150,6 +150,13 @@ func (g *google) drop(refused string) {
 
 func (g *google) fetchToken() [2]string {
 	now := time.Now()
+	// The one before may have ended between the look at the kept token and this call.
+	g.mu.Lock()
+	kept, until := g.access, g.until
+	g.mu.Unlock()
+	if now.Before(until) {
+		return [2]string{kept, ""}
+	}
 	assertion, err := g.assertion(now)
 	if err != nil {
 		return [2]string{"", "google token: cannot sign"}

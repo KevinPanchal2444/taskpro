@@ -235,6 +235,10 @@ func TestToken(t *testing.T) {
 		t.Errorf("kept for %s", left)
 	}
 	f.checkAssertion(t)
+	// Somebody found no token, and before they could ask, the others had one.
+	if got := f.fetchToken(); got != [2]string{"test-access", ""} || f.tokens.Load() != 1 {
+		t.Errorf("late: %q, asked %d times", got, f.tokens.Load())
+	}
 
 	f.until = time.Now()
 	bad := `{"error":"invalid_grant","error_description":"secret detail"}`
