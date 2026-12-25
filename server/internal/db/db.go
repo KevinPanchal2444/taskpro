@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"strings"
 	"time"
@@ -45,6 +46,14 @@ var pools = [4]struct {
 	{"taskpro_worker", crypto.DatabaseWorker, 1, "2s", "2s"}, // for CheckVersion, also while ten jobs run
 }
 
+// addressFault names a file that the address mentions and that cannot be read, such as sslrootcert. A name of a file is no secret.
+func addressFault(err error) error {
+	if file, ok := errors.AsType[*fs.PathError](err); ok {
+		return fmt.Errorf("the address of the database names a file that cannot be read: %w", file)
+	}
+	return errAddress
+}
+
 // DB is the only way of the server to its database. It hands out transactions, never a connection.
 type DB struct{ app, auth, worker, check *pgxpool.Pool }
 
@@ -62,7 +71,7 @@ func Open(ctx context.Context, address string, secretKey []byte) (*DB, error) {
 	for i, pool := range []**pgxpool.Pool{&d.app, &d.auth, &d.worker, &d.check} {
 		config, err := pgxpool.ParseConfig(address)
 		if err != nil {
-			return nil, errAddress
+			return nil, addressFault(err)
 		}
 		p := pools[i]
 		config.MaxConns = p.connections

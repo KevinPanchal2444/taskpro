@@ -165,7 +165,7 @@ func Migrate(ctx context.Context, url string, migrations fs.FS) error {
 func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 	config, err := pgx.ParseConfig(url)
 	if err != nil {
-		return errAddress
+		return addressFault(err)
 	}
 	conn, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {

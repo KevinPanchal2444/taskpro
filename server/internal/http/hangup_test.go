@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
 // A client that hangs up is not a fault of the server, but a fault that happens meanwhile still is one.
@@ -74,4 +77,25 @@ func TestNobodyWaitsForReady(t *testing.T) {
 			t.Error(healthyLog, hangingLog)
 		}
 	})
+}
+
+// PostgreSQL ends its statements by itself, but not when it is stopped or the network to it has gone.
+func TestDatabaseThatHangs(t *testing.T) {
+	hang := func(ctx context.Context) error { <-ctx.Done(); return fmt.Errorf("asking the database: %w", ctx.Err()) }
+	for _, during := range []string{"session", "endpoint"} {
+		synctest.Test(t, func(t *testing.T) {
+			s, log := checked(func() {})
+			if during == "session" {
+				s.Session = func(ctx context.Context, _ string) (Session, error) { return Session{}, hang(ctx) }
+			}
+			account(s, "POST", "/api/v1/hanging", access.Self, func(ctx context.Context, _ *struct{}) (*struct{}, error) { return nil, hang(ctx) })
+			ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+			defer cancel()
+			began := time.Now()
+			a := send(s, post("/api/v1/hanging", "", nil).WithContext(ctx))
+			if took := time.Since(began); a.Code != 503 || took < 16*time.Second || took > 25*time.Second {
+				t.Errorf("%s: %d after %v\n%s", during, a.Code, took, log)
+			}
+		})
+	}
 }

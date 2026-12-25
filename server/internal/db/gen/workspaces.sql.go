@@ -44,27 +44,35 @@ func (q *Queries) ChangeRole(ctx context.Context, arg ChangeRoleParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const changeSlug = `-- name: ChangeSlug :execrows
+update workspaces set slug = $1, updated_at = now() where id = app.workspace_id()
+`
+
+// Apart from the others, because PostgreSQL locks a row more strongly when a statement names a column with a unique index:
+// every event of the workspace would wait, and whoever holds its counter already would block this change and be blocked by it.
+func (q *Queries) ChangeSlug(ctx context.Context, slug string) (int64, error) {
+	result, err := q.db.Exec(ctx, changeSlug, slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const changeWorkspace = `-- name: ChangeWorkspace :execrows
-update workspaces set name = coalesce($1, name), slug = coalesce($2, slug),
-  members_create_projects = coalesce($3, members_create_projects),
-  members_create_tokens = coalesce($4, members_create_tokens), updated_at = now()
+update workspaces set name = coalesce($1, name),
+  members_create_projects = coalesce($2, members_create_projects),
+  members_create_tokens = coalesce($3, members_create_tokens), updated_at = now()
 where id = app.workspace_id()
 `
 
 type ChangeWorkspaceParams struct {
 	Name                  *string
-	Slug                  *string
 	MembersCreateProjects *bool
 	MembersCreateTokens   *bool
 }
 
 func (q *Queries) ChangeWorkspace(ctx context.Context, arg ChangeWorkspaceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, changeWorkspace,
-		arg.Name,
-		arg.Slug,
-		arg.MembersCreateProjects,
-		arg.MembersCreateTokens,
-	)
+	result, err := q.db.Exec(ctx, changeWorkspace, arg.Name, arg.MembersCreateProjects, arg.MembersCreateTokens)
 	if err != nil {
 		return 0, err
 	}

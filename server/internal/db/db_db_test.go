@@ -356,6 +356,7 @@ func TestStartIsRefused(t *testing.T) {
 	refused("owner", withRole(t, admin, "taskpro_owner", "test"), secretKey, owner)
 	refused("owner in the query", address+"&user=taskpro_owner&password=test", secretKey, owner)
 	refused("other form", "host=127.0.0.1 user=taskpro_owner password=test", secretKey, "expected something like")
+	refused("a certificate that is not there", "postgres://127.0.0.1/taskpro?sslmode=verify-full&sslrootcert=/nowhere/ca.crt", secretKey, "names a file that cannot be read: open /nowhere/ca.crt")
 	refused("other secret key", address, []byte("another key with 32 bytes, wrong"), "same TASKPRO_SECRET_KEY")
 	refused("short secret key", address, secretKey[:31], "32 bytes")
 
@@ -566,6 +567,38 @@ func TestMigrationDoesNotBlock(t *testing.T) {
 	defer cancel()
 	if err := db.Migrate(ctx, withRole(t, admin, "taskpro_owner", "test"), migrations); err == nil || !strings.Contains(err.Error(), "lock timeout") {
 		t.Errorf("%v", err)
+	}
+}
+
+// PostgreSQL may be cleaning the database that has to go, and a killed run may have left a connection.
+func TestDropWhileItIsInUse(t *testing.T) {
+	admin := dbtest.New(t, "in_use", db.Migrations())
+	conn := dbtest.Connect(t, admin)
+	for _, sql := range []string{"alter system set autovacuum_naptime = '1s'", "select pg_reload_conf()", "create database in_use_trial owner taskpro_owner"} {
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beside := dbtest.Connect(t, strings.Replace(withRole(t, admin, "taskpro_owner", "test"), "/in_use", "/in_use_trial", 1)) // stays open
+	if _, err := beside.Exec(t.Context(), `create table much with (autovacuum_vacuum_cost_delay = 100, autovacuum_vacuum_cost_limit = 1) as
+		select i, repeat('x', 500) from generate_series(1, 20000) i; delete from much`); err != nil {
+		t.Fatal(err)
+	}
+	for cleaning, end := 0, time.Now().Add(time.Minute); cleaning == 0; time.Sleep(20 * time.Millisecond) {
+		if err := conn.QueryRow(t.Context(), "select count(*) from pg_stat_activity where datname = 'in_use_trial' and backend_type = 'autovacuum worker'").Scan(&cleaning); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(end) {
+			t.Fatal("PostgreSQL does not clean")
+		}
+	}
+	owner, err := db.OpenOwner(t.Context(), withRole(t, admin, "taskpro_owner", "test"), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	if err := owner.Drop(t.Context(), "in_use_trial"); err != nil {
+		t.Error(err)
 	}
 }
 

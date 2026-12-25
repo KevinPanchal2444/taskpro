@@ -68,7 +68,7 @@ func (o *Owner) Address(database string) string {
 func connect(ctx context.Context, address string) (*pgx.Conn, error) {
 	config, err := pgx.ParseConfig(address)
 	if err != nil {
-		return nil, errAddress
+		return nil, addressFault(err)
 	}
 	return pgx.ConnectConfig(ctx, config)
 }
@@ -180,7 +180,12 @@ func (o *Owner) Drop(ctx context.Context, beside string) error {
 	if beside == o.name {
 		return errors.New("the real database is never removed")
 	}
-	_, err := o.conn.Exec(ctx, "drop database if exists "+pgx.Identifier{beside}.Sanitize()+" with (force)")
+	// Connections of a killed run. "With (force)" would end them too, but fails when PostgreSQL itself is cleaning there,
+	// because only a superuser may stop that. Without it PostgreSQL does so by itself.
+	if _, err := o.conn.Exec(ctx, "select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = $1 and usename = current_user", beside); err != nil {
+		return err
+	}
+	_, err := o.conn.Exec(ctx, "drop database if exists "+pgx.Identifier{beside}.Sanitize())
 	return err
 }
 

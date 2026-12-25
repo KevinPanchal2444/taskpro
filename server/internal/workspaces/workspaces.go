@@ -126,7 +126,12 @@ func Update(ctx context.Context, tx *db.Tx, by Actor, c Change) error {
 	if changes == (feed.WorkspaceUpdated{}) {
 		return feed.ErrUnchanged
 	}
-	if err := done(tx.ChangeWorkspace(ctx, gen.ChangeWorkspaceParams(c))); err != nil {
+	if changes.Slug != nil {
+		if err := done(tx.ChangeSlug(ctx, *c.Slug)); err != nil {
+			return err
+		}
+	}
+	if err := done(tx.ChangeWorkspace(ctx, gen.ChangeWorkspaceParams{Name: c.Name, MembersCreateProjects: c.MembersCreateProjects, MembersCreateTokens: c.MembersCreateTokens})); err != nil {
 		return err
 	}
 	return feed.Add(ctx, tx, by.Origin, changes)

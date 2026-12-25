@@ -25,7 +25,8 @@ import (
 const (
 	headerTime = 5 * time.Second
 	bodyTime   = 30 * time.Second
-	answerTime = time.Minute // from the end of the header, so longer than bodyTime
+	answerTime = time.Minute      // from the end of the header, so longer than bodyTime
+	workTime   = 20 * time.Second // of an endpoint, and of looking for the session. More than one statement may take
 	idleTime   = 2 * time.Minute
 	stopTime   = 20 * time.Second
 	checkTime  = 3 * time.Second // less than the 5 seconds that Docker waits

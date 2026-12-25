@@ -385,3 +385,36 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 	}
 	t.Logf("%d requests", asked)
 }
+
+// The nightly cleaning has taken the counter of the workspace, and then writes an event that names the workspace.
+func TestNewNameDuringCleaning(t *testing.T) {
+	_, conn, ask := space(t, "http_name_during_cleaning")
+	cleaning, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(sql string) {
+		t.Helper()
+		if _, err := cleaning.Exec(t.Context(), sql, dbtest.One); err != nil {
+			t.Fatal(err)
+		}
+	}
+	do("select from workspace_counters where workspace_id = $1 for update")
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- ask("owner", "PATCH", "", `{"name":"Uno"}`) }()
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if err := cleaning.QueryRow(t.Context(), "select count(*) from pg_locks where not granted").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if len(answer) > 0 {
+			t.Fatal("it did not wait for the counter", (<-answer).Body)
+		}
+	}
+	do("select from workspaces where id = $1 for key share nowait")
+	if err := cleaning.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-answer; a.Code != 200 {
+		t.Errorf("%d %s", a.Code, a.Body)
+	}
+}

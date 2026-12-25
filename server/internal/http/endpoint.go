@@ -156,7 +156,11 @@ func (a adapter) Handle(op *huma.Operation, handler func(huma.Context)) {
 	a.handle(op.Method+" "+op.Path, func(w http.ResponseWriter, r *http.Request) {
 		// The answer waits here until the place is given back. Otherwise somebody who reads slowly would keep it.
 		ready := &held{ResponseWriter: w}
-		if err := a.admit(w, r, p, func() { handler(humago.NewContext(op, r, ready)) }); err != nil {
+		if err := a.admit(w, r, p, func() {
+			ctx, cancel := context.WithTimeout(r.Context(), workTime)
+			defer cancel()
+			handler(humago.NewContext(op, r.WithContext(ctx), ready))
+		}); err != nil {
 			Fail(w, r, err)
 			return
 		}

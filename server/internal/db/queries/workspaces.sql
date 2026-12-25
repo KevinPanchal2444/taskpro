@@ -21,10 +21,15 @@ join workspace_counters c on c.workspace_id = w.id
 where w.id = app.workspace_id();
 
 -- name: ChangeWorkspace :execrows
-update workspaces set name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug),
+update workspaces set name = coalesce(sqlc.narg(name), name),
   members_create_projects = coalesce(sqlc.narg(members_create_projects), members_create_projects),
   members_create_tokens = coalesce(sqlc.narg(members_create_tokens), members_create_tokens), updated_at = now()
 where id = app.workspace_id();
+
+-- Apart from the others, because PostgreSQL locks a row more strongly when a statement names a column with a unique index:
+-- every event of the workspace would wait, and whoever holds its counter already would block this change and be blocked by it.
+-- name: ChangeSlug :execrows
+update workspaces set slug = @slug, updated_at = now() where id = app.workspace_id();
 
 -- name: DeleteWorkspace :execrows
 update workspaces set deleted_at = now() where id = app.workspace_id();

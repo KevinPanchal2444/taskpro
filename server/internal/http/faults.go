@@ -154,7 +154,7 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: LastOwner}, true
 	case errors.Is(err, workspaces.ErrSlugTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
-	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere):
+	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere), errors.Is(err, context.DeadlineExceeded): // see workTime
 		return Fault{Code: Busy}, true
 	case state != nil && (state.SQLState() == "22021" || state.SQLState() == "22P05"): // a character that PostgreSQL cannot store, such as \x00
 		return Fault{Code: ValidationFailed}, true

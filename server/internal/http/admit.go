@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -77,7 +78,9 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		return Fault{Code: Busy}
 	}
 	if p != access.Public {
-		session, err := s.Session(r.Context(), token)
+		ctx, cancel := context.WithTimeout(r.Context(), workTime)
+		session, err := s.Session(ctx, token)
+		cancel()
 		if err != nil {
 			if errors.Is(err, identity.ErrRefused) {
 				_ = s.limits.count(failures, 1)
