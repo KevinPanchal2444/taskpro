@@ -31,3 +31,10 @@ export function useKeptFocus() {
     }
   }, [])
 }
+
+/** After a change a row may have moved or gone. Then the focus goes to its button, or to the page, and not to nothing. */
+export const keepFocus = (button: string) =>
+  requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return
+    ;(document.querySelector<HTMLElement>(button) ?? document.querySelector<HTMLElement>('main'))?.focus()
+  })

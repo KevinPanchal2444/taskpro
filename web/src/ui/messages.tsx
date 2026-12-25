@@ -129,7 +129,7 @@ function Note({ message }: { message: Message }) {
       onBlur={() => setFocused(false)}
     >
       {isFault && <Icon name="warning" />}
-      <span className="max-medium:me-auto">{text}</span>
+      <span className="min-w-0 wrap-anywhere max-medium:me-auto">{text}</span>
       {action && (
         <button
           className={`${noteButtonClass} px-[0.75rem]`}

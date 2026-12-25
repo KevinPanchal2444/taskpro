@@ -31,10 +31,12 @@ type Props = {
   children: ReactNode
 }
 
+export const useNarrow = () => useSyncExternalStore(watchNarrow, () => narrow.matches)
+
 export function Frame({ place, entries, person, task, onGround, children }: Props) {
   const { formatMessage } = useIntl()
   const open = task?.open
-  const covered = useSyncExternalStore(watchNarrow, () => narrow.matches) && !!open
+  const covered = useNarrow() && !!open
 
   useFocus(open)
   useEffect(() => {

@@ -36,6 +36,23 @@ export const queries = {
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects', { signal, query, path: { workspace_id: id } })),
       ...kept,
     }),
+  /** `archived`, or `deleted` in the last 30 days. */
+  projectsPutAway: (id: string, state: 'archived' | 'deleted') =>
+    queryOptions({
+      queryKey: ['workspace', id, 'projects', state],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects', { signal, query: { ...query, state }, path: { workspace_id: id } })),
+    }),
+  /** Private ones that somebody may join who takes no part in them. */
+  projectsToJoin: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'projects', 'private'],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects/private', { signal, query, path: { workspace_id: id } })),
+    }),
+  projectPeople: (id: string, project: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'people', project],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects/{id}/members', { signal, query, path: { workspace_id: id, id: project } })),
+    }),
   project: (id: string, project: string) =>
     queryOptions({
       queryKey: ['workspace', id, 'project', project],

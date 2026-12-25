@@ -1,4 +1,4 @@
 // What other features may use.
-export { Frame } from './Frame'
+export { Frame, useNarrow } from './Frame'
 export { Entry, EntryHeading, Sign } from './Navigation'
-export { HeadButton, PageHead, Panel } from './PageHead'
+export { HeadButton, PageHead, Panel, View, Views } from './PageHead'

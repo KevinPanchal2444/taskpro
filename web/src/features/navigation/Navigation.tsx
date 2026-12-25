@@ -1,4 +1,4 @@
-import { Link, useLocation, type LinkProps } from '@tanstack/react-router'
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useIntl } from 'react-intl'
 import { AppearanceSwitch } from '../../ui/Appearance'
@@ -17,15 +17,17 @@ const entryClass =
   'group relative flex min-h-[2.125rem] items-center gap-3 rounded-control ps-[0.625rem] pe-2 text-inherit no-underline [transition:background_var(--time-quick)] aria-[current]:font-[620] medium:not-aria-[current]:hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:min-h-[3.25rem] max-medium:min-w-0 max-medium:flex-1 max-medium:flex-col max-medium:gap-[2px] max-medium:px-[0.125rem] max-medium:text-[0.75rem] max-medium:leading-[0.875rem] max-medium:text-muted max-medium:aria-[current]:text-ink'
 
 /** A place one can go to. Where only its symbol has room, the tooltip says the name. */
-export function Entry({ icon, name, ...to }: { icon: string; name: string } & Pick<LinkProps, 'to' | 'params'>) {
+export function Entry({ icon, name, isHere, ...to }: { icon: string; name: string; /** Also on pages below it. */ isHere?: boolean } & Pick<LinkProps, 'to' | 'params'>) {
   return (
     <Tooltip text={name} className="hidden medium:max-wide:block" side="right">
-      <Link {...to} className={entryClass} aria-label={name} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
+      <Link {...to} className={entryClass} aria-label={name} aria-current={isHere || undefined} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
         <span className="grid *:[grid-area:1/1] *:transition-opacity *:duration-quick">
           <Icon name={icon} className="text-[1.125rem] group-aria-[current]:opacity-0 max-medium:text-[1.5rem]" />
           <Icon name={`${icon}-fill`} className="text-[1.125rem] opacity-0 group-aria-[current]:opacity-100 max-medium:text-[1.5rem]" />
         </span>
-        <span className="max-wide:hidden max-medium:block max-medium:max-w-full max-medium:truncate">{name}</span>
+        <span className="min-w-0 truncate max-wide:hidden max-medium:block max-medium:max-w-full" title={name}>
+          {name}
+        </span>
       </Link>
     </Tooltip>
   )
@@ -40,8 +42,7 @@ export const EntryHeading = ({ children }: { children: ReactNode }) => (
 export function Navigation({ place, person, inert, children }: { place: ReactNode; person?: ReactNode; inert?: boolean; children: ReactNode }) {
   const { formatMessage } = useIntl()
   const nav = useRef<HTMLElement>(null)
-  const { pathname } = useLocation()
-  // The light field lies behind the present page and travels when that changes.
+  // The light field lies behind the present page and travels when that changes, or when entries come before it.
   useLayoutEffect(() => {
     const putThumb = () => {
       const here = nav.current!.querySelector<HTMLElement>('[aria-current]')
@@ -54,9 +55,14 @@ export function Navigation({ place, person, inert, children }: { place: ReactNod
       thumb.style.setProperty('--n', String(places.length))
     }
     putThumb()
+    const watcher = new MutationObserver(putThumb)
+    watcher.observe(nav.current!, { childList: true, subtree: true, attributeFilter: ['aria-current'] })
     addEventListener('resize', putThumb)
-    return () => removeEventListener('resize', putThumb)
-  }, [pathname])
+    return () => {
+      watcher.disconnect()
+      removeEventListener('resize', putThumb)
+    }
+  }, [])
   return (
     <nav className={spineClass} aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
       <span className={thumbClass} />

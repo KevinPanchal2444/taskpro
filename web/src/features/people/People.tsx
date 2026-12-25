@@ -14,6 +14,7 @@ import { Menu, MenuItem, MenuLine } from '../../ui/Menu'
 import { say } from '../../ui/messages'
 import { Day } from '../../ui/Moment'
 import { Face, MarginPart } from '../../ui/small'
+import { keepFocus } from '../../ui/useKeptFocus'
 import { Head } from '../account'
 import { HeadButton } from '../navigation'
 import { LinkToCopy } from './LinkToCopy'
@@ -25,14 +26,6 @@ const detailClass = 'truncate text-muted @max-page-medium/page:col-2 max-medium:
 const buttonPlaceClass = `${plainClass} -col-2 max-medium:col-3 max-medium:row-[1/span_3] max-medium:size-[3rem] @max-page-medium/page:col-3 @max-page-medium/page:row-[1/span_3]`
 
 const roles = ['owner', 'admin', 'member', 'guest'] as const
-
-/** The row may have moved or gone. Then the focus goes there, or to the page, and not to nothing. */
-const keepFocus = (id: string) =>
-  requestAnimationFrame(() => {
-    if (document.activeElement !== document.body) return
-    const row = document.querySelector<HTMLElement>(`[data-person="${id}"]`)
-    ;(row ?? document.querySelector<HTMLElement>('main'))?.focus()
-  })
 
 export function People({ workspace }: { workspace: WorkspaceBody }) {
   const { formatMessage } = useIntl()
@@ -77,7 +70,7 @@ function useRoleChange(workspaceId: string) {
     onSuccess: async (_, { person, role }) => {
       // Also the invitations: those of somebody who gets another role end.
       await client.invalidateQueries({ queryKey: queries.workspace(workspaceId).queryKey })
-      keepFocus(person.id)
+      keepFocus(`[data-person="${person.id}"]`)
       const undo = { name: <FormattedMessage id="action.undo" />, run: () => change.mutate({ person: { ...person, role }, role: person.role }) }
       // Whoever stops being an owner is an admin, so there is no single way back to member or guest.
       const canUndo = role !== 'owner' || person.role === 'admin'
@@ -214,7 +207,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
     mutationFn: (i: InvitationItem) => ask('DELETE /workspaces/{workspace_id}/invitations/{id}', path(i)),
     onSuccess: async (_, i) => {
       await fetchAgain()
-      keepFocus(i.id)
+      keepFocus(`[data-person="${i.id}"]`)
       say(<FormattedMessage id="invitations.cancelled" values={{ address: i.email }} />)
     },
   })

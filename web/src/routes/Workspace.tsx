@@ -2,7 +2,8 @@ import { Link, Outlet } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { useLive } from '../api/live/useLive'
 import { Head, PersonButton, PlaceButton } from '../features/account'
-import { Entry, Frame } from '../features/navigation'
+import { Entry, EntryHeading, Frame } from '../features/navigation'
+import { ProjectEntries } from '../features/projects'
 import { buttonLooks } from '../ui/Button'
 import { Empty } from '../ui/Empty'
 import { useWorkspace } from './useWorkspace'
@@ -10,11 +11,18 @@ import { useWorkspace } from './useWorkspace'
 /** The frame of every page of a workspace. It shows only the places that somebody's permissions open. */
 export function Workspace() {
   const { formatMessage } = useIntl()
-  const { id, name, slug, permissions } = useWorkspace()
+  const workspace = useWorkspace()
+  const { id, name, slug, permissions } = workspace
   useLive(id)
   const entries = (
     <>
       <Entry icon="house" name={formatMessage({ id: 'navigation.start' })} to="/w/$slug" params={{ slug }} />
+      <ProjectEntries workspace={workspace} />
+      {/members.read|workspace.manage/.test(permissions.join()) && (
+        <EntryHeading>
+          <FormattedMessage id="navigation.workspace" />
+        </EntryHeading>
+      )}
       {permissions.includes('members.read') && (
         <Entry icon="users-three" name={formatMessage({ id: 'people.title' })} to="/w/$slug/settings/people" params={{ slug }} />
       )}

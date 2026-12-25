@@ -126,15 +126,42 @@ const workspace = createRoute({
     // Somebody may have been invited, or the address part changed, since the profile was loaded.
     const found = (await signedIn(moment)).workspaces.find(isThis) ?? (await client.fetchQuery(queries.me)).workspaces.find(isThis)
     if (!found) throw notFound()
-    await client.ensureQueryData(queries.workspace(found.id))
+    // The projects stand in the navigation, and must not push the entries below them down later. Without them it is there too.
+    await Promise.all([client.ensureQueryData(queries.workspace(found.id)), client.prefetchQuery(queries.projects(found.id))])
     return { workspaceId: found.id }
   },
   component: later(inWorkspace, 'Workspace'),
 })
 const workspacePages = [
   createRoute({ getParentRoute: () => workspace, path: '/', component: later(inWorkspace, 'WorkspaceStart') }),
+  createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
+] as const
+
+const inProject = () => import('./Project')
+const project = createRoute({
+  getParentRoute: () => workspace,
+  path: '/p/$key',
+  beforeLoad: async ({ context: { client, workspaceId }, params: { key } }) => {
+    const isThis = (p: { key: string }) => p.key === key
+    const { queryKey } = queries.projects(workspaceId)
+    // It may be new, or archived. In both cases the list that is here already does not have it.
+    const found =
+      client.getQueryData(queryKey)?.find(isThis) ??
+      (await client.fetchQuery({ ...queries.projects(workspaceId), staleTime: 0 })).find(isThis) ??
+      (await client.fetchQuery(queries.projectsPutAway(workspaceId, 'archived'))).find(isThis)
+    if (!found) throw notFound()
+    await client.ensureQueryData(queries.project(workspaceId, found.id))
+    return { projectId: found.id }
+  },
+  component: later(inProject, 'Project'),
+})
+const projectPages = [
+  createRoute({ getParentRoute: () => project, path: '/', component: later(inProject, 'ProjectStart') }),
+  createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
+  createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),
+  createRoute({ getParentRoute: () => project, path: '/settings/statuses', component: later(() => import('./ProjectStatuses'), 'ProjectStatuses') }),
 ] as const
 
 const account = createRoute({
@@ -191,7 +218,7 @@ const demo = isPrototype ? prototype() : ([] as unknown as ReturnType<typeof pro
 export const router = createRouter({
   routeTree: root.addChildren([
     entrance.addChildren(entrances),
-    workspace.addChildren(workspacePages),
+    workspace.addChildren([...workspacePages, project.addChildren(projectPages)]),
     account.addChildren(accountPages),
     ...demo,
   ]),

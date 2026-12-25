@@ -1,3 +1,4 @@
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { Popover } from 'radix-ui'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -19,6 +20,24 @@ export const HeadButton = ({ icon, working, children, ...rest }: ComponentProps<
     {icon && <Icon name={icon} className="text-[1rem] floating:text-[1.25rem]" />}
     {children}
   </button>
+)
+
+/** Pages that belong together, such as the settings of a project. On narrow screens they have a line of their own. */
+export const Views = ({ name, children }: { name: string; children: ReactNode }) => (
+  <nav aria-label={name} className="ms-auto flex max-w-full flex-wrap gap-[2px] [&+button]:ms-0 max-medium:order-last max-medium:-mx-3 max-medium:basis-full">
+    {children}
+  </nav>
+)
+
+export const View = ({ icon, children, ...to }: { icon?: string; children: ReactNode } & Pick<LinkProps, 'to' | 'params'>) => (
+  <Link
+    {...to}
+    className="inline-flex min-h-control-list min-w-0 items-center gap-[0.375rem] rounded-control px-3 font-[500] wrap-anywhere text-muted no-underline [transition:color_var(--time-quick)] hover:text-ink aria-[current]:bg-ink/8 aria-[current]:text-ink max-medium:min-h-[2.5rem]"
+    activeOptions={{ exact: true, includeSearch: false }}
+  >
+    {icon && <Icon name={icon} />}
+    {children}
+  </Link>
 )
 
 /** What a button opens beside it: more than a menu may hold, such as links and the appearance. */
