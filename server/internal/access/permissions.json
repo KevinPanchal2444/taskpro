@@ -100,6 +100,8 @@
     "PATCH /api/v1/workspaces/{workspace_id}/labels/{id}": ["labels.manage"],
     "DELETE /api/v1/workspaces/{workspace_id}/labels/{id}": ["labels.manage"],
     "GET /api/v1/workspaces/{workspace_id}/task-types": ["workspace.read"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks/query": ["workspace.read"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks/board": ["project.read"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

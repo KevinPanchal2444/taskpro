@@ -28,7 +28,7 @@ for share of u
 returning id;
 
 -- name: SessionOfToken :one
-select s.id, s.user_id, u.email, u.is_instance_admin, s.confirmed_at, s.last_seen_at
+select s.id, s.user_id, u.email, u.timezone, u.is_instance_admin, s.confirmed_at, s.last_seen_at
 from auth.sessions s join auth.users u on u.id = s.user_id
 where s.token_hash = @token_hash and s.kind = 'web' and s.ended_at is null and not s.needs_totp
   and s.token_expires_at > @now and s.expires_at > @now::timestamptz

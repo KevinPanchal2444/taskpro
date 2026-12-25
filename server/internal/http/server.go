@@ -85,6 +85,7 @@ func New(parts Parts) (*Server, error) {
 	s.statusEndpoints()
 	s.taskEndpoints()
 	s.labelEndpoints()
+	s.listEndpoints()
 	return s, nil
 }
 

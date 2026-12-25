@@ -31,7 +31,7 @@ func world(t *testing.T, name string) (as func(who string) *browser, conn *pgx.C
 	s := newServerWith(Parts{Log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn})), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key),
 		Session: func(_ context.Context, token string) (Session, error) {
 			who, old := strings.CutSuffix(token, " an hour ago")
-			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now()}
+			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now(), Timezone: "UTC"}
 			if old {
 				session.ConfirmedAt = time.Now().Add(-time.Hour)
 			}
@@ -368,6 +368,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /labels":                            {path: "/labels", body: `{"name":"New","color":"red"}`, status: 200, undo: "delete from labels where name = 'New'"},
 		"PATCH /labels/{id}":                      {path: "/labels/" + dbtest.ID("unused one"), body: `{"color":"pink"}`, status: 204},
 		"DELETE /labels/{id}":                     {path: "/labels/" + dbtest.ID("unused one"), status: 204, undo: "insert into labels (id, workspace_id, name, color) values ('" + dbtest.ID("unused one") + "', '" + dbtest.One + "', 'unused', 'blue') on conflict (id) do update set color = 'blue'"},
+		"POST /tasks/query":                       {path: "/tasks/query", body: `{}`, status: 200},
+		"POST /tasks/board":                       {path: "/tasks/board", body: `{"project_id":"PROJECT"}`, status: 200},
 		"GET /task-types":                         {path: "/task-types", status: 200},
 		"POST /tasks":                             {path: "/tasks", body: `{"project_id":"PROJECT","title":"New"}`, status: 200, undo: "delete from tasks where title = 'New'"},
 		"POST /tasks/read":                        {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
@@ -434,7 +436,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				for _, who := range everybody {
 					status, code := e.status, ""
 					expected := dbtest.Expected(who, permission, project)
-					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" {
+					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" {
 						expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
 					}
 					switch expected {

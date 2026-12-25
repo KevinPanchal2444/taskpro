@@ -488,7 +488,7 @@ func (q *Queries) SessionAlive(ctx context.Context, id uuid.UUID) (bool, error) 
 }
 
 const sessionOfToken = `-- name: SessionOfToken :one
-select s.id, s.user_id, u.email, u.is_instance_admin, s.confirmed_at, s.last_seen_at
+select s.id, s.user_id, u.email, u.timezone, u.is_instance_admin, s.confirmed_at, s.last_seen_at
 from auth.sessions s join auth.users u on u.id = s.user_id
 where s.token_hash = $1 and s.kind = 'web' and s.ended_at is null and not s.needs_totp
   and s.token_expires_at > $2 and s.expires_at > $2::timestamptz
@@ -504,6 +504,7 @@ type SessionOfTokenRow struct {
 	ID              uuid.UUID
 	UserID          uuid.UUID
 	Email           string
+	Timezone        string
 	IsInstanceAdmin bool
 	ConfirmedAt     time.Time
 	LastSeenAt      time.Time
@@ -516,6 +517,7 @@ func (q *Queries) SessionOfToken(ctx context.Context, arg SessionOfTokenParams) 
 		&i.ID,
 		&i.UserID,
 		&i.Email,
+		&i.Timezone,
 		&i.IsInstanceAdmin,
 		&i.ConfirmedAt,
 		&i.LastSeenAt,

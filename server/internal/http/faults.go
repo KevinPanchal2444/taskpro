@@ -18,6 +18,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/filter"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
@@ -137,6 +138,9 @@ func meaning(err error) (Fault, bool) {
 	}](err)
 	if used, ok := errors.AsType[projects.StatusInUse](err); ok {
 		return Fault{Code: StillInUse, Fields: []FieldFault{{"move_to", "required", fmt.Sprintf("Tasks with this status: %d, those in the bin included. Choose which status they get", used.Tasks)}}}, true
+	}
+	if wrong, ok := errors.AsType[filter.Invalid](err); ok {
+		return Fault{Code: FilterInvalid, Fields: []FieldFault{{wrong.At, wrong.Code, wrong.Message}}}, true
 	}
 	if fields, ok := errors.AsType[identity.Invalid](err); ok {
 		fault := Fault{Code: ValidationFailed}
