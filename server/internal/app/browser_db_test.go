@@ -17,7 +17,7 @@ import (
 // TestForBrowser is the server for the tests in web/e2e, which start it: a whole one with an empty database and, unless
 // TASKPRO_FOR_BROWSER is "without mail", a mail server. It is a test because only tests can have a database of their own.
 // On its output it writes a line of JSON with its address, one for each mail and one for each answer. Each line of its
-// input is a question to the database, which gives one text. The end of the input stops it.
+// input is a question to the database, which gives one text, or "restart". The end of the input stops it.
 func TestForBrowser(t *testing.T) {
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "" {
 		t.Skip("only for web/e2e")
@@ -35,7 +35,10 @@ func TestForBrowser(t *testing.T) {
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "without mail" {
 		settings = nil
 	}
-	serve(t, append(env, settings...))()
+	env = append(env, settings...)
+	started, stop := serveUntil(t, env)
+	defer func() { stop() }()
+	started()
 	var link strings.Builder
 	if err := SetupLink(t.Context(), env, &link); err != nil {
 		t.Fatal(err)
@@ -64,6 +67,13 @@ func TestForBrowser(t *testing.T) {
 	conn := dbtest.Connect(t, admin)
 	for questions := bufio.NewScanner(os.Stdin); questions.Scan(); {
 		var answer string
+		if questions.Text() == "restart" {
+			stop()
+			started, stop = serveUntil(t, env)
+			started()
+			say(map[string]string{"answer": "restarted"})
+			continue
+		}
 		if err := conn.QueryRow(t.Context(), questions.Text()).Scan(&answer); err != nil {
 			answer = err.Error()
 		}

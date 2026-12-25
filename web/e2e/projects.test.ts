@@ -60,12 +60,12 @@ test('a private project with two people and a status, archived, brought back, de
   await ann.press('ArrowDown')
   await ann.press('Enter')
   await ann.arrives('**/w/blue-door/p/NS')
-  await ann.sees('Only you can see this project.')
   expect(await server.ask(projects)).toBe('NS Night shift private active')
 
   await ann.link('Settings of the project')
   await settings(ann, 'People')
   await ann.arrives('**/p/NS/settings/people')
+  await ann.sees('Only you can see this project.')
   await ann.button('Add people')
   await ann.to(ann.page.getByRole('checkbox', { name: 'Bob Ray' }))
   await ann.press('Space')
@@ -142,7 +142,7 @@ test('a private project with two people and a status, archived, brought back, de
 
   // Whoever is taken out of a private project sees it no longer.
   await bob.link('Night shift')
-  await bob.sees('Only the 4 people below can see this project.')
+  await bob.sees('Count the lamps')
   await choose('Change Bob Ray', 'Take the role away')
   await ann.sees('Bob Ray has no role of their own here any more')
   await bob.sees('This page does not exist, or you may not see it')
@@ -160,6 +160,8 @@ test('a guest is invited into one project and sees nothing else', { timeout: 90_
   await ann.field('Name of the project', 'Open day')
   await ann.press('Enter')
   await ann.arrives('**/w/blue-door/p/OD')
+  await ann.link('Settings of the project')
+  await settings(ann, 'People')
   await ann.sees('Everybody in Blue Door can see this project and change its tasks.')
 
   const eve = await person(server.browser, server.address)

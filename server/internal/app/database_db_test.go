@@ -49,7 +49,15 @@ func emptyDatabase(t *testing.T, name string) (server []string, owner, admin str
 // serve runs the server as the program does, until the test ends. The function waits for its line "started".
 func serve(t *testing.T, env []string) (started func() string) {
 	t.Helper()
-	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
+	started, stop := serveUntil(t, env)
+	t.Cleanup(stop)
+	return started
+}
+
+// serveUntil runs the server until stop is called.
+func serveUntil(t *testing.T, env []string) (started func() string, stop func()) {
+	t.Helper()
+	ctx, end := context.WithCancel(context.WithoutCancel(t.Context()))
 	log, out := io.Pipe()
 	address, ended := make(chan string, 1), make(chan error, 1)
 	go func() { ended <- Serve(ctx, env, out, "127.0.0.1:0", Open); out.Close() }()
@@ -62,13 +70,12 @@ func serve(t *testing.T, env []string) (started func() string) {
 			}
 		}
 	}()
-	t.Cleanup(func() {
-		stop()
+	return func() string { return <-address }, func() {
+		end()
 		if err := <-ended; err != nil {
 			t.Error(err)
 		}
-	})
-	return func() string { return <-address }
+	}
 }
 
 // getReady asks under the name in the settings, as a proxy does.

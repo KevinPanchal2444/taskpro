@@ -21,12 +21,13 @@ export function Due({ day, isDone }: { day: string | null; isDone?: boolean }) {
 
 const mostLabels = 3
 
-export function Labels({ ids, words }: { ids: string[]; words: Words }) {
+/** `isLine`: in a row of a table, where nothing may stand below. */
+export function Labels({ ids, words, isLine }: { ids: string[]; words: Words; isLine?: boolean }) {
   const known = ids.flatMap(id => words.labels.get(id) ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
   if (!known.length) return null
   const more = known.slice(mostLabels)
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0">
+    <span className={`flex min-w-0 gap-x-3 gap-y-0 ${isLine ? 'overflow-hidden' : 'flex-wrap'}`}>
       {known.slice(0, mostLabels).map(l => (
         <SwatchLabel key={l.id} name={l.name} colour={l.color} />
       ))}

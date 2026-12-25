@@ -6,7 +6,7 @@ import { useConnected } from '../api/connection'
 import { Bar } from '../ui/Bar'
 import { Messages } from '../ui/messages'
 
-/** Loaded with the first page of somebody who is signed in, because later the server may be gone. */
+/** The dialogs for signing in again. Loaded a moment after the first page of somebody who is signed in. */
 export const loadAgain = () => import('../features/account/Again')
 const Again = lazy(() => loadAgain().then(m => ({ default: m.Again })))
 

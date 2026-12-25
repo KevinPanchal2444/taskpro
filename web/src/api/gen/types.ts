@@ -89,16 +89,16 @@ export type ChangesAnswerBody = {
 }
 export type ChangesStruct = {
   /** Somebody who can see the project */
-  assignee_id?: string
+  assignee_id?: string | null
   /** Markdown */
   description?: string
-  due_date?: string
+  due_date?: string | null
   labels_add?: Array<string>
   labels_remove?: Array<string>
   /** Another task of the project. Four levels at most */
-  parent_id?: string
+  parent_id?: string | null
   priority?: number
-  start_date?: string
+  start_date?: string | null
   status_id?: string
   title?: string
   type_id?: string
@@ -393,16 +393,16 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksRequest = {
   /** Somebody who can see the project */
-  assignee_id?: string
+  assignee_id?: string | null
   /** Markdown */
   description?: string
-  due_date?: string
+  due_date?: string | null
   labels_add?: Array<string>
   /** Another task of the project. Four levels at most */
-  parent_id?: string
+  parent_id?: string | null
   priority?: number
   project_id: string
-  start_date?: string
+  start_date?: string | null
   status_id?: string
   title?: string
   type_id?: string

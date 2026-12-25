@@ -73,6 +73,10 @@ export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
       server.stdin.write(`${question}\n`)
       return answer
     },
+    /** Ends the server and starts it again, as an update does. */
+    restart() {
+      return this.ask('restart')
+    },
     async stop() {
       await browser.close()
       server.stdin.end()

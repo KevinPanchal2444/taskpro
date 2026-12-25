@@ -3,14 +3,14 @@ import type { ReactNode } from 'react'
 import { Icon } from './Icon'
 import { itemClass, menuClass } from './menuLooks'
 
-type MenuProps = { name: string; trigger: ReactNode; children: ReactNode; align?: 'start' | 'end' }
+type MenuProps = { name: string; trigger: ReactNode; children: ReactNode; align?: 'start' | 'end'; isOpenAtFirst?: boolean; onClosed?: () => void }
 
 /** The button may be gone together with what the menu deleted. Then the page gets the focus, not nothing. */
 const keepFocus = () => setTimeout(() => document.activeElement === document.body && document.querySelector('main')?.focus())
 
-export function Menu({ name, trigger, children, align = 'start' }: MenuProps) {
+export function Menu({ name, trigger, children, align = 'start', isOpenAtFirst, onClosed }: MenuProps) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root defaultOpen={isOpenAtFirst}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -20,7 +20,10 @@ export function Menu({ name, trigger, children, align = 'start' }: MenuProps) {
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          onCloseAutoFocus={keepFocus}
+          onCloseAutoFocus={() => {
+            keepFocus()
+            if (onClosed) setTimeout(onClosed) // when the button has the focus again
+          }}
         >
           {children}
         </DropdownMenu.Content>
@@ -36,6 +39,20 @@ export function MenuItem({ icon, children, danger, onPick }: { icon: string; chi
       <Icon name={icon} className={danger ? 'text-[1.125rem]' : 'text-[1.125rem] text-muted'} />
       {children}
     </DropdownMenu.Item>
+  )
+}
+
+/** One of several that can be chosen together. The menu stays open. */
+export function MenuTick({ isOn, children, typed, onPick }: { isOn: boolean; children: ReactNode; typed?: string; onPick: (isOn: boolean) => void }) {
+  return (
+    <DropdownMenu.CheckboxItem className={itemClass} checked={isOn} onCheckedChange={onPick} onSelect={e => e.preventDefault()} textValue={typed}>
+      {children}
+      <DropdownMenu.ItemIndicator asChild>
+        <span className="ms-auto text-[1rem]">
+          <Icon name="check" />
+        </span>
+      </DropdownMenu.ItemIndicator>
+    </DropdownMenu.CheckboxItem>
   )
 }
 

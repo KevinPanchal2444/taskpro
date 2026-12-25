@@ -7,12 +7,15 @@ import {
   notFound,
   Outlet,
   redirect,
+  useSearch,
   type ErrorComponentProps,
   type ParsedLocation,
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { queries } from '../api/queries'
 import { askBoard } from '../features/board/columns'
+import { askList } from '../features/list/columns'
+import { readShown } from '../features/tasks/address'
 import { RequestFault } from '../api/request'
 import { Loading } from '../ui/Loading'
 import { Missing } from '../ui/Missing'
@@ -55,7 +58,9 @@ type Moment = { context: { client: QueryClient }; location: ParsedLocation }
 /** Pages for whoever is signed in. Everybody else signs in first and then comes back. */
 async function signedIn({ context: { client }, location }: Moment) {
   try {
-    const [me] = await Promise.all([client.ensureQueryData(queries.me), loadAgain().catch(notLoaded)])
+    const me = await client.ensureQueryData(queries.me)
+    // After the page, which does not need it now. Later the server may be gone. If it fails, the next page tries again.
+    setTimeout(() => void loadAgain().catch(() => undefined), 1000)
     return me
   } catch (e) {
     if (e instanceof RequestFault && e.code === 'not_signed_in') throw redirect({ to: '/sign-in', search: { to: location.href }, replace: true })
@@ -151,21 +156,23 @@ const project = createRoute({
     return { projectId: found.id }
   },
 })
+const ProjectBoard = later(() => import('./ProjectBoard'), 'ProjectBoard')
+const ProjectList = later(() => import('./ProjectList'), 'ProjectList')
+const BoardOrList = () => (useSearch({ from: '/w/$slug/p/$key/' }).layout ? <ProjectList /> : <ProjectBoard />)
 const projectPages = [
   createRoute({
     getParentRoute: () => project,
     path: '/',
-    validateSearch: (search): { task?: string; finished?: 'all' } => ({
-      task: typeof search.task === 'string' ? search.task : undefined,
-      finished: search.finished === 'all' ? 'all' : undefined,
-    }),
-    loaderDeps: ({ search: { finished } }) => ({ finished }),
+    validateSearch: readShown,
+    loaderDeps: ({ search: { layout, finished, filter, sort } }) => ({ layout, finished, filter, sort }),
     // All at once, and while the script of the page is on its way. The page waits for it, and says what fails.
-    loader: ({ context: { client, workspaceId, projectId }, deps: { finished } }) => {
-      void client.prefetchQuery(queries.tasks(workspaceId, askBoard(projectId, finished === 'all')))
+    loader: ({ context: { client, workspaceId, projectId }, deps }) => {
+      const asked = deps.layout ? askList(projectId, deps) : askBoard(projectId, deps.finished === 'all', deps.filter)
+      void client.prefetchQuery(queries.tasks(workspaceId, asked))
       for (const words of [queries.people, queries.labels, queries.taskTypes]) void client.prefetchQuery(words(workspaceId) as FetchQueryOptions)
+      void client.prefetchQuery(queries.projectPeople(workspaceId, projectId)) // for the menus, in which somebody may type at once
     },
-    component: later(() => import('./ProjectBoard'), 'ProjectBoard'),
+    component: BoardOrList,
   }),
   createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
   createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),

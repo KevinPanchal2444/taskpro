@@ -13,7 +13,7 @@ test('every text has a note, and every note a text', () => {
 test('every page imports the groups of texts that it uses', () => {
   const files = Object.fromEntries(Object.keys(import.meta.glob('../**/*.{ts,tsx}')).map(file => [new URL(file, 'file:///i18n/').pathname, readFileSync(new URL(file, import.meta.url), 'utf8')]))
   const targets = (from: string, how: RegExp) =>
-    [...files[from]!.matchAll(how)].flatMap(([, to]) => {
+    [...files[from]!.replace(/(import|export) type [^']*'[^']+'/g, '').matchAll(how)].flatMap(([, to]) => {
       const { pathname } = new URL(to!, `file://${from}`)
       return ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map(ending => pathname + ending).filter(file => files[file] !== undefined)
     })

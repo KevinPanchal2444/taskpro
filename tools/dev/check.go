@@ -174,20 +174,17 @@ type chunk struct {
 	IsDynamicEntry bool // loaded only when it is needed
 }
 
-// frameOf names what always comes with a page: the frame around it, and the dialogs for signing in again. Whoever adds a
-// page before signing in, or one with another frame, says so here.
+// frameOf names what always comes with a page: the frame around it. Whoever adds a page
+// without one, or with another one, says so here. The dialogs for signing in again come a second after the first page.
 func frameOf(page string) []string {
-	const again = "src/features/account/Again.tsx"
 	switch strings.TrimSuffix(strings.TrimPrefix(page, "src/routes/"), ".tsx") {
-	case "SignIn", "Setup", "ForgotPassword", "Reset", "MailedAddress", "Invitation":
+	case "SignIn", "Setup", "ForgotPassword", "Reset", "MailedAddress", "Invitation", "Start", "NewWorkspace":
 		return nil
-	case "Start", "NewWorkspace":
-		return []string{again}
 	}
 	if strings.HasPrefix(page, "src/features/account/") || page == "src/routes/Account.tsx" {
-		return []string{"src/routes/Account.tsx", again}
+		return []string{"src/routes/Account.tsx"}
 	}
-	return []string{"src/routes/Workspace.tsx", again}
+	return []string{"src/routes/Workspace.tsx"}
 }
 
 // pageScripts names the scripts of every page: what index.html asks for, and what each lazy page adds to that.

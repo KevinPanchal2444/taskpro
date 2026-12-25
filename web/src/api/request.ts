@@ -12,6 +12,8 @@ export class RequestFault extends Error {
     readonly fields: FieldFault[] = [],
     /** Seconds. */
     readonly retryAfter = 0,
+    /** After a conflict what somebody else has changed, as it is now. */
+    readonly current?: unknown,
   ) {
     super(code)
   }
@@ -66,7 +68,7 @@ async function once(path: string, init: RequestInit) {
   if (answer.ok) return told as unknown
   const retryAfter = Number(answer.headers.get('Retry-After')) || 0
   if (!isFault || typeof told?.code !== 'string') throw new RequestFault('internal', answer.status, id, [], retryAfter)
-  throw new RequestFault(told.code, answer.status, id, told.errors, retryAfter)
+  throw new RequestFault(told.code, answer.status, id, told.errors, retryAfter, told.current)
 }
 
 function unanswered(): never {

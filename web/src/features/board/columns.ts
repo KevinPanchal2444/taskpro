@@ -1,4 +1,4 @@
-import type { StatusItem, TaskItem } from '../../api/gen/types'
+import type { Condition, StatusItem, TaskItem } from '../../api/gen/types'
 import type { Asked, Tasks } from '../../api/live/lists'
 
 export type Column = { status: StatusItem; items: TaskItem[]; total: number; next: string | null }
@@ -8,9 +8,9 @@ export type Place = { id: string; status: string; before?: string }
 /** Finished tasks stay for so many days, today included, unless somebody wants all of them. */
 export const recentDays = 14
 
-export const askBoard = (project: string, isAll: boolean): Asked => ({
+export const askBoard = (project: string, isAll: boolean, filter: Condition[] = []): Asked => ({
   board: project,
-  filter: isAll ? [] : [{ field: 'completed_at', op: 'not_before', values: [`today-${recentDays - 1}`] }],
+  filter: isAll ? filter : [...filter, { field: 'completed_at', op: 'not_before', values: [`today-${recentDays - 1}`] }],
 })
 
 /** The columns in the order of the project. A status that was added a moment ago has none in the answer yet. */

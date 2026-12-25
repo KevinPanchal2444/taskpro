@@ -15,17 +15,15 @@ func TestPageScripts(t *testing.T) {
 		"src/routes/Board.tsx":              {File: "board.js", DynamicImports: []string{"src/editor/Editor.tsx"}, IsDynamicEntry: true},
 		"src/editor/Editor.tsx":             {File: "editor.js", IsDynamicEntry: true},
 		"src/features/account/Security.tsx": {File: "security.js", IsDynamicEntry: true},
-		// What always comes with a page of somebody who is signed in.
-		"src/features/account/Again.tsx": {File: "again.js", Imports: []string{"_fields.js"}},
-		"src/routes/Account.tsx":         {File: "account.js"},
-		"src/routes/Workspace.tsx":       {File: "workspace.js"},
+		"src/routes/Account.tsx":            {File: "account.js"},
+		"src/routes/Workspace.tsx":          {File: "workspace.js"},
 	})
 	want := map[string][]string{
 		"index.html":                        {"start.js", "shared.js"},
 		"src/routes/SignIn.tsx":             {"start.js", "signin.js", "shared.js", "fields.js"},
-		"src/routes/Start.tsx":              {"start.js", "choice.js", "again.js", "shared.js", "fields.js"},
-		"src/routes/Board.tsx":              {"start.js", "board.js", "workspace.js", "again.js", "shared.js", "fields.js"},
-		"src/features/account/Security.tsx": {"start.js", "security.js", "account.js", "again.js", "shared.js", "fields.js"},
+		"src/routes/Start.tsx":              {"start.js", "choice.js", "shared.js"},
+		"src/routes/Board.tsx":              {"start.js", "board.js", "workspace.js", "shared.js"},
+		"src/features/account/Security.tsx": {"start.js", "security.js", "account.js", "shared.js"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)

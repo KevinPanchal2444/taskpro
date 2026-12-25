@@ -20,11 +20,11 @@ import { useDrag } from './useDrag'
 
 /** The tasks of a project, one column for each status. */
 export function Board({ workspace: { id: workspace }, project }: { workspace: WorkspaceBody; project: ProjectBody }) {
-  const { finished, task: open } = useSearch({ from: '/w/$slug/p/$key/' })
+  const { finished, filter, task: open } = useSearch({ from: '/w/$slug/p/$key/' })
   const navigate = useNavigate()
   const client = useQueryClient()
   const isNarrow = useNarrow()
-  const asked = useMemo(() => askBoard(project.id, finished === 'all'), [project.id, finished])
+  const asked = useMemo(() => askBoard(project.id, finished === 'all', filter), [project.id, finished, filter])
   const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
   const words = useWords(workspace)
   const move = useMove(workspace, project, asked)

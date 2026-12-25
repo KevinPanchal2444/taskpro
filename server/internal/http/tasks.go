@@ -172,11 +172,11 @@ type TaskFields struct {
 	Description sent[string]    `json:"description,omitzero" doc:"Markdown"`
 	TypeID      sent[uuid.UUID] `json:"type_id,omitzero"`
 	StatusID    sent[uuid.UUID] `json:"status_id,omitzero"`
-	ParentID    sent[uuid.UUID] `json:"parent_id,omitzero" doc:"Another task of the project. Four levels at most"`
+	ParentID    sent[uuid.UUID] `json:"parent_id,omitzero" nullable:"true" doc:"Another task of the project. Four levels at most"`
 	Priority    sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4"`
-	AssigneeID  sent[uuid.UUID] `json:"assignee_id,omitzero" doc:"Somebody who can see the project"`
-	StartDate   sent[string]    `json:"start_date,omitzero" format:"date"`
-	DueDate     sent[string]    `json:"due_date,omitzero" format:"date"`
+	AssigneeID  sent[uuid.UUID] `json:"assignee_id,omitzero" nullable:"true" doc:"Somebody who can see the project"`
+	StartDate   sent[string]    `json:"start_date,omitzero" format:"date" nullable:"true"`
+	DueDate     sent[string]    `json:"due_date,omitzero" format:"date" nullable:"true"`
 	LabelsAdd   []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
 }
 
