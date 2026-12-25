@@ -1,4 +1,5 @@
 function app.can(permission text): taskpro_app, taskpro_worker
+function app.category_changed(): taskpro_app, taskpro_worker, as the owner
 function app.comment_edited(): taskpro_app, taskpro_worker
 function app.create_project(new_key text, new_name text, new_visibility text, new_default_role text, status_names text[]): taskpro_app, taskpro_worker, as the owner
 function app.create_workspace(new_name text, new_slug text, type_names text[]): taskpro_app, taskpro_auth, taskpro_worker, as the owner
@@ -31,7 +32,7 @@ function app.role_after_change(): taskpro_app, taskpro_worker, as the owner
 function app.search_tasks(wanted tsquery, max_rows integer, only_project uuid): taskpro_app, taskpro_worker, as the owner
 function app.take_event_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner
 function app.take_task_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner
-function app.task_before_write(): taskpro_app, taskpro_worker
+function app.task_before_write(): taskpro_app, taskpro_worker, as the owner
 function app.user_id(): taskpro_app, taskpro_auth, taskpro_worker
 function app.workspace_id(): taskpro_app, taskpro_auth, taskpro_worker, as the owner
 function app.workspace_sizes(): taskpro_app, taskpro_auth, taskpro_worker, as the owner

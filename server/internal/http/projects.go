@@ -165,7 +165,8 @@ type statusItem struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
 	Category string    `json:"category" enum:"backlog,todo,in_progress,done,cancelled"`
-	Color    string    `json:"color"`
+	Color    string    `json:"color" enum:"gray,blue,cyan,green,amber,red,pink,violet"`
+	Position int32     `json:"position"`
 }
 
 func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error) {
@@ -187,7 +188,7 @@ func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error)
 	}
 	b.Permissions = slices.Sorted(maps.Keys(unique))
 	for _, r := range statuses {
-		b.Statuses = append(b.Statuses, statusItem{r.ID, r.Name, r.Category, r.Color})
+		b.Statuses = append(b.Statuses, statusItem{r.ID, r.Name, r.Category, r.Color, r.Position})
 	}
 	b.Seq, err = tx.NewestNumber(ctx)
 	return &out, err

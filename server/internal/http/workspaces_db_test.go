@@ -328,6 +328,8 @@ type example struct {
 const (
 	undoProjects = `update projects p set name = w.name, default_role = w.default_role, deleted_at = w.deleted_at from was_projects w
 		where w.id = p.id and (p.name, p.default_role, p.deleted_at is null) is distinct from (w.name, w.default_role, w.deleted_at is null)`
+	undoStatuses = `insert into statuses table was_statuses on conflict do nothing;
+		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoMembers = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
 		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
 )
@@ -337,7 +339,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET ":                          {status: 200},
 		"PATCH ":                        {body: `{}`, status: 200},
 		"DELETE ":                       {body: `{"name":"Wrong"}`, status: 422},
-		"POST /leave":                   {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'"},
+		"POST /leave":                   {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'" + "; " + undoMembers},
 		"GET /changes":                  {path: "/changes?since=100", status: 200},
 		"GET /people":                   {path: "/people", status: 200},
 		"GET /members":                  {path: "/members", status: 200},
@@ -358,6 +360,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PATCH /projects/{id}":                    {path: "", body: `{"name":"Another"}`, status: 200, undo: undoProjects, second: `{"default_role":"viewer"}`},
 		"DELETE /projects/{id}":                   {path: "", status: 204, undo: undoProjects},
 		"POST /projects/{id}/restore":             {path: "/restore", status: 204, undo: undoProjects},
+		"POST /projects/{id}/statuses":            {path: "/statuses", body: `{"name":"New","category":"todo","color":"red"}`, status: 200, undo: "delete from statuses where name = 'New'"},
+		"PUT /projects/{id}/statuses/order":       {path: "/statuses/order", body: `{"ids":["STATUS","OTHER"]}`, status: 204},
+		"PATCH /statuses/{id}":                    {body: `{"color":"pink"}`, status: 204, undo: "update statuses set color = 'gray' where color = 'pink'"},
+		"DELETE /statuses/{id}":                   {path: "?move_to=OTHER", status: 204, undo: undoStatuses},
 		"GET /projects/{id}/members":              {path: "/members", status: 200},
 		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
 		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
@@ -367,7 +373,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 	if _, err := conn.Exec(t.Context(), fmt.Sprintf(`insert into auth.users (id, email, name) values ('%[1]s', 'extra@x.test', 'extra'), ('%[3]s', 'extra2@x.test', 'extra2');
 		insert into workspace_members (workspace_id, user_id, role) values ('%[2]s', '%[1]s', 'guest'), ('%[2]s', '%[3]s', 'guest');
 		insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
-		create table was_projects as table projects; create table was_members as table project_members`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
+		create table was_projects as table projects; create table was_members as table project_members;
+		create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
 		t.Fatal(err)
 	}
 	// By somebody who has left, because the invitations of all others end while the endpoints are tried.
@@ -399,12 +406,21 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			}
 			for _, project := range places {
 				at := inside + dbtest.One + e.path
-				if project != "" {
+				switch {
+				case strings.HasPrefix(path, "/statuses/{id}"):
+					at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
+				case project != "":
 					at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
 				}
+				fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project))
+				at, body := fill.Replace(at), fill.Replace(body)
 				for _, who := range everybody {
 					status, code := e.status, ""
-					switch dbtest.Expected(who, permission, project) {
+					expected := dbtest.Expected(who, permission, project)
+					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") {
+						expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
+					}
+					switch expected {
 					case access.ErrForbidden:
 						status, code = 403, `"code":"forbidden"`
 					case access.ErrHidden:

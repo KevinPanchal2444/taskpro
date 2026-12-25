@@ -391,7 +391,7 @@ func (q *Queries) ShowProject(ctx context.Context, id uuid.UUID) (ShowProjectRow
 }
 
 const statusesOf = `-- name: StatusesOf :many
-select id, name, category, color from statuses where project_id = $1 order by position, id
+select id, name, category, color, position from statuses where project_id = $1 order by position, id
 `
 
 type StatusesOfRow struct {
@@ -399,6 +399,7 @@ type StatusesOfRow struct {
 	Name     string
 	Category string
 	Color    string
+	Position int32
 }
 
 func (q *Queries) StatusesOf(ctx context.Context, project uuid.UUID) ([]StatusesOfRow, error) {
@@ -415,6 +416,7 @@ func (q *Queries) StatusesOf(ctx context.Context, project uuid.UUID) ([]Statuses
 			&i.Name,
 			&i.Category,
 			&i.Color,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}

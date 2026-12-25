@@ -171,6 +171,12 @@ export type PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest = {
   /** Whoever makes a project private stays its manager */
   visibility?: 'workspace' | 'private'
 }
+export type PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest = {
+  /** Its tasks count as done with done and cancelled */
+  category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
+  color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  name?: string
+}
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
   members_create_tokens?: boolean
@@ -204,6 +210,11 @@ export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   project_role?: 'manager' | 'contributor' | 'commenter' | 'viewer'
   /** A guest needs a project */
   role: 'admin' | 'member' | 'guest'
+}
+export type PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest = {
+  category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  name: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
   default_role?: 'contributor' | 'commenter' | 'viewer'
@@ -286,6 +297,10 @@ export type ProjectPersonItem = {
 export type ProjectRoleBody = {
   role: 'manager' | 'contributor' | 'commenter' | 'viewer'
 }
+export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest = {
+  /** All statuses of the project, in their new order */
+  ids: Array<string>
+}
 export type RoleChangeBody = {
   role: 'admin' | 'member' | 'guest'
 }
@@ -344,9 +359,10 @@ export type SignedInBody = {
 }
 export type StatusItem = {
   category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
-  color: string
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   id: string
   name: string
+  position: number
 }
 export type WorkspaceBody = {
   id: string
@@ -415,4 +431,8 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }
   'PUT /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; body: ProjectRoleBody; answer: undefined }
   'POST /workspaces/{workspace_id}/projects/{id}/restore': { path: { workspace_id: string; id: string }; answer: undefined }
+  'POST /workspaces/{workspace_id}/projects/{id}/statuses': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest; answer: StatusItem }
+  'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
+  'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
 }

@@ -707,6 +707,39 @@
         },
         "type": "object"
       },
+      "Patch-api-v1-workspaces-by-workspace-id-statuses-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "Its tasks count as done with done and cancelled",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "done",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Patch-api-v1-workspaces-by-workspace-idRequest": {
         "additionalProperties": false,
         "properties": {
@@ -829,6 +862,43 @@
         "required": [
           "emails",
           "role"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-projects-by-id-statusesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "done",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "color"
         ],
         "type": "object"
       },
@@ -1220,6 +1290,25 @@
         ],
         "type": "object"
       },
+      "Put-api-v1-workspaces-by-workspace-id-projects-by-id-statuses-orderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "All statuses of the project, in their new order",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "RoleChangeBody": {
         "additionalProperties": false,
         "properties": {
@@ -1450,6 +1539,16 @@
             "type": "string"
           },
           "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
             "type": "string"
           },
           "id": {
@@ -1458,13 +1557,18 @@
           },
           "name": {
             "type": "string"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "name",
           "category",
-          "color"
+          "color",
+          "position"
         ],
         "type": "object"
       },
@@ -3680,6 +3784,232 @@
             }
           }
         ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/statuses": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-projects-by-id-statuses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-projects-by-id-statusesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/statuses/order": {
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-projects-by-id-statuses-order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-api-v1-workspaces-by-workspace-id-projects-by-id-statuses-orderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/statuses/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-statuses-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The status that takes over its tasks. Without it, a status with tasks is still_in_use",
+            "explode": false,
+            "in": "query",
+            "name": "move_to",
+            "schema": {
+              "description": "The status that takes over its tasks. Without it, a status with tasks is still_in_use",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-statuses-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-statuses-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "No Content"

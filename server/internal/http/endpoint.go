@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/danielgtaylor/huma/v2/validation"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -106,12 +107,19 @@ func workspaceEndpoint[I, O any](s *Server, method, path string, p access.Permis
 	endpointAsking(s, method, path, p, []access.Permission{p}, transaction, fn)
 }
 
+// projectOf finds the project of what a path names. Its permissions decide.
+var projectOf = map[string]func(tx *db.Tx, ctx context.Context, id uuid.UUID) (uuid.UUID, error){
+	"/projects/{id}": func(_ *db.Tx, _ context.Context, id uuid.UUID) (uuid.UUID, error) { return id, nil },
+	"/statuses/{id}": (*db.Tx).ProjectOfStatus,
+}
+
 // endpointAsking asks for one permission before fn, and says in the lists which ones the endpoint needs. A permission in a
-// project is asked for the project that the path names.
+// project is asked for the project of what the path names.
 func endpointAsking[I, O any](s *Server, method, path string, asks access.Permission, needs []access.Permission,
 	transaction func(context.Context, db.Who, func(*db.Tx) error) error, fn func(context.Context, *db.Tx, *I) (*O, error)) {
 	scope := asks.Scope()
-	if scope != "workspace" && (scope != "project" || !strings.HasPrefix(path, "/projects/{id}")) {
+	find := projectOf[strings.SplitAfter(path, "}")[0]]
+	if scope != "workspace" && (scope != "project" || find == nil) {
 		panic(fmt.Sprintf("%s %s: read and change can ask only for permissions in a workspace or in the project of the path, not for %q", method, path, asks))
 	}
 	register(s, method, inWorkspace+path, needs, place(fn), func(ctx context.Context, in *I) (out *O, err error) {
@@ -120,13 +128,20 @@ func endpointAsking[I, O any](s *Server, method, path string, asks access.Permis
 		if err != nil {
 			return nil, Fault{Code: NotFound}
 		}
-		var project uuid.UUID
+		var id, project uuid.UUID
 		if scope == "project" {
-			if project, err = uuid.Parse(a.r.PathValue("id")); err != nil {
+			if id, err = uuid.Parse(a.r.PathValue("id")); err != nil {
 				return nil, Fault{Code: NotFound}
 			}
 		}
 		err = transaction(ctx, db.Who{User: a.session.UserID, Workspace: workspace}, func(tx *db.Tx) error {
+			if scope == "project" {
+				if project, err = find(tx, ctx, id); errors.Is(err, pgx.ErrNoRows) {
+					return access.ErrHidden
+				} else if err != nil {
+					return err
+				}
+			}
 			// In the same transaction as the change, so that nothing happens in between.
 			if err := tx.May(ctx, asks, project); err != nil {
 				return err

@@ -76,6 +76,26 @@ CREATE FUNCTION app.can(permission text) RETURNS boolean
 ALTER FUNCTION app.can(permission text) OWNER TO taskpro_owner;
 
 --
+-- Name: category_changed(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.category_changed() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  declare finished boolean := new.category in ('done', 'cancelled');
+  begin
+    perform set_config('app.not_an_edit', 'on', true);
+    update public.tasks set completed_at = case when finished then now() end
+      where project_id = new.project_id and status_id = new.id and (completed_at is not null) <> finished;
+    perform set_config('app.not_an_edit', 'off', true);
+    return null;
+  end $$;
+
+
+ALTER FUNCTION app.category_changed() OWNER TO taskpro_owner;
+
+--
 -- Name: comment_edited(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -735,7 +755,7 @@ ALTER FUNCTION app.take_task_numbers(target uuid, how_many integer) OWNER TO tas
 --
 
 CREATE FUNCTION app.task_before_write() RETURNS trigger
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
   declare category text;
@@ -745,7 +765,7 @@ CREATE FUNCTION app.task_before_write() RETURNS trigger
       new.updated_at := now();
     end if;
     if tg_op = 'INSERT' or new.status_id is distinct from old.status_id then
-      select s.category into category from public.statuses s where s.id = new.status_id;
+      select s.category into category from public.statuses s where s.id = new.status_id for share;
       new.completed_at := case when category in ('done', 'cancelled') then coalesce(new.completed_at, now()) end;
     end if;
     return new;
@@ -2832,6 +2852,13 @@ CREATE INDEX river_notification_topic_id_idx ON river.river_notification USING b
 
 
 --
+-- Name: statuses category_changed; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER category_changed AFTER UPDATE OF category ON public.statuses FOR EACH ROW WHEN ((new.category <> old.category)) EXECUTE FUNCTION app.category_changed();
+
+
+--
 -- Name: comments comment_edited; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -4628,6 +4655,15 @@ GRANT USAGE ON SCHEMA river TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.can(permission text) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.can(permission text) TO taskpro_app;
 GRANT ALL ON FUNCTION app.can(permission text) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION category_changed(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.category_changed() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.category_changed() TO taskpro_app;
+GRANT ALL ON FUNCTION app.category_changed() TO taskpro_worker;
 
 
 --

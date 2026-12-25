@@ -85,6 +85,10 @@
     "GET /api/v1/workspaces/{workspace_id}/projects/{id}/members": ["project.read"],
     "PUT /api/v1/workspaces/{workspace_id}/projects/{id}/members/{user_id}": ["project.members"],
     "DELETE /api/v1/workspaces/{workspace_id}/projects/{id}/members/{user_id}": ["project.members"],
+    "POST /api/v1/workspaces/{workspace_id}/projects/{id}/statuses": ["project.manage"],
+    "PUT /api/v1/workspaces/{workspace_id}/projects/{id}/statuses/order": ["project.manage"],
+    "PATCH /api/v1/workspaces/{workspace_id}/statuses/{id}": ["project.manage"],
+    "DELETE /api/v1/workspaces/{workspace_id}/statuses/{id}": ["project.manage"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

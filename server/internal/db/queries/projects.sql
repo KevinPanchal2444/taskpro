@@ -16,7 +16,7 @@ select p.id, p.key, p.name, p.description, p.visibility, p.default_role, p.archi
 from projects p join app.project_access() a on a.project_id = p.id where p.id = @id;
 
 -- name: StatusesOf :many
-select id, name, category, color from statuses where project_id = @project order by position, id;
+select id, name, category, color, position from statuses where project_id = @project order by position, id;
 
 -- name: CreateProject :one
 select app.create_project(@key, @name, @visibility, @default_role, @statuses::text[])::uuid;

@@ -82,6 +82,7 @@ func New(parts Parts) (*Server, error) {
 	s.workspaceEndpoints()
 	s.invitationEndpoints()
 	s.projectEndpoints()
+	s.statusEndpoints()
 	return s, nil
 }
 

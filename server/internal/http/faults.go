@@ -134,6 +134,9 @@ func meaning(err error) (Fault, bool) {
 		error
 		SQLState() string
 	}](err)
+	if used, ok := errors.AsType[projects.StatusInUse](err); ok {
+		return Fault{Code: StillInUse, Fields: []FieldFault{{"move_to", "required", fmt.Sprintf("Tasks with this status: %d, those in the bin included. Choose which status they get", used.Tasks)}}}, true
+	}
 	if fields, ok := errors.AsType[identity.Invalid](err); ok {
 		fault := Fault{Code: ValidationFailed}
 		for _, field := range fields {
@@ -161,6 +164,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
 	case errors.Is(err, projects.ErrKeyTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"key", "taken", "This key is taken, perhaps by a project that was deleted or that you cannot see"}}}, true
+	case errors.Is(err, projects.ErrStatusTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "This project has a status with this name already"}}}, true
 	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere), errors.Is(err, context.DeadlineExceeded): // see workTime
 		return Fault{Code: Busy}, true
 	case state != nil && (state.SQLState() == "22021" || state.SQLState() == "22P05"): // a character that PostgreSQL cannot store, such as \x00

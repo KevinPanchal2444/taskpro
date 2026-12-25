@@ -178,3 +178,41 @@ type ProjectMemberRemoved struct {
 func (e ProjectMemberRemoved) row() row {
 	return row{Kind: "project.member_removed", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: e}
 }
+
+type StatusCreated struct {
+	Project  uuid.UUID `json:"-"`
+	Status   uuid.UUID `json:"-"`
+	Name     string    `json:"name"`
+	Category string    `json:"category"`
+	Color    string    `json:"color"`
+	Position int32     `json:"position"`
+}
+
+func (e StatusCreated) row() row {
+	return row{Kind: "status.created", Audience: "project", ProjectID: &e.Project, SubjectID: &e.Status, Data: e}
+}
+
+// StatusUpdated holds what has changed, old and new. After another category, tasks count as done that did not before, or
+// the other way round.
+type StatusUpdated struct {
+	Project  uuid.UUID  `json:"-"`
+	Status   uuid.UUID  `json:"-"`
+	Name     *[2]string `json:"name,omitempty"`
+	Category *[2]string `json:"category,omitempty"`
+	Color    *[2]string `json:"color,omitempty"`
+	Position *[2]int32  `json:"position,omitempty"`
+}
+
+func (e StatusUpdated) row() row {
+	return row{Kind: "status.updated", Audience: "project", ProjectID: &e.Project, SubjectID: &e.Status, Data: map[string]any{"changes": e}}
+}
+
+type StatusDeleted struct {
+	Project uuid.UUID  `json:"-"`
+	Status  uuid.UUID  `json:"-"`
+	MovedTo *uuid.UUID `json:"moved_to"` // nil: it had no tasks
+}
+
+func (e StatusDeleted) row() row {
+	return row{Kind: "status.deleted", Audience: "project", ProjectID: &e.Project, SubjectID: &e.Status, Data: e}
+}
