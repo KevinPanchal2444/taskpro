@@ -17,6 +17,7 @@ const invitation: ShownInvitationBody = {
   workspace: 'Blue Door',
   invited_by: 'Ann Lee',
   role: 'admin',
+  project: null,
   email: 'bob@example.com',
   signed_in_as: null,
   account_exists: false,

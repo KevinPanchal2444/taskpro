@@ -33,6 +33,17 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		InvitationCreated{id, &id, "guest"},
 		InvitationCancelled{id},
 		TaskPurged{id, id, "OPS-12"},
+		ProjectCreated{id},
+		ProjectUpdated{id, &[2]string{"Old", "New"}, &[2]string{"workspace", "private"}, &[2]string{"contributor", "viewer"}, true},
+		ProjectAccessChanged{id},
+		ProjectArchived{id},
+		ProjectUnarchived{id},
+		ProjectDeleted{id},
+		ProjectRestored{id},
+		ProjectJoined{id, id},
+		ProjectMemberAdded{id, id, "viewer"},
+		ProjectMemberChanged{id, id, "viewer", "manager"},
+		ProjectMemberRemoved{id, id, true},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

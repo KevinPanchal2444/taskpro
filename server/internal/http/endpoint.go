@@ -56,7 +56,18 @@ func read[I, O any](s *Server, path string, p access.Permission, fn func(context
 // events with feed.Add; without one nothing is saved, because no client would ever hear of the change. If there is
 // nothing to do, fn returns feed.ErrUnchanged beside its answer.
 func change[I, O any](s *Server, method, path string, p access.Permission, fn func(context.Context, *db.Tx, *I) (*O, error)) {
-	workspaceEndpoint(s, method, path, p, func(ctx context.Context, who db.Who, run func(*db.Tx) error) error {
+	workspaceEndpoint(s, method, path, p, s.changing(), fn)
+}
+
+// changeIf is change for the endpoints of a project in which the request decides which of the permissions it needs. fn asks
+// for them; before it only project.read is certain.
+func changeIf[I, O any](s *Server, method, path string, needs []access.Permission, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	endpointAsking(s, method, path, access.ProjectRead, needs, s.changing(), fn)
+}
+
+// changing is the transaction of change.
+func (s *Server) changing() func(context.Context, db.Who, func(*db.Tx) error) error {
+	return func(ctx context.Context, who db.Who, run func(*db.Tx) error) error {
 		var newest int64
 		err := s.DB.Change(ctx, who, func(tx *db.Tx) error {
 			if err := run(tx); err != nil {
@@ -74,7 +85,7 @@ func change[I, O any](s *Server, method, path string, p access.Permission, fn fu
 			s.streams.Wake(who.Workspace, newest)
 		}
 		return err
-	}, fn)
+	}
 }
 
 // noEvent has a name of its own because the log shows only the type of an error.
@@ -92,18 +103,32 @@ func changeWithoutEvent[I, O any](s *Server, method, path string, p access.Permi
 
 func workspaceEndpoint[I, O any](s *Server, method, path string, p access.Permission,
 	transaction func(context.Context, db.Who, func(*db.Tx) error) error, fn func(context.Context, *db.Tx, *I) (*O, error)) {
-	if p.Scope() != "workspace" {
-		panic(fmt.Sprintf("%s %s: read and change can ask only for permissions in a workspace, not for %q", method, path, p))
+	endpointAsking(s, method, path, p, []access.Permission{p}, transaction, fn)
+}
+
+// endpointAsking asks for one permission before fn, and says in the lists which ones the endpoint needs. A permission in a
+// project is asked for the project that the path names.
+func endpointAsking[I, O any](s *Server, method, path string, asks access.Permission, needs []access.Permission,
+	transaction func(context.Context, db.Who, func(*db.Tx) error) error, fn func(context.Context, *db.Tx, *I) (*O, error)) {
+	scope := asks.Scope()
+	if scope != "workspace" && (scope != "project" || !strings.HasPrefix(path, "/projects/{id}")) {
+		panic(fmt.Sprintf("%s %s: read and change can ask only for permissions in a workspace or in the project of the path, not for %q", method, path, asks))
 	}
-	register(s, method, inWorkspace+path, p, place(fn), func(ctx context.Context, in *I) (out *O, err error) {
+	register(s, method, inWorkspace+path, needs, place(fn), func(ctx context.Context, in *I) (out *O, err error) {
 		a := answerOf(ctx)
 		workspace, err := uuid.Parse(a.r.PathValue("workspace_id"))
 		if err != nil {
 			return nil, Fault{Code: NotFound}
 		}
+		var project uuid.UUID
+		if scope == "project" {
+			if project, err = uuid.Parse(a.r.PathValue("id")); err != nil {
+				return nil, Fault{Code: NotFound}
+			}
+		}
 		err = transaction(ctx, db.Who{User: a.session.UserID, Workspace: workspace}, func(tx *db.Tx) error {
 			// In the same transaction as the change, so that nothing happens in between.
-			if err := tx.May(ctx, p, uuid.Nil); err != nil {
+			if err := tx.May(ctx, asks, project); err != nil {
 				return err
 			}
 			out, err = fn(ctx, tx, in)
@@ -118,15 +143,15 @@ func account[I, O any](s *Server, method, path string, p access.Permission, fn f
 	if scope := p.Scope(); scope == "workspace" || scope == "project" {
 		panic(fmt.Sprintf("%s %s: account cannot ask for %q, use read or change", method, path, p))
 	}
-	register(s, method, path, p, place(fn), fn)
+	register(s, method, path, []access.Permission{p}, place(fn), fn)
 }
 
-func register[I, O any](s *Server, method, path string, p access.Permission, origin string, fn func(context.Context, *I) (*O, error)) {
-	op := huma.Operation{Method: method, Path: path, OperationID: huma.GenerateOperationID(method, path, (*O)(nil)), Metadata: map[string]any{"permission": p}}
+func register[I, O any](s *Server, method, path string, needs []access.Permission, origin string, fn func(context.Context, *I) (*O, error)) {
+	op := huma.Operation{Method: method, Path: path, OperationID: huma.GenerateOperationID(method, path, (*O)(nil)), Metadata: map[string]any{"permissions": needs}}
 	if strings.Contains(path, "{workspace_id}") {
 		op.Parameters = []*huma.Param{{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}}
 	}
-	if p != access.Public {
+	if needs[0] != access.Public {
 		op.Security = []map[string][]string{{"cookie": {}}}
 	}
 	huma.Register(s.api, op, func(ctx context.Context, in *I) (*O, error) {
@@ -152,11 +177,11 @@ func place(fn any) string {
 type adapter struct{ *Server }
 
 func (a adapter) Handle(op *huma.Operation, handler func(huma.Context)) {
-	p := op.Metadata["permission"].(access.Permission)
+	needs := op.Metadata["permissions"].([]access.Permission)
 	a.handle(op.Method+" "+op.Path, func(w http.ResponseWriter, r *http.Request) {
 		// The answer waits here until the place is given back. Otherwise somebody who reads slowly would keep it.
 		ready := &held{ResponseWriter: w}
-		if err := a.admit(w, r, p, func() {
+		if err := a.admit(w, r, needs[0], func() {
 			ctx, cancel := context.WithTimeout(r.Context(), workTime)
 			defer cancel()
 			handler(humago.NewContext(op, r.WithContext(ctx), ready))
@@ -170,7 +195,7 @@ func (a adapter) Handle(op *huma.Operation, handler func(huma.Context)) {
 		if _, err := ready.body.WriteTo(w); err != nil {
 			panic(http.ErrAbortHandler) // the client is gone or too slow
 		}
-	}, p)
+	}, needs[0], needs[1:]...)
 }
 
 // held keeps an answer in memory.

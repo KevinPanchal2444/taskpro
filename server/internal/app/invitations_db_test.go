@@ -92,7 +92,7 @@ func TestInvitationArrivesByMail(t *testing.T) {
 	if link == nil || !strings.Contains(text, "To: <bob@example.com>") || !strings.Contains(text, "Ann Lee invites you to") {
 		t.Fatalf("the mail:\n%s", text)
 	}
-	if answer, _ := send("POST", "/invitations/show", "", fmt.Sprintf(`{"token":%q}`, link[1])); answer != `{"workspace":"Blue Door","invited_by":"Ann Lee","email":"bob@example.com","role":"member","account_exists":false,"signed_in_as":null,"confirm":false}` {
+	if answer, _ := send("POST", "/invitations/show", "", fmt.Sprintf(`{"token":%q}`, link[1])); answer != `{"workspace":"Blue Door","invited_by":"Ann Lee","email":"bob@example.com","role":"member","project":null,"account_exists":false,"signed_in_as":null,"confirm":false}` {
 		t.Errorf("shown: %s", answer)
 	}
 	_, bob := send("POST", "/invitations/accept", "", fmt.Sprintf(`{"token":%q,"account":"new","name":"Bob","password":"violet harbour ladder"}`, link[1]))

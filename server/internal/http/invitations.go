@@ -50,6 +50,7 @@ type shownInvitation struct {
 		InvitedBy     string  `json:"invited_by"`
 		Email         string  `json:"email" doc:"The address that the invitation is for"`
 		Role          string  `json:"role" enum:"admin,member,guest"`
+		Project       *string `json:"project" doc:"Name of the project that the invitation leads to; null: only into the workspace"`
 		AccountExists bool    `json:"account_exists" doc:"True: the address has an account"`
 		SignedInAs    *string `json:"signed_in_as" doc:"The address of the account that is signed in here; null: none. If it is not the one of the invitation, ask which one is meant"`
 		Confirm       bool    `json:"confirm" doc:"True: the link was copied and not mailed, and this server can send mail. Without an account that has the address, accepting only sends a mail there, and its link goes on"`
@@ -69,6 +70,9 @@ func (s *Server) showInvitation(ctx context.Context, in *linkRequest) (*shownInv
 	var out shownInvitation
 	b := &out.Body
 	b.Workspace, b.InvitedBy, b.Email, b.Role, b.AccountExists, b.Confirm = i.Workspace, i.Person, i.Email, i.Role, i.HasAccount, !i.Mailed && s.Mails
+	if i.ProjectID != nil {
+		b.Project = &i.Project
+	}
 	if session != nil {
 		b.SignedInAs = &session.Email
 	}
@@ -104,7 +108,7 @@ func (s *Server) acceptInvitation(ctx context.Context, in *acceptRequest) (*acce
 		}
 	}
 	i, token, joined, err := s.Accounts.Accept(ctx, client, p, func(tx *db.Tx, i identity.Invitation, user uuid.UUID) error {
-		return workspaces.Join(ctx, tx, workspaces.Actor{User: user, Origin: feed.Origin{Workspace: i.WorkspaceID, Via: "web", IP: client.IP}}, i.Role)
+		return workspaces.Join(ctx, tx, workspaces.Actor{User: user, Origin: feed.Origin{Workspace: i.WorkspaceID, Via: "web", IP: client.IP}}, i)
 	})
 	if err != nil {
 		return nil, wrongPassword(err, "password", "This is not the password of the account with this address")
@@ -127,12 +131,14 @@ type invitationList struct {
 }
 
 type invitationItem struct {
-	ID         uuid.UUID  `json:"id"`
-	Email      string     `json:"email"`
-	Role       string     `json:"role" enum:"admin,member,guest"`
-	InvitedBy  uuid.UUID  `json:"invited_by"`
-	LastSentAt *time.Time `json:"last_sent_at" doc:"null: never sent by mail"`
-	ExpiresAt  time.Time  `json:"expires_at" doc:"Can be over; then only sending it again helps"`
+	ID          uuid.UUID  `json:"id"`
+	Email       string     `json:"email"`
+	Role        string     `json:"role" enum:"admin,member,guest"`
+	ProjectID   *uuid.UUID `json:"project_id" nullable:"true" doc:"null: only into the workspace. The person who asks may not be able to see this project"`
+	ProjectRole *string    `json:"project_role" enum:"manager,contributor,commenter,viewer"`
+	InvitedBy   uuid.UUID  `json:"invited_by"`
+	LastSentAt  *time.Time `json:"last_sent_at" doc:"null: never sent by mail"`
+	ExpiresAt   time.Time  `json:"expires_at" doc:"Can be over; then only sending it again helps"`
 }
 
 func invitations(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*invitationList, error) {
@@ -149,7 +155,7 @@ func invitations(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*invitatio
 		if r.LastSentAt != nil {
 			*r.LastSentAt = r.LastSentAt.UTC()
 		}
-		out.Body.Items = append(out.Body.Items, invitationItem{r.ID, r.Email, r.Role, r.InvitedBy, r.LastSentAt, r.ExpiresAt.UTC()})
+		out.Body.Items = append(out.Body.Items, invitationItem{r.ID, r.Email, r.Role, r.ProjectID, r.ProjectRole, r.InvitedBy, r.LastSentAt, r.ExpiresAt.UTC()})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
@@ -201,11 +207,13 @@ func (*invitedItem) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schem
 
 func (s *Server) invite(ctx context.Context, tx *db.Tx, in *struct {
 	Body struct {
-		Emails []string `json:"emails" minItems:"1" maxItems:"50"`
-		Role   string   `json:"role" enum:"admin,member"`
+		Emails      []string   `json:"emails" minItems:"1" maxItems:"50"`
+		Role        string     `json:"role" enum:"admin,member,guest" doc:"A guest needs a project"`
+		ProjectID   *uuid.UUID `json:"project_id,omitempty" doc:"Adds them to this project too. Needs project.members there"`
+		ProjectRole *string    `json:"project_role,omitempty" enum:"manager,contributor,commenter,viewer" doc:"Together with project_id"`
 	}
 }) (*invitedList, error) {
-	all, changed := workspaces.Invite(ctx, tx, s.actor(ctx), in.Body.Emails, in.Body.Role, s.Mails)
+	all, changed := workspaces.Invite(ctx, tx, s.actor(ctx), in.Body.Emails, in.Body.Role, workspaces.Into{Project: in.Body.ProjectID, Role: in.Body.ProjectRole}, s.Mails)
 	if changed != nil && !errors.Is(changed, feed.ErrUnchanged) {
 		return nil, changed
 	}

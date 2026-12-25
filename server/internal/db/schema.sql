@@ -515,6 +515,23 @@ CREATE FUNCTION app.open_invitations(person uuid) RETURNS uuid[]
 ALTER FUNCTION app.open_invitations(person uuid) OWNER TO taskpro_owner;
 
 --
+-- Name: open_invitations_in(uuid, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.open_invitations_in(project uuid, person uuid) RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
+    where i.workspace_id = (select app.workspace_id()) and i.project_id = project and i.invited_by = person
+      and i.accepted_at is null and i.cancelled_at is null
+      and (person = (select app.user_id()) or project = any ((select app.projects_with('project.members'))::uuid[]))
+  $$;
+
+
+ALTER FUNCTION app.open_invitations_in(project uuid, person uuid) OWNER TO taskpro_owner;
+
+--
 -- Name: private_projects(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -4756,6 +4773,7 @@ GRANT ALL ON FUNCTION app.may_give(role text, role_id uuid) TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_worker;
+GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_auth;
 
 
 --
@@ -4811,6 +4829,15 @@ GRANT ALL ON FUNCTION app.notification_workspace(target uuid) TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.open_invitations(person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.open_invitations(person uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.open_invitations(person uuid) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION open_invitations_in(project uuid, person uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.open_invitations_in(project uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.open_invitations_in(project uuid, person uuid) TO taskpro_app;
+GRANT ALL ON FUNCTION app.open_invitations_in(project uuid, person uuid) TO taskpro_worker;
 
 
 --

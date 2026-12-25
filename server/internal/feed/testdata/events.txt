@@ -8,3 +8,14 @@ access.changed | person | no | person_id | {}
 invitation.created | admins | yes | project_id subject_id | {"role":"guest"}
 invitation.cancelled | admins | yes | subject_id | {}
 task.purged | project | yes | project_id task_id | {"key":"OPS-12"}
+project.created | workspace | yes | project_id | {}
+project.updated | project | yes | project_id | {"changes":{"name":["Old","New"],"visibility":["workspace","private"],"default_role":["contributor","viewer"]},"description_changed":true}
+project.access_changed | workspace | no | project_id | {}
+project.archived | project | yes | project_id | {}
+project.unarchived | project | yes | project_id | {}
+project.deleted | workspace | yes | project_id | {}
+project.restored | workspace | yes | project_id | {}
+project.joined | project | yes | project_id person_id | {}
+project.member_added | project | yes | project_id person_id | {"role":"viewer"}
+project.member_changed | project | yes | project_id person_id | {"changes":{"role":["viewer","manager"]}}
+project.member_removed | project | yes | project_id person_id | {"left":true}

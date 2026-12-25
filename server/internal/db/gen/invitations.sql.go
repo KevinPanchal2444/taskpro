@@ -13,15 +13,17 @@ import (
 )
 
 const addInvitation = `-- name: AddInvitation :one
-insert into invitations (workspace_id, email, role, invited_by, last_sent_at, expires_at)
-values (app.workspace_id(), $1, $2, app.user_id(), case when $3::bool then now() end, now() + interval '7 days')
+insert into invitations (workspace_id, email, role, project_id, project_role, invited_by, last_sent_at, expires_at)
+values (app.workspace_id(), $1, $2, $3, $4, app.user_id(), case when $5::bool then now() end, now() + interval '7 days')
 returning id, expires_at
 `
 
 type AddInvitationParams struct {
-	Email  string
-	Role   string
-	Mailed bool
+	Email       string
+	Role        string
+	Project     *uuid.UUID
+	ProjectRole *string
+	Mailed      bool
 }
 
 type AddInvitationRow struct {
@@ -30,7 +32,13 @@ type AddInvitationRow struct {
 }
 
 func (q *Queries) AddInvitation(ctx context.Context, arg AddInvitationParams) (AddInvitationRow, error) {
-	row := q.db.QueryRow(ctx, addInvitation, arg.Email, arg.Role, arg.Mailed)
+	row := q.db.QueryRow(ctx, addInvitation,
+		arg.Email,
+		arg.Role,
+		arg.Project,
+		arg.ProjectRole,
+		arg.Mailed,
+	)
 	var i AddInvitationRow
 	err := row.Scan(&i.ID, &i.ExpiresAt)
 	return i, err
@@ -77,7 +85,7 @@ func (q *Queries) CancelOldInvitations(ctx context.Context, emails []string) ([]
 }
 
 const invitationOf = `-- name: InvitationOf :one
-select i.id, i.workspace_id, i.email, i.role, w.name as workspace, w.slug, u.name as person,
+select i.id, i.workspace_id, i.email, i.role, i.invited_by, i.project_id, i.project_role, coalesce(p.name, '')::text as project, w.name as workspace, w.slug, u.name as person,
   (u.deactivated_at is null and exists (select 1 from workspace_members m
     where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.removed_at is null))::bool as person_there,
   exists (select 1 from auth.users a where a.email = i.email) as has_account,
@@ -86,7 +94,7 @@ select i.id, i.workspace_id, i.email, i.role, w.name as workspace, w.slug, u.nam
         when i.cancelled_at is not null or u.deactivated_at is not null or u.deleted_at is not null then 'cancelled'
         when i.expires_at <= $1 then 'too_old'
         else '' end)::text as state
-from invitations i join workspaces w on w.id = i.workspace_id join auth.users u on u.id = i.invited_by
+from invitations i join workspaces w on w.id = i.workspace_id join auth.users u on u.id = i.invited_by left join projects p on p.id = i.project_id
 where i.id = $2
 `
 
@@ -100,6 +108,10 @@ type InvitationOfRow struct {
 	WorkspaceID uuid.UUID
 	Email       string
 	Role        string
+	InvitedBy   uuid.UUID
+	ProjectID   *uuid.UUID
+	ProjectRole *string
+	Project     string
 	Workspace   string
 	Slug        string
 	Person      string
@@ -117,6 +129,10 @@ func (q *Queries) InvitationOf(ctx context.Context, arg InvitationOfParams) (Inv
 		&i.WorkspaceID,
 		&i.Email,
 		&i.Role,
+		&i.InvitedBy,
+		&i.ProjectID,
+		&i.ProjectRole,
+		&i.Project,
 		&i.Workspace,
 		&i.Slug,
 		&i.Person,
@@ -128,7 +144,7 @@ func (q *Queries) InvitationOf(ctx context.Context, arg InvitationOfParams) (Inv
 }
 
 const invitationsAfter = `-- name: InvitationsAfter :many
-select id, email, role, invited_by, last_sent_at, expires_at from invitations
+select id, email, role, project_id, project_role, invited_by, last_sent_at, expires_at from invitations
 where workspace_id = app.workspace_id() and accepted_at is null and cancelled_at is null and id > $1 order by id limit $2
 `
 
@@ -138,12 +154,14 @@ type InvitationsAfterParams struct {
 }
 
 type InvitationsAfterRow struct {
-	ID         uuid.UUID
-	Email      string
-	Role       string
-	InvitedBy  uuid.UUID
-	LastSentAt *time.Time
-	ExpiresAt  time.Time
+	ID          uuid.UUID
+	Email       string
+	Role        string
+	ProjectID   *uuid.UUID
+	ProjectRole *string
+	InvitedBy   uuid.UUID
+	LastSentAt  *time.Time
+	ExpiresAt   time.Time
 }
 
 func (q *Queries) InvitationsAfter(ctx context.Context, arg InvitationsAfterParams) ([]InvitationsAfterRow, error) {
@@ -159,6 +177,8 @@ func (q *Queries) InvitationsAfter(ctx context.Context, arg InvitationsAfterPara
 			&i.ID,
 			&i.Email,
 			&i.Role,
+			&i.ProjectID,
+			&i.ProjectRole,
 			&i.InvitedBy,
 			&i.LastSentAt,
 			&i.ExpiresAt,
@@ -192,6 +212,27 @@ func (q *Queries) Join(ctx context.Context, arg JoinParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const joinInvitedProject = `-- name: JoinInvitedProject :exec
+insert into project_members (workspace_id, project_id, user_id, role) values ($1, $2, $3, $4)
+`
+
+type JoinInvitedProjectParams struct {
+	WorkspaceID uuid.UUID
+	Project     uuid.UUID
+	Person      uuid.UUID
+	Role        string
+}
+
+func (q *Queries) JoinInvitedProject(ctx context.Context, arg JoinInvitedProjectParams) error {
+	_, err := q.db.Exec(ctx, joinInvitedProject,
+		arg.WorkspaceID,
+		arg.Project,
+		arg.Person,
+		arg.Role,
+	)
+	return err
 }
 
 const lockWorkspaceToJoin = `-- name: LockWorkspaceToJoin :exec

@@ -75,6 +75,9 @@ export type InvitationItem = {
   invited_by: string
   /** null: never sent by mail */
   last_sent_at: string | null
+  /** null: only into the workspace. The person who asks may not be able to see this project */
+  project_id: string | null
+  project_role: 'manager' | 'contributor' | 'commenter' | 'viewer' | null
   role: 'admin' | 'member' | 'guest'
 }
 export type InvitedItem = {
@@ -121,6 +124,27 @@ export type ListPersonItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type ListPrivateItem = {
+  items: Array<PrivateItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListProjectItem = {
+  items: Array<ProjectItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListProjectPersonItem = {
+  items: Array<ProjectPersonItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListSessionItem = {
   items: Array<SessionItem>
   /** For the next page; null: this is the last one */
@@ -137,6 +161,15 @@ export type MemberItem = {
 }
 export type PasswordRequestBody = {
   password: string
+}
+export type PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest = {
+  /** False, alone, is the only change that an archived project takes */
+  archived?: boolean
+  default_role?: 'contributor' | 'commenter' | 'viewer'
+  description?: string
+  name?: string
+  /** Whoever makes a project private stays its manager */
+  visibility?: 'workspace' | 'private'
 }
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
@@ -165,11 +198,29 @@ export type PostApiV1MePasswordRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
-  role: 'admin' | 'member'
+  /** Adds them to this project too. Needs project.members there */
+  project_id?: string
+  /** Together with project_id */
+  project_role?: 'manager' | 'contributor' | 'commenter' | 'viewer'
+  /** A guest needs a project */
+  role: 'admin' | 'member' | 'guest'
+}
+export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
+  default_role?: 'contributor' | 'commenter' | 'viewer'
+  /** 2 to 10 capital letters and digits, beginning with a letter. It can never be changed */
+  key: string
+  name: string
+  visibility?: 'workspace' | 'private'
 }
 export type PostApiV1WorkspacesRequest = {
   name: string
   slug: string
+}
+export type PrivateItem = {
+  id: string
+  key: string
+  managers: Array<string>
+  name: string
 }
 export type Problem = {
   code: 'already_exists' | 'app_too_old' | 'busy' | 'confirmation_required' | 'conflict' | 'feed_expired' | 'filter_invalid' | 'forbidden' | 'idempotency_mismatch' | 'internal' | 'last_owner' | 'not_found' | 'not_signed_in' | 'still_in_use' | 'storage_full' | 'too_large' | 'too_many_requests' | 'unsupported_media_type' | 'validation_failed'
@@ -199,6 +250,41 @@ export type ProfileWorkspace = {
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
   slug: string
+}
+export type ProjectBody = {
+  description: string
+  /** Of the person who asks. In an archived project only reading, exporting, deleting and bringing it back work */
+  permissions: Array<string>
+  /** Number of the newest event */
+  seq: number
+  /** In their order */
+  statuses: Array<StatusItem>
+}
+export type ProjectItem = {
+  archived_at: string | null
+  /** What an open project lets members do */
+  default_role: 'contributor' | 'commenter' | 'viewer'
+  /** It can be restored for 30 days */
+  deleted_at: string | null
+  id: string
+  /** Stands before the number of each task and never changes */
+  key: string
+  name: string
+  /** Of the person who asks: the highest one whose permissions they all have */
+  role: 'manager' | 'contributor' | 'commenter' | 'viewer'
+  /** workspace: open to everybody in it except guests */
+  visibility: 'workspace' | 'private'
+}
+export type ProjectPersonItem = {
+  id: string
+  name: string
+  /** Given to them in this project; null: they are here only because it is open */
+  own_role: 'manager' | 'contributor' | 'commenter' | 'viewer' | null
+  /** What this person may do here */
+  role: 'manager' | 'contributor' | 'commenter' | 'viewer'
+}
+export type ProjectRoleBody = {
+  role: 'manager' | 'contributor' | 'commenter' | 'viewer'
 }
 export type RoleChangeBody = {
   role: 'admin' | 'member' | 'guest'
@@ -241,6 +327,8 @@ export type ShownInvitationBody = {
   /** The address that the invitation is for */
   email: string
   invited_by: string
+  /** Name of the project that the invitation leads to; null: only into the workspace */
+  project: string | null
   role: 'admin' | 'member' | 'guest'
   /** The address of the account that is signed in here; null: none. If it is not the one of the invitation, ask which one is meant */
   signed_in_as: string | null
@@ -253,6 +341,12 @@ export type SignInRequestBody = {
 export type SignedInBody = {
   /** True: the person is signed in only after a second step */
   code_needed: boolean
+}
+export type StatusItem = {
+  category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
+  color: string
+  id: string
+  name: string
 }
 export type WorkspaceBody = {
   id: string
@@ -310,4 +404,15 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PUT /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/people': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPersonItem }
+  'GET /workspaces/{workspace_id}/projects': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; state?: 'active' | 'archived' | 'deleted' }; answer: ListProjectItem }
+  'POST /workspaces/{workspace_id}/projects': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdProjectsRequest; answer: ProjectBody }
+  'GET /workspaces/{workspace_id}/projects/private': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPrivateItem }
+  'DELETE /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'GET /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; answer: ProjectBody }
+  'PATCH /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest; answer: ProjectBody }
+  'POST /workspaces/{workspace_id}/projects/{id}/join': { path: { workspace_id: string; id: string }; answer: undefined }
+  'GET /workspaces/{workspace_id}/projects/{id}/members': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListProjectPersonItem }
+  'DELETE /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }
+  'PUT /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; body: ProjectRoleBody; answer: undefined }
+  'POST /workspaces/{workspace_id}/projects/{id}/restore': { path: { workspace_id: string; id: string }; answer: undefined }
 }

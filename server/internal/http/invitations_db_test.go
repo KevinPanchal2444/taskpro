@@ -93,7 +93,7 @@ func TestInviting(t *testing.T) {
 		{admin, "POST", path, many(51), 422, `"field":"emails"`},
 		{admin, "POST", path, `{"emails":[],"role":"member"}`, 422, `"field":"emails"`},
 		{admin, "POST", path, `{"emails":["a@x.test"],"role":"owner"}`, 422, `"field":"role"`},
-		{admin, "POST", path, `{"emails":["a@x.test"],"role":"guest"}`, 422, `"field":"role"`},
+		{admin, "POST", path, `{"emails":["a@x.test"],"role":"guest"}`, 422, `"field":"project_id"`},
 		{personnel, "POST", path, `{"emails":["a@x.test"],"role":"admin"}`, 403, `"forbidden"`}, // more than they have
 		{personnel, "POST", path, `{"emails":["a@x.test"],"role":"member"}`, 200, `"sent"`},
 		{admin, "POST", path, `{"emails":["boss@x.test"],"role":"admin"}`, 200, `"sent"`},
@@ -104,7 +104,7 @@ func TestInviting(t *testing.T) {
 		{admin, "DELETE", path + "/" + first, "", 204, ""},
 		{admin, "DELETE", path + "/" + first, "", 404, `"not_found"`},
 		{admin, "POST", path + "/" + first + "/resend", "", 404, `"not_found"`},
-		{admin, "GET", path, "", 200, `"email":"boss@x.test","role":"admin","invited_by":"` + dbtest.ID("admin") + `"`},
+		{admin, "GET", path, "", 200, `"email":"boss@x.test","role":"admin","project_id":null,"project_role":null,"invited_by":"` + dbtest.ID("admin") + `"`},
 	} {
 		c.by.want(c.method, c.path, c.body, c.status, c.part)
 	}
@@ -171,7 +171,7 @@ func TestAccepting(t *testing.T) {
 	// A new account.
 	bob := open()
 	mailed := signed(t, crypto.LinkInvite, invite("bob@example.com"))
-	bob.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `{"workspace":"One","invited_by":"Olga","email":"bob@example.com","role":"admin","account_exists":false,"signed_in_as":null,"confirm":false}`)
+	bob.want("POST", show, fmt.Sprintf(`{"token":%q}`, mailed), 200, `{"workspace":"One","invited_by":"Olga","email":"bob@example.com","role":"admin","project":null,"account_exists":false,"signed_in_as":null,"confirm":false}`)
 	bob.want("POST", accept, body(mailed, "new", `,"name":"","password":"short"`), 422, `[{"field":"name","code":"invalid"`)
 	bob.want("POST", accept, body(mailed, "password", withPassword), 422, `"field":"password","code":"wrong"`)
 	bob.want("POST", accept, body(mailed, "signed_in", ""), 401, `"not_signed_in"`)

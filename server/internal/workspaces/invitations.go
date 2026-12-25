@@ -24,10 +24,35 @@ type Invited struct {
 	ExpiresAt time.Time
 }
 
+// Into is the project that an invitation leads to, beside the workspace. Both are nil for none.
+type Into struct {
+	Project *uuid.UUID
+	Role    *string
+}
+
+func (i Into) check(ctx context.Context, tx *db.Tx, role string) error {
+	switch {
+	case (i.Project == nil) != (i.Role == nil):
+		return identity.Invalid{{Field: "project_role", Code: "required", Message: "A project and the role in it belong together"}}
+	case i.Project == nil && role == "guest":
+		return identity.Invalid{{Field: "project_id", Code: "required", Message: "A guest sees only the projects they were invited to, so choose one"}}
+	case i.Project == nil:
+		return nil
+	}
+	err := tx.May(ctx, access.ProjectMembers, *i.Project)
+	if errors.Is(err, access.ErrHidden) {
+		return identity.Invalid{{Field: "project_id", Code: "unknown", Message: "This project does not exist here"}}
+	}
+	return err
+}
+
 // Invite invites those of the addresses that are right and new. Without a mail server nothing is sent, and the caller
 // shows the links. An address that stands there twice is invited once. With feed.ErrUnchanged comes the answer too.
-func Invite(ctx context.Context, tx *db.Tx, by Actor, addresses []string, role string, mails bool) ([]Invited, error) {
+func Invite(ctx context.Context, tx *db.Tx, by Actor, addresses []string, role string, into Into, mails bool) ([]Invited, error) {
 	if err := lock(ctx, tx, access.InvitationsManage); err != nil {
+		return nil, err
+	}
+	if err := into.check(ctx, tx, role); err != nil {
 		return nil, err
 	}
 	emails := make([]string, len(addresses)) // empty: not an address
@@ -58,7 +83,7 @@ func Invite(ctx context.Context, tx *db.Tx, by Actor, addresses []string, role s
 		if all[i].Result != "" {
 			continue
 		}
-		row, err := tx.AddInvitation(ctx, gen.AddInvitationParams{Email: email, Role: role, Mailed: mails})
+		row, err := tx.AddInvitation(ctx, gen.AddInvitationParams{Email: email, Role: role, Project: into.Project, ProjectRole: into.Role, Mailed: mails})
 		if err != nil {
 			return nil, done(0, err)
 		}
@@ -67,7 +92,7 @@ func Invite(ctx context.Context, tx *db.Tx, by Actor, addresses []string, role s
 		}
 		taken[email] = "invited"
 		all[i].Result, all[i].ID, all[i].ExpiresAt = "sent", row.ID, row.ExpiresAt
-		events = append(events, feed.InvitationCreated{Invitation: row.ID, Role: role})
+		events = append(events, feed.InvitationCreated{Invitation: row.ID, Project: into.Project, Role: role})
 	}
 	if events == nil {
 		return all, feed.ErrUnchanged
@@ -113,7 +138,19 @@ func CancelInvitation(ctx context.Context, tx *db.Tx, by Actor, id uuid.UUID) er
 }
 
 // Join makes the person a member who has accepted an invitation. identity.Accept calls it and holds the lock.
-func Join(ctx context.Context, tx *db.Tx, by Actor, role string) error {
+func Join(ctx context.Context, tx *db.Tx, by Actor, i identity.Invitation) error {
+	role := i.Role
+	if i.ProjectID != nil {
+		// The invitation may be older than the moment in which the project became private or was archived.
+		if err := tx.ActAs(ctx, gen.ActAsParams{UserID: i.InvitedBy, WorkspaceID: by.Workspace}); err != nil {
+			return err
+		}
+		if may, err := tx.MayGiveIn(ctx, gen.MayGiveInParams{Project: *i.ProjectID, Role: *i.ProjectRole}); err != nil {
+			return err
+		} else if !may {
+			return identity.Invalid{{Field: "token", Code: "cancelled", Message: "Whoever invited you can no longer add people to this project. Ask for a new invitation"}}
+		}
+	}
 	n, err := tx.Join(ctx, gen.JoinParams{WorkspaceID: by.Workspace, UserID: by.User, Role: role})
 	if err != nil {
 		return err
@@ -124,5 +161,12 @@ func Join(ctx context.Context, tx *db.Tx, by Actor, role string) error {
 	if err := tx.ActAs(ctx, gen.ActAsParams{UserID: by.User, WorkspaceID: by.Workspace}); err != nil {
 		return err
 	}
-	return feed.Add(ctx, tx, by.Origin, feed.MemberJoined{Person: by.User, Role: role, How: "invitation"})
+	events := []feed.Kind{feed.MemberJoined{Person: by.User, Role: role, How: "invitation"}}
+	if i.ProjectID != nil {
+		if err := tx.JoinInvitedProject(ctx, gen.JoinInvitedProjectParams{WorkspaceID: by.Workspace, Project: *i.ProjectID, Person: by.User, Role: *i.ProjectRole}); err != nil {
+			return err
+		}
+		events = append(events, feed.ProjectMemberAdded{Project: *i.ProjectID, Person: by.User, Role: *i.ProjectRole})
+	}
+	return feed.Add(ctx, tx, by.Origin, events...)
 }

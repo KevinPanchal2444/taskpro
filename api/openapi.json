@@ -297,6 +297,26 @@
               "null"
             ]
           },
+          "project_id": {
+            "description": "null: only into the workspace. The person who asks may not be able to see this project",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_role": {
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "role": {
             "enum": [
               "admin",
@@ -310,6 +330,8 @@
           "id",
           "email",
           "role",
+          "project_id",
+          "project_role",
           "invited_by",
           "last_sent_at",
           "expires_at"
@@ -493,6 +515,90 @@
         ],
         "type": "object"
       },
+      "ListPrivateItem": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ListProjectItem": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ListProjectPersonItem": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ListSessionItem": {
         "additionalProperties": false,
         "properties": {
@@ -567,6 +673,38 @@
         "required": [
           "password"
         ],
+        "type": "object"
+      },
+      "Patch-api-v1-workspaces-by-workspace-id-projects-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "description": "False, alone, is the only change that an archived project takes",
+            "type": "boolean"
+          },
+          "default_role": {
+            "enum": [
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Whoever makes a project private stays its manager",
+            "enum": [
+              "workspace",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Patch-api-v1-workspaces-by-workspace-idRequest": {
@@ -663,10 +801,27 @@
             "minItems": 1,
             "type": "array"
           },
+          "project_id": {
+            "description": "Adds them to this project too. Needs project.members there",
+            "format": "uuid",
+            "type": "string"
+          },
+          "project_role": {
+            "description": "Together with project_id",
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
           "role": {
+            "description": "A guest needs a project",
             "enum": [
               "admin",
-              "member"
+              "member",
+              "guest"
             ],
             "type": "string"
           }
@@ -674,6 +829,40 @@
         "required": [
           "emails",
           "role"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-projectsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "default_role": {
+            "default": "contributor",
+            "enum": [
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "description": "2 to 10 capital letters and digits, beginning with a letter. It can never be changed",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "visibility": {
+            "default": "workspace",
+            "enum": [
+              "workspace",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
         ],
         "type": "object"
       },
@@ -690,6 +879,35 @@
         "required": [
           "name",
           "slug"
+        ],
+        "type": "object"
+      },
+      "PrivateItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "managers": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "managers"
         ],
         "type": "object"
       },
@@ -835,6 +1053,169 @@
           "id",
           "name",
           "slug",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ProjectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Of the person who asks. In an archived project only reading, exporting, deleting and bringing it back work",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          },
+          "statuses": {
+            "description": "In their order",
+            "items": {
+              "$ref": "#/components/schemas/StatusItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "description",
+          "permissions",
+          "statuses",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "ProjectItem": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_role": {
+            "description": "What an open project lets members do",
+            "enum": [
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "deleted_at": {
+            "description": "It can be restored for 30 days",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "description": "Stands before the number of each task and never changes",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "description": "Of the person who asks: the highest one whose permissions they all have",
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "visibility": {
+            "description": "workspace: open to everybody in it except guests",
+            "enum": [
+              "workspace",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "visibility",
+          "default_role",
+          "role",
+          "archived_at",
+          "deleted_at"
+        ],
+        "type": "object"
+      },
+      "ProjectPersonItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "own_role": {
+            "description": "Given to them in this project; null: they are here only because it is open",
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "What this person may do here",
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "own_role"
+        ],
+        "type": "object"
+      },
+      "ProjectRoleBody": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
           "role"
         ],
         "type": "object"
@@ -988,6 +1369,13 @@
           "invited_by": {
             "type": "string"
           },
+          "project": {
+            "description": "Name of the project that the invitation leads to; null: only into the workspace",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "role": {
             "enum": [
               "admin",
@@ -1012,6 +1400,7 @@
           "invited_by",
           "email",
           "role",
+          "project",
           "account_exists",
           "signed_in_as",
           "confirm"
@@ -1044,6 +1433,38 @@
         },
         "required": [
           "code_needed"
+        ],
+        "type": "object"
+      },
+      "StatusItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "done",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "color"
         ],
         "type": "object"
       },
@@ -2630,6 +3051,638 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-projects",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          },
+          {
+            "description": "deleted: only those that one may restore",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "default": "active",
+              "description": "deleted: only those that one may restore",
+              "enum": [
+                "active",
+                "archived",
+                "deleted"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-projects",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-projectsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/private": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-projects-private",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPrivateItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-projects-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-projects-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-projects-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-projects-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/join": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-projects-by-id-join",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/members": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-projects-by-id-members",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectPersonItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/members/{user_id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-projects-by-id-members-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-projects-by-id-members-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRoleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/restore": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-projects-by-id-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {

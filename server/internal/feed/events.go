@@ -86,3 +86,95 @@ type TaskPurged struct {
 func (e TaskPurged) row() row {
 	return row{Kind: "task.purged", Audience: "project", Audit: true, ProjectID: &e.Project, TaskID: &e.Task, Data: e}
 }
+
+type ProjectCreated struct{ Project uuid.UUID }
+
+func (e ProjectCreated) row() row {
+	return row{Kind: "project.created", Audience: "workspace", Audit: true, ProjectID: &e.Project}
+}
+
+// ProjectUpdated holds what has changed, old and new. The description is only named.
+type ProjectUpdated struct {
+	Project     uuid.UUID  `json:"-"`
+	Name        *[2]string `json:"name,omitempty"`
+	Visibility  *[2]string `json:"visibility,omitempty"`
+	DefaultRole *[2]string `json:"default_role,omitempty"`
+	Description bool       `json:"-"`
+}
+
+func (e ProjectUpdated) row() row {
+	data := map[string]any{"changes": e}
+	if e.Description {
+		data["description_changed"] = true
+	}
+	return row{Kind: "project.updated", Audience: "project", Audit: true, ProjectID: &e.Project, Data: data}
+}
+
+// ProjectAccessChanged goes to everybody, because those who have lost the project must hear of it too. What has changed
+// stands in ProjectUpdated, for those who still see the project.
+type ProjectAccessChanged struct{ Project uuid.UUID }
+
+func (e ProjectAccessChanged) row() row {
+	return row{Kind: "project.access_changed", Audience: "workspace", ProjectID: &e.Project}
+}
+
+type ProjectArchived struct{ Project uuid.UUID }
+
+func (e ProjectArchived) row() row {
+	return row{Kind: "project.archived", Audience: "project", Audit: true, ProjectID: &e.Project}
+}
+
+type ProjectUnarchived struct{ Project uuid.UUID }
+
+func (e ProjectUnarchived) row() row {
+	return row{Kind: "project.unarchived", Audience: "project", Audit: true, ProjectID: &e.Project}
+}
+
+type ProjectDeleted struct{ Project uuid.UUID }
+
+func (e ProjectDeleted) row() row {
+	return row{Kind: "project.deleted", Audience: "workspace", Audit: true, ProjectID: &e.Project}
+}
+
+type ProjectRestored struct{ Project uuid.UUID }
+
+func (e ProjectRestored) row() row {
+	return row{Kind: "project.restored", Audience: "workspace", Audit: true, ProjectID: &e.Project}
+}
+
+// ProjectJoined says that an administrator has let themselves into a private project.
+type ProjectJoined struct{ Project, Person uuid.UUID }
+
+func (e ProjectJoined) row() row {
+	return row{Kind: "project.joined", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person}
+}
+
+type ProjectMemberAdded struct {
+	Project uuid.UUID `json:"-"`
+	Person  uuid.UUID `json:"-"`
+	Role    string    `json:"role"`
+}
+
+func (e ProjectMemberAdded) row() row {
+	return row{Kind: "project.member_added", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: e}
+}
+
+type ProjectMemberChanged struct {
+	Project, Person uuid.UUID
+	Old, New        string
+}
+
+func (e ProjectMemberChanged) row() row {
+	return row{Kind: "project.member_changed", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person,
+		Data: map[string]any{"changes": map[string][2]string{"role": {e.Old, e.New}}}}
+}
+
+type ProjectMemberRemoved struct {
+	Project uuid.UUID `json:"-"`
+	Person  uuid.UUID `json:"-"`
+	Left    bool      `json:"left"` // by themselves
+}
+
+func (e ProjectMemberRemoved) row() row {
+	return row{Kind: "project.member_removed", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: e}
+}

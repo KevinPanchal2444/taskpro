@@ -321,9 +321,17 @@ type example struct {
 	path, body string // path stands after the workspace, with ids instead of names
 	status     int    // for those who may
 	undo       string // SQL that takes back what the request did, before the next person asks
+	second     string // the body that needs the second permission of the endpoint
 }
 
 // The second part of the permission matrix: every endpoint of a workspace, as every person. A new endpoint needs a line here.
+const (
+	undoProjects = `update projects p set name = w.name, default_role = w.default_role, deleted_at = w.deleted_at from was_projects w
+		where w.id = p.id and (p.name, p.default_role, p.deleted_at is null) is distinct from (w.name, w.default_role, w.deleted_at is null)`
+	undoMembers = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
+		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
+)
+
 func TestEveryEndpointAsEveryPerson(t *testing.T) {
 	examples := map[string]example{
 		"GET ":                          {status: 200},
@@ -341,8 +349,27 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /invitations":             {path: "/invitations", body: `{"emails":["x"],"role":"member"}`, status: 200},
 		"POST /invitations/{id}/resend": {path: "/invitations/" + dbtest.ID("matrix") + "/resend", status: 200},
 		"DELETE /invitations/{id}":      {path: "/invitations/" + dbtest.ID("matrix"), status: 204, undo: "update invitations set cancelled_at = null where id = '" + dbtest.ID("matrix") + "'"},
+		// In a project the path stands for each of them in turn.
+		"GET /projects":                           {path: "/projects", status: 200},
+		"GET /projects/private":                   {path: "/projects/private", status: 200},
+		"POST /projects":                          {path: "/projects", body: `{"key":"NEW","name":"New"}`, status: 200, undo: "delete from projects where key = 'NEW'"},
+		"POST /projects/{id}/join":                {path: "/projects/" + dbtest.ID("priv") + "/join", status: 204, undo: undoMembers},
+		"GET /projects/{id}":                      {path: "", status: 200},
+		"PATCH /projects/{id}":                    {path: "", body: `{"name":"Another"}`, status: 200, undo: undoProjects, second: `{"default_role":"viewer"}`},
+		"DELETE /projects/{id}":                   {path: "", status: 204, undo: undoProjects},
+		"POST /projects/{id}/restore":             {path: "/restore", status: 204, undo: undoProjects},
+		"GET /projects/{id}/members":              {path: "/members", status: 200},
+		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
+		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
 	}
 	as, conn := world(t, "http_matrix")
+	// Somebody who is a viewer everywhere, somebody who is nowhere, and a copy of what the endpoints change.
+	if _, err := conn.Exec(t.Context(), fmt.Sprintf(`insert into auth.users (id, email, name) values ('%[1]s', 'extra@x.test', 'extra'), ('%[3]s', 'extra2@x.test', 'extra2');
+		insert into workspace_members (workspace_id, user_id, role) values ('%[2]s', '%[1]s', 'guest'), ('%[2]s', '%[3]s', 'guest');
+		insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
+		create table was_projects as table projects; create table was_members as table project_members`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
+		t.Fatal(err)
+	}
 	// By somebody who has left, because the invitations of all others end while the endpoints are tried.
 	if _, err := conn.Exec(t.Context(), "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'matrix@x.test', 'member', $3, now())",
 		dbtest.ID("matrix"), dbtest.One, dbtest.ID("gone")); err != nil {
@@ -362,22 +389,38 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			continue
 		}
 		delete(examples, method+" "+path)
-		permission := access.All().Endpoints[pattern][0]
-		for _, who := range everybody {
-			status, code := e.status, ""
-			switch dbtest.Expected(who, permission, "") {
-			case access.ErrForbidden:
-				status, code = 403, `"code":"forbidden"`
-			case access.ErrHidden:
-				status, code = 404, `"code":"not_found"`
+		for i, permission := range access.All().Endpoints[pattern] {
+			places, body := []string{""}, e.body
+			if permission.Scope() == "project" {
+				places = append(slices.Sorted(maps.Keys(dbtest.Projects)), "theirs", "nothing")
 			}
-			if a := as(who).send(method, inside+dbtest.One+e.path, e.body); a.Code != status || !strings.Contains(a.Body.String(), code) {
-				t.Errorf("%s as %s: %d %s, want %d %s", pattern, who, a.Code, a.Body, status, code)
+			if i > 0 {
+				body = e.second
 			}
-			if _, err := conn.Exec(t.Context(), e.undo); err != nil {
-				t.Fatal(err)
+			for _, project := range places {
+				at := inside + dbtest.One + e.path
+				if project != "" {
+					at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
+				}
+				for _, who := range everybody {
+					status, code := e.status, ""
+					switch dbtest.Expected(who, permission, project) {
+					case access.ErrForbidden:
+						status, code = 403, `"code":"forbidden"`
+					case access.ErrHidden:
+						status, code = 404, `"code":"not_found"`
+					}
+					if a := as(who).send(method, at, body); a.Code != status || !strings.Contains(a.Body.String(), code) {
+						t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
+					}
+					if method != "GET" {
+						if _, err := conn.Exec(t.Context(), e.undo); err != nil {
+							t.Fatal(err)
+						}
+					}
+					asked++
+				}
 			}
-			asked++
 		}
 	}
 	for left := range examples {

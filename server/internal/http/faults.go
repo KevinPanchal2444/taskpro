@@ -19,6 +19,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
@@ -158,6 +159,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: LastOwner}, true
 	case errors.Is(err, workspaces.ErrSlugTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
+	case errors.Is(err, projects.ErrKeyTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"key", "taken", "This key is taken, perhaps by a project that was deleted or that you cannot see"}}}, true
 	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrNotThere), errors.Is(err, context.DeadlineExceeded): // see workTime
 		return Fault{Code: Busy}, true
 	case state != nil && (state.SQLState() == "22021" || state.SQLState() == "22P05"): // a character that PostgreSQL cannot store, such as \x00
