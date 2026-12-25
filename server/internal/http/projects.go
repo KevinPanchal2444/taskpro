@@ -74,7 +74,7 @@ func level(permissions []string) string {
 	return ranking[len(ranking)-1]
 }
 
-type projectItem struct {
+type ProjectItem struct {
 	ID          uuid.UUID  `json:"id"`
 	Key         string     `json:"key" doc:"Stands before the number of each task and never changes"`
 	Name        string     `json:"name"`
@@ -94,7 +94,7 @@ func inUTC(at *time.Time) *time.Time {
 }
 
 type projectPage struct {
-	Body list[projectItem]
+	Body List[ProjectItem]
 }
 
 func projectList(ctx context.Context, tx *db.Tx, in *struct {
@@ -111,7 +111,7 @@ func projectList(ctx context.Context, tx *db.Tx, in *struct {
 	}
 	var out projectPage
 	for _, r := range rows {
-		out.Body.Items = append(out.Body.Items, projectItem{r.ID, r.Key, r.Name, r.Visibility, r.DefaultRole, level(r.Permissions), inUTC(r.ArchivedAt), inUTC(r.DeletedAt)})
+		out.Body.Items = append(out.Body.Items, ProjectItem{r.ID, r.Key, r.Name, r.Visibility, r.DefaultRole, level(r.Permissions), inUTC(r.ArchivedAt), inUTC(r.DeletedAt)})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
@@ -121,7 +121,7 @@ func projectList(ctx context.Context, tx *db.Tx, in *struct {
 }
 
 type privateList struct {
-	Body list[privateItem]
+	Body List[privateItem]
 }
 
 type privateItem struct {
@@ -153,7 +153,7 @@ func privateProjects(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*priva
 
 type project struct {
 	Body struct {
-		projectItem
+		ProjectItem
 		Description string       `json:"description"`
 		Permissions []string     `json:"permissions" doc:"Of the person who asks. In an archived project only reading, exporting, deleting and bringing it back work"`
 		Statuses    []statusItem `json:"statuses" doc:"In their order"`
@@ -180,7 +180,7 @@ func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error)
 	}
 	var out project
 	b := &out.Body
-	b.projectItem = projectItem{p.ID, p.Key, p.Name, p.Visibility, p.DefaultRole, level(p.Permissions), inUTC(p.ArchivedAt), inUTC(p.DeletedAt)}
+	b.ProjectItem = ProjectItem{p.ID, p.Key, p.Name, p.Visibility, p.DefaultRole, level(p.Permissions), inUTC(p.ArchivedAt), inUTC(p.DeletedAt)}
 	b.Description = p.Description
 	unique := map[string]bool{}
 	for _, permission := range p.Permissions { // a role of one's own and an open project can give the same
@@ -235,7 +235,7 @@ func (s *Server) changeProject(ctx context.Context, tx *db.Tx, in *struct {
 }
 
 type projectPeopleList struct {
-	Body list[projectPersonItem]
+	Body List[projectPersonItem]
 }
 
 type projectPersonItem struct {

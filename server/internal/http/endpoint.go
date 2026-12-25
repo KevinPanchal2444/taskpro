@@ -225,6 +225,11 @@ func account[I, O any](s *Server, method, path string, p access.Permission, fn f
 }
 
 func register[I, O any](s *Server, method, path string, needs []access.Permission, origin string, fn func(context.Context, *I) (*O, error)) {
+	for _, t := range []reflect.Type{reflect.TypeFor[I](), reflect.TypeFor[O]()} {
+		if hidden := hiddenIn(t, map[reflect.Type]bool{}); hidden != "" {
+			panic(fmt.Sprintf("%s %s: huma leaves out the fields of %s, because a type is embedded with a small letter", method, path, hidden))
+		}
+	}
 	op := huma.Operation{Method: method, Path: path, OperationID: huma.GenerateOperationID(method, path, (*O)(nil)), Metadata: map[string]any{"permissions": needs}}
 	if strings.Contains(path, "{workspace_id}") {
 		op.Parameters = []*huma.Param{{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}}
@@ -239,6 +244,33 @@ func register[I, O any](s *Server, method, path string, needs []access.Permissio
 		}
 		return out, nil
 	})
+}
+
+// hiddenIn finds a struct whose fields would be missing in the description, and in what is read from a request.
+func hiddenIn(t reflect.Type, seen map[reflect.Type]bool) string {
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		return hiddenIn(t.Elem(), seen)
+	case reflect.Struct:
+	default:
+		return ""
+	}
+	if seen[t] || t.PkgPath() == "time" {
+		return ""
+	}
+	seen[t] = true
+	for field := range t.Fields() {
+		if field.Anonymous && !field.IsExported() {
+			return t.String() + "." + field.Name
+		}
+		if !field.IsExported() {
+			continue
+		}
+		if hidden := hiddenIn(field.Type, seen); hidden != "" {
+			return hidden
+		}
+	}
+	return ""
 }
 
 // place names the line where a function begins, for the log.

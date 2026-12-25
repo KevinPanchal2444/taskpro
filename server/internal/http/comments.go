@@ -47,7 +47,7 @@ func commentOf(c gen.ShowCommentRow) commentItem {
 }
 
 type commentList struct {
-	Body list[commentItem]
+	Body List[commentItem]
 }
 
 func commentsOfTask(ctx context.Context, tx *db.Tx, in *struct {
@@ -99,7 +99,7 @@ func (s *Server) changeComment(ctx context.Context, tx *db.Tx, in *struct {
 }
 
 type taskHistory struct {
-	Body list[feed.Event]
+	Body List[feed.Event]
 }
 
 func historyOfTask(ctx context.Context, tx *db.Tx, in *struct {

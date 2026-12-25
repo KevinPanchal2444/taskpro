@@ -26,7 +26,7 @@ func reader(ctx context.Context) (filter.Reader, error) {
 
 type taskPage struct {
 	Body struct {
-		list[taskItem]
+		List[TaskItem]
 		Count *int `json:"count,omitempty" doc:"Only if asked for. 1001 means: more than 1000"`
 	}
 }
@@ -70,7 +70,7 @@ func listTasks(ctx context.Context, tx *db.Tx, in *struct {
 type boardColumn struct {
 	StatusID   uuid.UUID  `json:"status_id"`
 	Total      int64      `json:"total" doc:"Of all tasks that match, not only of those here"`
-	Items      []taskItem `json:"items" doc:"The first 50 in the manual order"`
+	Items      []TaskItem `json:"items" doc:"The first 50 in the manual order"`
 	NextCursor *string    `json:"next_cursor" doc:"For /tasks/query with the same filter, this project and this status. null: these are all"`
 }
 
@@ -116,7 +116,7 @@ func showBoard(ctx context.Context, tx *db.Tx, in *struct {
 	}
 	var out boardAnswer
 	for _, s := range statuses {
-		column := boardColumn{StatusID: s.ID, Items: []taskItem{}}
+		column := boardColumn{StatusID: s.ID, Items: []TaskItem{}}
 		if c := columns[s.ID]; c != nil {
 			column.Total, column.Items, items = c.Total, items[:len(c.IDs)], items[len(c.IDs):]
 			if c.Next != "" {

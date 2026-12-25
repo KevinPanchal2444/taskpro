@@ -127,7 +127,7 @@ type invitationID struct {
 }
 
 type invitationList struct {
-	Body list[invitationItem]
+	Body List[invitationItem]
 }
 
 type invitationItem struct {

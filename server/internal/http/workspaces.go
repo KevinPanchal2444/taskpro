@@ -183,7 +183,7 @@ type roleChange struct {
 }
 
 type personList struct {
-	Body list[personItem]
+	Body List[personItem]
 }
 
 type personItem struct {
@@ -218,7 +218,7 @@ func people(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*personList, er
 }
 
 type memberList struct {
-	Body list[memberItem]
+	Body List[memberItem]
 }
 
 type memberItem struct {

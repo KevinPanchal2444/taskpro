@@ -43,7 +43,7 @@ func (s *Server) taskEndpoints() {
 	read(s, "/projects/{id}/bin", access.ProjectRead, bin)
 }
 
-type taskItem struct {
+type TaskItem struct {
 	ID             uuid.UUID   `json:"id"`
 	Key            string      `json:"key"`
 	ProjectID      uuid.UUID   `json:"project_id"`
@@ -74,14 +74,14 @@ type taskItem struct {
 }
 
 // taskItems gives back the tasks in the order of ids, without those that the person cannot see.
-func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]taskItem, error) {
+func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]TaskItem, error) {
 	rows, err := tx.TasksByID(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	items := make([]taskItem, len(rows))
+	items := make([]TaskItem, len(rows))
 	for i, r := range rows {
-		items[i] = taskItem{ID: r.ID, Key: r.Key + "-" + strconv.Itoa(int(r.Number)), ProjectID: r.ProjectID, Number: r.Number, TypeID: r.TypeID, StatusID: r.StatusID,
+		items[i] = TaskItem{ID: r.ID, Key: r.Key + "-" + strconv.Itoa(int(r.Number)), ProjectID: r.ProjectID, Number: r.Number, TypeID: r.TypeID, StatusID: r.StatusID,
 			ParentID: r.ParentID, Title: r.Title, Priority: r.Priority, AssigneeID: r.AssigneeID, StartDate: feed.DayOf(r.StartDate), DueDate: feed.DayOf(r.DueDate),
 			Rank: r.Rank, LabelIDs: r.LabelIds, Version: r.Version, CreatedBy: r.CreatedBy, ExternalAuthor: r.ExternalAuthor, CreatedAt: r.CreatedAt.UTC(),
 			UpdatedAt: r.UpdatedAt.UTC(), CompletedAt: inUTC(r.CompletedAt), DeletedAt: inUTC(r.DeletedAt)}
@@ -92,9 +92,9 @@ func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]taskItem, err
 }
 
 type taskBody struct {
-	taskItem
+	TaskItem
 	Description string     `json:"description" doc:"Markdown"`
-	Subtasks    []taskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
+	Subtasks    []TaskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
 	Seq         int64      `json:"seq" doc:"Number of the newest event"`
 }
 
@@ -110,7 +110,7 @@ func showTask(ctx context.Context, tx *db.Tx, id uuid.UUID) (*task, error) {
 	if len(items) == 0 {
 		return nil, access.ErrHidden
 	}
-	out := task{taskBody{taskItem: items[0]}}
+	out := task{taskBody{TaskItem: items[0]}}
 	if out.Body.Description, err = tx.DescriptionOf(ctx, id); err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func taskByKey(ctx context.Context, tx *db.Tx, in *struct {
 
 type taskList struct {
 	Body struct {
-		Items []taskItem `json:"items" doc:"In the order in which they were asked for. Those that do not exist, or that one may not see, are missing"`
+		Items []TaskItem `json:"items" doc:"In the order in which they were asked for. Those that do not exist, or that one may not see, are missing"`
 		Seq   int64      `json:"seq" doc:"Number of the newest event"`
 	}
 }

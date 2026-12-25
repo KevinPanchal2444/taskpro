@@ -229,7 +229,7 @@ func (s *Server) changeMe(ctx context.Context, in *profileChange) (*profile, err
 }
 
 type sessionList struct {
-	Body list[sessionItem]
+	Body List[sessionItem]
 }
 
 type sessionItem struct {
@@ -275,7 +275,7 @@ func (s *Server) endOtherSessions(ctx context.Context, _ *struct{}) (*struct{}, 
 }
 
 type eventList struct {
-	Body list[eventItem]
+	Body List[eventItem]
 }
 
 type eventItem struct {
@@ -340,8 +340,8 @@ func (p Page) next(rows int, last uuid.UUID) *string {
 	return &next
 }
 
-// list is the answer of every endpoint that lists something.
-type list[T any] struct {
+// List is the answer of every endpoint that lists something.
+type List[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"next_cursor" doc:"For the next page; null: this is the last one"`
 	Seq        int64   `json:"seq,omitzero" doc:"Only in a workspace: number of the newest event that this answer contains"`

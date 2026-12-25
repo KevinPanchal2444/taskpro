@@ -47,12 +47,12 @@ func (s *Server) restoreTask(ctx context.Context, tx *db.Tx, in *struct {
 }
 
 type binItem struct {
-	taskItem
+	TaskItem
 	DeletedBy *uuid.UUID `json:"deleted_by" nullable:"true"`
 }
 
 type binPage struct {
-	Body list[binItem]
+	Body List[binItem]
 }
 
 func bin(ctx context.Context, tx *db.Tx, in *struct {

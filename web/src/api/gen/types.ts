@@ -29,7 +29,39 @@ export type AddressRequestBody = {
   email: string
 }
 export type BinItem = {
+  assignee_id: string | null
+  completed_at: string | null
+  counts: BinItemCountsStruct
+  created_at: string
+  created_by: string
+  /** It is in the bin */
+  deleted_at: string | null
   deleted_by: string | null
+  due_date: string | null
+  /** Name from the old system, for an imported task whose author has no account */
+  external_author: string | null
+  id: string
+  key: string
+  label_ids: Array<string>
+  number: number
+  parent_id: string | null
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
+  priority: number
+  project_id: string
+  /** Place in the manual order: sorts by its bytes, then by id. It cannot be sent */
+  rank: string
+  start_date: string | null
+  status_id: string
+  title: string
+  type_id: string
+  updated_at: string
+  version: number
+}
+export type BinItemCountsStruct = {
+  comments: number
+  files: number
+  subtasks: number
+  subtasks_done: number
 }
 export type BoardAnswerBody = {
   /** One for each status, in their order */
@@ -416,13 +448,26 @@ export type ProfileWorkspace = {
   slug: string
 }
 export type ProjectBody = {
+  archived_at: string | null
+  /** What an open project lets members do */
+  default_role: 'contributor' | 'commenter' | 'viewer'
+  /** It can be restored for 30 days */
+  deleted_at: string | null
   description: string
+  id: string
+  /** Stands before the number of each task and never changes */
+  key: string
+  name: string
   /** Of the person who asks. In an archived project only reading, exporting, deleting and bringing it back work */
   permissions: Array<string>
+  /** Of the person who asks: the highest one whose permissions they all have */
+  role: 'manager' | 'contributor' | 'commenter' | 'viewer'
   /** Number of the newest event */
   seq: number
   /** In their order */
   statuses: Array<StatusItem>
+  /** workspace: open to everybody in it except guests */
+  visibility: 'workspace' | 'private'
 }
 export type ProjectItem = {
   archived_at: string | null
@@ -523,12 +568,44 @@ export type StatusItem = {
   position: number
 }
 export type TaskBody = {
+  assignee_id: string | null
+  completed_at: string | null
+  counts: TaskBodyCountsStruct
+  created_at: string
+  created_by: string
+  /** It is in the bin */
+  deleted_at: string | null
   /** Markdown */
   description: string
+  due_date: string | null
+  /** Name from the old system, for an imported task whose author has no account */
+  external_author: string | null
+  id: string
+  key: string
+  label_ids: Array<string>
+  number: number
+  parent_id: string | null
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
+  priority: number
+  project_id: string
+  /** Place in the manual order: sorts by its bytes, then by id. It cannot be sent */
+  rank: string
   /** Number of the newest event */
   seq: number
+  start_date: string | null
+  status_id: string
   /** The first 200 of those directly below, in the manual order */
   subtasks: Array<TaskItem>
+  title: string
+  type_id: string
+  updated_at: string
+  version: number
+}
+export type TaskBodyCountsStruct = {
+  comments: number
+  files: number
+  subtasks: number
+  subtasks_done: number
 }
 export type TaskItem = {
   assignee_id: string | null
@@ -573,6 +650,11 @@ export type TaskListBody = {
 export type TaskPageBody = {
   /** Only if asked for. 1001 means: more than 1000 */
   count?: number
+  items: Array<TaskItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
 }
 export type TaskTypeItem = {
   /** Old tasks keep it, new ones cannot get it */

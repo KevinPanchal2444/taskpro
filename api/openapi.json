@@ -101,16 +101,179 @@
       "BinItem": {
         "additionalProperties": false,
         "properties": {
+          "assignee_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BinItemCountsStruct"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "deleted_at": {
+            "description": "It is in the bin",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "deleted_by": {
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
+          },
+          "due_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external_author": {
+            "description": "Name from the old system, for an imported task whose author has no account",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "parent_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "description": "0: none, 1: low, 2: medium, 3: high, 4: urgent",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rank": {
+            "description": "Place in the manual order: sorts by its bytes, then by id. It cannot be sent",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
-          "deleted_by"
+          "deleted_by",
+          "id",
+          "key",
+          "project_id",
+          "number",
+          "type_id",
+          "status_id",
+          "parent_id",
+          "title",
+          "priority",
+          "assignee_id",
+          "start_date",
+          "due_date",
+          "rank",
+          "label_ids",
+          "version",
+          "created_by",
+          "external_author",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "deleted_at",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "BinItemCountsStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subtasks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subtasks_done": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comments",
+          "files",
+          "subtasks",
+          "subtasks_done"
         ],
         "type": "object"
       },
@@ -1738,7 +1901,42 @@
       "ProjectBody": {
         "additionalProperties": false,
         "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_role": {
+            "description": "What an open project lets members do",
+            "enum": [
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "deleted_at": {
+            "description": "It can be restored for 30 days",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "description": "Stands before the number of each task and never changes",
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "permissions": {
@@ -1747,6 +1945,16 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "role": {
+            "description": "Of the person who asks: the highest one whose permissions they all have",
+            "enum": [
+              "manager",
+              "contributor",
+              "commenter",
+              "viewer"
+            ],
+            "type": "string"
           },
           "seq": {
             "description": "Number of the newest event",
@@ -1759,13 +1967,29 @@
               "$ref": "#/components/schemas/StatusItem"
             },
             "type": "array"
+          },
+          "visibility": {
+            "description": "workspace: open to everybody in it except guests",
+            "enum": [
+              "workspace",
+              "private"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "description",
           "permissions",
           "statuses",
-          "seq"
+          "seq",
+          "id",
+          "key",
+          "name",
+          "visibility",
+          "default_role",
+          "role",
+          "archived_at",
+          "deleted_at"
         ],
         "type": "object"
       },
@@ -2204,8 +2428,95 @@
       "TaskBody": {
         "additionalProperties": false,
         "properties": {
+          "assignee_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TaskBodyCountsStruct"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "deleted_at": {
+            "description": "It is in the bin",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
             "description": "Markdown",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external_author": {
+            "description": "Name from the old system, for an imported task whose author has no account",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "parent_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "description": "0: none, 1: low, 2: medium, 3: high, 4: urgent",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rank": {
+            "description": "Place in the manual order: sorts by its bytes, then by id. It cannot be sent",
             "type": "string"
           },
           "seq": {
@@ -2213,18 +2524,94 @@
             "format": "int64",
             "type": "integer"
           },
+          "start_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "subtasks": {
             "description": "The first 200 of those directly below, in the manual order",
             "items": {
               "$ref": "#/components/schemas/TaskItem"
             },
             "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
           "description",
           "subtasks",
-          "seq"
+          "seq",
+          "id",
+          "key",
+          "project_id",
+          "number",
+          "type_id",
+          "status_id",
+          "parent_id",
+          "title",
+          "priority",
+          "assignee_id",
+          "start_date",
+          "due_date",
+          "rank",
+          "label_ids",
+          "version",
+          "created_by",
+          "external_author",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "deleted_at",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "TaskBodyCountsStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subtasks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subtasks_done": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comments",
+          "files",
+          "subtasks",
+          "subtasks_done"
         ],
         "type": "object"
       },
@@ -2428,8 +2815,30 @@
             "description": "Only if asked for. 1001 means: more than 1000",
             "format": "int64",
             "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
           }
         },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "type": "object"
       },
       "TaskTypeItem": {
