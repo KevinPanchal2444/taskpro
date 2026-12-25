@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/base64"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -89,5 +91,24 @@ func TestInit(t *testing.T) {
 	again, _ := os.ReadFile(filepath.Join(other, "taskpro.env"))
 	if len(first) != 32 || string(again) == before {
 		t.Error("the key is not 32 new bytes")
+	}
+}
+
+// To try it on one's own computer. Without a certificate the server starts only when the encryption is off.
+func TestInitForThisComputer(t *testing.T) {
+	folder := t.TempDir()
+	if err := Init(folder, "http://localhost", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(filepath.Join(folder, "taskpro.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, _, err := Load(strings.Split(regexp.MustCompile(`(?m)^#.*\n`).ReplaceAllString(string(content), ""), "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := findCertificates(t.Context(), settings, slog.New(slog.DiscardHandler)); err != nil {
+		t.Error(err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed compose.yaml
@@ -21,6 +22,10 @@ func Init(folder, url string, out io.Writer) (err error) {
 	if !setURL(&settings, url) {
 		return fmt.Errorf("--url: wrong value. Expected: %s", find("TASKPRO_URL").expected)
 	}
+	encryption := ""
+	if strings.HasPrefix(settings.URL, "http://") { // only this computer, and no authority gives it a certificate
+		encryption = "TASKPRO_TLS=off\n"
+	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key) // never fails, it stops the program instead
 	owner := rand.Text()  // only letters and digits, so it fits into an address and into these files as it is
@@ -29,8 +34,7 @@ func Init(folder, url string, out io.Writer) (err error) {
 		rights        fs.FileMode
 	}{
 		{"compose.yaml", compose, 0o644},
-		{"taskpro.env", "TASKPRO_URL=" + settings.URL + `
-# Keep this key in a second place too. It is not in the backups.
+		{"taskpro.env", "TASKPRO_URL=" + settings.URL + "\n" + encryption + `# Keep this key in a second place too. It is not in the backups.
 TASKPRO_SECRET_KEY=` + base64.StdEncoding.EncodeToString(key) + `
 TASKPRO_DB=postgres://db:5432/taskpro
 `, 0o600},
