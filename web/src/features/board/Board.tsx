@@ -1,193 +1,215 @@
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { memo, type MouseEvent, type ReactNode } from 'react'
-import { isLate, labels, me, projectOf, projects, statuses, tasks, type StatusId, type Task } from '../../demo/tasks'
-import { Glide } from '../../ui/Glide'
-import { buttonLooks, plainClass } from '../../ui/Button'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import type { ProjectBody, WorkspaceBody } from '../../api/gen/types'
+import { liveOf } from '../../api/live/live'
+import { queries } from '../../api/queries'
+import { useDialog } from '../../api/useDialog'
+import { Button, plainClass } from '../../ui/Button'
+import { Glide, withoutGliding } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
-import { ChoiceMenu } from '../../ui/Menu'
-import { Face, PriorityMark, SwatchLabel } from '../../ui/small'
 import { StatusBox } from '../../ui/StatusBox'
-import { PageHead } from '../navigation'
-import { daysBetween, Down, Due, Labels, NewTaskButton, openNewTask, personChoices, today, useOpenTask } from '../tasks'
-import { boardKeys } from './keys'
+import { useNarrow } from '../navigation'
+import { isFinished, loadMoveTask, useMove, useWords } from '../tasks'
+import { AddLine } from './AddLine'
+import { Card } from './Card'
+import { askBoard, columnsOf, recentDays, withPlace, type Column, type Place } from './columns'
+import { boardKeys, cardOf, targetOf } from './keys'
 import { useDrag } from './useDrag'
 
-export type Filters = { assignee?: string; label?: string; due?: 'late' | 'week' }
+/** The tasks of a project, one column for each status. */
+export function Board({ workspace: { id: workspace }, project }: { workspace: WorkspaceBody; project: ProjectBody }) {
+  const { finished, task: open } = useSearch({ from: '/w/$slug/p/$key/' })
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const isNarrow = useNarrow()
+  const asked = useMemo(() => askBoard(project.id, finished === 'all'), [project.id, finished])
+  const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
+  const words = useWords(workspace)
+  const move = useMove(workspace, project, asked)
+  const columns = useMemo(() => columnsOf(project.statuses, data), [project.statuses, data])
+  const [tab, setTab] = useState(project.statuses[0]!.id)
+  const [stop, setStop] = useState<string>()
+  const [adding, setAdding] = useState<string>()
+  const [asking, setAsking] = useState<{ id: string; open: boolean }>()
+  const dialog = useDialog(loadMoveTask)
+  const [mayEdit, mayCreate] = [project.permissions.includes('tasks.edit'), project.permissions.includes('tasks.create')]
 
-const fits = (t: Task, by: Filters) =>
-  (!by.assignee || t.assignee === by.assignee) &&
-  (!by.label || t.labels.includes(by.label)) &&
-  (!by.due || (by.due === 'late' ? isLate(t) : t.due !== null && daysBetween(today(), t.due) >= 0 && daysBetween(today(), t.due) <= 7))
-
-export function Board() {
-  const { project } = useParams({ from: '/w/depot/p/$project' })
-  const filters = useSearch({ from: '/w/depot/p/$project' })
-  const { open, show } = useOpenTask()
-  const shown = tasks.use().filter(t => projectOf(t) === project && fits(t, filters))
-  const { place, onPointerDown, onClickCapture } = useDrag(shown)
-
-  const openCard = (e: MouseEvent) => {
-    const key = (e.target as Element).closest<HTMLElement>('[data-card]')?.dataset.card
-    if (key) show(key)
+  /** The card that a key has moved is drawn somewhere else, and gets the focus there. */
+  const focused = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    const card = focused.current && cardOf(focused.current)
+    if (card && document.activeElement !== card) card.focus()
+  })
+  /** As it is at this moment. The next key can come before the last one has been drawn. */
+  const now = () => columnsOf(project.statuses, client.getQueryData(queries.tasks(workspace, asked).queryKey) ?? data)
+  const taskOf = (id: string) => columns.flatMap(c => c.items).find(t => t.id === id)
+  const go = (place: Place) => {
+    const task = now().flatMap(c => c.items).find(t => t.id === place.id)
+    if (task) void move(task, targetOf(now(), place))
+  }
+  const moveWithKey = (place: Place) => {
+    focused.current = place.id
+    setTimeout(() => (focused.current = undefined), 300)
+    if (isNarrow) setTab(place.status)
+    withoutGliding(() => go(place))
+  }
+  const { place, onPointerDown, onClickCapture } = useDrag(columns, mayEdit ? go : undefined)
+  const show = (id: string) => void navigate({ to: '.', search: old => ({ ...old, task: taskOf(id)?.key }) })
+  const askWhere = (id: string) => {
+    setAsking({ id, open: true })
+    void dialog.load()
+  }
+  const onClick = (e: MouseEvent) => {
+    const target = e.target as Element
+    const asks = target.closest<HTMLElement>('[data-move]')?.dataset.move
+    const id = target.closest<HTMLElement>('[data-card]')?.dataset.card
+    if (asks) askWhere(asks)
+    else if (id) show(id)
   }
 
+  const shown = withPlace(columns, place)
+  // One card of each column can be reached with the tab key, and from there the others with the arrows.
+  const isStop = (c: Column, id: string) => (c.items.some(t => t.id === stop) ? stop : c.items[0]?.id) === id
+  const moving = asking && taskOf(asking.id)
   return (
     <>
-      <PageHead title={projects[project]!} person={me}>
-        <NewTaskButton project={project} />
-        <FilterBar filters={filters} />
-      </PageHead>
-      <Glide key={project}>
+      {isNarrow && <Tabs columns={shown} chosen={tab} onChoose={setTab} />}
+      <Glide key={project.id}>
         <div
-          className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:snap-x max-medium:snap-mandatory max-medium:scroll-p-4 max-medium:px-4 max-medium:pb-4"
+          className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:px-4 max-medium:pb-4"
           data-board
           role="presentation"
           onPointerDown={onPointerDown}
           onClickCapture={onClickCapture}
-          onClick={openCard}
+          onClick={onClick}
+          onFocus={e => setStop(old => (e.target as HTMLElement).dataset.card ?? old)}
           onContextMenu={e => place && e.preventDefault()}
-          onKeyDown={e => boardKeys(e, shown, show)}
+          onKeyDown={e => boardKeys(e, now(), { onOpen: show, ...(mayEdit && { onMove: moveWithKey, onAsk: askWhere }) })}
         >
-          {statuses.map(s => (
-            <Column key={s.id} id={s.id} project={project}>
-              {inColumn(shown, s.id, place).map(t => (
-                <Card key={t.key} task={t} here={open === t.key} held={place?.key === t.key} />
-              ))}
-            </Column>
-          ))}
+          {shown
+            .filter(c => !isNarrow || c.status.id === tab)
+            .map(c => (
+              <ColumnPart
+                key={c.status.id}
+                column={c}
+                onAdd={mayCreate ? () => setAdding(c.status.id) : undefined}
+                below={
+                  <>
+                    <Below column={c} isAll={finished === 'all'} onMore={() => liveOf(client, workspace).more(asked, c.status.id)} />
+                    {adding === c.status.id && (
+                      <AddLine workspace={workspace} project={project} status={c.status} onClose={() => setAdding(undefined)} />
+                    )}
+                  </>
+                }
+              >
+                {c.items.map(t => (
+                  <Card
+                    key={t.id}
+                    task={t}
+                    status={c.status}
+                    words={words}
+                    isOpen={open === t.key}
+                    isHeld={place?.id === t.id}
+                    isStop={isStop(c, t.id)}
+                    mayMove={mayEdit}
+                  />
+                ))}
+              </ColumnPart>
+            ))}
         </div>
       </Glide>
+      {moving &&
+        dialog.show({ project, board: data, task: moving, open: asking.open, onClose: () => setAsking({ ...asking, open: false }), onMove: target => void move(moving, target) })}
     </>
   )
 }
 
-/** The cards of a column, with the dragged one where it would land. */
-function inColumn(shown: Task[], status: StatusId, place: { key: string; status: StatusId; before?: string } | null) {
-  if (!place) return shown.filter(t => t.status === status)
-  const held = shown.find(t => t.key === place.key)
-  const column = shown.filter(t => t.status === status && t !== held)
-  if (!held || place.status !== status) return column
-  const at = column.findIndex(t => t.key === place.before)
-  return column.toSpliced(at < 0 ? column.length : at, 0, held)
+const inView = { block: 'nearest', inline: 'nearest' } as const
+
+/** On narrow screens one column has the whole width. */
+function Tabs({ columns, chosen, onChoose }: { columns: Column[]; chosen: string; onChoose: (status: string) => void }) {
+  const { formatMessage } = useIntl()
+  const row = useRef<HTMLDivElement>(null)
+  // A card that a key moves takes its column along.
+  useEffect(() => {
+    row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView(inView)
+  }, [chosen])
+  return (
+    <div
+      ref={row}
+      onFocus={e => e.target.scrollIntoView(inView)}
+      className="flex shrink-0 scroll-px-4 gap-2 overflow-x-auto px-4 pt-[2px] pb-3"
+      role="group"
+      aria-label={formatMessage({ id: 'board.columns' })}
+    >
+      {columns.map(({ status, total }) => (
+        <button
+          key={status.id}
+          type="button"
+          className="flex min-h-[2.5rem] max-w-[14rem] shrink-0 items-center gap-2 rounded-control px-3 font-[500] text-muted aria-pressed:bg-ink/8 aria-pressed:text-ink"
+          aria-pressed={status.id === chosen}
+          onClick={() => onChoose(status.id)}
+        >
+          <span className="truncate" title={status.name}>
+            {status.name}
+          </span>
+          <span className="tabular-nums font-stretch-92%">{total}</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
-function Column({ id, project, children }: { id: StatusId; project: string; children: ReactNode[] }) {
-  const { name, category, colour } = statuses.find(s => s.id === id)!
+function ColumnPart({ column: { status, total }, onAdd, below, children }: { column: Column; onAdd?: () => void; below: ReactNode; children: ReactNode[] }) {
+  const { formatMessage } = useIntl()
   return (
-    <section
-      className="flex min-h-0 max-w-[21rem] flex-[1_0_15.75rem] flex-col max-medium:snap-start max-medium:basis-[calc(100vw-3.5rem)]"
-      data-status={id}
-      aria-label={name}
-    >
+    <section className="flex min-h-0 max-w-[21rem] flex-[1_0_15.75rem] flex-col max-medium:max-w-none max-medium:min-w-0 max-medium:flex-1" data-column={status.id} aria-label={status.name}>
       <header className="flex items-center gap-2 pt-1 pe-1 pb-2 ps-2">
-        <StatusBox category={category} colour={colour} />
-        <h2 className="text-interface font-[600] tracking-[0]">{name}</h2>
-        <span className="text-muted tabular-nums font-stretch-92%">{children.length}</span>
-        <button className={`${plainClass} ms-auto`} onClick={() => openNewTask({ project, status: id })} aria-label={`New task in ${name}`}>
-          <Icon name="plus" />
-        </button>
+        <StatusBox category={status.category} colour={status.color} />
+        <h2 className="min-w-0 truncate text-interface font-[600] tracking-[0]" title={status.name}>
+          {status.name}
+        </h2>
+        <span className="text-muted tabular-nums font-stretch-92%">{total}</span>
+        {onAdd && (
+          <button type="button" className={`${plainClass} ms-auto shrink-0 max-medium:size-[2.75rem]`} onClick={onAdd} aria-label={formatMessage({ id: 'task.new.in' }, { status: status.name })}>
+            <Icon name="plus" />
+          </button>
+        )}
       </header>
-      <ol className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-card px-[2px] pt-[2px] pb-8 max-medium:pb-[6rem]">{children}</ol>
+      <div className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-card px-[2px] pt-[2px] pb-8 max-medium:pb-[6rem]">
+        <ol className="flex flex-col gap-2">{children}</ol>
+        {below}
+      </div>
     </section>
   )
 }
 
-// In the hand it is a copy that follows the pointer. The place where it will land carries the highlighter.
-// Cards out of sight cost nothing, also while the page changes its width beside an opening task.
-const cardClass =
-  'relative grid cursor-grab gap-2 rounded-card bg-raised p-3 [contain-intrinsic-size:auto_6rem] [content-visibility:auto] select-none [transition:box-shadow_var(--time-quick),background_var(--time-quick)] [-webkit-touch-callout:none] data-held:pointer-events-none data-held:fixed data-held:z-20 data-held:m-0 data-held:cursor-grabbing data-held:list-none data-held:shadow-held data-held:[content-visibility:visible] data-held:[will-change:transform] data-landing:bg-marker/34 data-landing:shadow-none data-landing:inset-ring-2 data-landing:inset-ring-marker data-landing:*:invisible data-slot:bg-marker/34 data-slot:shadow-none data-slot:inset-ring-2 data-slot:inset-ring-marker data-slot:*:invisible'
-
-// Remembered, because a column may hold hundreds and most of them stay as they are.
-const Card = memo(function Card({ task, here, held }: { task: Task; here: boolean; held: boolean }) {
-  const status = statuses.find(s => s.id === task.status)!
-  const finished = task.subtasks.filter(s => s.done).length
+/** What a column does not show yet: the next cards, and what was finished longer ago. */
+function Below({ column: { status, items, total, next }, isAll, onMore }: { column: Column; isAll: boolean; onMore: () => Promise<void> }) {
+  const [isLoading, setLoading] = useState(false)
+  const more = () => {
+    setLoading(true)
+    void onMore()
+      .catch(() => undefined) // The button stays, and the bar at the top says that the server does not answer.
+      .finally(() => setLoading(false))
+  }
   return (
-    <li
-      className={`${cardClass} ${here ? 'ring-2 ring-action' : 'shadow-card hover:shadow-lift'}`}
-      data-slot={held ? '' : undefined}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go from card to card, see keys.ts
-      tabIndex={0}
-      data-card={task.key}
-      data-glide={task.key}
-      aria-label={`${task.key}, ${task.title}. ${status.name}`}
-    >
-      <button className="line-clamp-3 cursor-[inherit] font-[500] text-pretty max-medium:text-[1rem] max-medium:leading-[1.375rem]" tabIndex={-1}>
-        {task.title}
-      </button>
-      {task.labels.length > 0 && <Labels names={task.labels} />}
-      <div className="relative flex min-h-[1.5rem] flex-wrap items-center gap-x-3 gap-y-1 pe-[2rem] text-small text-muted *:last:absolute *:last:end-0 *:last:bottom-0">
-        <span className="tabular-nums font-stretch-92%">{task.key}</span>
-        <Due task={task} />
-        <PriorityMark priority={task.priority} />
-        {task.comments.length > 0 && (
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <Icon name="chat-circle" className="text-[0.9375rem]" />
-            {task.comments.length}
-            <span className="sr-only">comments</span>
-          </span>
-        )}
-        {task.subtasks.length > 0 && (
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <Icon name="list-checks" className="text-[0.9375rem]" />
-            {finished}/{task.subtasks.length}
-            <span className="sr-only">subtasks done</span>
-          </span>
-        )}
-        <Face name={task.assignee} label={`Assigned to ${task.assignee}`} />
-      </div>
-    </li>
-  )
-})
-
-function FilterBar({ filters }: { filters: Filters }) {
-  const navigate = useNavigate()
-  const set = (change: Filters) => void navigate({ to: '.', search: old => ({ ...old, ...change }) })
-  const button = (name: string, value: string, active: boolean) => (
-    <button className={active ? buttonLooks.set : buttonLooks.normal}>
-      {name}: {value}
-      <Down />
-    </button>
-  )
-  const { assignee, label, due } = filters
-  return (
-    <div
-      className="flex basis-full flex-wrap gap-2 max-medium:-mx-4 max-medium:flex-nowrap max-medium:overflow-x-auto max-medium:px-4 max-medium:py-[2px] max-medium:*:min-h-[2.5rem] max-medium:*:shrink-0"
-      role="group"
-      aria-label="Filter"
-    >
-      <ChoiceMenu
-        name="Assignee"
-        trigger={button('Assignee', assignee ?? 'anybody', !!assignee)}
-        chosen={assignee}
-        onPick={value => set({ assignee: value })}
-        choices={[{ value: undefined, text: 'Anybody' }, ...personChoices]}
-      />
-      <ChoiceMenu
-        name="Label"
-        trigger={button('Label', label ?? 'any', !!label)}
-        chosen={label}
-        onPick={value => set({ label: value })}
-        choices={[
-          { value: undefined, text: 'Any label' },
-          ...Object.entries(labels).map(([value, colour]) => ({ value, text: <SwatchLabel name={value} colour={colour} /> })),
-        ]}
-      />
-      <ChoiceMenu<Filters['due']>
-        name="Due"
-        trigger={button('Due', due === 'late' ? 'overdue' : due === 'week' ? 'this week' : 'any time', !!due)}
-        chosen={due}
-        onPick={value => set({ due: value })}
-        choices={[
-          { value: undefined, text: 'Any time' },
-          { value: 'late', text: 'Overdue' },
-          { value: 'week', text: 'This week' },
-        ]}
-      />
-      {(assignee || label || due) && (
-        <button className={buttonLooks.normal} onClick={() => set({ assignee: undefined, label: undefined, due: undefined })}>
-          Clear filters
-        </button>
+    <>
+      {next && (
+        <Button working={isLoading} onClick={more}>
+          <FormattedMessage id="board.more" values={{ count: Math.min(100, total - items.length) }} />
+        </Button>
       )}
-    </div>
+      {isFinished(status.category) && (
+        <p className="px-2 text-small text-muted">
+          {!isAll && <FormattedMessage id="board.recent" values={{ days: recentDays }} />}{' '}
+          <Link to="." search={old => ({ ...old, finished: isAll ? undefined : 'all' })} className="text-link">
+            <FormattedMessage id={isAll ? 'board.finished.recent' : 'board.finished.all'} values={{ days: recentDays }} />
+          </Link>
+        </p>
+      )}
+    </>
   )
 }

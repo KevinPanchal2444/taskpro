@@ -2,7 +2,7 @@
 
 Task management that a company runs on its own server, with apps for the web, Android, iPhone, Windows and Mac.
 
-**State:** early. The technical questions are being tested; there is nothing to install yet.
+**State:** early. Accounts, workspaces and backups work; projects and tasks are being built.
 
 ## See it run
 
@@ -14,7 +14,7 @@ cd taskpro
 go run ./tools/dev up
 ```
 
-This starts a clickable prototype of the web app on http://127.0.0.1:5173, whose people and tasks are invented and live only in the browser, and a small server with a PostgreSQL that can sign in the Windows app. It prints the addresses and a sample account. Ctrl+C stops and removes everything it started. `/phone` shows a message on a phone.
+This starts the server with a PostgreSQL of its own and the web app on http://localhost:5173, with an invented workspace, and prints its sample account. The pages follow every change of the code. Ctrl+C stops and removes everything it started, also what you have changed. Projects and their boards are there; the task itself, lists and search are being built.
 
 ## Work on it
 

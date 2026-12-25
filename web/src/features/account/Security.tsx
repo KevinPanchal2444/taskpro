@@ -1,3 +1,4 @@
+import '../../i18n/account'
 import { useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'

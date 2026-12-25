@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { FetchQueryOptions, QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
   createRoute,
@@ -12,16 +12,13 @@ import {
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { queries } from '../api/queries'
+import { askBoard } from '../features/board/columns'
 import { RequestFault } from '../api/request'
-import type { Filters } from '../features/board/Board'
 import { Loading } from '../ui/Loading'
 import { Missing } from '../ui/Missing'
 import { PageFault } from './PageFault'
 import { loadAgain, Root } from './Root'
 import { safeTarget } from './target'
-
-// The pages of the prototype show invented data, so they are only in the development server, never in what is delivered.
-const isPrototype = import.meta.env.DEV
 
 const notLoaded = (): never => {
   throw new RequestFault('not_loaded')
@@ -75,7 +72,6 @@ const start = createRoute({
   getParentRoute: () => entrance,
   path: '/',
   beforeLoad: async moment => {
-    if (isPrototype) throw redirect({ to: '/w/depot' })
     const { workspaces } = await signedIn(moment)
     if (workspaces.length === 1) throw redirect({ to: '/w/$slug', params: { slug: workspaces[0]!.slug }, replace: true })
   },
@@ -139,7 +135,6 @@ const workspacePages = [
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
 ] as const
 
-const inProject = () => import('./Project')
 const project = createRoute({
   getParentRoute: () => workspace,
   path: '/p/$key',
@@ -155,10 +150,23 @@ const project = createRoute({
     await client.ensureQueryData(queries.project(workspaceId, found.id))
     return { projectId: found.id }
   },
-  component: later(inProject, 'Project'),
 })
 const projectPages = [
-  createRoute({ getParentRoute: () => project, path: '/', component: later(inProject, 'ProjectStart') }),
+  createRoute({
+    getParentRoute: () => project,
+    path: '/',
+    validateSearch: (search): { task?: string; finished?: 'all' } => ({
+      task: typeof search.task === 'string' ? search.task : undefined,
+      finished: search.finished === 'all' ? 'all' : undefined,
+    }),
+    loaderDeps: ({ search: { finished } }) => ({ finished }),
+    // All at once, and while the script of the page is on its way. The page waits for it, and says what fails.
+    loader: ({ context: { client, workspaceId, projectId }, deps: { finished } }) => {
+      void client.prefetchQuery(queries.tasks(workspaceId, askBoard(projectId, finished === 'all')))
+      for (const words of [queries.people, queries.labels, queries.taskTypes]) void client.prefetchQuery(words(workspaceId) as FetchQueryOptions)
+    },
+    component: later(() => import('./ProjectBoard'), 'ProjectBoard'),
+  }),
   createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
   createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),
   createRoute({ getParentRoute: () => project, path: '/settings/statuses', component: later(() => import('./ProjectStatuses'), 'ProjectStatuses') }),
@@ -184,43 +192,11 @@ const accountPages = [
   createRoute({ getParentRoute: () => account, path: '/sessions', component: later(() => import('../features/account/Sessions'), 'Sessions') }),
 ] as const
 
-const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
-
-const prototype = () => {
-  const depot = createRoute({
-    getParentRoute: () => root,
-    path: '/w/depot',
-    ...around,
-    validateSearch: (search): { task?: string } => ({ task: text(search.task) }),
-    component: later(() => import('../demo/Workspace'), 'DemoWorkspace'),
-  })
-  const myWork = createRoute({ getParentRoute: () => depot, path: '/', component: later(() => import('../features/tasks/MyWork'), 'MyWork') })
-  const board = createRoute({
-    getParentRoute: () => depot,
-    path: '/p/$project',
-    validateSearch: (search): Filters => ({
-      assignee: text(search.assignee),
-      label: text(search.label),
-      due: search.due === 'late' || search.due === 'week' ? search.due : undefined,
-    }),
-    beforeLoad: async ({ params }) => {
-      const { projects } = await import('../demo/tasks')
-      if (!Object.hasOwn(projects, params.project)) throw notFound()
-    },
-    component: later(() => import('../features/board/Board'), 'Board'),
-  })
-  const people = createRoute({ getParentRoute: () => depot, path: '/settings/people', component: later(() => import('../demo/PeoplePage'), 'People') })
-  const phone = createRoute({ getParentRoute: () => root, path: '/phone', component: later(() => import('../features/phone/PhoneScreen'), 'PhoneScreen') })
-  return [depot.addChildren([myWork, board, people]), phone] as const
-}
-const demo = isPrototype ? prototype() : ([] as unknown as ReturnType<typeof prototype>)
-
 export const router = createRouter({
   routeTree: root.addChildren([
     entrance.addChildren(entrances),
     workspace.addChildren([...workspacePages, project.addChildren(projectPages)]),
     account.addChildren(accountPages),
-    ...demo,
   ]),
   context: { client: undefined! }, // main.tsx hands it over
   defaultNotFoundComponent: Missing,

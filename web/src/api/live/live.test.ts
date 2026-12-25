@@ -126,6 +126,36 @@ test('a tab that slept for an hour catches up without loading everything again',
   expect(server.asked.filter(a => a !== 'changes')).toEqual(['tasks/read'])
 })
 
+test('a task that this person moves stays where they put it, while older news of it comes in', async () => {
+  setUp()
+  server.create('ops', { parent_id: 'ops0003' })
+  const { live, shown } = await open(board)
+  const moveTo = (status_id: string) => live.show({ ...shown[0]!().sections.flatMap(s => s.items).find(t => t.id === 'ops0004')!, status_id }, ['status_id'])
+  // Two moves, one after the other. The news of the first comes while the second is on its way.
+  moveTo('ops-1')
+  moveTo('ops-2')
+  server.change('ops0004', { status_id: 'ops-1' })
+  await seconds(3)
+  expect(ids(shown[0]!())).toEqual(['ops0001 ops0002 ops0003', '', 'ops0004'])
+  server.change('ops0004', { status_id: 'ops-2' })
+  server.change('ops0004', { title: 'By somebody else' })
+  const { seq } = server
+  await seconds(3)
+  live.show(server.shown(server.tasks.get('ops0004')!), ['status_id'], seq)
+  await seconds(3)
+  expectRight(shown[0]!(), board) // also the number of finished subtasks of its parent
+  // Refused: it goes back, and what came meanwhile is there.
+  const before = shown[0]!().sections[2]!.items[0]!
+  moveTo('ops-0')
+  server.change('ops0004', { priority: 4 })
+  await seconds(3)
+  expect(ids(shown[0]!())[0]).toContain('ops0004')
+  live.show(before, ['status_id'])
+  live.release(before.id)
+  await seconds(3)
+  expectRight(shown[0]!(), board)
+})
+
 test('a new project, its tasks and an archived one', async () => {
   setUp()
   const all: Asked = { counts: true }

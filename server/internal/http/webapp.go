@@ -42,6 +42,9 @@ func webApp(files fs.FS) http.HandlerFunc {
 			w.Header().Set("Vary", "Accept-Encoding")
 			if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 				w.Header().Set("Content-Encoding", "gzip")
+				if strings.HasSuffix(name, ".svg") {
+					w.Header().Set("Content-Type", svg)
+				}
 				w.Header().Set("Cache-Control", keep)
 				http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(small))
 				return
@@ -55,16 +58,18 @@ func webApp(files fs.FS) http.HandlerFunc {
 		defer file.Close()
 		w.Header().Set("Cache-Control", keep)
 		if strings.HasSuffix(name, ".svg") {
-			w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8") // Go names no character set here
+			w.Header().Set("Content-Type", svg)
 		}
 		http.ServeContent(w, r, name, time.Time{}, file.(io.ReadSeeker)) // files of embed and os can do this
 	}
 }
 
-// pack compresses the scripts and styles once, when the server starts. The typeface is compressed already.
+const svg = "image/svg+xml; charset=utf-8" // Go names no character set for it
+
+// pack compresses the scripts, styles and symbols once, when the server starts. The typeface is compressed already.
 func pack(files fs.FS) map[string][]byte {
 	packed := map[string][]byte{}
-	for _, pattern := range []string{"assets/*.js", "assets/*.css"} {
+	for _, pattern := range []string{"assets/*.js", "assets/*.css", "symbols.svg"} {
 		names, _ := fs.Glob(files, pattern) // fails only for a wrong pattern
 		for _, name := range names {
 			content, err := fs.ReadFile(files, name)

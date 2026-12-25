@@ -29,6 +29,25 @@ export const queries = {
       queryKey: ['workspace', id, 'invitations'],
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/invitations', { signal, query, path: { workspace_id: id } })),
     }),
+  /** Everybody whom a task can name, also those who have left. Guests see the people of their projects. */
+  people: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'people'],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/people', { signal, query, path: { workspace_id: id } })),
+      ...kept,
+    }),
+  labels: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'labels'],
+      queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/labels', { signal, path: { workspace_id: id } })).items,
+      ...kept,
+    }),
+  taskTypes: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'types'],
+      queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/task-types', { signal, path: { workspace_id: id } })).items,
+      ...kept,
+    }),
   /** Those that can be worked in. */
   projects: (id: string) =>
     queryOptions({

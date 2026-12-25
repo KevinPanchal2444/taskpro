@@ -82,6 +82,7 @@ describe('every page and its dialogs, light and dark, 320 and 1280 px wide, with
       await page.setViewportSize({ width, height: 720 })
       await settle(page)
       const sideways = await page.evaluate(() => {
+        const rows = '[role=group].overflow-x-auto' // buttons in one line that scrolls
         const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
         return all
           .filter(e => {
@@ -90,8 +91,8 @@ describe('every page and its dialogs, light and dark, 320 and 1280 px wide, with
             const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
             const { overflowX, display } = getComputedStyle(e)
             // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
-            const isFree = display === 'inline' || overflowX === 'hidden' || e.matches('input, textarea, :has(> fieldset)')
-            return isCut || (!isFree && e.scrollWidth > e.clientWidth + 1)
+            const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('input, textarea, :has(> fieldset)')
+            return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
           })
           .map(e => e.outerHTML.slice(0, 160))
       })
@@ -329,6 +330,26 @@ describe('every page and its dialogs, light and dark, 320 and 1280 px wide, with
     await page.waitForURL('**/p/LONGPLACE1')
     await focus(page).toBe(`H1 ${longPlace}`)
     await look(page, 'a project')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await button(page, 'New task in To do').click()
+    for (const title of [`${longWord} ${longPlace} `.repeat(3).trim(), 'Short']) {
+      await page.keyboard.type(title)
+      await page.keyboard.press('Enter')
+    }
+    await page.locator('[data-card]').nth(1).waitFor()
+    await look(page, 'a line for new tasks')
+    await page.keyboard.press('Escape')
+    // Everything that a card can show at once.
+    await server.ask(count(`insert into labels (workspace_id, name, color) select id, n || ' ${longWord.slice(0, 38)}', 'red' from workspaces, generate_series(1, 4) n where slug = 'blue-door'`))
+    await server.ask(count(`insert into task_labels (workspace_id, project_id, task_id, label_id) select t.workspace_id, t.project_id, t.id, l.id from tasks t, labels l where t.number = 1 and l.workspace_id = t.workspace_id`))
+    await server.ask(count(`update tasks set priority = 4, due_date = '2026-01-05', assignee_id = created_by where number = 1`))
+    await lookAt(page, '/w/blue-door/p/LONGPLACE1?task=LONGPLACE1-1', 'a board')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.locator('[data-card]').first().focus()
+    await page.keyboard.press('m')
+    await page.getByRole('dialog').waitFor()
+    await look(page, 'moving a task')
+    await page.keyboard.press('Escape')
 
     await lookAt(page, '/w/blue-door/p/LONGPLACE1/settings/people', 'people of a project')
     await button(page, 'Add people').click()

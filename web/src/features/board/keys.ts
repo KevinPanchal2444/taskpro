@@ -1,40 +1,42 @@
 import type { KeyboardEvent } from 'react'
-import { statuses, type Task } from '../../demo/tasks'
-import { withoutGliding } from '../../ui/Glide'
-import { move, openMoveTask } from '../tasks'
+import { neighbours, type Column, type Place } from './columns'
 
-const cardOf = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
+export const cardOf = (id = '') => document.querySelector<HTMLElement>(`[data-card="${id}"]`)
+
+type Acts = { onOpen: (id: string) => void; onMove?: (place: Place) => void; onAsk?: (id: string) => void }
 
 /** Arrow keys go from card to card, with Ctrl+Shift they move the card. Enter opens it, M asks where to. */
-export function boardKeys(e: KeyboardEvent<HTMLElement>, shown: Task[], show: (key: string) => void) {
-  const card = e.target as HTMLElement
-  const task = shown.find(t => t.key === card.dataset.card)
-  if (!task) return
-  const column = shown.filter(t => t.status === task.status)
-  const at = column.indexOf(task)
-  const statusAt = statuses.findIndex(s => s.id === task.status)
+export function boardKeys(e: KeyboardEvent<HTMLElement>, columns: Column[], { onOpen, onMove, onAsk }: Acts) {
+  const id = (e.target as HTMLElement).dataset.card
+  const columnAt = columns.findIndex(c => c.items.some(t => t.id === id))
+  if (!id || columnAt < 0) return
+  const { status, items } = columns[columnAt]!
+  const at = items.findIndex(t => t.id === id)
+  const sideways = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
 
   if (e.ctrlKey && e.shiftKey) {
-    const neighbour = statuses[statusAt + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN)]
-    let change: (() => void) | undefined
-    if (neighbour) change = () => move(task.key, neighbour.id)
-    if (e.key === 'ArrowUp' && at > 0) change = () => move(task.key, task.status, column[at - 1]!.key)
-    if (e.key === 'ArrowDown' && column[at + 1]) change = () => move(task.key, task.status, column[at + 2]?.key)
-    if (e.key.startsWith('Arrow')) e.preventDefault()
-    if (!change) return
-    withoutGliding(change)
-    cardOf(task.key)?.focus()
+    if (!e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    const beside = sideways && columns[columnAt + sideways]
+    if (beside) onMove?.({ id, status: beside.status.id })
+    if (e.key === 'ArrowUp' && at > 0) onMove?.({ id, status: status.id, before: items[at - 1]!.id })
+    if (e.key === 'ArrowDown' && items[at + 1]) onMove?.({ id, status: status.id, before: items[at + 2]?.id })
     return
   }
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.key === 'Enter') show(task.key)
-  else if (e.key === 'm') openMoveTask(task.key)
-  else if (e.key === 'ArrowDown' || e.key === 'j') cardOf(column[at + 1]?.key ?? '')?.focus()
-  else if (e.key === 'ArrowUp' || e.key === 'k') cardOf(column[at - 1]?.key ?? '')?.focus()
-  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    const beside = e.key === 'ArrowRight' ? statuses.slice(statusAt + 1) : statuses.slice(0, statusAt).reverse()
-    const next = beside.map(s => shown.find(t => t.status === s.id)).find(t => t)
-    if (next) cardOf(next.key)?.focus()
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  if (e.key === 'Enter') onOpen(id)
+  else if (e.key === 'm' && onAsk) onAsk(id)
+  else if (e.key === 'ArrowDown' || e.key === 'j') cardOf(items[at + 1]?.id)?.focus()
+  else if (e.key === 'ArrowUp' || e.key === 'k') cardOf(items[at - 1]?.id)?.focus()
+  else if (sideways) {
+    const others = sideways > 0 ? columns.slice(columnAt + 1) : columns.slice(0, columnAt).reverse()
+    cardOf(others.find(c => c.items.length)?.items[0]!.id)?.focus()
   } else return
   e.preventDefault()
+}
+
+/** From a place on the screen to what the server is asked for. */
+export function targetOf(columns: Column[], { id, status, before }: Place) {
+  const column = columns.find(c => c.status.id === status)!
+  return { status, ...neighbours(column, id, before) }
 }

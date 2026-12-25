@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react'
-import { FormattedMessage } from 'react-intl'
-import { Icon } from './Icon'
 import { swatch, type Swatch } from './StatusBox'
 
 /** Two letters for a person. With `label` screen readers hear it; without, the name must stand beside it. */
@@ -27,21 +25,11 @@ export function Face({ name, label }: { name: string; label?: string }) {
 export function SwatchLabel({ name, colour }: { name: string; colour: Swatch }) {
   return (
     <span
-      className="inline-flex items-center gap-[0.375rem] text-small text-muted before:size-[0.5rem] before:rounded-[2.5px] before:bg-(--c) before:content-['']"
+      className="inline-flex max-w-full min-w-0 items-center gap-[0.375rem] text-small text-muted before:size-[0.5rem] before:shrink-0 before:rounded-[2.5px] before:bg-(--c) before:content-['']"
       style={swatch(colour)}
     >
-      {name}
-    </span>
-  )
-}
-
-export function PriorityMark({ priority }: { priority: 'high' | 'urgent' | null }) {
-  if (!priority) return null
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <Icon name={priority === 'high' ? 'arrow-up' : 'caret-double-up'} className="text-[0.9375rem]" />
-      <span className="in-data-row:@max-page-medium/page:hidden">
-        <FormattedMessage id={`priority.${priority}`} />
+      <span className="truncate" title={name}>
+        {name}
       </span>
     </span>
   )

@@ -1,3 +1,4 @@
+import '../i18n/account'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../api/ask'

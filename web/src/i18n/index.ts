@@ -11,4 +11,9 @@ declare global {
 }
 
 /** Every text of the web app. What it is for stands in notes.json, for whoever translates it. */
-export const english = createIntl({ locale: 'en-GB', messages: en })
+export const english = createIntl({
+  locale: 'en-GB',
+  messages: en,
+  // Whoever sees the page sees the name of the text then. The tests in a browser end with it.
+  onError: reportError,
+})

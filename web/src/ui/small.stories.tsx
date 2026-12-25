@@ -1,18 +1,11 @@
 import { TextField } from './fields'
-import { Face, MarginPart, PriorityMark, SwatchLabel } from './small'
+import { Face, MarginPart, SwatchLabel } from './small'
 
 export default { title: 'Small parts' }
 
 export const Person = () => (
   <p className="flex flex-wrap gap-2">
     <Face name="Asha Rao" /> Asha Rao <Face name="Tom Becker" label="Tom Becker" />
-  </p>
-)
-export const Priority = () => (
-  <p className="flex flex-wrap gap-2">
-    <PriorityMark priority="high" />
-    <PriorityMark priority="urgent" />
-    <PriorityMark priority={null} />
   </p>
 )
 export const Swatches = () => (

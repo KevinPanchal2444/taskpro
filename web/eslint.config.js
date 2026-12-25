@@ -123,8 +123,6 @@ const colourInCode = [
 const restrict = (...rules) => ({ 'no-restricted-syntax': ['error', ...rules] })
 
 const examples = ['**/*.stories.tsx', '**/*.test.{ts,tsx}']
-// The pages of the prototype keep their texts and their invented data until they are built for real in phase 2.
-const prototype = ['src/demo/**', 'src/features/{board,phone,tasks}/**']
 
 export default defineConfig(
   { ignores: ['dist', 'storybook-static'] },
@@ -134,8 +132,8 @@ export default defineConfig(
   },
   { files: ['**/*.tsx'], plugins: { classes: { rules: { known: classes } } }, rules: { 'classes/known': 'error' } },
   { files: ['src/**/*.tsx'], rules: restrict(...colourInCode, ...noText) },
-  { files: [...examples, ...prototype], rules: restrict(...colourInCode) },
+  { files: examples, rules: restrict(...colourInCode) },
   { files: ['**/*.css'], ignores: ['src/styles/tokens.css'], processor: colours },
   forbid('src/features/**', '^\\.\\./(?!\\.\\.)[^/]+/', 'Use another feature only through its index.ts.'),
-  forbid('src/ui/**', '^\\.\\./(features|api|demo)/', 'Components in ui know no data and no feature.'),
+  forbid('src/ui/**', '^\\.\\./(features|api)/', 'Components in ui know no data and no feature.'),
 )

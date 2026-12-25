@@ -47,7 +47,7 @@ func up() (err error) {
 	}
 	defer os.RemoveAll(folder)
 	program := filepath.Join(folder, "server.exe") // Windows needs the ending, Linux does not mind
-	if _, err := output(".", "go", "build", "-o", program, "./server/cmd/trysignin"); err != nil {
+	if _, err := output(".", "go", "build", "-o", program, "./server/cmd/example"); err != nil {
 		return err
 	}
 
@@ -91,13 +91,7 @@ func up() (err error) {
 				return err
 			}
 		}
-		fmt.Printf(`
-Web app         http://%s   a clickable prototype; its people and tasks are invented
-Server          http://%s   signs in the Windows app: cd app, then flutter run -d windows
-Sample account  test@example.com, any password
-
-Ctrl+C stops everything.
-`, webAddress, serverAddress)
+		fmt.Println("Ctrl+C stops everything and forgets what was changed.")
 		return nil
 	})
 	return parts.Wait()

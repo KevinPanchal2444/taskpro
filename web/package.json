@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "sideEffects": [
+    "./src/i18n/account.ts",
+    "./src/i18n/work.ts",
     "**/*.css",
     "./src/api/link.ts"
   ],

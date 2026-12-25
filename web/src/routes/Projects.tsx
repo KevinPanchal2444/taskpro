@@ -1,3 +1,4 @@
+import '../i18n/work'
 import { Projects as All } from '../features/projects/Projects'
 import { useWorkspace } from './useWorkspace'
 

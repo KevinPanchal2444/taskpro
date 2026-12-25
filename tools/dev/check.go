@@ -160,7 +160,11 @@ func installWeb(root string) error {
 	return err
 }
 
-const mostScript = 200_000 // bytes for the first page, compressed
+// Bytes, compressed. Whoever drags cards gets more than whoever changes a password.
+const (
+	mostScript = 200_000 // for any page with its frame
+	forBoard   = 80_000  // in addition
+)
 
 // chunk is a script in Vite's list of what it built.
 type chunk struct {
@@ -243,9 +247,13 @@ func checkWebBuild(root string) error {
 			faults = append(faults, fmt.Errorf("a part of the frame of %s has another name now: correct frameOf in tools/dev/check.go", page))
 			continue
 		}
+		most := mostScript
+		if page == "src/routes/ProjectBoard.tsx" {
+			most += forBoard
+		}
 		size, err := packedSize(filepath.Join(root, "web/dist"), scripts)
-		if err == nil && size > mostScript {
-			err = fmt.Errorf("%s needs %d KB of compressed script, %d are allowed", page, size/1000, mostScript/1000)
+		if err == nil && size > most {
+			err = fmt.Errorf("%s needs %d KB of compressed script, %d are allowed", page, size/1000, most/1000)
 		}
 		faults = append(faults, err)
 	}

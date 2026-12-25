@@ -60,6 +60,8 @@ export class Live {
   /** Tasks to be fetched, because the events do not say enough, and those that are on their way. */
   readonly #wanted = new Map<string, Hints>()
   #reading = new Map<string, Hints>()
+  /** Tasks with a change of this person that is on its way, and what else has happened to them. That waits for the answer. */
+  readonly #held = new Map<string, Hints>()
   /** What became stale while it was on its way for the first time. */
   readonly #again = new Set<string>()
   readonly #asking = new Set<string>()
@@ -201,6 +203,7 @@ export class Live {
     this.#events = []
     this.#wanted.clear()
     this.#reading.clear()
+    for (const id of this.#held.keys()) this.#held.set(id, new Map())
     this.#since = this.#from = seq
     this.#stale(['workspace', this.id], q => q.queryKey.length > 2)
   }
@@ -333,6 +336,8 @@ export class Live {
       for (const { seq } of older?.values() ?? []) read = Math.max(read, seq)
       open.delete(id)
     }
+    const held = this.#held.get(id)
+    if (held) return void this.#held.set(id, joined(held, hints))
     const around = this.#around()
     for (const list of this.#lists()) {
       const was = list.state.data!
@@ -506,15 +511,32 @@ export class Live {
     else this.#apply(this.#after(page.seq!), [list], true)
   }
 
-  /** A change of this person: at once on the screen, or with the number of the server's answer. */
+  /**
+   * A change of this person: at once on the screen, and then with the number of the server's answer, unless something newer
+   * is there already. In between nothing else changes the task. If no answer comes, `release` ends that.
+   */
   show(task: TaskItem, fields: string[], seq = 0) {
     this.#note([task], seq)
+    if (!seq && !this.#held.has(task.id)) this.#held.set(task.id, new Map())
     const around = this.#around()
     for (const list of this.#lists()) {
+      const own = list.state.data!.sections.flatMap(s => s.items.find(t => t.id === task.id) ?? [])[0]
+      if (seq && own && this.#compare(own, task) >= 0) continue
       const [data, isUnsure] = place(list.state.data!, list.queryKey[3], task.id, task, around, { first: this.#since, seq: this.#since, fields: new Set(fields) })
       if (data !== list.state.data) this.#set(list, data)
       if (isUnsure) this.#askAgain(list)
     }
+    if (seq) this.release(task.id, task)
+  }
+
+  /** What has happened to a task while it was held comes now. */
+  release(id: string, answer?: TaskItem) {
+    const hints = this.#held.get(id)
+    this.#held.delete(id)
+    if (!hints?.size) return
+    const last = Math.max(...[...hints.values()].map(h => h.seq))
+    if (answer && this.#readAt.get(answer)! >= last) this.#settle(id, answer, hints)
+    else this.#want(id, hints)
   }
 }
 

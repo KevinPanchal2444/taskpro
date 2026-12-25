@@ -1,4 +1,4 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useMatch } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { useLive } from '../api/live/useLive'
 import { Head, PersonButton, PlaceButton } from '../features/account'
@@ -14,6 +14,7 @@ export function Workspace() {
   const workspace = useWorkspace()
   const { id, name, slug, permissions } = workspace
   useLive(id)
+  const isBoard = !!useMatch({ from: '/w/$slug/p/$key/', shouldThrow: false })
   const entries = (
     <>
       <Entry icon="house" name={formatMessage({ id: 'navigation.start' })} to="/w/$slug" params={{ slug }} />
@@ -32,7 +33,7 @@ export function Workspace() {
     </>
   )
   return (
-    <Frame place={<PlaceButton name={name} />} entries={entries} person={<PersonButton />}>
+    <Frame place={<PlaceButton name={name} />} entries={entries} person={<PersonButton />} onGround={isBoard}>
       <Outlet />
     </Frame>
   )
