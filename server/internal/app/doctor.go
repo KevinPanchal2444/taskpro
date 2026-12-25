@@ -166,7 +166,7 @@ func checkAddress(ctx context.Context, i installation) finding {
 		if runs != nil {
 			return finding{wrong, oneLine(runs), start}
 		}
-		return finding{well, "The server answers. With localhost in TASKPRO_URL only this computer reaches it", ""}
+		return finding{well, "The server answers. With localhost in TASKPRO_URL it is only for trying it on this computer", ""}
 	}
 	err := ask(ctx, i.settings.URL)
 	_, unknown := errors.AsType[x509.UnknownAuthorityError](err)

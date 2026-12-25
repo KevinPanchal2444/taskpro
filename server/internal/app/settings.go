@@ -76,7 +76,12 @@ var known = []setting{
 	{name: "TASKPRO_DB_OWNER", secret: true, set: func(*Settings, string) bool { return false }, // LoadForOwner has another entry
 		expected: "nothing, because only migrate and backup may know the owner's password"},
 	{name: "TASKPRO_TLS", standard: "auto", expected: "auto, files or off",
-		set: func(s *Settings, v string) bool { return oneOf(&s.TLS, v, "auto", "files", "off") }},
+		set: func(s *Settings, v string) bool {
+			if v == "auto" && strings.HasPrefix(s.URL, "http://") { // only localhost, for which no authority gives a certificate
+				v = "off"
+			}
+			return oneOf(&s.TLS, v, "auto", "files", "off")
+		}},
 	{name: "TASKPRO_TLS_CERT", path: true, required: withFiles, expected: "the path of a certificate file that the server can read, for TASKPRO_TLS=files",
 		set: func(s *Settings, v string) bool { s.TLSCert = v; return readable(v) }},
 	{name: "TASKPRO_TLS_KEY", path: true, required: withFiles, expected: "the path of the certificate's key file that the server can read, for TASKPRO_TLS=files",

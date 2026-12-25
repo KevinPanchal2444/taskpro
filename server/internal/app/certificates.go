@@ -53,7 +53,7 @@ func findCertificates(ctx context.Context, settings Settings, log *slog.Logger) 
 		return nil, err
 	}
 	if address.Scheme != "https" {
-		return nil, errors.New("TASKPRO_TLS: an address with http:// in TASKPRO_URL works only with the value off")
+		return nil, errors.New("TASKPRO_TLS: an address with http:// in TASKPRO_URL works only with the values auto and off")
 	}
 	// The oldest version that Go's servers accept by themselves: every supported browser and app knows it.
 	c.config = &tls.Config{MinVersion: tls.VersionTLS12}

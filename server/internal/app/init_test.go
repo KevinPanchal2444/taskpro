@@ -94,7 +94,7 @@ func TestInit(t *testing.T) {
 	}
 }
 
-// To try it on one's own computer. Without a certificate the server starts only when the encryption is off.
+// To try it on one's own computer, for which no authority gives a certificate. A name set later must bring the encryption back.
 func TestInitForThisComputer(t *testing.T) {
 	folder := t.TempDir()
 	if err := Init(folder, "http://localhost", io.Discard); err != nil {
@@ -104,11 +104,14 @@ func TestInitForThisComputer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, _, err := Load(strings.Split(regexp.MustCompile(`(?m)^#.*\n`).ReplaceAllString(string(content), ""), "\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := findCertificates(t.Context(), settings, slog.New(slog.DiscardHandler)); err != nil {
-		t.Error(err)
+	written := regexp.MustCompile(`(?m)^#.*\n`).ReplaceAllString(string(content), "")
+	for address, want := range map[string]string{"http://localhost": "off", "https://tasks.example.com": "auto"} {
+		settings, _, err := Load(strings.Split(strings.Replace(written, "http://localhost", address, 1), "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := findCertificates(t.Context(), settings, slog.New(slog.DiscardHandler)); err != nil || settings.TLS != want {
+			t.Errorf("%s: %q %v", address, settings.TLS, err)
+		}
 	}
 }
