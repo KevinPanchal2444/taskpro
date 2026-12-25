@@ -274,3 +274,10 @@ func (e TaskUpdated) row() row {
 	}
 	return row{Kind: "task.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: data}
 }
+
+// ProjectReordered says that all tasks of a project have new ranks in the same order as before. Their versions stay.
+type ProjectReordered struct{ Project uuid.UUID }
+
+func (e ProjectReordered) row() row {
+	return row{Kind: "project.reordered", Audience: "project", ProjectID: &e.Project}
+}

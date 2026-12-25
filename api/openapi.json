@@ -955,6 +955,27 @@
         ],
         "type": "object"
       },
+      "Post-api-v1-workspaces-by-workspace-id-tasks-by-id-moveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "description": "The task above. It decides if both are sent and are no longer next to each other",
+            "format": "uuid",
+            "type": "string"
+          },
+          "before_id": {
+            "description": "The task below. Without both, or if both are gone: to the end",
+            "format": "uuid",
+            "type": "string"
+          },
+          "status_id": {
+            "description": "The column. Without it the status stays, and neighbours can have any status",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Post-api-v1-workspaces-by-workspace-id-tasks-readRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4654,6 +4675,68 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-tasks-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/move": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-by-id-move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasks-by-id-moveRequest"
               }
             }
           },

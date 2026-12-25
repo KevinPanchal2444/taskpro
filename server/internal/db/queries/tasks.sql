@@ -35,7 +35,7 @@ select pg_advisory_xact_lock(hashtextextended((@project::uuid)::text, 0));
 select app.take_task_numbers(@project, 1)::int;
 
 -- name: LastRank :one
-select rank from tasks where project_id = @project and deleted_at is null order by rank desc, id desc limit 1;
+select rank from tasks where project_id = @project and deleted_at is null and id <> @without order by rank desc, id desc limit 1;
 
 -- name: DefaultType :one
 select id from task_types where is_default;
@@ -49,7 +49,7 @@ values (app.workspace_id(), @project, @number, @type, @status, @parent, @title, 
 returning id;
 
 -- name: TaskToChange :one
-select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, version
+select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version
 from tasks where id = @id and deleted_at is null for update;
 
 -- name: ChangeTask :one
@@ -84,3 +84,30 @@ with recursive down as (
   select t.id, down.step + 1 from down join tasks t on t.project_id = @project and t.parent_id = down.id where down.step < 10
 )
 select coalesce(max(step), 1)::int from down;
+
+-- The place of a task in the manual order, if it is a neighbour that counts: in the project, not in the bin, and in the
+-- column if one is meant.
+-- name: PlaceOf :one
+select rank from tasks where id = @id and project_id = @project and deleted_at is null and (sqlc.narg(status)::uuid is null or status_id = sqlc.narg(status));
+
+-- name: TaskAfter :one
+select id, rank from tasks where project_id = @project and deleted_at is null and id <> @without and (rank, id) > (@rank::text, @id::uuid)
+order by rank, id limit 1;
+
+-- name: TaskBefore :one
+select id, rank from tasks where project_id = @project and deleted_at is null and id <> @without and (rank, id) < (@rank::text, @id::uuid)
+order by rank desc, id desc limit 1;
+
+-- name: MoveTask :one
+update tasks set status_id = @status, rank = @rank where id = @id returning version;
+
+-- Also those in the bin, because they can come back.
+-- name: TasksInOrder :many
+select id from tasks where project_id = @project order by rank, id;
+
+-- For a statement that touches many tasks without being an edit of them: their versions stay.
+-- name: NotAnEdit :exec
+select set_config('app.not_an_edit', case when @is_on::bool then 'on' else 'off' end, true);
+
+-- name: SpreadTasks :exec
+update tasks t set rank = n.rank from (select unnest(@ids::uuid[]) as id, unnest(@ranks::text[]) as rank) n where t.id = n.id and t.rank <> n.rank;

@@ -49,6 +49,7 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		StatusDeleted{id, id, &id},
 		TaskCreated{id, id, 12, "V", TaskFields{"Replace the filter", id, id, nil, 3, &id, nil, new(Day("2027-03-01"))}},
 		TaskUpdated{id, id, 8, map[string][2]any{"due_date": {nil, "2027-03-01"}, "priority": {0, 3}}, true},
+		ProjectReordered{id},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

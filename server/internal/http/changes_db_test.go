@@ -114,6 +114,7 @@ var changing = map[string]changer{
 	"PATCH " + inWorkspace + "/statuses/{id}":                    {"pman", "/statuses/" + dbtest.ID("sopen"), `{"category":"done"}`, "", "status.updated"},
 	"DELETE " + inWorkspace + "/statuses/{id}":                   {"pman", "/statuses/" + dbtest.ID("sopen") + "?move_to=" + dbtest.ID("dopen"), "", "", "status.deleted"},
 	"POST " + inWorkspace + "/tasks":                             {"member", "/tasks", `{"project_id":"` + dbtest.ID("open") + `","title":"New"}`, "", "task.created"},
+	"POST " + inWorkspace + "/tasks/{id}/move":                   {"pman", "/tasks/" + dbtest.ID("tpriv") + "/move", `{"status_id":"` + dbtest.ID("dpriv") + `"}`, "", "task.updated"},
 	"PATCH " + inWorkspace + "/tasks/{id}":                       {"pman", "/tasks/" + dbtest.ID("tpriv"), `{"base_version":1,"changes":{"title":"New"}}`, "", "task.updated"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }

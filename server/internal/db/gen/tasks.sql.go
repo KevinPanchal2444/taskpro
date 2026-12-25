@@ -159,11 +159,16 @@ func (q *Queries) IsType(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 const lastRank = `-- name: LastRank :one
-select rank from tasks where project_id = $1 and deleted_at is null order by rank desc, id desc limit 1
+select rank from tasks where project_id = $1 and deleted_at is null and id <> $2 order by rank desc, id desc limit 1
 `
 
-func (q *Queries) LastRank(ctx context.Context, project uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, lastRank, project)
+type LastRankParams struct {
+	Project uuid.UUID
+	Without uuid.UUID
+}
+
+func (q *Queries) LastRank(ctx context.Context, arg LastRankParams) (string, error) {
+	row := q.db.QueryRow(ctx, lastRank, arg.Project, arg.Without)
 	var rank string
 	err := row.Scan(&rank)
 	return rank, err
@@ -201,6 +206,52 @@ func (q *Queries) LockProject(ctx context.Context, project uuid.UUID) error {
 	return err
 }
 
+const moveTask = `-- name: MoveTask :one
+update tasks set status_id = $1, rank = $2 where id = $3 returning version
+`
+
+type MoveTaskParams struct {
+	Status uuid.UUID
+	Rank   string
+	ID     uuid.UUID
+}
+
+func (q *Queries) MoveTask(ctx context.Context, arg MoveTaskParams) (int32, error) {
+	row := q.db.QueryRow(ctx, moveTask, arg.Status, arg.Rank, arg.ID)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const notAnEdit = `-- name: NotAnEdit :exec
+select set_config('app.not_an_edit', case when $1::bool then 'on' else 'off' end, true)
+`
+
+// For a statement that touches many tasks without being an edit of them: their versions stay.
+func (q *Queries) NotAnEdit(ctx context.Context, isOn bool) error {
+	_, err := q.db.Exec(ctx, notAnEdit, isOn)
+	return err
+}
+
+const placeOf = `-- name: PlaceOf :one
+select rank from tasks where id = $1 and project_id = $2 and deleted_at is null and ($3::uuid is null or status_id = $3)
+`
+
+type PlaceOfParams struct {
+	ID      uuid.UUID
+	Project uuid.UUID
+	Status  *uuid.UUID
+}
+
+// The place of a task in the manual order, if it is a neighbour that counts: in the project, not in the bin, and in the
+// column if one is meant.
+func (q *Queries) PlaceOf(ctx context.Context, arg PlaceOfParams) (string, error) {
+	row := q.db.QueryRow(ctx, placeOf, arg.ID, arg.Project, arg.Status)
+	var rank string
+	err := row.Scan(&rank)
+	return rank, err
+}
+
 const projectOfTask = `-- name: ProjectOfTask :one
 select project_id from tasks where id = $1
 `
@@ -230,6 +281,20 @@ func (q *Queries) SeesProject(ctx context.Context, arg SeesProjectParams) (bool,
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const spreadTasks = `-- name: SpreadTasks :exec
+update tasks t set rank = n.rank from (select unnest($1::uuid[]) as id, unnest($2::text[]) as rank) n where t.id = n.id and t.rank <> n.rank
+`
+
+type SpreadTasksParams struct {
+	Ids   []uuid.UUID
+	Ranks []string
+}
+
+func (q *Queries) SpreadTasks(ctx context.Context, arg SpreadTasksParams) error {
+	_, err := q.db.Exec(ctx, spreadTasks, arg.Ids, arg.Ranks)
+	return err
 }
 
 const subtasksOf = `-- name: SubtasksOf :many
@@ -272,6 +337,64 @@ func (q *Queries) TakeTaskNumber(ctx context.Context, project uuid.UUID) (int32,
 	return column_1, err
 }
 
+const taskAfter = `-- name: TaskAfter :one
+select id, rank from tasks where project_id = $1 and deleted_at is null and id <> $2 and (rank, id) > ($3::text, $4::uuid)
+order by rank, id limit 1
+`
+
+type TaskAfterParams struct {
+	Project uuid.UUID
+	Without uuid.UUID
+	Rank    string
+	ID      uuid.UUID
+}
+
+type TaskAfterRow struct {
+	ID   uuid.UUID
+	Rank string
+}
+
+func (q *Queries) TaskAfter(ctx context.Context, arg TaskAfterParams) (TaskAfterRow, error) {
+	row := q.db.QueryRow(ctx, taskAfter,
+		arg.Project,
+		arg.Without,
+		arg.Rank,
+		arg.ID,
+	)
+	var i TaskAfterRow
+	err := row.Scan(&i.ID, &i.Rank)
+	return i, err
+}
+
+const taskBefore = `-- name: TaskBefore :one
+select id, rank from tasks where project_id = $1 and deleted_at is null and id <> $2 and (rank, id) < ($3::text, $4::uuid)
+order by rank desc, id desc limit 1
+`
+
+type TaskBeforeParams struct {
+	Project uuid.UUID
+	Without uuid.UUID
+	Rank    string
+	ID      uuid.UUID
+}
+
+type TaskBeforeRow struct {
+	ID   uuid.UUID
+	Rank string
+}
+
+func (q *Queries) TaskBefore(ctx context.Context, arg TaskBeforeParams) (TaskBeforeRow, error) {
+	row := q.db.QueryRow(ctx, taskBefore,
+		arg.Project,
+		arg.Without,
+		arg.Rank,
+		arg.ID,
+	)
+	var i TaskBeforeRow
+	err := row.Scan(&i.ID, &i.Rank)
+	return i, err
+}
+
 const taskByKey = `-- name: TaskByKey :one
 select t.id from tasks t join projects p on p.id = t.project_id where p.key = $1::text and t.number = $2::int
 union all
@@ -293,7 +416,7 @@ func (q *Queries) TaskByKey(ctx context.Context, arg TaskByKeyParams) (uuid.UUID
 }
 
 const taskToChange = `-- name: TaskToChange :one
-select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, version
+select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version
 from tasks where id = $1 and deleted_at is null for update
 `
 
@@ -308,6 +431,7 @@ type TaskToChangeRow struct {
 	AssigneeID  *uuid.UUID
 	StartDate   *time.Time
 	DueDate     *time.Time
+	Rank        string
 	Version     int32
 }
 
@@ -325,6 +449,7 @@ func (q *Queries) TaskToChange(ctx context.Context, id uuid.UUID) (TaskToChangeR
 		&i.AssigneeID,
 		&i.StartDate,
 		&i.DueDate,
+		&i.Rank,
 		&i.Version,
 	)
 	return i, err
@@ -445,6 +570,31 @@ func (q *Queries) TasksByID(ctx context.Context, ids []uuid.UUID) ([]TasksByIDRo
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksInOrder = `-- name: TasksInOrder :many
+select id from tasks where project_id = $1 order by rank, id
+`
+
+// Also those in the bin, because they can come back.
+func (q *Queries) TasksInOrder(ctx context.Context, project uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, tasksInOrder, project)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

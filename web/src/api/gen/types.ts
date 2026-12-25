@@ -228,6 +228,14 @@ export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
   name: string
   visibility?: 'workspace' | 'private'
 }
+export type PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest = {
+  /** The task above. It decides if both are sent and are no longer next to each other */
+  after_id?: string
+  /** The task below. Without both, or if both are gone: to the end */
+  before_id?: string
+  /** The column. Without it the status stays, and neighbours can have any status */
+  status_id?: string
+}
 export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
   ids: Array<string>
 }
@@ -526,4 +534,5 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
   'GET /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: TaskBody }
   'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
+  'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
 }

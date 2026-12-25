@@ -211,8 +211,8 @@ func Create(ctx context.Context, tx *db.Tx, project uuid.UUID, c Change) (uuid.U
 	if err := check(ctx, tx, uuid.Nil, was, t); err != nil {
 		return uuid.Nil, nil, err
 	}
-	last, err := tx.LastRank(ctx, project)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	last, err := none(tx.LastRank(ctx, gen.LastRankParams{Project: project}))
+	if err != nil {
 		return uuid.Nil, nil, err
 	}
 	rank := between(last, "")

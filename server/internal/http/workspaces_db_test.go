@@ -367,6 +367,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /tasks":                             {path: "/tasks", body: `{"project_id":"PROJECT","title":"New"}`, status: 200, undo: "delete from tasks where title = 'New'"},
 		"POST /tasks/read":                        {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
 		"GET /tasks/by-key/{key}":                 {path: "/tasks/by-key/NAME", status: 200},
+		"POST /tasks/{id}/move":                   {path: "/move", body: `{"status_id":"OTHER"}`, status: 200, undo: undoStatuses},
 		"GET /tasks/{id}":                         {status: 200},
 		"PATCH /tasks/{id}":                       {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
 		"GET /projects/{id}/members":              {path: "/members", status: 200},

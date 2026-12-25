@@ -3,6 +3,8 @@ package http
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"net/http/httptest"
 	"os"
 	"slices"
@@ -364,5 +366,187 @@ func TestTasksAtTheSameMoment(t *testing.T) {
 	}
 	if n := count() - before; n != 3 {
 		t.Errorf("%d tasks in the end, want 3", n)
+	}
+}
+
+func TestMovingTasks(t *testing.T) {
+	as, conn := world(t, "http_moves")
+	path, pman, project := inside+dbtest.One+"/tasks", as("pman"), dbtest.ID("open")
+	done := dbtest.ID("dopen")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("update tasks set deleted_at = now() where project_id = $1", project)
+	ids := map[string]string{}
+	for _, title := range []string{"a", "b", "c", "d", "e"} {
+		ids[title] = taskOf(t, pman.want("POST", path, fmt.Sprintf(`{"project_id":%q,"title":%q}`, project, title), 200, "")).ID
+	}
+	order := func(want string) {
+		t.Helper()
+		if got := value[string](t, conn, `select string_agg(t.title || case when s.category = 'done' then '!' else '' end, ' ' order by t.rank, t.id)
+			from tasks t join statuses s on s.id = t.status_id where t.project_id = $1 and t.deleted_at is null`, project); got != want {
+			t.Errorf("the order is %s, want %s", got, want)
+		}
+	}
+	move := func(title, status, after, before string) {
+		t.Helper()
+		body := map[string]string{}
+		for name, id := range map[string]string{"status_id": status, "after_id": ids[after], "before_id": ids[before]} {
+			if id != "" {
+				body[name] = id
+			}
+		}
+		text, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pman.want("POST", path+"/"+ids[title]+"/move", string(text), 200, `"id":"`+ids[title]+`"`)
+	}
+	order("a b c d e")
+	move("d", "", "a", "b")
+	order("a d b c e")
+	move("a", "", "", "")
+	order("d b c e a")
+	move("a", "", "", "d") // to the top
+	order("a d b c e")
+	move("a", "", "", "d") // is there already
+	if v := taskOf(t, pman.want("GET", path+"/"+ids["a"], "", 200, "")).Version; v != 3 {
+		t.Errorf("version %d after two moves and one that changes nothing, want 3", v)
+	}
+	move("e", "", "a", "c") // no longer neighbours: the one above decides
+	order("a e d b c")
+	move("b", done, "a", "") // that one is in another column, and there is nobody in this one
+	order("a e d c b!")
+	move("c", done, "a", "b") // the one above has gone from the column: before the one below
+	order("a e d c! b!")
+	ids["foreign"] = dbtest.ID("tpriv")
+	move("a", "", "foreign", "a") // neither exists here: to the end
+	order("e d c! b! a")
+	pman.want("POST", path+"/"+ids["a"]+"/move", `{"status_id":"`+dbtest.ID("spriv")+`"}`, 422, `"field":"status_id","code":"unknown"`)
+	exec("update tasks set deleted_at = now() where id = $1", ids["e"])
+	move("a", "", "e", "d") // the one above is in the bin
+	order("a d c! b!")
+	pman.want("POST", path+"/"+ids["e"]+"/move", `{}`, 404, `"not_found"`)
+
+	// Two with the same rank, as after one has come back from the bin, and one between them. All get new ranks.
+	exec("update tasks set rank = 'V' where id = any($1)", []string{ids["d"], ids["c"]})
+	exec("update tasks set rank = 'W' where id = $1", ids["b"])
+	exec("update tasks set rank = 'U' where id = $1", ids["a"])
+	versions := "select string_agg(version || ' ' || updated_at, ',' order by id) from tasks where project_id = $1 and id <> $2"
+	first, last := "d", "c"
+	if ids["c"] < ids["d"] {
+		first, last = last, first
+	}
+	mark := map[string]string{"c": "c!", "d": "d"}
+	before := value[string](t, conn, versions, project, ids["b"])
+	move("b", "", first, last)
+	order("a " + mark[first] + " b! " + mark[last])
+	if after := value[string](t, conn, versions, project, ids["b"]); after != before {
+		t.Errorf("spreading out counts as an edit: %s, before %s", after, before)
+	}
+	if kinds := value[string](t, conn, "select string_agg(kind, ' ' order by seq) from (select seq, kind from events where workspace_id = $1 order by seq desc limit 2) e", dbtest.One); kinds != "project.reordered task.updated" {
+		t.Errorf("the last events are %s", kinds)
+	}
+
+	// Always between the same two, until there is no more room.
+	exec("delete from events where kind = 'project.reordered'")
+	for n := range 170 {
+		title := []string{"b", first}[n%2]
+		other := map[string]string{"b": first, first: "b"}[title]
+		move(title, "", "a", other)
+	}
+	if n := value[int](t, conn, "select count(*) from events where kind = 'project.reordered'"); n == 0 || n > 5 {
+		t.Errorf("spread out %d times in 170 moves", n)
+	}
+	if n := value[int](t, conn, "select max(length(rank)) from tasks where project_id = $1", project); n > 32 {
+		t.Errorf("a rank with %d characters", n)
+	}
+}
+
+// Eight people move the cards of one column at the same time. In the end everybody who has followed the events has the
+// order of the database.
+func TestEverybodyMovesTheSameCards(t *testing.T) {
+	as, conn := world(t, "http_moves_at_once")
+	path, project := inside+dbtest.One+"/tasks", dbtest.ID("open")
+	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
+		select workspace_id, project_id, 1000 + n, type_id, status_id, 'T', 'W' || chr(64 + n), created_by from tasks, generate_series(1, 20) n where id = $1`, dbtest.ID("topen")); err != nil {
+		t.Fatal(err)
+	}
+	places := func() map[string]string {
+		var all map[string]string
+		if err := json.Unmarshal([]byte(value[string](t, conn, "select json_object_agg(id, rank)::text from tasks where project_id = $1", project)), &all); err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	follower := places()
+	ids := slices.Sorted(maps.Keys(follower))
+	var people sync.WaitGroup
+	for n, who := range []string{"owner", "owner2", "admin", "admin2", "member", "member2", "pman", "guest"} {
+		b, random := as(who), rand.New(rand.NewPCG(5, uint64(n)))
+		people.Go(func() {
+			for range 25 {
+				one, two, three := ids[random.IntN(len(ids))], ids[random.IntN(len(ids))], ids[random.IntN(len(ids))]
+				b.want("POST", path+"/"+one+"/move", fmt.Sprintf(`{"status_id":%q,"after_id":%q,"before_id":%q}`, dbtest.ID("sopen"), two, three), 200, "")
+			}
+		})
+	}
+	people.Wait()
+	for _, e := range pageOf(t, as("member").want("GET", inside+dbtest.One+"/changes?since=100", "", 200, "")).Events {
+		var data struct {
+			Changes struct{ Rank []string }
+		}
+		if err := json.Unmarshal(e.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		if e.Kind != "task.updated" || data.Changes.Rank == nil {
+			t.Fatalf("event %s %s", e.Kind, e.Data)
+		}
+		if follower[e.TaskID.String()] != data.Changes.Rank[0] {
+			t.Errorf("event %d moves from %s, but the task was at %s", e.Seq, data.Changes.Rank[0], follower[e.TaskID.String()])
+		}
+		follower[e.TaskID.String()] = data.Changes.Rank[1]
+	}
+	now := places()
+	if !maps.Equal(now, follower) {
+		t.Errorf("who has followed has %v, the database %v", follower, now)
+	}
+	if ranks := slices.Sorted(maps.Values(now)); len(slices.Compact(ranks)) != len(ids) {
+		t.Error("two cards are at the same place")
+	}
+}
+
+func TestSpreadingOutManyTasks(t *testing.T) {
+	as, conn := world(t, "http_spread")
+	project := dbtest.ID("open")
+	// Every rank twice, so that there is room nowhere.
+	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
+		select workspace_id, project_id, 1000 + n, type_id, status_id, 'T' || n, 'X' || lpad((n / 2)::text, 6, '0') || '1', created_by from tasks, generate_series(1, 20000) n where id = $1`, dbtest.ID("topen")); err != nil {
+		t.Fatal(err)
+	}
+	const state = "select md5(string_agg(title || version || updated_at, ',' order by rank, id)) from tasks where project_id = $1 and id <> $2"
+	before := value[string](t, conn, state, project, dbtest.ID("topen"))
+	var after, below string
+	if err := conn.QueryRow(t.Context(), `select (array_agg(id::text order by id))[1], (array_agg(id::text order by id))[2] from tasks where rank = 'X0050001' and project_id = $1`, project).Scan(&after, &below); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	as("pman").want("POST", inside+dbtest.One+"/tasks/"+dbtest.ID("topen")+"/move", fmt.Sprintf(`{"after_id":%q,"before_id":%q}`, after, below), 200, "")
+	took := time.Since(start)
+	t.Logf("20,000 tasks in %s", took)
+	if took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if now := value[string](t, conn, state, project, dbtest.ID("topen")); now != before {
+		t.Error("the order of the others, a version or a time has changed")
+	}
+	if n := value[int](t, conn, "select count(distinct rank) from tasks where project_id = $1", project); n != 20_002 {
+		t.Errorf("%d places, want 20,002", n)
+	}
+	if got := value[string](t, conn, "select concat_ws(' ', (select id from tasks where project_id = m.project_id and rank < m.rank order by rank desc limit 1), (select id from tasks where project_id = m.project_id and rank > m.rank order by rank limit 1)) from tasks m where m.id = $1", dbtest.ID("topen")); got != after+" "+below {
+		t.Errorf("it stands between %s", got)
 	}
 }

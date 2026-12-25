@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -31,6 +32,7 @@ func (s *Server) taskEndpoints() {
 		return showTask(ctx, tx, in.ID)
 	})
 	change(s, "PATCH", "/tasks/{id}", access.TasksEdit, s.changeTask)
+	change(s, "POST", "/tasks/{id}/move", access.TasksEdit, s.moveTask)
 }
 
 type taskItem struct {
@@ -195,12 +197,12 @@ func (f TaskFields) change() (tasks.Change, error) {
 }
 
 // showChanged adds the event after everything has been read, so that the rest of the workspace waits as short as possible.
-func (s *Server) showChanged(ctx context.Context, tx *db.Tx, id uuid.UUID, event feed.Kind) (*task, error) {
+func (s *Server) showChanged(ctx context.Context, tx *db.Tx, id uuid.UUID, events ...feed.Kind) (*task, error) {
 	out, err := showTask(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
-	err = feed.Add(ctx, tx, s.sentFrom(ctx), event)
+	err = feed.Add(ctx, tx, s.sentFrom(ctx), events...)
 	out.Body.Seq = tx.NewestEvent
 	return out, err
 }
@@ -253,4 +255,23 @@ func (s *Server) changeTask(ctx context.Context, tx *db.Tx, in *struct {
 		return nil, fault
 	}
 	return out, changed
+}
+
+func (s *Server) moveTask(ctx context.Context, tx *db.Tx, in *struct {
+	ID   uuid.UUID `path:"id"`
+	Body struct {
+		StatusID *uuid.UUID `json:"status_id,omitempty" doc:"The column. Without it the status stays, and neighbours can have any status"`
+		AfterID  *uuid.UUID `json:"after_id,omitempty" doc:"The task above. It decides if both are sent and are no longer next to each other"`
+		BeforeID *uuid.UUID `json:"before_id,omitempty" doc:"The task below. Without both, or if both are gone: to the end"`
+	}
+}) (*task, error) {
+	events, err := tasks.Move(ctx, tx, in.ID, tasks.Place{Status: in.Body.StatusID, After: in.Body.AfterID, Before: in.Body.BeforeID})
+	if err != nil && !errors.Is(err, feed.ErrUnchanged) {
+		return nil, err
+	}
+	if err != nil {
+		out, wrong := showTask(ctx, tx, in.ID)
+		return out, cmp.Or(wrong, err)
+	}
+	return s.showChanged(ctx, tx, in.ID, events...)
 }

@@ -94,6 +94,7 @@
     "GET /api/v1/workspaces/{workspace_id}/tasks/by-key/{key}": ["project.read"],
     "GET /api/v1/workspaces/{workspace_id}/tasks/{id}": ["project.read"],
     "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}": ["tasks.edit"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/move": ["tasks.edit"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

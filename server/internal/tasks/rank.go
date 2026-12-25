@@ -70,3 +70,15 @@ func decode(rank string) (n int) {
 	}
 	return n
 }
+
+// longestRank is far more than an order needs. Only moving to the same spot again and again gets there.
+const longestRank = 32
+
+// spread gives ranks to n tasks with the same room between all of them.
+func spread(n int) []string {
+	ranks := make([]string, n)
+	for i := range ranks {
+		ranks[i] = encode(top / (n + 1) * (i + 1))
+	}
+	return ranks
+}
