@@ -52,6 +52,7 @@ func serve(listen, database string) error {
 		return err
 	}
 	streams := NewStreams(own)
+	streams.most = 1000 // all readers are the same two people
 	go streams.Watch(ctx)
 	number := func(r *http.Request, name string) int64 {
 		n, _ := strconv.ParseInt(r.FormValue(name), 10, 64)
@@ -77,7 +78,7 @@ func serve(listen, database string) error {
 		}
 		_ = json.NewEncoder(w).Encode(answer)
 	})
-	mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space) })
+	mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space, member) })
 	server := http.Server{Addr: listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	return server.ListenAndServe()
 }

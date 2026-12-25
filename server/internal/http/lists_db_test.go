@@ -25,7 +25,7 @@ func listOf(t *testing.T, b *browser, body string) (l listed) {
 }
 
 func TestListOfTasks(t *testing.T) {
-	as, conn := world(t, "http_lists")
+	as, conn := world(t, "http_task_lists")
 	titles := func(who, body string) string {
 		var all []string
 		for _, s := range listOf(t, as(who), body).Items {

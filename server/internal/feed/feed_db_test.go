@@ -499,7 +499,7 @@ func TestStreams(t *testing.T) {
 	t.Cleanup(database.Close)
 	streams := NewStreams(database)
 	go streams.Watch(t.Context())
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space, member) }))
 	defer server.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -570,7 +570,7 @@ func TestQuietStream(t *testing.T) {
 			t.Parallel()
 			streams := NewStreams(nil) // no stream is open when Watch looks, so it asks no database
 			streams.patience, streams.heartbeat, streams.lifetime = 200*time.Millisecond, 500*time.Millisecond, 1800*time.Millisecond
-			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space) }))
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streams.Serve(w, r, space, member) }))
 			server.EnableHTTP2 = version == 2
 			server.StartTLS()
 			defer server.Close()
@@ -621,7 +621,7 @@ func TestDelayIsMeasured(t *testing.T) {
 		return value
 	}
 	open := measured("taskpro_streams_open")
-	one := streams.add(space)
+	one := streams.add(space, member)
 	if now := measured("taskpro_streams_open"); now != open+1 {
 		t.Errorf("%v streams, not %v", now, open+1)
 	}

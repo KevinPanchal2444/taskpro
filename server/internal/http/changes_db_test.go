@@ -282,7 +282,9 @@ func TestNobodyMissesAChange(t *testing.T) {
 // An open stream hears of a change in the same moment, and does not hold up the stop of the server.
 func TestStreams(t *testing.T) {
 	s, conn, ask := space(t, "http_streams")
-	s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { s.streams.Serve(w, r, uuid.MustParse(dbtest.One)) })
+	s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
+		s.streams.Serve(w, r, uuid.MustParse(dbtest.One), uuid.MustParse(dbtest.ID("owner")))
+	})
 	change(s, "POST", "/touch", access.WorkspaceManage, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*struct{}, error) {
 		return nil, feed.Add(ctx, tx, s.sentFrom(ctx), feed.WorkspaceUpdated{})
 	})
@@ -349,7 +351,9 @@ func TestStreams(t *testing.T) {
 		},
 	} {
 		s := newServerWith(Parts{Log: s.Log, DB: s.DB})
-		s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) { s.streams.Serve(w, r, uuid.MustParse(dbtest.One)) })
+		s.mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
+			s.streams.Serve(w, r, uuid.MustParse(dbtest.One), uuid.MustParse(dbtest.ID("owner")))
+		})
 		client, stop, address := start(s)
 		lines := open(client, address)
 		rest := make(chan error, 1)
@@ -361,5 +365,115 @@ func TestStreams(t *testing.T) {
 		if err := <-rest; err != nil {
 			t.Errorf("%s: the stream was cut off instead of ended: %v", name, err)
 		}
+	}
+}
+
+// The live connection of a workspace: who gets one, how many, and when it ends.
+func TestLiveConnection(t *testing.T) {
+	as, conn := world(t, "http_live")
+	s := as("owner").s
+	watching, stop := context.WithCancel(t.Context())
+	defer stop()
+	go s.streams.Watch(watching)
+	server := listen(s)
+	defer server.Close()
+	defer server.CloseClientConnections()
+	open := func(who, workspace string) (*http.Response, *bufio.Reader) {
+		t.Helper()
+		r, _ := http.NewRequestWithContext(t.Context(), "GET", server.URL+inside+workspace+"/stream", nil)
+		r.Header.Set("Cookie", cookieName+"="+who)
+		answer, err := server.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer, bufio.NewReader(answer.Body)
+	}
+	refused := func(who, workspace string, status int) {
+		t.Helper()
+		answer, _ := open(who, workspace)
+		defer func() { _ = answer.Body.Close() }()
+		if answer.StatusCode != status {
+			t.Errorf("%s: %d, want %d", who, answer.StatusCode, status)
+		}
+	}
+	refused("other", dbtest.One, 404)
+	refused("gone", dbtest.One, 404)
+	refused("member", dbtest.Two, 404)
+	refused("member", "x", 404)
+
+	// Ten for each person, and one more as soon as one is closed.
+	var tabs []*http.Response
+	for range 10 {
+		answer, _ := open("member", dbtest.One)
+		if tabs = append(tabs, answer); answer.StatusCode != 200 || answer.Header.Get("Content-Type") != "text/event-stream" {
+			t.Fatal(answer.StatusCode, answer.Header)
+		}
+	}
+	refused("member", dbtest.One, 429)
+	guest, guests := open("guest", dbtest.One)
+	owner, owners := open("owner", dbtest.One)
+	other, others := open("other", dbtest.Two)
+	for _, a := range []*http.Response{guest, owner, other} {
+		defer func() { _ = a.Body.Close() }()
+	}
+	_ = tabs[0].Body.Close()
+	for wait := 0; ; wait++ {
+		answer, _ := open("member", dbtest.One)
+		_ = answer.Body.Close()
+		if answer.StatusCode == 200 {
+			break
+		}
+		if wait == 100 {
+			t.Fatal("no place after one was closed")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// They take none of the places for requests.
+	if n := len(s.places); n != 0 {
+		t.Errorf("%d places are taken", n)
+	}
+
+	ends := func(lines *bufio.Reader) chan error {
+		end := make(chan error, 1)
+		go func() { _, err := io.Copy(io.Discard, lines); end <- err }()
+		return end
+	}
+	guestEnds, ownerEnds, otherEnds := ends(guests), ends(owners), ends(others)
+	stays := func(what string, end chan error) {
+		t.Helper()
+		select {
+		case err := <-end:
+			t.Fatalf("%s: ended with %v", what, err)
+		case <-time.After(1200 * time.Millisecond):
+		}
+	}
+	leaves := func(what string, end chan error) {
+		t.Helper()
+		select {
+		case err := <-end:
+			if err != nil {
+				t.Errorf("%s: cut off instead of ended: %v", what, err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: still open", what)
+		}
+	}
+	// A change of the project of a guest ends nothing. Being removed does.
+	as("owner").want("POST", inside+dbtest.One+"/labels", `{"name":"New","color":"red"}`, 200, "")
+	stays("the guest after a change", guestEnds)
+	as("owner").want("DELETE", inside+dbtest.One+"/members/"+dbtest.ID("guest"), "", 204, "")
+	leaves("the guest who was removed", guestEnds)
+	stays("the owner", ownerEnds)
+	// As another process does it.
+	if _, err := conn.Exec(t.Context(), "update workspaces set deleted_at = now() where id = $1; ", dbtest.One); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), "update workspace_counters set last_seq = last_seq + 1 where workspace_id = $1", dbtest.One); err != nil {
+		t.Fatal(err)
+	}
+	leaves("the owner of a deleted workspace", ownerEnds)
+	stays("somebody in another workspace", otherEnds)
+	for _, tab := range tabs {
+		_ = tab.Body.Close()
 	}
 }

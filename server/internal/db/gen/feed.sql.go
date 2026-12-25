@@ -45,3 +45,39 @@ func (q *Queries) NewestNumbers(ctx context.Context, workspaces []uuid.UUID) ([]
 	}
 	return items, nil
 }
+
+const stillThere = `-- name: StillThere :many
+select m.workspace_id, m.user_id from workspace_members m join workspaces w on w.id = m.workspace_id
+where m.workspace_id = any($1::uuid[]) and m.user_id = any($2::uuid[]) and m.removed_at is null and w.deleted_at is null
+`
+
+type StillThereParams struct {
+	Workspaces []uuid.UUID
+	People     []uuid.UUID
+}
+
+type StillThereRow struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+// Who of these people still belongs to which of these workspaces.
+func (q *Queries) StillThere(ctx context.Context, arg StillThereParams) ([]StillThereRow, error) {
+	rows, err := q.db.Query(ctx, stillThere, arg.Workspaces, arg.People)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StillThereRow
+	for rows.Next() {
+		var i StillThereRow
+		if err := rows.Scan(&i.WorkspaceID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

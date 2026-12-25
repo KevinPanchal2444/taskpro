@@ -87,6 +87,7 @@ func New(parts Parts) (*Server, error) {
 	s.labelEndpoints()
 	s.listEndpoints()
 	s.commentEndpoints()
+	s.handle("GET "+inWorkspace+"/stream", s.stream, access.WorkspaceRead)
 	return s, nil
 }
 

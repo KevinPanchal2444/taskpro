@@ -424,7 +424,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				}
 				method, path, _ := strings.Cut(pattern, " ")
 				path, ours := strings.CutPrefix(path, inWorkspace)
-				if !ours {
+				if !ours || path == "/stream" { // it does not end by itself, so it has TestLiveConnection
 					continue
 				}
 				e, ok := examples[method+" "+path]

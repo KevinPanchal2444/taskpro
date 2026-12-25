@@ -23,6 +23,7 @@ const (
 	heartbeat = 25 * time.Second       // proxies close connections on which nothing happens
 	lifetime  = 30 * time.Minute       // then the client signs in anew with a new stream
 	patience  = 10 * time.Second       // for a client that does not take what is sent, and for the counters
+	mostOpen  = 10                     // by one person, such as tabs
 )
 
 var (
@@ -36,20 +37,25 @@ var (
 type Streams struct {
 	db                            *db.DB
 	heartbeat, lifetime, patience time.Duration // tests shorten them
+	most                          int           // open connections of one person
 	ended                         chan struct{} // closed when Watch returns
 
 	mu   sync.Mutex
 	open map[uuid.UUID]map[*stream]struct{}
+	of   map[uuid.UUID]int // how many each person has open
 }
 
 type stream struct {
-	newest int64
-	signal chan struct{} // holds one: the stream then reads the newest number
+	person  uuid.UUID
+	newest  int64
+	checked int64         // the number at which the person was last seen to belong to the workspace
+	signal  chan struct{} // holds one: the stream then reads the newest number
+	gone    chan struct{} // closed when the person no longer belongs to the workspace
 }
 
 func NewStreams(database *db.DB) *Streams {
-	return &Streams{db: database, heartbeat: heartbeat, lifetime: lifetime, patience: patience,
-		ended: make(chan struct{}), open: map[uuid.UUID]map[*stream]struct{}{}}
+	return &Streams{db: database, heartbeat: heartbeat, lifetime: lifetime, patience: patience, most: mostOpen,
+		ended: make(chan struct{}), open: map[uuid.UUID]map[*stream]struct{}{}, of: map[uuid.UUID]int{}}
 }
 
 // Wake tells the streams of a workspace its newest number. It is called after the commit and does not wait.
@@ -114,13 +120,68 @@ func (s *Streams) look(ctx context.Context) error {
 	for _, counter := range counters {
 		s.Wake(counter.WorkspaceID, counter.LastSeq)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return s.endOfTheGone(ctx, counters)
 }
 
-func (s *Streams) add(workspace uuid.UUID) *stream {
-	one := &stream{signal: make(chan struct{}, 1)}
+// endOfTheGone ends the streams of those who have been removed, or whose workspace has been deleted. Both have an event,
+// so only workspaces with a new number are asked about.
+func (s *Streams) endOfTheGone(ctx context.Context, counters []gen.WorkspaceCounter) error {
+	var ask gen.StillThereParams
+	s.mu.Lock()
+	for _, counter := range counters {
+		for one := range s.open[counter.WorkspaceID] {
+			if one.checked < counter.LastSeq {
+				ask.Workspaces, ask.People = append(ask.Workspaces, counter.WorkspaceID), append(ask.People, one.person)
+			}
+		}
+	}
+	s.mu.Unlock()
+	if len(ask.People) == 0 {
+		return nil
+	}
+	var there []gen.StillThereRow
+	if err := s.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
+		there, err = q.StillThere(ctx, ask)
+		return err
+	}); err != nil {
+		return err
+	}
+	asked, stay := map[gen.StillThereRow]bool{}, map[gen.StillThereRow]bool{}
+	for i, person := range ask.People {
+		asked[gen.StillThereRow{WorkspaceID: ask.Workspaces[i], UserID: person}] = true
+	}
+	for _, r := range there {
+		stay[r] = true
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, counter := range counters {
+		for one := range s.open[counter.WorkspaceID] {
+			who := gen.StillThereRow{WorkspaceID: counter.WorkspaceID, UserID: one.person}
+			switch {
+			case stay[who]:
+				one.checked = counter.LastSeq
+			case asked[who] && one.checked < counter.LastSeq: // not one that was opened meanwhile
+				one.checked = counter.LastSeq
+				close(one.gone)
+			}
+		}
+	}
+	return nil
+}
+
+// add gives back nil if this person has too many open.
+func (s *Streams) add(workspace, person uuid.UUID) *stream {
+	one := &stream{person: person, signal: make(chan struct{}, 1), gone: make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.of[person] == s.most {
+		return nil
+	}
+	s.of[person]++
 	if s.open[workspace] == nil {
 		s.open[workspace] = map[*stream]struct{}{}
 	}
@@ -133,6 +194,9 @@ func (s *Streams) remove(workspace uuid.UUID, one *stream) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.open[workspace], one)
+	if s.of[one.person]--; s.of[one.person] == 0 {
+		delete(s.of, one.person)
+	}
 	streamsOpen.Dec()
 	if len(s.open[workspace]) == 0 {
 		delete(s.open, workspace)
@@ -146,9 +210,13 @@ func (s *Streams) newest(one *stream) int64 {
 }
 
 // Serve keeps the connection open and sends {"seq": …} whenever there is something new, first within half a second
-// after opening if the workspace has ever changed. Whether the person may see the workspace must have been checked.
-func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, workspace uuid.UUID) {
-	one := s.add(workspace)
+// after opening if the workspace has ever changed. Whether the person may see the workspace must have been checked. It
+// answers false, and has sent nothing, if this person has too many open.
+func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, workspace, person uuid.UUID) bool {
+	one := s.add(workspace, person)
+	if one == nil {
+		return false
+	}
 	defer s.remove(workspace, one)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -169,11 +237,13 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, workspace uuid.U
 	for ok := send(": open\n\n"); ok; {
 		select {
 		case <-r.Context().Done():
-			return
+			return true
+		case <-one.gone:
+			return true
 		case <-s.ended:
-			return
+			return true
 		case <-end.C:
-			return
+			return true
 		case <-beat.C:
 			ok = send(":\n\n")
 		case <-one.signal:
@@ -185,11 +255,14 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, workspace uuid.U
 			ok = send("data: {\"seq\": %d}\n\n", seq)
 			select {
 			case <-r.Context().Done():
-				return
+				return true
+			case <-one.gone:
+				return true
 			case <-s.ended:
-				return
+				return true
 			case <-time.After(pause):
 			}
 		}
 	}
+	return true
 }

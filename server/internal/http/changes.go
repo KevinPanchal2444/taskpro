@@ -1,10 +1,14 @@
 package http
 
 import (
+	"cmp"
 	"context"
+	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
@@ -45,6 +49,29 @@ func (s *Server) changes(ctx context.Context, tx *db.Tx, in *changesRequest) (*c
 		return nil, Fault{Code: FeedExpired}
 	}
 	return &out, nil
+}
+
+// stream keeps a connection open that only says "something is new". It takes a place among the requests in progress just
+// while the person is checked.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	workspace, err := uuid.Parse(r.PathValue("workspace_id"))
+	if err != nil {
+		Fail(w, r, Fault{Code: NotFound})
+		return
+	}
+	var refused error
+	person := func() uuid.UUID { return answerOf(r.Context()).session.UserID }
+	if err := s.admit(w, r, access.WorkspaceRead, func() {
+		ctx, cancel := context.WithTimeout(r.Context(), workTime)
+		defer cancel()
+		refused = s.DB.Read(ctx, db.Who{User: person(), Workspace: workspace}, func(tx *db.Tx) error { return tx.May(ctx, access.WorkspaceRead, uuid.Nil) })
+	}); cmp.Or(err, refused) != nil {
+		Fail(w, r, cmp.Or(err, refused))
+		return
+	}
+	if !s.streams.Serve(w, r, workspace, person()) {
+		Fail(w, r, Fault{Code: TooManyRequests, RetryAfter: 30 * time.Second})
+	}
 }
 
 // sentFrom is what feed.Add needs to know about the request. Outside a workspace its id is empty.

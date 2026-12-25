@@ -111,6 +111,7 @@
     "GET /api/v1/workspaces/{workspace_id}/tasks/{id}/history": ["project.read"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/query": ["workspace.read"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/board": ["project.read"],
+    "GET /api/v1/workspaces/{workspace_id}/stream": ["workspace.read"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },
