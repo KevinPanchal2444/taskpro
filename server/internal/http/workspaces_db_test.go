@@ -381,87 +381,99 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
 		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
 	}
-	as, conn := world(t, "http_matrix")
-	// Somebody who is a viewer everywhere, somebody who is nowhere, and a copy of what the endpoints change.
-	if _, err := conn.Exec(t.Context(), fmt.Sprintf(`insert into auth.users (id, email, name) values ('%[1]s', 'extra@x.test', 'extra'), ('%[3]s', 'extra2@x.test', 'extra2');
-		insert into workspace_members (workspace_id, user_id, role) values ('%[2]s', '%[1]s', 'guest'), ('%[2]s', '%[3]s', 'guest');
-		insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
-		create table was_projects as table projects; create table was_members as table project_members;
-		create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
-		t.Fatal(err)
-	}
-	// By somebody who has left, because the invitations of all others end while the endpoints are tried.
-	if _, err := conn.Exec(t.Context(), "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'matrix@x.test', 'member', $3, now())",
-		dbtest.ID("matrix"), dbtest.One, dbtest.ID("gone")); err != nil {
-		t.Fatal(err)
-	}
-	names := map[string]string{"theirs": "PRT-1", "nothing": "NO-1"}
-	for project := range dbtest.Projects {
-		names[project] = value[string](t, conn, "select p.key || '-' || t.number from tasks t join projects p on p.id = t.project_id where t.id = $1", dbtest.ID("t"+project))
-	}
-	everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
-	asked := 0
-	for pattern := range as("owner").s.endpoints {
-		method, path, _ := strings.Cut(pattern, " ")
-		path, ours := strings.CutPrefix(path, inWorkspace)
-		if !ours {
-			continue
-		}
-		e, ok := examples[method+" "+path]
-		if !ok {
-			t.Errorf("no example for the endpoint %s", pattern)
-			continue
-		}
-		delete(examples, method+" "+path)
-		for i, permission := range access.All().Endpoints[pattern] {
-			places, body := []string{""}, e.body
-			if permission.Scope() == "project" {
-				places = append(slices.Sorted(maps.Keys(dbtest.Projects)), "theirs", "nothing")
+	const parts = 3 // side by side, each with its own database, because this is the slowest test
+	for part := range parts {
+		t.Run(fmt.Sprint(part), func(t *testing.T) {
+			t.Parallel()
+			as, conn := world(t, fmt.Sprint("http_matrix", part))
+			// Somebody who is a viewer everywhere, somebody who is nowhere, and a copy of what the endpoints change.
+			if _, err := conn.Exec(t.Context(), fmt.Sprintf(`insert into auth.users (id, email, name) values ('%[1]s', 'extra@x.test', 'extra'), ('%[3]s', 'extra2@x.test', 'extra2');
+				insert into workspace_members (workspace_id, user_id, role) values ('%[2]s', '%[1]s', 'guest'), ('%[2]s', '%[3]s', 'guest');
+				insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
+				create table was_projects as table projects; create table was_members as table project_members;
+				create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
+				t.Fatal(err)
 			}
-			if i > 0 {
-				body = e.second
+			// By somebody who has left, because the invitations of all others end while the endpoints are tried.
+			if _, err := conn.Exec(t.Context(), "insert into invitations (id, workspace_id, email, role, invited_by, expires_at) values ($1, $2, 'matrix@x.test', 'member', $3, now())",
+				dbtest.ID("matrix"), dbtest.One, dbtest.ID("gone")); err != nil {
+				t.Fatal(err)
 			}
-			for _, project := range places {
-				at := inside + dbtest.One + e.path
-				switch {
-				case strings.HasPrefix(path, "/statuses/{id}"):
-					at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
-				case strings.HasPrefix(path, "/tasks/{id}"):
-					at = inside + dbtest.One + "/tasks/" + dbtest.ID("t"+project) + e.path
-				case project != "" && strings.HasPrefix(path, "/projects/{id}"):
-					at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
+			names := map[string]string{"theirs": "PRT-1", "nothing": "NO-1"}
+			for project := range dbtest.Projects {
+				names[project] = value[string](t, conn, "select p.key || '-' || t.number from tasks t join projects p on p.id = t.project_id where t.id = $1", dbtest.ID("t"+project))
+			}
+			everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
+			asked := 0
+			endpoints := as("owner").s.endpoints
+			for i, pattern := range slices.Sorted(maps.Keys(endpoints)) {
+				if i%parts != part {
+					continue
 				}
-				fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "NAME", names[project])
-				at, body := fill.Replace(at), fill.Replace(body)
-				for _, who := range everybody {
-					status, code := e.status, ""
-					expected := dbtest.Expected(who, permission, project)
-					if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" {
-						expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
+				method, path, _ := strings.Cut(pattern, " ")
+				path, ours := strings.CutPrefix(path, inWorkspace)
+				if !ours {
+					continue
+				}
+				e, ok := examples[method+" "+path]
+				if !ok {
+					t.Errorf("no example for the endpoint %s", pattern)
+					continue
+				}
+				for i, permission := range access.All().Endpoints[pattern] {
+					places, body := []string{""}, e.body
+					if permission.Scope() == "project" {
+						places = append(slices.Sorted(maps.Keys(dbtest.Projects)), "theirs", "nothing")
 					}
-					switch expected {
-					case access.ErrForbidden:
-						status, code = 403, `"code":"forbidden"`
-					case access.ErrHidden:
-						status, code = 404, `"code":"not_found"`
+					if i > 0 {
+						body = e.second
 					}
-					if a := as(who).send(method, at, body); a.Code != status || !strings.Contains(a.Body.String(), code) {
-						t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
-					}
-					if method != "GET" {
-						if _, err := conn.Exec(t.Context(), e.undo); err != nil {
-							t.Fatal(err)
+					for _, project := range places {
+						at := inside + dbtest.One + e.path
+						switch {
+						case strings.HasPrefix(path, "/statuses/{id}"):
+							at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
+						case strings.HasPrefix(path, "/tasks/{id}"):
+							at = inside + dbtest.One + "/tasks/" + dbtest.ID("t"+project) + e.path
+						case project != "" && strings.HasPrefix(path, "/projects/{id}"):
+							at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
+						}
+						fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "NAME", names[project])
+						at, body := fill.Replace(at), fill.Replace(body)
+						for _, who := range everybody {
+							status, code := e.status, ""
+							expected := dbtest.Expected(who, permission, project)
+							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" {
+								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
+							}
+							switch expected {
+							case access.ErrForbidden:
+								status, code = 403, `"code":"forbidden"`
+							case access.ErrHidden:
+								status, code = 404, `"code":"not_found"`
+							}
+							if a := as(who).send(method, at, body); a.Code != status || !strings.Contains(a.Body.String(), code) {
+								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
+							}
+							if method != "GET" {
+								if _, err := conn.Exec(t.Context(), e.undo); err != nil {
+									t.Fatal(err)
+								}
+							}
+							asked++
 						}
 					}
-					asked++
 				}
 			}
-		}
+			for left := range examples {
+				method, path, _ := strings.Cut(left, " ")
+				if _, ok := endpoints[method+" "+inWorkspace+path]; !ok {
+					t.Errorf("an example for %q, which the server does not have", left)
+				}
+			}
+			t.Logf("%d requests", asked)
+		})
 	}
-	for left := range examples {
-		t.Errorf("an example for %q, which the server does not have", left)
-	}
-	t.Logf("%d requests", asked)
 }
 
 // The nightly cleaning has taken the counter of the workspace, and then writes an event that names the workspace.

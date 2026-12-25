@@ -126,10 +126,13 @@ var Key = bytes.Repeat([]byte{7}, 32)
 func Open(t *testing.T, name string) (d *db.DB, admin string) {
 	t.Helper()
 	admin = New(t, name, db.Migrations())
-	if err := db.SetPasswords(t.Context(), shared.url("taskpro_owner", name), Key); err != nil {
+	shared.migrating.Lock() // two databases of one server cannot set the password of the same role at the same moment
+	err := db.SetPasswords(t.Context(), shared.url("taskpro_owner", name), Key)
+	shared.migrating.Unlock()
+	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := db.Open(t.Context(), fmt.Sprintf("postgres://%s/%s?sslmode=disable", shared.address, name), Key)
+	d, err = db.Open(t.Context(), fmt.Sprintf("postgres://%s/%s?sslmode=disable", shared.address, name), Key)
 	if err != nil {
 		t.Fatal(err)
 	}
