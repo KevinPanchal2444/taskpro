@@ -456,6 +456,9 @@ func TestKindsOfEvents(t *testing.T) {
 			t.Fatal(got, err)
 		}
 		e := got.Events[0]
+		if e.At.Location() != time.UTC {
+			t.Errorf("the time is not in UTC like that of tasks, but %s", e.At)
+		}
 		if text := fmt.Sprintf("%s %v %v %s", e.Kind, e.PersonID, e.SubjectID, e.Data); text != want {
 			t.Errorf("got %s, want %s", text, want)
 		}

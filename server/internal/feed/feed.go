@@ -138,7 +138,7 @@ func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since, maxBehi
 		}
 		changes.Seq = newest
 		if seq != nil {
-			e.Seq, e.Kind, e.At, e.Via = *seq, *kind, *at, *via
+			e.Seq, e.Kind, e.At, e.Via = *seq, *kind, at.UTC(), *via
 			changes.Events = append(changes.Events, e)
 		}
 	}
