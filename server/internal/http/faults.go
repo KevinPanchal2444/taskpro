@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -227,10 +228,17 @@ func cause(v any) string {
 	if fault, ok := v.(interface{ SQLState() string }); ok { // a fault from PostgreSQL; its text repeats values
 		text += " " + fault.SQLState()
 	}
-	if err, ok := v.(error); ok {
-		if inner := errors.Unwrap(err); inner != nil {
+	switch err := v.(type) {
+	case interface{ Unwrap() error }:
+		if inner := err.Unwrap(); inner != nil {
 			text += ": " + cause(inner)
 		}
+	case interface{ Unwrap() []error }: // such as db.ErrBusy with what PostgreSQL said
+		var inner []string
+		for _, one := range err.Unwrap() {
+			inner = append(inner, cause(one))
+		}
+		text += ": " + strings.Join(inner, ", ")
 	}
 	return text
 }

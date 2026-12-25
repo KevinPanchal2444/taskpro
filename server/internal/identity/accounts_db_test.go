@@ -708,7 +708,7 @@ func TestMemory(t *testing.T) {
 	}
 }
 
-// What is still written for somebody who has hung up must not hold the request much longer, or hide why it failed.
+// The last writing after a failed try must not hold the request for long, or hide why it failed.
 func TestWritingThatHangs(t *testing.T) {
 	a := people(t, "writing_hangs")
 	hang := func(table string) {
@@ -738,4 +738,49 @@ func TestWritingThatHangs(t *testing.T) {
 		t.Errorf("mail again: %v", err)
 	}
 	within("mail again", began)
+}
+
+// Otherwise a guesser could keep the tries out of the list by hanging up.
+func TestHangingUpIsNoWayOut(t *testing.T) {
+	a := people(t, "hanging_up")
+	lock, err := a.admin.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := lock.Exec(t.Context(), `lock table auth.security_events in exclusive mode`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, hangUp := context.WithCancel(t.Context())
+	defer hangUp()
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.SignIn(ctx, from("192.0.2.1"), "ann@example.com", "guess")
+		done <- err
+	}()
+	for waiting, end := 0, time.Now().Add(4*time.Second); waiting == 0; time.Sleep(5 * time.Millisecond) {
+		if err := lock.QueryRow(t.Context(), `select count(*) from pg_locks where not granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(end) {
+			t.Fatal("the try is not written")
+		}
+	}
+	hangUp()
+	time.Sleep(100 * time.Millisecond) // so that a cancelled try would end before the lock does
+	if err := lock.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.want("hung up", <-done, "wrong")
+	if n := a.count(`select count(*) from auth.security_events where kind = 'sign_in_failed'`); n != 1 {
+		t.Errorf("%d failed tries in the list, want 1", n)
+	}
+
+	ctx, hangUp = context.WithCancel(t.Context())
+	defer hangUp()
+	id := uuid.New()
+	_ = a.MailAgain(ctx, id, func() error { hangUp(); return ctx.Err() })
+	if n := a.count(`select hits from auth.throttles where key = $1`, invitationMail(id)); n != 0 {
+		t.Errorf("a mail that was not sent counts %d", n)
+	}
 }

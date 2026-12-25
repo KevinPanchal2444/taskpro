@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 )
 
 func get(s *Server, address string) *httptest.ResponseRecorder {
@@ -247,6 +248,9 @@ func (databaseFault) SQLState() string { return "23505" }
 
 func TestCauseNamesTheDatabaseFault(t *testing.T) {
 	if got := cause(fmt.Errorf("MARKED: %w", databaseFault{})); got != "*fmt.wrapError: http.databaseFault 23505" {
+		t.Error(got)
+	}
+	if got := cause(fmt.Errorf("MARKED %w: %w", db.ErrBusy, databaseFault{})); got != "*fmt.wrapErrors: *errors.errorString, http.databaseFault 23505" {
 		t.Error(got)
 	}
 }
