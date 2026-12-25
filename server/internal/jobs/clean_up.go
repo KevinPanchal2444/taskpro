@@ -114,6 +114,11 @@ func purgeTasks(tx *db.Tx, ctx context.Context, now time.Time) (int64, error) {
 	if err != nil || len(tasks) == 0 {
 		return 0, err
 	}
+	return int64(len(tasks)), purge(ctx, tx, tasks, feed.Origin{Via: "system"})
+}
+
+// purge deletes tasks for good. Of each stays an entry in the audit log.
+func purge(ctx context.Context, tx *db.Tx, tasks []gen.TasksToPurgeRow, by feed.Origin) error {
 	ids := make([]uuid.UUID, len(tasks))
 	entries := map[uuid.UUID][]feed.Kind{}
 	for i, task := range tasks {
@@ -125,15 +130,16 @@ func purgeTasks(tx *db.Tx, ctx context.Context, now time.Time) (int64, error) {
 	// The files stay behind without their task, so that their content is found and deleted later.
 	for _, do := range []func(context.Context, []uuid.UUID) error{tx.DetachFiles, tx.DeleteHistoryOfTasks, tx.DeleteTasks} {
 		if err := do(ctx, ids); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	for workspace, events := range entries {
-		if err := feed.Add(ctx, tx, feed.Origin{Workspace: workspace, Via: "system"}, events...); err != nil {
-			return 0, err
+		by.Workspace = workspace
+		if err := feed.Add(ctx, tx, by, events...); err != nil {
+			return err
 		}
 	}
-	return int64(len(tasks)), nil
+	return nil
 }
 
 func purgeProjects(tx *db.Tx, ctx context.Context, now time.Time) (int64, error) {

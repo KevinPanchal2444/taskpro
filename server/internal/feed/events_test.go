@@ -32,6 +32,8 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		AccessChanged{id},
 		InvitationCreated{id, &id, "guest"},
 		InvitationCancelled{id},
+		TaskDeleted{id, id, 9},
+		TaskRestored{id, id, 10, &id},
 		TaskPurged{id, id, "OPS-12"},
 		ProjectCreated{id},
 		ProjectUpdated{id, &[2]string{"Old", "New"}, &[2]string{"workspace", "private"}, &[2]string{"contributor", "viewer"}, true},

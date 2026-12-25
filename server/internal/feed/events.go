@@ -80,6 +80,30 @@ func (e InvitationCancelled) row() row {
 	return row{Kind: "invitation.cancelled", Audience: "admins", Audit: true, SubjectID: &e.Invitation}
 }
 
+type TaskDeleted struct {
+	Project, Task uuid.UUID
+	Version       int32
+}
+
+func (e TaskDeleted) row() row {
+	return row{Kind: "task.deleted", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version}
+}
+
+// TaskRestored holds the parent only if the task has lost it, because that is still in the bin.
+type TaskRestored struct {
+	Project, Task uuid.UUID
+	Version       int32
+	Parent        *uuid.UUID
+}
+
+func (e TaskRestored) row() row {
+	r := row{Kind: "task.restored", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version}
+	if e.Parent != nil {
+		r.Data = map[string]any{"changes": map[string][2]*uuid.UUID{"parent_id": {e.Parent, nil}}}
+	}
+	return r
+}
+
 // TaskPurged is all that stays of a task that is deleted for good.
 type TaskPurged struct {
 	Project uuid.UUID `json:"-"`

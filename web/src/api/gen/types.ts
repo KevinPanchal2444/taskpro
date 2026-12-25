@@ -28,6 +28,9 @@ export type AcceptedBody = {
 export type AddressRequestBody = {
   email: string
 }
+export type BinItem = {
+  deleted_by: string | null
+}
 export type BoardAnswerBody = {
   /** One for each status, in their order */
   columns: Array<BoardColumn>
@@ -91,6 +94,10 @@ export type Condition = {
 export type DeleteApiV1WorkspacesByWorkspaceIdRequest = {
   /** The name of the workspace, typed by the person */
   name: string
+}
+export type DeletedTasksBody = {
+  /** The task and everything below it. 0: it was in the bin already */
+  count: number
 }
 export type Event = {
   actor_id: string | null
@@ -157,6 +164,13 @@ export type LabelListBody = {
 export type LinkRequestBody = {
   /** What stands after # in the mailed link */
   token: string
+}
+export type ListBinItem = {
+  items: Array<BinItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
 }
 export type ListCommentItem = {
   items: Array<CommentItem>
@@ -645,6 +659,7 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; answer: ProjectBody }
   'PATCH /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest; answer: ProjectBody }
+  'GET /workspaces/{workspace_id}/projects/{id}/bin': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListBinItem }
   'POST /workspaces/{workspace_id}/projects/{id}/join': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/projects/{id}/members': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListProjectPersonItem }
   'DELETE /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }
@@ -660,10 +675,13 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/board': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest; answer: BoardAnswerBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
+  'DELETE /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: DeletedTasksBody }
   'GET /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: TaskBody }
   'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
   'GET /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListCommentItem }
   'POST /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest; answer: CommentItem }
   'GET /workspaces/{workspace_id}/tasks/{id}/history': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListEvent }
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
+  'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }
+  'POST /workspaces/{workspace_id}/tasks/{id}/restore': { path: { workspace_id: string; id: string }; answer: TaskBody }
 }

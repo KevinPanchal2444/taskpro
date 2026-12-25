@@ -33,6 +33,14 @@ func (s *Server) taskEndpoints() {
 	})
 	change(s, "PATCH", "/tasks/{id}", access.TasksEdit, s.changeTask)
 	change(s, "POST", "/tasks/{id}/move", access.TasksEdit, s.moveTask)
+	change(s, "DELETE", "/tasks/{id}", access.TasksDelete, s.deleteTask)
+	change(s, "POST", "/tasks/{id}/restore", access.TasksDelete, s.restoreTask)
+	changeWithoutEvent(s, "POST", "/tasks/{id}/purge", access.TasksPurge, "the job purge_tasks deletes the task and writes the event", func(ctx context.Context, tx *db.Tx, in *struct {
+		ID uuid.UUID `path:"id"`
+	}) (*struct{}, error) {
+		return nil, tasks.ToPurge(ctx, tx, s.sentFrom(ctx), answerOf(ctx).session.UserID, in.ID)
+	})
+	read(s, "/projects/{id}/bin", access.ProjectRead, bin)
 }
 
 type taskItem struct {

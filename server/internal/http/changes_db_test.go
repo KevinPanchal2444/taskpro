@@ -122,6 +122,8 @@ var changing = map[string]changer{
 	"POST " + inWorkspace + "/tasks/{id}/comments":               {"pcom", "/tasks/" + dbtest.ID("tpriv") + "/comments", `{"body":"New"}`, "", "comment.created"},
 	"PATCH " + inWorkspace + "/comments/{id}":                    {"owner", "/comments/" + dbtest.ID("copen"), `{"body":"New"}`, "", "comment.updated"},
 	"DELETE " + inWorkspace + "/comments/{id}":                   {"pman", "/comments/" + dbtest.ID("cpriv"), "", "", "comment.deleted"},
+	"DELETE " + inWorkspace + "/tasks/{id}":                      {"pcon", "/tasks/" + dbtest.ID("tpriv"), "", "", "task.deleted"},
+	"POST " + inWorkspace + "/tasks/{id}/restore":                {"pcon", "/tasks/" + dbtest.ID("tpriv") + "/restore", "", "", "task.restored"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 
@@ -167,6 +169,11 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 					feed.MemberRemoved{Person: person}, feed.AccessChanged{Person: person}, feed.InvitationCreated{Invitation: invitation},
 					feed.InvitationCancelled{Invitation: invitation}, feed.WorkspaceDeleted{})
 			})
+			if strings.HasSuffix(pattern, "/tasks/{id}/restore") {
+				if _, err := conn.Exec(t.Context(), "update tasks set deleted_at = now() where id = $1", dbtest.ID("tpriv")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if a := ask(e.who, strings.Fields(pattern)[0], e.path, e.body); a.Code >= 300 {
 				t.Errorf("%s: %d %s", pattern, a.Code, a.Body)
 			}
