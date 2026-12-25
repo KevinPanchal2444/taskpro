@@ -54,6 +54,8 @@ export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
     })
     void ended.then(() => fail(new Error(`the server did not start:\n${said.join('\n')}`)))
   })
+  // Two seconds after a container has started, Linux gives its network an address, and Chrome then drops every request.
+  if (process.platform === 'linux') await new Promise(done => setTimeout(done, 2_500))
   const browser = await playwright[browserName].launch(launchOptions)
   return {
     browser,
