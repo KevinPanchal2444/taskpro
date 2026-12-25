@@ -1,5 +1,4 @@
 import { useState, type SyntheticEvent } from 'react'
-import { flushSync } from 'react-dom'
 import { expect, test, vi } from 'vitest'
 import { cdp, page, server, userEvent } from 'vitest/browser'
 import { show } from '../show'
@@ -199,14 +198,16 @@ test('short messages go after 6 seconds, 10 with an action, and wait for the poi
     complain('Not saved')
     say('Task created', { name: 'Undo', run: undo })
     expect(await after(9.9)).toEqual(['Task created', 'Not saved'])
-    // At once, because React would take the pointer in a little later, and the clock here does not wait for it.
-    const over = (type: string) =>
-      flushSync(() => void document.querySelector('[data-note=message]')!.dispatchEvent(new PointerEvent(type, { bubbles: true })))
-    over('pointerover')
+    // React takes the pointer in a moment later, and only a step of the clock waits for that.
+    const over = async (type: string) => {
+      document.querySelector('[data-note=message]')!.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+      await after(0.05)
+    }
+    await over('pointerover')
     expect(await after(60)).toEqual(['Task created', 'Not saved'])
     const button = document.querySelector<HTMLElement>('[data-note=message] button')!
     button.focus()
-    over('pointerout')
+    await over('pointerout')
     expect(await after(60)).toEqual(['Task created', 'Not saved'])
     button.blur()
     expect(await after(10.1)).toEqual(['Not saved'])
