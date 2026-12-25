@@ -64,8 +64,15 @@ describe('every page and its dialogs, light and dark, 320 and 1280 px wide, with
   /** Until everything has moved, and the colours have changed. */
   const settle = (page: Page) =>
     page.evaluate(async () => {
-      await new Promise(done => requestAnimationFrame(() => setTimeout(done, 50)))
-      for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish()
+      // Several times, because in WebKit what is inside changes its colour only after what is around it.
+      for (let quiet = 0; quiet < 4; quiet++) {
+        await new Promise(done => requestAnimationFrame(() => setTimeout(done, 15)))
+        for (const a of document.getAnimations())
+          if (a.effect?.getComputedTiming().iterations !== Infinity) {
+            a.finish()
+            quiet = 0
+          }
+      }
     })
 
   /** Looks at what is on the page now. Everything that is wrong is told at the end, not only the first. */
@@ -91,6 +98,13 @@ describe('every page and its dialogs, light and dark, 320 and 1280 px wide, with
       wrong.push(...sideways.map(e => `${name}, ${width} px, sideways: ${e}`))
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
+        // WebKit takes the new colours a moment later.
+        const hasInk = () => {
+          const { color } = getComputedStyle(document.body)
+          const ink = getComputedStyle(document.body).getPropertyValue('--ink')
+          return color.includes([1, 3, 5].map(at => parseInt(ink.slice(at, at + 2), 16)).join(', '))
+        }
+        await expect.poll(() => page.evaluate(hasInk), patient).toBe(true)
         await settle(page)
         const found = await page.evaluate(async () => {
           const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document)
