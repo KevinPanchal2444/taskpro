@@ -106,6 +106,28 @@ test('a change by somebody else is there within two seconds, without loading a l
   expect(server.asked.filter(a => /query|board/.test(a))).toEqual([])
 })
 
+test('while others work without a pause, it asks once a second and not after each change', async () => {
+  setUp()
+  const { shown } = await open(board)
+  server.asked.length = 0
+  for (let i = 0; i < 100; i++) {
+    server.change('ops0001', { title: `Title ${i}` })
+    await seconds(0.1)
+  }
+  expect(server.asked.length).toBeLessThan(13)
+  await seconds(1)
+  expectRight(shown[0]!(), board)
+})
+
+test('it goes on when the clock of the computer is set back', async () => {
+  setUp()
+  const { shown } = await open(board)
+  vi.setSystemTime(Date.now() - 3_600_000)
+  server.change('ops0001', { title: 'Later' })
+  await seconds(2)
+  expectRight(shown[0]!(), board)
+})
+
 test('a tab that slept for an hour catches up without loading everything again', async () => {
   setUp()
   const { shown } = await open(board)

@@ -14,6 +14,8 @@ type Data = { changes?: Changes; description_changed?: boolean; parent_id?: stri
 const times = {
   /** So that not everybody asks at the same moment. */
   spread: 250,
+  /** At least between two questions for changes, because one person may have many tabs. */
+  apart: 1_000,
   /** Without a live connection. */
   poll: 30_000,
   reconnect: [5_000, 30_000],
@@ -70,6 +72,7 @@ export class Live {
   #life = 0
   #isReading = false
   #isPulling = false
+  #pulledAt = -Infinity
   #isBehind = false
   #isSignedOut = false
   #hearing: ReturnType<typeof setTimeout> | undefined
@@ -150,7 +153,7 @@ export class Live {
   }
 
   /** Something is new, or could be. */
-  #hear(after = Math.random() * times.spread) {
+  #hear(after = Math.max(Math.random() * times.spread, this.#pulledAt + times.apart - performance.now())) {
     if (this.#connection && !this.#isSignedOut) this.#hearing ??= setTimeout(() => void this.#pull(), after)
   }
 
@@ -161,6 +164,7 @@ export class Live {
       return
     }
     this.#isPulling = true
+    this.#pulledAt = performance.now() // The clock of the computer can be set back.
     try {
       do {
         this.#isBehind = false
