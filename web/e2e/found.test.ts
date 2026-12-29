@@ -399,3 +399,22 @@ test('the box says why it does nothing in a project without a status "done"', { 
   await page.waitForTimeout(1500)
   expect(await page.locator('[data-note]').count()).toBe(1)
 })
+
+test('who has lost the project is marked on their tasks', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  const mine = await api<ProfileBody>(bob, 'GET', '/me')
+  await edit(9, { assignee_id: mine.id })
+  await page.goto('/w/blue-door/p/OPS')
+  const card = page.locator(`[data-card]`).filter({ hasText: 'OPS-9' }).first()
+  await card.getByText('Assigned to Bob Ray', { exact: true }).waitFor()
+  await server.put(`insert into project_members (workspace_id, project_id, user_id, role) select p.workspace_id, p.id, u.id, 'manager' from projects p, auth.users u where u.name = 'Ann Lee' on conflict do nothing`)
+  await server.put(`update projects set visibility = 'private'`)
+  try {
+    await page.goto('/w/blue-door/t/OPS-9')
+    await page.locator('[data-field=assignee_id]').getByText('No access').waitFor()
+    await page.goto('/w/blue-door/p/OPS')
+    await card.getByText('Assigned to Bob Ray, who has no access any more').waitFor()
+  } finally {
+    await server.put(`update projects set visibility = 'workspace'`)
+  }
+})

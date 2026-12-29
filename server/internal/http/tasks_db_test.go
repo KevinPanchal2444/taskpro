@@ -524,9 +524,9 @@ func TestEverybodyMovesTheSameCards(t *testing.T) {
 func TestSpreadingOutManyTasks(t *testing.T) {
 	as, conn := world(t, "http_spread")
 	project := dbtest.ID("open")
-	// Every rank twice, so that there is room nowhere.
-	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by)
-		select workspace_id, project_id, 1000 + n, type_id, status_id, 'T' || n, 'X' || lpad((n / 2)::text, 6, '0') || '1', created_by from tasks, generate_series(1, 20000) n where id = $1`, dbtest.ID("topen")); err != nil {
+	// Every rank twice, so that there is room nowhere. Some are in the bin, and must find their place again.
+	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by, deleted_at)
+		select workspace_id, project_id, 1000 + n, type_id, status_id, 'T' || n, 'X' || lpad((n / 2)::text, 6, '0') || '1', created_by, case when n % 1000 = 500 then now() end from tasks, generate_series(1, 20000) n where id = $1`, dbtest.ID("topen")); err != nil {
 		t.Fatal(err)
 	}
 	const state = "select md5(string_agg(title || version || updated_at, ',' order by rank, id)) from tasks where project_id = $1 and id <> $2"

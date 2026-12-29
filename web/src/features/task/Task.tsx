@@ -20,7 +20,7 @@ import { NewComment } from './NewComment'
 export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: string; isPage: boolean }) {
   const task = useTask(workspace.id, id)
   const { data: project } = useSuspenseQuery(queries.project(workspace.id, task.project_id))
-  const words = useWords(workspace.id)
+  const words = useWords(workspace.id, task.project_id)
   const change = useChangeTask(workspace.id, project, words)
   const open: Open = { workspace, project, task, words, isPage }
   const may = (permission: string) => !task.deleted_at && project.permissions.includes(permission)

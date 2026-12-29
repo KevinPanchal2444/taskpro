@@ -28,7 +28,7 @@ export function List({ workspace: { id: workspace }, project }: { workspace: Wor
   const asked = useMemo(() => askList(project.id, { filter, sort: sortText }), [project.id, filter, sortText])
   const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
   const { items, next, total = 0 } = data.sections[0]!
-  const words = useWords(workspace)
+  const words = useWords(workspace, project.id)
   const change = useChangeTask(workspace, project, words)
   const isNarrow = useNarrow()
   const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText)), [isNarrow, columnText])

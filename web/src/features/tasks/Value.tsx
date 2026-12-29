@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { FormattedMessage } from 'react-intl'
 import type { ProjectBody, TaskItem } from '../../api/gen/types'
 import { Day } from '../../ui/Moment'
 import { PriorityMark } from '../../ui/Priority'
@@ -27,11 +28,17 @@ export function valueOf(field: MenuField, { task, project, words }: Of, isLine?:
       return task.priority > 0 && <PriorityMark priority={task.priority} />
     case 'assignee_id': {
       if (!task.assignee_id) return null
-      const name = words.people.get(task.assignee_id)?.name ?? '?'
+      const person = words.people.get(task.assignee_id)
+      const name = person?.name ?? '?'
       return (
         <>
           <Face name={name} />
           <span className="truncate">{name}</span>
+          {!person?.active && (
+            <span className="shrink-0 text-small text-muted">
+              <FormattedMessage id="task.assignee.gone" />
+            </span>
+          )}
         </>
       )
     }

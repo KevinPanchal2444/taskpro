@@ -646,3 +646,43 @@ func TestDelayIsMeasured(t *testing.T) {
 		t.Errorf("%v streams, not %v", now, open)
 	}
 }
+
+// The connection of somebody who was removed can take seconds to end, and the workspace goes on changing.
+func TestStreamOfTheGoneEndsOnce(t *testing.T) {
+	t.Parallel()
+	url := dbtest.New(t, "feed_gone", db.Migrations())
+	fill(t, url)
+	if err := db.SetPasswords(t.Context(), url, secretKey); err != nil {
+		t.Fatal(err)
+	}
+	database, err := connect(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	streams, conn := NewStreams(database), dbtest.Connect(t, url)
+	left, stays := streams.add(space, guest), streams.add(space, member)
+	if _, err := conn.Exec(t.Context(), "update workspace_members set removed_at = now() where user_id = $1", guest); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, err := conn.Exec(t.Context(), "update workspace_counters set last_seq = last_seq + 1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := streams.look(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-left.gone:
+	default:
+		t.Error("the stream of the one who left goes on")
+	}
+	select {
+	case <-stays.gone:
+		t.Error("the stream of the other one has ended")
+	default:
+	}
+	streams.remove(space, left)
+	streams.remove(space, stays)
+}

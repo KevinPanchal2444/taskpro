@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 )
@@ -184,5 +185,41 @@ func TestPagingWhileOthersChange(t *testing.T) {
 	close(stop)
 	if err := <-stopped; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Whoever has a list asks for the changes after its number. So a change that is not in the list must not be counted in it.
+func TestListAndItsNumberAreOfOneMoment(t *testing.T) {
+	as, conn := world(t, "http_one_moment")
+	member, other := as("member"), dbtest.Connect(t, conn.Config().ConnString())
+	for path, body := range map[string]string{"/tasks/query": `{}`, "/tasks/board": fmt.Sprintf(`{"project_id":%q}`, dbtest.ID("open"))} {
+		seq := func(text []byte) (n int64) {
+			var answer struct{ Seq int64 }
+			if err := json.Unmarshal(text, &answer); err != nil {
+				t.Fatal(err)
+			}
+			return answer.Seq
+		}
+		before := seq(member.want("POST", inside+dbtest.One+path, body, 200, "").Body.Bytes())
+		tx, err := conn.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), "lock table workspace_counters in access exclusive mode; update workspace_counters set last_seq = last_seq + 1"); err != nil {
+			t.Fatal(err)
+		}
+		answer := make(chan []byte, 1)
+		go func() { answer <- member.want("POST", inside+dbtest.One+path, body, 200, "").Body.Bytes() }()
+		for end := time.Now().Add(4 * time.Second); value[int](t, other, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the list does not wait for its number")
+			}
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if after := seq(<-answer); after != before {
+			t.Errorf("%s: the tasks were read at %d, and the number says %d", path, before, after)
+		}
 	}
 }

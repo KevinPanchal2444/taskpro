@@ -597,6 +597,7 @@
   "task.assigned": "The person on a card, only read out and in the tooltip",
   "task.assigned.gone": "The person on a card who has left, only read out and in the tooltip",
   "task.assignee.failed": "In the menu of the assignee, if the list of people failed",
+  "task.assignee.gone": "Beside the name of an assignee who can no longer see the project",
   "task.assignee.none": "In the menu of the assignee",
   "task.card": "A card on the board as it is read out",
   "task.change.anyway": "Button after somebody else has changed the same field",

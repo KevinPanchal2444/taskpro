@@ -165,8 +165,8 @@ func (s *Streams) endOfTheGone(ctx context.Context, counters []gen.WorkspaceCoun
 			case stay[who]:
 				one.checked = counter.LastSeq
 			case asked[who] && one.checked < counter.LastSeq: // not one that was opened meanwhile
-				one.checked = counter.LastSeq
 				close(one.gone)
+				delete(s.open[counter.WorkspaceID], one) // it can take a while to end, and must not be closed again
 			}
 		}
 	}

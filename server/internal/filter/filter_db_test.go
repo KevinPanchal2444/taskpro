@@ -507,3 +507,40 @@ func TestCursors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// One statement writes many tasks at the same moment, and two of them a few microseconds apart.
+func TestCursorsBetweenMilliseconds(t *testing.T) {
+	s, reader := load(t)
+	d, conn, who := space(t, "filter_moments", s.Tasks)
+	for _, sql := range []string{"alter table tasks disable trigger user", "update tasks set updated_at = '2027-03-01T10:00:00.123Z'::timestamptz + number % 4 * interval '1 microsecond'"} {
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Read(t.Context(), who, func(tx *db.Tx) error {
+		for _, direction := range []string{"asc", "desc"} {
+			seen, cursor := map[uuid.UUID]bool{}, ""
+			for {
+				page, err := List(t.Context(), tx, nil, []Sort{{"updated_at", direction}}, reader, 2, cursor)
+				if err != nil {
+					return err
+				}
+				for _, id := range page.IDs {
+					if seen[id] {
+						t.Fatalf("%s: a task comes twice", direction)
+					}
+					seen[id] = true
+				}
+				if cursor = page.Next; cursor == "" {
+					break
+				}
+			}
+			if len(seen) != len(s.Tasks) {
+				t.Errorf("%s: %d tasks, want %d", direction, len(seen), len(s.Tasks))
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

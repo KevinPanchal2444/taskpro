@@ -314,6 +314,20 @@ test('"due today" the next day', async () => {
   expectRight(shown[0]!(), today)
 })
 
+test.each([
+  ['week_start', '2027-03-14T23:30:00Z'],
+  ['month_start', '2027-03-31T23:30:00Z'],
+])('"before the %s" when a new one has begun', async (since, evening) => {
+  setUp()
+  vi.setSystemTime(evening)
+  const before: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }, { field: 'due_date', op: 'before', values: [since] }], counts: true }
+  server.change('ops0001', { due_date: '2027-03-10' })
+  const { shown } = await open(before)
+  expect(ids(shown[0]!())).toEqual([''])
+  await seconds(3600)
+  expect(ids(shown[0]!())).toEqual(['ops0001'])
+})
+
 const samples = JSON.parse(readFileSync(new URL('../../../../testdata/events.json', import.meta.url), 'utf8')) as {
   task: Sample
   statuses: Record<string, (typeof categories)[number]>

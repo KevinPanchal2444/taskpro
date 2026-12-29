@@ -597,6 +597,7 @@
   "task.assigned": "Assigned to {name}",
   "task.assigned.gone": "Assigned to {name}, who has no access any more",
   "task.assignee.failed": "Nobody. The people could not be loaded",
+  "task.assignee.gone": "No access",
   "task.assignee.none": "Nobody",
   "task.card": "{key}, {title}. {status}",
   "task.change.anyway": "Change to {value}",

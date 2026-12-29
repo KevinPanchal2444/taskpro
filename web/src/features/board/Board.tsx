@@ -26,7 +26,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
   const isNarrow = useNarrow()
   const asked = useMemo(() => askBoard(project.id, finished === 'all', filter), [project.id, finished, filter])
   const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
-  const words = useWords(workspace)
+  const words = useWords(workspace, project.id)
   const move = useMove(workspace, project, asked)
   const columns = useMemo(() => columnsOf(project.statuses, data), [project.statuses, data])
   const [tab, setTab] = useState(project.statuses[0]!.id)

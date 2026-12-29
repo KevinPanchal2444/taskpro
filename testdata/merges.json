@@ -10,5 +10,6 @@
   {"name": "one empties what the other changes", "first": {"due_date": null}, "second": {"due_date": "2027-03-08"}, "conflict": ["due_date"]},
   {"name": "start and due are two fields", "first": {"start_date": "2027-02-01"}, "second": {"due_date": "2027-03-08"}, "conflict": []},
   {"name": "changed and changed back is still a change", "first": {"priority": 4}, "then": {"priority": 0}, "second": {"priority": 2}, "conflict": ["priority"]},
-  {"name": "changed in the edit before the last", "first": {"title": "Theirs"}, "then": {"priority": 1}, "second": {"title": "Mine"}, "conflict": ["title"]}
+  {"name": "changed in the edit before the last", "first": {"title": "Theirs"}, "then": {"priority": 1}, "second": {"title": "Mine"}, "conflict": ["title"]},
+  {"name": "the description, changed in the edit before the last", "first": {"description": "Theirs"}, "then": {"priority": 1}, "second": {"description": "Mine"}, "conflict": ["description"]}
 ]
