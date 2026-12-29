@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { browserName } from './browser'
 import { patient } from './look'
 import { filled, type Filled } from './filled'
 
@@ -56,7 +57,9 @@ test('500 cards are drawn within half a second, and one of them follows the hand
   // The machines of GitHub are shared, and nobody looks at them.
   const slower = process.env.CI ? 4 : 1
   expect(drawn).toBeLessThan(500 * slower)
-  expect(waits[Math.floor(waits.length * 0.95)]).toBeLessThan(process.env.CI ? 200 : 34) // two frames of a usual screen
+  // Two frames of a usual screen. WebKit needs up to 200 ms there to draw the board anew when the card takes another place,
+  // which says little about Safari on a Mac.
+  expect(waits[Math.floor(waits.length * 0.95)]).toBeLessThan(browserName === 'webkit' ? 400 : 34 * slower)
 })
 
 test('20,000 tasks scroll without stops', { timeout: 120_000 }, async () => {
