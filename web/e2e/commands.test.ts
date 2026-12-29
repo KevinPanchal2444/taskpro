@@ -129,6 +129,7 @@ test('search and commands', { timeout: 60_000 }, async () => {
   await search('new project')
   await ann.press('Enter')
   await page.getByRole('dialog').getByLabel('Name of the project').waitFor()
+  await expect.poll(() => page.getByRole('dialog').count()).toBe(1) // That for searching has gone. The new one hears Esc a step after it is drawn.
   await ann.press('Escape')
   await isClosed()
   await search('')
