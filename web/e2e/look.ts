@@ -20,7 +20,7 @@ export const focus = (page: Page) =>
   expect.poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.ariaLabel ?? document.activeElement?.textContent}`), patient)
 
 /** The cursor comes into the first field a moment after a form is drawn, and would leave the field in which a test already types. */
-export const cursorIn = (page: Page, label: string) => expect.poll(() => page.getByLabel(label).evaluate(field => field === document.activeElement), patient).toBe(true)
+export const cursorIn = (page: Page, label: string) => page.getByLabel(label).and(page.locator(':focus')).waitFor()
 
 /** Comes back to the tab, which asks everything again that is older than a second, until the page shows this. */
 export const comeBack = (page: Page, see: () => Promise<unknown>) =>
