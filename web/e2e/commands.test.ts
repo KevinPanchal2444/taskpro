@@ -168,6 +168,7 @@ test('single letters on a card, a row and an open task, and without them', { tim
   await ann.press('s')
   await ann.choose('In progress')
   await expect.poll(() => task('OPS-3', 's.name')).toBe('In progress')
+  await expect.poll(() => page.locator('span[aria-haspopup=menu]').count()).toBe(0) // until its menu has closed, a letter does nothing
   await ann.press('l')
   await page.getByRole('menuitemcheckbox', { name: 'Water' }).click()
   // Whoever goes on at once keeps the focus: it does not come back from the menu a moment later.
