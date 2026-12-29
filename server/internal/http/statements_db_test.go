@@ -1,0 +1,148 @@
+package http
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+)
+
+// statements is how many statements this process has sent to a database so far.
+func statements(t *testing.T) (n uint64) {
+	t.Helper()
+	all, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range all {
+		if m.GetName() == "taskpro_db_query_seconds" {
+			for _, one := range m.GetMetric() {
+				n += one.GetHistogram().GetSampleCount()
+			}
+		}
+	}
+	return n
+}
+
+// An endpoint that reads sends the same number of statements for 10 rows as for 200. Otherwise somebody has put a query
+// into a loop, which nobody notices as long as there is little data. Not beside other tests, whose statements would count.
+func TestStatementsDoNotGrowWithRows(t *testing.T) {
+	as, conn := world(t, "http_statements")
+	owner := as("owner")
+	names := strings.NewReplacer("{workspace_id}", dbtest.One, "PROJECT", dbtest.ID("open"), "TASK", dbtest.ID("topen"))
+	// Reading endpoints with a request that answers with as many rows as there are. "" does not depend on rows.
+	asked := map[string]string{
+		"GET /.well-known/taskpro":       "",
+		"GET /api/v1/setup":              "",
+		"GET /api/v1/me":                 "GET /api/v1/me",
+		"GET /api/v1/me/sessions":        "GET /api/v1/me/sessions",
+		"GET " + inWorkspace:             "",
+		"GET /api/v1/me/security-events": "GET /api/v1/me/security-events?limit=200",
+	}
+	for path, request := range map[string]string{
+		"GET /changes":               "GET /changes?since=100",
+		"GET /invitations":           "GET /invitations?limit=200",
+		"GET /labels":                "GET /labels",
+		"GET /members":               "GET /members?limit=200",
+		"GET /people":                "GET /people?limit=200",
+		"GET /projects":              "GET /projects?limit=200",
+		"GET /projects/private":      "GET /projects/private?limit=200",
+		"GET /projects/{id}":         "GET /projects/PROJECT",
+		"GET /projects/{id}/bin":     "GET /projects/PROJECT/bin?limit=200",
+		"GET /projects/{id}/members": "GET /projects/PROJECT/members?limit=200",
+		"GET /task-keys/{key}":       "",
+		"GET /task-types":            "GET /task-types",
+		"GET /tasks/{id}":            "GET /tasks/TASK",
+		"GET /tasks/{id}/comments":   "GET /tasks/TASK/comments?limit=200",
+		"GET /tasks/{id}/history":    "GET /tasks/TASK/history?limit=200",
+		"POST /tasks/board":          `POST /tasks/board {"project_id":"PROJECT"}`,
+		"POST /tasks/query":          `POST /tasks/query {"limit":200,"count":true}`,
+		"POST /tasks/read":           `POST /tasks/read {"ids":[IDS]}`,
+	} {
+		method, path, _ := strings.Cut(path, " ")
+		if request != "" {
+			request = strings.Replace(request, " ", " "+inWorkspace, 1)
+		}
+		asked[method+" "+inWorkspace+path] = request
+	}
+	for path, item := range owner.s.api.OpenAPI().Paths {
+		for method, there := range map[string]bool{"GET": item.Get != nil, "POST": item.Post != nil && strings.Contains(path, "/tasks/") && owner.s.withoutEvent["POST "+path] == "it only reads"} {
+			if _, known := asked[method+" "+path]; there && !known {
+				t.Errorf("%s %s reads, but this test does not ask it", method, path)
+			}
+		}
+	}
+
+	add := func(from, to int) {
+		t.Helper()
+		for _, sql := range []string{
+			`insert into auth.users (id, email, name) select t.id('more ' || n), 'more' || n || '@x.test', 'More ' || n from N`,
+			`insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at) select t.id('owner'), 'web', sha256(n::text::bytea), now() + interval '1 day', now() + interval '1 day' from N`,
+			`insert into auth.security_events (kind, user_id, actor_id) select 'sign_in', t.id('owner'), t.id('owner') from N`,
+			`insert into workspaces (id, name, slug) select t.id('space ' || n), 'Space ' || n, 'space-' || n from N`,
+			`insert into workspace_members (workspace_id, user_id, role) select t.id('space ' || n), t.id('owner'), 'owner' from N`,
+			`insert into workspace_members (workspace_id, user_id, role) select t.id('one'), t.id('more ' || n), 'member' from N`,
+			`insert into invitations (workspace_id, email, role, invited_by, expires_at) select t.id('one'), 'asked' || n || '@x.test', 'member', t.id('more ' || n), now() + interval '1 day' from N`,
+			`insert into labels (id, workspace_id, name, color) select t.id('label ' || n), t.id('one'), 'More ' || n, 'red' from N`,
+			`insert into task_types (id, workspace_id, name, icon, color, position) select t.id('type ' || n), t.id('one'), 'More ' || n, 'check', 'red', n from N`,
+			`insert into projects (id, workspace_id, key, name, visibility, created_by) select t.id(kind || n), t.id('one'), upper(left(kind, 1)) || n, kind || n, kind, t.id('more ' || n) from N, unnest(array['workspace', 'private']) kind`,
+			`insert into project_members (workspace_id, project_id, user_id, role) select t.id('one'), t.id('open'), t.id('more ' || n), 'contributor' from N`,
+			`insert into statuses (id, workspace_id, project_id, name, category, color, position) select t.id('status ' || n), t.id('one'), t.id('open'), 'More ' || n, 'todo', 'red', n from N`,
+			// Every task has another author, assignee, type and status, a label, a comment and a parent or a child.
+			`insert into tasks (id, workspace_id, project_id, number, type_id, status_id, title, rank, created_by, assignee_id, deleted_at, deleted_by, parent_id)
+				select t.id(kind || n), t.id('one'), t.id('open'), 1000 * place + n, t.id('type ' || n), t.id('status ' || n), kind || n, 'X' || lpad(n::text, 4, '0') || '1', t.id('more ' || n), t.id('more ' || n),
+					case when kind = 'gone ' then now() end, case when kind = 'gone ' then t.id('more ' || n) end, case when kind = 'child ' then t.id('topen') end
+				from N, unnest(array['task ', 'child ', 'gone ']) with ordinality k (kind, place)`,
+			`insert into task_labels (workspace_id, project_id, task_id, label_id) select t.id('one'), t.id('open'), task, t.id('label ' || n) from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
+			`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.id('one'), t.id('open'), task, t.id('more ' || n), 'Text' from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
+			`insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via, subject_id, subject_version, data)
+				select t.id('one'), 100 + n, 'task.updated', 'project', t.id('open'), t.id('topen'), t.id('more ' || n), 'web', t.id('topen'), 2, '{"changes":{"priority":[1,2]}}' from N`,
+			`update workspace_counters set last_seq = 100 + (select max(n) from N) where workspace_id = t.id('one')`,
+		} {
+			if _, err := conn.Exec(t.Context(), strings.ReplaceAll(sql, "from N", fmt.Sprintf("from generate_series(%d, %d) n", from, to))); err != nil {
+				t.Fatalf("%v\n%s", err, sql)
+			}
+		}
+	}
+	type measured struct {
+		statements uint64
+		size       int
+	}
+	look := func(rows int) map[string]measured {
+		t.Helper()
+		var ids []string
+		for n := 1; n <= rows; n++ {
+			ids = append(ids, `"`+dbtest.ID(fmt.Sprint("task ", n))+`"`)
+		}
+		all := map[string]measured{}
+		for endpoint, request := range asked {
+			if request == "" {
+				continue
+			}
+			parts := strings.SplitN(names.Replace(strings.Replace(request, "IDS", strings.Join(ids, ","), 1)), " ", 3)
+			if len(parts) < 3 {
+				parts = append(parts, "")
+			}
+			before := statements(t)
+			answer := owner.want(parts[0], parts[1], parts[2], 200, "")
+			all[endpoint] = measured{statements(t) - before, answer.Body.Len()}
+		}
+		return all
+	}
+	add(1, 10)
+	few := look(10)
+	add(11, 200)
+	many := look(200)
+	for endpoint, a := range few {
+		b := many[endpoint]
+		if a.statements == 0 || b.size < 2*a.size {
+			t.Errorf("%s was not measured: %d statements, %d and %d bytes", endpoint, a.statements, a.size, b.size)
+		}
+		if a.statements != b.statements {
+			t.Errorf("%s sends %d statements for 10 rows and %d for 200", endpoint, a.statements, b.statements)
+		}
+	}
+}

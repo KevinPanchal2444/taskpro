@@ -115,7 +115,9 @@ func compile(filter []Condition, reader Reader) (*query, error) {
 	if len(filter) > MostConditions {
 		return nil, Invalid{"filter", "too_many", fmt.Sprintf("Use %d conditions at most", MostConditions)}
 	}
-	q := &query{where: []string{"t.deleted_at is null"}}
+	// The workspace says nothing new, because the rules of the database let nothing else through. But the indexes for lists
+	// across all projects begin with it, and without them such a list reads every task.
+	q := &query{where: []string{"t.workspace_id = (select app.workspace_id())", "t.deleted_at is null"}}
 	one, chosen := project(filter)
 	if !chosen {
 		q.where = append(q.where, "p.archived_at is null")

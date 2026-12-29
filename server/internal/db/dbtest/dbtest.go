@@ -180,6 +180,12 @@ func Connect(t *testing.T, url string) *pgx.Conn {
 	return conn
 }
 
+// Log is what the server has written since it was made.
+func (s *Server) Log() (string, error) {
+	out, err := exec.Command("docker", "logs", s.container).CombinedOutput() // #nosec G204 -- a container of ours
+	return string(out), err
+}
+
 func (s *Server) url(user, database string) string {
 	return fmt.Sprintf("postgres://%s:test@%s/%s?sslmode=disable", user, s.address, database)
 }
