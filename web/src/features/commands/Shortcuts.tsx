@@ -71,7 +71,10 @@ export function Shortcuts({ workspace }: { workspace: WorkspaceBody }) {
   const onClosed = useCallback(() => {
     setAim(undefined)
     // After the dialog for another day, which gives the focus to the page.
-    setTimeout(() => back instanceof HTMLElement && back.isConnected && back.focus(), 50)
+    setTimeout(() => {
+      const isFree = !document.activeElement || document.activeElement.matches('body, main')
+      if (isFree && back instanceof HTMLElement && back.isConnected) back.focus()
+    }, 50)
   }, [back])
   const show = (name: 'task' | 'search') => dialogs[name].show({ workspace, projectKey, open: now === name, onClose: () => open() })
   return (

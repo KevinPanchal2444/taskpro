@@ -170,8 +170,16 @@ test('single letters on a card, a row and an open task, and without them', { tim
   await expect.poll(() => task('OPS-3', 's.name')).toBe('In progress')
   await ann.press('l')
   await page.getByRole('menuitemcheckbox', { name: 'Water' }).click()
+  // Whoever goes on at once keeps the focus: it does not come back from the menu a moment later.
+  const stays = page.evaluate(async () => {
+    const next = document.querySelector<HTMLElement>('[data-edit-description]')!
+    while (document.querySelector('[role=menu]')) await new Promise(requestAnimationFrame)
+    next.focus()
+    await new Promise(done => setTimeout(done, 300))
+    return document.activeElement === next
+  })
   await ann.press('Escape')
-  await page.getByRole('menu').waitFor({ state: 'detached' })
+  expect(await stays).toBe(true)
   await expect.poll(() => page.locator('aside [data-field=label_ids]').innerText()).toContain('Water')
   await ann.press('e')
   await has('[contenteditable=true], textarea')
