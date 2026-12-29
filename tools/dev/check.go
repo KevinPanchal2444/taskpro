@@ -40,22 +40,33 @@ var groups = []group{
 		{"staticcheck", goTool("staticcheck", "./...")},
 		{"gosec", checkGosec},
 		{"imports", checkImports},
-		{"go test", command(".", "go", "test", "./...")},
+		{"go test", afterEachOther(command(".", "go", "test", "./..."))},
 	}},
 	{"web", installWeb, []check{
 		{"web types", command("web", "npm", "run", "types")},
 		{"web lint", command("web", "npm", "run", "lint")},
-		{"web test", command("web", "npm", "run", "test")},
+		{"web test", afterEachOther(command("web", "npm", "run", "test"))},
 		{"web build", checkWebBuild},
 	}},
 	{"app", installApp, []check{
 		{"dart format", command("app", "dart", "format", "--output=none", "--set-exit-if-changed", "lib", "test", "integration_test")},
 		{"dart analyze", command("app", "flutter", "analyze", "--no-pub")},
-		{"app test", command("app", "flutter", "test", "--no-pub")},
+		{"app test", afterEachOther(command("app", "flutter", "test", "--no-pub"))},
 	}},
 }
 
 var installApp = command("app", "flutter", "pub", "get", "--enforce-lockfile")
+
+var large sync.Mutex
+
+// afterEachOther is for the tests, which start databases and browsers. All at once they run into their time limits.
+func afterEachOther(run func(string) error) func(string) error {
+	return func(root string) error {
+		large.Lock()
+		defer large.Unlock()
+		return run(root)
+	}
+}
 
 // checkParts runs the groups with these names, or all, and reports all faults, not only the first.
 func checkParts(names []string) error {

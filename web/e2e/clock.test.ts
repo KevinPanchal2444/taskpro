@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { patient } from './look'
 import { filled, type Filled } from './filled'
 
 // What watches the clock runs alone, after all other tests: beside them it would measure how busy the computer is.
@@ -88,10 +89,10 @@ test('20,000 tasks scroll without stops', { timeout: 120_000 }, async () => {
     await page.waitForTimeout(10)
   }
   const waits = await page.evaluate(() => (window as unknown as { frames: number[] }).frames.map((at, i, all) => at - (all[i - 1] ?? at)).sort((a, b) => a - b))
-  const last = Math.max(...(await page.locator('[data-row]').evaluateAll(all => all.map(r => Number(r.ariaRowIndex)))))
+  // Firefox goes on scrolling for a moment.
+  await expect.poll(async () => Math.max(...(await page.locator('[data-row]').evaluateAll(all => all.map(r => Number(r.ariaRowIndex))))), patient).toBeGreaterThan(1000)
   const drawn = await page.locator('[data-row]').count()
   expect(waits[Math.floor(waits.length * 0.99)]).toBeLessThan(process.env.CI ? 200 : 50) // milliseconds. One long one can come from another program.
-  expect(last).toBeGreaterThan(1000)
   expect(drawn).toBeLessThan(80)
   expect(ann.faults.filter(f => !/changes|stream|Failed to load/.test(f))).toEqual([])
 })
