@@ -6,7 +6,7 @@ import { useDialog } from '../../api/useDialog'
 import { Icon } from '../../ui/Icon'
 import { PriorityMark } from '../../ui/Priority'
 import { StatusBox } from '../../ui/StatusBox'
-import { Due, FieldMenu, isFinished, loadFieldMenu, useChangeTask, type Words } from '../tasks'
+import { Due, FieldMenu, isFinished, loadFieldMenu, statusAfterBox, statusOf, useChangeTask, type Words } from '../tasks'
 
 type Props = {
   workspace: WorkspaceBody
@@ -29,20 +29,19 @@ const cellClass = 'flex min-h-control-list min-w-0 shrink-0 items-center gap-1 r
 export function Row({ workspace, project, words, task, isOpen, isDated, onFinished }: Props) {
   const { formatMessage } = useIntl()
   const change = useChangeTask(workspace.id, project, words)
-  const statusOf = (id: unknown) => project.statuses.find(s => s.id === id) ?? project.statuses[0]!
-  const status = statusOf(task.status_id)
+  const status = statusOf(project, task.status_id)
   const isDone = isFinished(status.category)
   const mayEdit = project.permissions.includes('tasks.edit')
 
   const set: typeof change = async (of, field, value) => {
-    const isDone = isFinished(statusOf(field === 'status_id' ? value : of.status_id).category)
+    const isDone = isFinished(statusOf(project, field === 'status_id' ? value : of.status_id).category)
     onFinished({ ...of, [field]: value }, isDone)
     const now = await change(of, field, value)
     if (now && isDone) onFinished(now, true)
     return now
   }
   const finish = () => {
-    const next = project.statuses.find(s => s.category === (isDone ? 'todo' : 'done'))
+    const next = statusAfterBox(project, isDone)
     if (next) void set(task, 'status_id', next.id)
   }
   const menu = { workspace: workspace.id, project, words, task, onChange: set }

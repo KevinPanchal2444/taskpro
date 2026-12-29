@@ -8,6 +8,7 @@ const known = [
   'conflict',
   'filter_invalid',
   'forbidden',
+  'idempotency_mismatch',
   'internal',
   'last_owner',
   'no_answer',

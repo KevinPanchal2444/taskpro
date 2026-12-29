@@ -6,6 +6,7 @@ import { toDocument } from './read'
 import { Tools } from './Tools'
 import { toMarkdown } from './write'
 import type { Person, Writer } from './Writer'
+export { isTooMuch } from './read'
 
 export type EditorProps = {
   ref: Ref<Writer>

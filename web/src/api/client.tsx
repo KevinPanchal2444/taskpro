@@ -12,8 +12,9 @@ export function createClient() {
   const client: QueryClient = new QueryClient({
     defaultOptions: { queries: { ...once, refetchOnReconnect: true }, mutations: once },
     queryCache: new QueryCache({
-      onError: (fault, { queryKey: [kind, id] }) => {
-        if (kind !== 'workspace' || !isGone(fault)) return
+      onError: (fault, { queryKey }) => {
+        const [kind, id] = queryKey
+        if (kind !== 'workspace' || queryKey.length > 2 || !isGone(fault)) return // below it, only one thing is missing
         // The person was removed, or the workspace deleted. `useWorkspace` takes the page away, and then the rest goes too.
         client.setQueryData(queries.me.queryKey, me => me && { ...me, workspaces: me.workspaces.filter(w => w.id !== id) })
         setTimeout(() => client.removeQueries({ queryKey: [kind, id], type: 'inactive' }), 1_000)

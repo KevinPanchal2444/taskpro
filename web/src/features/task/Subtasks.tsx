@@ -6,11 +6,13 @@ import type { TaskItem } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
 import { Reason } from '../../api/Reason'
 import { useChange } from '../../api/useChange'
+import { useKeys } from '../../api/useKeys'
 import { Button } from '../../ui/Button'
 import { controlClass } from '../../ui/fields'
+import { isComposing } from '../../ui/isComposing'
 import { announce, complain } from '../../ui/messages'
 import { StatusBox } from '../../ui/StatusBox'
-import { Assignee, isFinished, itemOf, type Change } from '../tasks'
+import { Assignee, isFinished, itemOf, statusAfterBox, statusOf, type Change } from '../tasks'
 import { Part, TaskLink, type Open } from './parts'
 
 type Props = Open & { mayEdit: boolean; mayCreate: boolean; onChange: Change }
@@ -22,10 +24,10 @@ export function Subtasks({ mayEdit, mayCreate, onChange, ...open }: Props) {
   const [isAdding, setAdding] = useState(false)
   const all = task.subtasks
   if (!all.length && !mayCreate) return null
-  const statusOf = (t: TaskItem) => project.statuses.find(s => s.id === t.status_id)!
-  const done = all.filter(t => isFinished(statusOf(t).category)).length
+  const isDone = (t: TaskItem) => isFinished(statusOf(project, t.status_id).category)
+  const done = all.filter(isDone).length
   const toggle = (t: TaskItem) => {
-    const next = project.statuses.find(s => s.category === (isFinished(statusOf(t).category) ? 'todo' : 'done'))
+    const next = statusAfterBox(project, isDone(t))
     if (next) void onChange(t, 'status_id', next.id)
   }
   return (
@@ -37,8 +39,7 @@ export function Subtasks({ mayEdit, mayCreate, onChange, ...open }: Props) {
           </p>
           <ul>
             {all.map(t => {
-              const { category, color, name } = statusOf(t)
-              const isDone = isFinished(category)
+              const { category, color, name } = statusOf(project, t.status_id)
               const box = <StatusBox category={category} colour={color} />
               return (
                 <li key={t.id} className="flex min-h-[2rem] items-center gap-2 max-medium:min-h-[2.75rem]">
@@ -46,7 +47,7 @@ export function Subtasks({ mayEdit, mayCreate, onChange, ...open }: Props) {
                     <button
                       type="button"
                       role="checkbox"
-                      aria-checked={isDone}
+                      aria-checked={isDone(t)}
                       aria-label={formatMessage({ id: 'subtasks.finish' }, { title: t.title })}
                       title={name}
                       className="-m-1 rounded-control p-1 hover:bg-hover"
@@ -57,7 +58,7 @@ export function Subtasks({ mayEdit, mayCreate, onChange, ...open }: Props) {
                   ) : (
                     <span title={name}>{box}</span>
                   )}
-                  <TaskLink workspace={open.workspace} isPage={open.isPage} to={t.key} className={`min-w-0 flex-1 truncate text-inherit no-underline hover:underline ${isDone ? 'text-muted' : ''}`}>
+                  <TaskLink workspace={open.workspace} isPage={open.isPage} to={t.key} className={`min-w-0 flex-1 truncate text-inherit no-underline hover:underline ${isDone(t) ? 'text-muted' : ''}`}>
                     {t.title}
                   </TaskLink>
                   <Assignee task={t} words={words} />
@@ -84,9 +85,13 @@ function Add({ workspace, task, onClose }: Open & { onClose: () => void }) {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const [title, setTitle] = useState('')
+  const withKey = useKeys()
   const box = useRef<HTMLFormElement>(null)
   const add = useChange({
-    mutationFn: (title: string) => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace.id }, body: { project_id: task.project_id, parent_id: task.id, title } }),
+    mutationFn: (title: string) => {
+      const body = { project_id: task.project_id, parent_id: task.id, title }
+      return withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace.id }, body, idempotencyKey }))
+    },
     onSuccess: now => {
       liveOf(client, workspace.id).show(itemOf(now), [], now.seq)
       announce(formatMessage({ id: 'task.created' }, { key: now.key }))
@@ -119,7 +124,7 @@ function Add({ workspace, task, onClose }: Open & { onClose: () => void }) {
         value={title}
         onChange={e => setTitle(e.target.value)}
         onKeyDown={e => {
-          if (e.key !== 'Escape') return
+          if (e.key !== 'Escape' || isComposing(e)) return
           e.preventDefault()
           close()
         }}

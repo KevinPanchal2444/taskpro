@@ -74,6 +74,8 @@ export class Live {
   #isPulling = false
   #pulledAt = -Infinity
   #isBehind = false
+  /** How often asking for the changes has failed. */
+  #failures = 0
   #isSignedOut = false
   #hearing: ReturnType<typeof setTimeout> | undefined
   #connection: AbortController | undefined
@@ -105,17 +107,27 @@ export class Live {
       }),
       onlineManager.subscribe(isOnline => isOnline && this.#hear()),
     ]
+    // What "today" means in a filter changes at midnight, although nothing has happened to the tasks. Not everybody asks at
+    // the same moment, because each page began its minutes at another one.
+    let day = this.#today()
+    const lookAtDay = () => {
+      if (day === (day = this.#today())) return
+      this.#stale(['workspace', id, 'tasks'], q => /"(today|week_start|month_start)/.test(JSON.stringify(q.queryKey[3])))
+    }
+    const minutes = setInterval(lookAtDay, 60_000)
     for (const list of this.#lists()) this.#catchUp(list) // what came while nobody listened
     let sleep: ReturnType<typeof setTimeout> | undefined
     const look = () => {
       clearTimeout(sleep)
       if (document.hidden) sleep = setTimeout(() => this.#disconnect(), times.asleep)
       else this.#connect()
+      lookAtDay()
     }
     document.addEventListener('visibilitychange', look)
     look()
     return () => {
       clearTimeout(sleep)
+      clearInterval(minutes)
       document.removeEventListener('visibilitychange', look)
       this.#disconnect()
       for (const stop of stops) stop()
@@ -178,6 +190,7 @@ export class Live {
         void this.#read() // if that has stopped
       } while (this.#isBehind && this.#connection)
     } catch (fault) {
+      this.#failures++
       await this.#recover(fault)
     } finally {
       this.#isPulling = false
@@ -317,6 +330,12 @@ export class Live {
     return next
   }
 
+  /** Where the person lives, as the server counts it. */
+  #today() {
+    const timeZone = this.client.getQueryData(queries.me.queryKey)?.timezone ?? 'UTC'
+    return new Date().toLocaleDateString('en-CA', { timeZone })
+  }
+
   #around(): Around {
     const { client, id } = this
     const me = client.getQueryData(queries.me.queryKey)
@@ -438,8 +457,9 @@ export class Live {
 
   /** Waits until the events up to this number are known, because an answer of the server can overtake them. */
   async #reach(seq: number) {
+    const failures = this.#failures
     for (const life = this.#life; this.#since < seq && life === this.#life; ) {
-      if (!this.#connection) throw new RequestFault('no_answer')
+      if (!this.#connection || this.#isSignedOut || failures !== this.#failures) throw new RequestFault('no_answer')
       this.#hear(0)
       await pause(100)
     }
@@ -471,6 +491,7 @@ export class Live {
       if (area === 'invitation') stale('invitations')
       if (area === 'label') stale('labels')
       if (area === 'status') stale('project', project!)
+      if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each
       if (area === 'project' && what !== 'reordered') {
         stale('projects')
         stale('project', project!)

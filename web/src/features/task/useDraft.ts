@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { queries } from '../../api/queries'
 import { dropDraft, keepDraft, readDraft, type Draft } from './drafts'
 
@@ -27,8 +27,9 @@ export function useDraft(place: string, read: () => string) {
     else keepDraft(me, place, { ...open, text })
   }, [me, place])
 
-  // Whoever closes the tab, or another task, within the pause loses nothing either.
-  useEffect(() => {
+  // Whoever closes the tab, or another task, within the pause loses nothing either. Before the field is taken away, which
+  // holds the text: an ordinary effect ends only after that.
+  useLayoutEffect(() => {
     addEventListener('pagehide', keep)
     return () => {
       removeEventListener('pagehide', keep)
@@ -40,7 +41,11 @@ export function useDraft(place: string, read: () => string) {
     saved: open ? undefined : saved,
     open,
     begin(draft: Omit<Draft, 'at' | 'key'> & { key?: string }) {
-      const begun = { key: crypto.randomUUID(), ...draft }
+      const { open, read } = latest.current
+      const now = open ? read() : ''
+      // "Undo" of a text that was discarded, while somebody writes the next one. Neither is lost.
+      const text = open && now.trim() && now !== open.base.text ? `${draft.text}\n\n${now}` : draft.text
+      const begun = { key: crypto.randomUUID(), ...draft, text }
       // Also after "Undo", when the place for the text may be closed already.
       if (begun.text !== begun.base.text) keepDraft(me, place, begun)
       setOpen(begun)
@@ -48,6 +53,12 @@ export function useDraft(place: string, read: () => string) {
     /** The same text, but from now on made from this one. */
     rebase(base: Draft['base']) {
       const next = { ...open!, base, text: read() }
+      setOpen(next)
+      keepDraft(me, place, next)
+    },
+    /** The same text, but as another one than what was sent before. */
+    renew() {
+      const next = { ...open!, key: crypto.randomUUID(), text: read() }
       setOpen(next)
       keepDraft(me, place, next)
     },

@@ -238,6 +238,6 @@ test('texts that attack run nothing, for reading and in the editor', { timeout: 
   await bob.button('Cancel')
   await page.waitForTimeout(500)
   expect(await page.getByText('Your text was discarded').count()).toBe(0)
-  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('taskpro:draft:')))).toEqual([])
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.includes(':draft:')))).toEqual([])
   expect(bob.faults).toEqual([])
 })

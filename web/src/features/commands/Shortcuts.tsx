@@ -3,7 +3,10 @@ import { useParams, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
+import { Reason } from '../../api/Reason'
+import { RequestFault } from '../../api/request'
 import { useDialog } from '../../api/useDialog'
+import { complain } from '../../ui/messages'
 import { singleKeys } from '../../ui/singleKeys'
 import { loadNewProject } from '../projects'
 import { loadKeyMenu, type MenuField } from '../tasks'
@@ -11,6 +14,9 @@ import { rememberProject } from './lastProject'
 import { open, opened } from './opened'
 
 const fieldOfKey: Record<string, MenuField> = { s: 'status_id', a: 'assignee_id', p: 'priority', d: 'due_date', l: 'label_ids' }
+
+/** On a Greek or Russian keyboard the letter that stands at the same place on an English one. */
+const letterOf = (e: KeyboardEvent) => (/^\p{L}$/u.test(e.key) && !/^\p{Script=Latin}$/u.test(e.key) && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key)
 
 /** The keys that work on every page of a workspace, and the dialogs that they and some buttons open. */
 export function Shortcuts({ workspace }: { workspace: WorkspaceBody }) {
@@ -27,6 +33,17 @@ export function Shortcuts({ workspace }: { workspace: WorkspaceBody }) {
     project: useDialog(loadNewProject),
   }
   const menu = useDialog(loadKeyMenu)
+  /** First everything that the menu needs. If something is missing, no key may stay switched off. */
+  const openMenu = async (id: string) => {
+    try {
+      const [task] = await Promise.all([client.ensureQueryData(queries.task(workspace.id, id)), loadKeyMenu()])
+      await client.ensureQueryData(queries.project(workspace.id, task.project_id))
+      await menu.load()
+    } catch (e) {
+      setAim(undefined)
+      complain(<Reason fault={e instanceof RequestFault ? e : new RequestFault('not_loaded')} />)
+    }
+  }
 
   useEffect(() => {
     const project = client.getQueryData(queries.projects(workspace.id).queryKey)?.find(p => p.key === projectKey)
@@ -42,24 +59,25 @@ export function Shortcuts({ workspace }: { workspace: WorkspaceBody }) {
     const press = (e: KeyboardEvent) => {
       // Also while what a key has opened is on its way: the next letters are meant for it.
       if (e.defaultPrevented || now || aim || document.querySelector('[role="dialog"], [role="menu"]')) return
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      const key = letterOf(e)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key.toLowerCase() === 'k') {
         e.preventDefault()
         return open('search')
       }
       const from = e.target as HTMLElement
       if (e.ctrlKey || e.metaKey || e.altKey || from.closest('input, textarea, select, [contenteditable="true"]')) return
-      const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key]
-      if (e.key.startsWith('Arrow') ? !from.closest('[data-task-row]') : !singleKeys.get()) return
-      const field = Object.hasOwn(fieldOfKey, e.key) && fieldOfKey[e.key]
+      const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[key]
+      if (key.startsWith('Arrow') ? !from.closest('[data-task-row]') : !singleKeys.get()) return
+      const field = Object.hasOwn(fieldOfKey, key) && fieldOfKey[key]
       const target = field && aimAt(field)
       if (step) goOn(step)
       else if (e.repeat) return
-      else if (e.key === 'c') open('task')
-      else if (e.key === '?') open('keys')
-      else if (e.key === 'e') document.querySelector<HTMLElement>('[data-edit-description]')?.click()
+      else if (key === 'c') open('task')
+      else if (key === '?') open('keys')
+      else if (key === 'e') document.querySelector<HTMLElement>('[data-edit-description]')?.click()
       else if (target) {
         setAim({ ...target, field, back: document.activeElement })
-        void menu.load()
+        void openMenu(target.task)
       } else return
       e.preventDefault()
     }

@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import { Fragment, memo, useId, useMemo, type ReactNode } from 'react'
-import { toDocument } from './read'
+import { isTooMuch, toDocument } from './read'
 
 export type Around = {
   /** The name of somebody who is mentioned. */
@@ -17,7 +17,13 @@ const found = /(https?:\/\/[^\s<>"]*[^\s<>"'.,:;!?)\]}])|\b([A-Z][A-Z0-9]{1,9}-\
 
 /** A stored text for reading. It is drawn from this fixed set of elements, so nothing that stands in it can run. */
 export const Reader = memo(function Reader({ text, ...around }: Around & { text: string }) {
-  const document = useMemo(() => toDocument(text), [text])
+  const document = useMemo(() => (isTooMuch(text) ? undefined : toDocument(text)), [text])
+  if (!document)
+    return (
+      <div data-text className="whitespace-pre-wrap">
+        {text}
+      </div>
+    )
   return <div data-text>{blocks(document, around)}</div>
 })
 

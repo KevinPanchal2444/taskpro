@@ -4,6 +4,7 @@ import { Reason } from '../../api/Reason'
 import { Writer, type Writer as WriterHandle } from '../../editor/Writer'
 import { Button } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
+import { complain } from '../../ui/messages'
 import { useAround, type Open } from './parts'
 import type { useDraft } from './useDraft'
 import { useProjectPeople } from './useProjectPeople'
@@ -37,7 +38,10 @@ export function CommentField({ label, action, draft, writer, onSend, onDone, onC
       await onSend(text)
       onDone()
     } catch (e) {
-      setFault(<Reason fault={e} changing />)
+      const reason = <Reason fault={e} changing />
+      // Whoever has closed the task hears of it all the same. The text is still there as a draft.
+      if (!writer.current) return complain(<FormattedMessage id="comment.not_sent" values={{ key: open.task.key, reason }} />)
+      setFault(reason)
       setSending(false)
     }
   }

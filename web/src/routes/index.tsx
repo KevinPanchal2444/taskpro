@@ -21,6 +21,7 @@ import { RequestFault } from '../api/request'
 import { Loading } from '../ui/Loading'
 import { Missing } from '../ui/Missing'
 import { PageFault } from './PageFault'
+import { loadPanel } from '../features/navigation'
 import { loadAgain, Root } from './Root'
 import { safeTarget } from './target'
 
@@ -60,8 +61,9 @@ type Moment = { context: { client: QueryClient }; location: ParsedLocation }
 async function signedIn({ context: { client }, location }: Moment) {
   try {
     const me = await client.ensureQueryData(queries.me)
-    // After the page, which does not need it now. Later the server may be gone. If it fails, the next page tries again.
-    setTimeout(() => void loadAgain().catch(() => undefined), 1000)
+    // After the page, which does not need them now. Later the server may be gone, and signing out, which stands in the
+    // panel, must still work. If it fails, the next page tries again.
+    setTimeout(() => void Promise.all([loadAgain(), loadPanel()]).catch(() => undefined), 1000)
     return me
   } catch (e) {
     if (e instanceof RequestFault && e.code === 'not_signed_in') throw redirect({ to: '/sign-in', search: { to: location.href }, replace: true })

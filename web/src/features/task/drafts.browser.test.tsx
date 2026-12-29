@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { dropDraft, dropDraftsOf, dropOldDrafts, keepDraft, readDraft } from './drafts'
+import { forget } from '../../api/kept'
+import { dropDraft, dropOldDrafts, keepDraft, readDraft } from './drafts'
 
 const draft = { text: 'Shut the valve', base: { version: 3, text: 'Shut' }, key: 'k' }
 beforeEach(() => localStorage.clear())
@@ -12,19 +13,20 @@ test('a draft belongs to one person and one place', () => {
   expect(readDraft('ann', 'task:1')).toBeUndefined()
 })
 
-test('signing out takes the drafts of that person', () => {
-  keepDraft('ann', 'task:1', draft)
+test('signing out takes the drafts of that person, and a page that closes later brings none back', () => {
+  keepDraft('eve', 'task:1', draft)
   keepDraft('bob', 'task:1', draft)
-  dropDraftsOf('ann')
-  expect(Object.keys(localStorage)).toEqual(['taskpro:draft:bob:task:1'])
+  forget('eve')
+  keepDraft('eve', 'task:1', draft)
+  expect(Object.keys(localStorage)).toEqual(['taskpro:bob:draft:task:1'])
 })
 
 test('after 30 days it goes, and nothing else does', () => {
   localStorage.setItem('other', 'x')
-  localStorage.setItem('taskpro:draft:ann:broken', '{')
+  localStorage.setItem('taskpro:ann:draft:broken', '{')
   keepDraft('ann', 'task:1', draft)
   dropOldDrafts(Date.now() + 29 * 86_400_000)
-  expect(Object.keys(localStorage).sort()).toEqual(['other', 'taskpro:draft:ann:task:1'])
+  expect(Object.keys(localStorage).sort()).toEqual(['other', 'taskpro:ann:draft:task:1'])
   dropOldDrafts(Date.now() + 31 * 86_400_000)
   expect(Object.keys(localStorage)).toEqual(['other'])
 })

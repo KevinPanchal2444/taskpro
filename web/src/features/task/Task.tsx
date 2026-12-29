@@ -1,16 +1,16 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import type { TaskItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { Button, IconButton, plainClass } from '../../ui/Button'
+import { isComposing } from '../../ui/isComposing'
 import { opens } from '../../ui/opens'
 import { complain, say } from '../../ui/messages'
 import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf, whoChanged } from '../tasks'
 import { Description } from './Description'
-import { dropOldDrafts } from './drafts'
 import { nameClass, Part, TaskLink, type Open } from './parts'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
@@ -22,7 +22,6 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
   const { data: project } = useSuspenseQuery(queries.project(workspace.id, task.project_id))
   const words = useWords(workspace.id)
   const change = useChangeTask(workspace.id, project, words)
-  useEffect(() => void dropOldDrafts(), [])
   const open: Open = { workspace, project, task, words, isPage }
   const may = (permission: string) => !task.deleted_at && project.permissions.includes(permission)
   return (
@@ -166,7 +165,7 @@ function Title({ task, isPage, mayEdit, workspace, words, onChange }: Open & { m
         maxLength={500}
         rows={2}
         onKeyDown={e => {
-          if (e.key !== 'Enter' && e.key !== 'Escape') return
+          if ((e.key !== 'Enter' && e.key !== 'Escape') || isComposing(e)) return
           e.preventDefault()
           end(e.key === 'Enter' ? e.currentTarget.value : undefined)
         }}

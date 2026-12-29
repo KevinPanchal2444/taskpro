@@ -10,6 +10,7 @@ import type { ProjectItem, TaskItem, WorkspaceBody } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
+import { useKeys } from '../../api/useKeys'
 import { buttonLooks } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { TextArea, TextField, TickBox } from '../../ui/fields'
@@ -75,23 +76,25 @@ function Fields({ workspace: { id: workspace, slug }, project: { id }, projects,
     setFacts(old => ({ ...old, project: id, [field]: value }))
     return Promise.resolve(undefined)
   }
+  const withKey = useKeys()
   const create = useChange({
     mutationFn: ({ title, description }: { title: string; description: string }) => {
       const { status_id, priority, assignee_id, due_date, label_ids } = task
-      return ask('POST /workspaces/{workspace_id}/tasks', {
-        path: { workspace_id: workspace },
-        body: { project_id: id, title, status_id, priority, assignee_id, due_date, ...(description.trim() && { description }), ...(label_ids.length && { labels_add: label_ids }) },
-      })
+      const body = { project_id: id, title, status_id, priority, assignee_id, due_date, ...(description.trim() && { description }), ...(label_ids.length && { labels_add: label_ids }) }
+      return withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace }, body, idempotencyKey }))
     },
-    onSuccess: now => {
+    onSuccess: (now, sent) => {
       const live = liveOf(client, workspace)
       live.show(itemOf(now), [], now.seq)
       live.look()
       rememberProject(workspace, id)
-      form.reset()
-      setFacts(({ assignee_id, label_ids }) => (isMore ? { ...nothing, project: id, assignee_id, label_ids } : nothing))
       const show = () => void navigate({ to: '/w/$slug/t/$key', params: { slug, key: now.key } })
       say(<FormattedMessage id="task.created" values={{ key: now.key }} />, { name: <FormattedMessage id="task.created.open" />, run: show })
+      // Somebody closed the dialog meanwhile, opened it again and is writing the next one.
+      const { title, description } = form.getValues()
+      if (title !== sent.title || description !== sent.description) return
+      form.reset()
+      setFacts(({ assignee_id, label_ids }) => (isMore ? { ...nothing, project: id, assignee_id, label_ids } : nothing))
       if (isMore) requestAnimationFrame(() => form.setFocus('title')) // the form knows its fields again after it is drawn
       else onClose()
     },

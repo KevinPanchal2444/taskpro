@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import { queries } from '../../api/queries'
+import { RequestFault } from '../../api/request'
 import type { Writer } from '../../editor/Writer'
 import { announce, say } from '../../ui/messages'
 import { CommentField } from './CommentField'
@@ -29,7 +30,14 @@ export function NewComment({ workspace, task, words, isPage }: Open) {
   }
   const send = async (body: string) => {
     const options = queries.comments(workspace.id, task.id)
-    const comment = await ask('POST /workspaces/{workspace_id}/tasks/{id}/comments', { path: { workspace_id: workspace.id, id: task.id }, body: { body }, idempotencyKey: draft.open!.key })
+    const comment = await ask('POST /workspaces/{workspace_id}/tasks/{id}/comments', { path: { workspace_id: workspace.id, id: task.id }, body: { body }, idempotencyKey: draft.open!.key }).catch((e: unknown) => {
+      // The first version did arrive, only its answer did not. It must be seen, and this one can be sent as another comment.
+      if (e instanceof RequestFault && e.code === 'idempotency_mismatch') {
+        void client.invalidateQueries({ queryKey: options.queryKey })
+        draft.renew()
+      }
+      throw e
+    })
     client.setQueryData(options.queryKey, old => old && [...old.filter(c => c.id !== comment.id), comment])
     announce(formatMessage({ id: 'comment.sent' }))
     requestAnimationFrame(() => document.querySelector(`[data-comment="${comment.id}"]`)?.scrollIntoView({ block: 'nearest' }))

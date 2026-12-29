@@ -1,7 +1,7 @@
 import '../../i18n/work'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { TaskBody, TaskItem, WorkspaceBody } from '../../api/gen/types'
 import type { Tasks } from '../../api/live/lists'
@@ -12,6 +12,7 @@ import { chooseAppearance } from '../../ui/Appearance'
 import { Dialog } from '../../ui/Dialog'
 import { controlClass, Wrong } from '../../ui/fields'
 import { Icon } from '../../ui/Icon'
+import { isComposing } from '../../ui/isComposing'
 import { itemClass } from '../../ui/menuLooks'
 import { lastProject } from './lastProject'
 import { open as openDialog, type Opened } from './opened'
@@ -33,13 +34,14 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const id = useId()
+  const field = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
   const [fault, setFault] = useState<ReactNode>()
   const all = useEntries(workspace, projectKey)
   const { toTask } = useWays(workspace)
   const words = text.toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  const found = words.length ? all.filter(e => words.every(w => `${e.id} ${e.name} ${e.hint ?? ''}`.toLocaleLowerCase().includes(w))) : all.filter(e => e.group === 'commands' || e.group === 'projects')
+  const found = words.length ? all.filter(e => words.every(w => `${e.group === 'commands' ? e.id : ''} ${e.name} ${e.hint ?? ''}`.toLocaleLowerCase().includes(w))) : all.filter(e => e.group === 'commands' || e.group === 'projects')
   const groups = Object.entries(mostOf).map(([group, most]) => [group as Entry['group'], found.filter(e => e.group === group).slice(0, most)] as const)
   const shown = groups.flatMap(([, entries]) => entries)
   const chosen = Math.min(at, shown.length - 1)
@@ -53,6 +55,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
   const openKey = async (key: string) => {
     try {
       await client.fetchQuery(queries.taskByKey(workspace.id, key))
+      if (!field.current) return // closed meanwhile
       onClose()
       toTask(key)
     } catch (e) {
@@ -60,6 +63,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
     }
   }
   const onKeyDown = (e: KeyboardEvent) => {
+    if (isComposing(e)) return
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) setAt((chosen + step + shown.length) % (shown.length || 1))
     else if (e.key === 'Enter' && isKey.test(text.trim())) void openKey(text.trim().toUpperCase())
@@ -70,6 +74,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-2 pt-3">
       <input
+        ref={field}
         type="search"
         role="combobox"
         // eslint-disable-next-line jsx-a11y/no-autofocus -- somebody asked for exactly this field

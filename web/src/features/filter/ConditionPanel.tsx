@@ -30,7 +30,9 @@ export function ConditionPanel({ at, condition, wording, workspace, onChange, on
   const { formatMessage } = useIntl()
   const { field, op } = condition
   const button = () => document.querySelector<HTMLElement>(`[data-condition="${at}"]`)
-  const set = (values: unknown[]) => onChange({ ...condition, values })
+  // A text that waits for a pause is sent when the panel closes, but not after the condition is gone.
+  const isRemoved = useRef(false)
+  const set = (values: unknown[]) => !isRemoved.current && onChange({ ...condition, values })
   const kind = isField(field) ? fields[field].kind : undefined
   return (
     <Popover.Root open onOpenChange={isOpen => !isOpen && onClose()}>
@@ -73,7 +75,13 @@ export function ConditionPanel({ at, condition, wording, workspace, onChange, on
               </>
             )}
             <div>
-              <Button icon="trash" onClick={onRemove}>
+              <Button
+                icon="trash"
+                onClick={() => {
+                  isRemoved.current = true
+                  onRemove()
+                }}
+              >
                 <FormattedMessage id="filter.remove" />
               </Button>
             </div>

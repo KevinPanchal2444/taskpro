@@ -92,6 +92,12 @@ export async function looking() {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 720 })
       await settle(page)
+      const mark = await page.evaluate(() => {
+        const nav = document.querySelector('body nav')
+        const [field, here] = [nav?.querySelector(':scope > [class*=spine-here]'), nav?.querySelector('[aria-current]')].map(e => e?.getBoundingClientRect())
+        return field?.height && here && innerWidth > 767 ? Math.abs(field.top - here.top) : 0
+      })
+      if (mark > 1) wrong.push(`${name}, ${width} px: the mark is ${mark} px away from the present entry`)
       // For whoever wants to see the pages too: a folder.
       if (process.env.TASKPRO_PICTURES) await page.screenshot({ path: `${process.env.TASKPRO_PICTURES}/${name.replaceAll(' ', '-')}-${width}.png` })
       const sideways = await page.evaluate(() => {
@@ -107,7 +113,11 @@ export async function looking() {
             const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
             return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
           })
-          .map(e => e.outerHTML.slice(0, 160))
+          .map(e => {
+            const right = e.getBoundingClientRect().right
+            const inside = [...e.querySelectorAll('*')].filter(i => i.getBoundingClientRect().right > right + 1).slice(0, 3)
+            return `${e.scrollWidth} in ${e.clientWidth} px, ${e.outerHTML.slice(0, 100)}, because of ${inside.map(i => i.outerHTML.slice(0, 100)).join(' | ')}`
+          })
       })
       wrong.push(...sideways.map(e => `${name}, ${width} px, sideways: ${e}`))
       for (const colorScheme of ['light', 'dark'] as const) {

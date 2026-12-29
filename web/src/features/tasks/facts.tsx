@@ -1,16 +1,30 @@
 import { FormattedMessage, useIntl } from 'react-intl'
-import type { StatusItem, TaskItem } from '../../api/gen/types'
+import type { ProjectBody, StatusItem, TaskItem } from '../../api/gen/types'
 import { Day } from '../../ui/Moment'
+import { complain } from '../../ui/messages'
 import { Face, SwatchLabel } from '../../ui/small'
-import { daysBetween, today } from './dates'
+import { daysBetween } from './dates'
+import { useToday } from './useToday'
 import type { Words } from './useWords'
 
 export const isFinished = (category?: StatusItem['category']) => category === 'done' || category === 'cancelled'
 
+/** The status of a task. One that the page does not know yet, or no longer, looks like the first until the project has come. */
+export const statusOf = (project: ProjectBody, id: unknown) => project.statuses.find(s => s.id === id) ?? project.statuses[0]!
+
+/** The status that the box of a task gives it: finished, or open again. If the project has none, that is said. */
+export function statusAfterBox(project: ProjectBody, isDone: boolean) {
+  const category = isDone ? 'todo' : 'done'
+  const next = project.statuses.find(s => s.category === category)
+  if (!next) complain(<FormattedMessage id="subtasks.no_status" values={{ category: <FormattedMessage id={`category.${category}`} /> }} />)
+  return next
+}
+
 /** The day by which a task is due. If it has passed, that is said in words, and not only in red. */
 export function Due({ day, isDone }: { day: string | null; isDone?: boolean }) {
+  const today = useToday()
   if (!day) return null
-  const days = daysBetween(day, today())
+  const days = daysBetween(day, today)
   if (isDone || days <= 0) return <Day day={day} />
   return (
     <span className="font-[560] text-danger">

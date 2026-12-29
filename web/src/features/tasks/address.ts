@@ -15,9 +15,9 @@ export type Shown = {
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
-const isCondition = (c: unknown): c is Condition => typeof c === 'object' && c !== null && 'field' in c && typeof c.field === 'string' && 'op' in c && typeof c.op === 'string'
+const isCondition = (c: unknown): c is Condition => typeof c === 'object' && c !== null && 'field' in c && typeof c.field === 'string' && 'op' in c && typeof c.op === 'string' && (!('values' in c) || c.values === null || Array.isArray(c.values))
 /** What is no condition stays as one that the server refuses. Without it one would see more tasks than the sender of the link. */
-const readFilter = (filter: unknown): Condition[] => (Array.isArray(filter) ? filter : [filter]).map(c => (isCondition(c) ? c : { field: '', op: '' }))
+const readFilter = (filter: unknown): Condition[] => (Array.isArray(filter) ? filter : [filter]).map(c => (!isCondition(c) ? { field: '', op: '' } : c.values === null ? { field: c.field, op: c.op } : c))
 
 /** Leaves out what makes no sense, but not in a filter. */
 export const readShown = (search: Record<string, unknown>): Shown => ({

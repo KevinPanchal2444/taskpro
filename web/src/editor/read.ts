@@ -18,12 +18,35 @@ const reading = {
   mdastExtensions: [gfmTableFromMarkdown(), gfmStrikethroughFromMarkdown(), gfmTaskListItemFromMarkdown()],
 }
 
+/**
+ * Whether reading a text would take seconds or fail, because somebody has nested hundreds of quotes and lists, or because
+ * thousands of stars without a pair stand in one paragraph. Such a text is shown as it was typed.
+ */
+export function isTooMuch(markdown: string) {
+  let nested = 0
+  for (const line of markdown.split(/\r\n?|\n/)) {
+    const begin = /^(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t])))+/.exec(line)?.[0]
+    const levels = begin?.match(/>|[-+*]|\d+/g)?.length ?? 0
+    if (levels > mostLevels || (nested += levels ** 2) > mostNested) return true
+  }
+  let signs = 0
+  // Only what surely begins something new separates, because the time grows with the square of the signs that stand together.
+  for (const part of markdown.split(/(?:\r\n?|\n)(?=[ \t]*(?:\r|\n)| {0,3}(?:[-+*]|1[.)])[ \t]+\S| {0,3}#{1,6}[ \t])/)) if ((signs += (part.match(/[*_~]+/g)?.length ?? 0) ** 2) > mostSigns) return true
+  return false
+}
+const mostLevels = 50
+const mostNested = 200_000
+const mostSigns = 4_000_000
+
 /** The editor's document for a stored text. */
 export function toDocument(markdown: string): JSONContent {
-  const tree = fromMarkdown(markdown.replace(/\r\n?/g, '\n'), reading)
+  const text = markdown.replace(/\r\n?/g, '\n')
+  const tree = fromMarkdown(text, reading)
   const definitions = new Map<string, Definition>()
+  const used = new Set<string>()
   const collect = (node: Nodes) => {
     if (node.type === 'definition' && !definitions.has(node.identifier)) definitions.set(node.identifier, node)
+    if (node.type === 'linkReference' || node.type === 'imageReference') used.add(node.identifier)
     if ('children' in node) node.children.forEach(collect)
   }
   collect(tree)
@@ -60,7 +83,9 @@ export function toDocument(markdown: string): JSONContent {
           })),
         }]
       }
-      default: return [] // definitions: their addresses already stand in the links
+      // The address already stands in the links. But "[Mon]: closed" was never meant as one.
+      case 'definition': return used.has(node.identifier) || !/^[\w-]+$/.test(node.url) ? [] : [paragraph([{ type: 'text', value: text.slice(node.position!.start.offset, node.position!.end.offset) }])]
+      default: return []
     }
   }
 

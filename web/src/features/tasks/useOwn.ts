@@ -11,6 +11,13 @@ export const currentOf = (fault: unknown) => (fault instanceof RequestFault && f
 const onTheirWay = new Map<string, Promise<TaskBody>>()
 
 /**
+ * The answer to the change before can hold what others did, which this person has not seen. With its version the server would
+ * not notice that this change writes over it.
+ */
+const isAsSeen = (before: TaskBody, seen: TaskItem, changes: Partial<TaskItem>) =>
+  (Object.keys(changes) as (keyof TaskItem)[]).every(field => field === 'completed_at' || JSON.stringify(before[field]) === JSON.stringify(seen[field]))
+
+/**
  * For every change of a task by this person. It shows at once, and goes to the server after the earlier ones of this task.
  * `send` gets the version from which the change begins. If the server refuses it, the task is shown as before, and the
  * caller says why. Gives back nothing if the task has been changed again meanwhile, because that shows already.
@@ -24,7 +31,7 @@ export function useOwn(workspace: string) {
     live.show({ ...task, ...changes }, fields)
     underWay.set(all => new Map(all).set(id, { ...all.get(id), ...changes }))
     const earlier = onTheirWay.get(id)
-    const sent = Promise.resolve(earlier?.catch(() => undefined)).then(before => send(before?.version ?? task.version))
+    const sent = Promise.resolve(earlier?.catch(() => undefined)).then(before => send(before && isAsSeen(before, task, changes) ? before.version : task.version))
     onTheirWay.set(id, sent)
     try {
       const now = await sent

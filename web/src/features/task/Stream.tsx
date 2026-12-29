@@ -9,10 +9,12 @@ import { Text } from '../../editor/Text'
 import type { Writer } from '../../editor/Writer'
 import { Button, IconButton } from '../../ui/Button'
 import { Moment } from '../../ui/Moment'
+import { say } from '../../ui/messages'
 import { opens } from '../../ui/opens'
 import { createStore } from '../../ui/store'
 import { entriesOf, useValueText, type Entry, type Field } from '../tasks'
 import { CommentField } from './CommentField'
+import { Saved } from './Saved'
 import { useAround, type Open } from './parts'
 import { useDraft } from './useDraft'
 
@@ -70,6 +72,13 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
     draft.end()
     requestAnimationFrame(() => document.activeElement === document.body && more.current?.focus())
   }
+  type From = Parameters<typeof draft.begin>[0]
+  const discard = (from: From, isChanged: boolean) => {
+    close()
+    if (isChanged) say(<FormattedMessage id="draft.discarded" />, { name: <FormattedMessage id="action.undo" />, run: () => draft.begin(from) })
+  }
+  /** Begun from a text that somebody has changed since, perhaps on the phone. That must not go away in silence. */
+  const older = isMine && draft.saved && draft.saved.base.text !== body ? draft.saved : undefined
   const send = async (body: string) => {
     const now = await ask('PATCH /workspaces/{workspace_id}/comments/{id}', { path: { workspace_id: workspace.id, id }, body: { body } })
     client.setQueryData(queries.comments(workspace.id, task.id).queryKey, old => old?.map(c => (c.id === id ? now : c)))
@@ -92,7 +101,7 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
             <CommentMenu
               name={formatMessage({ id: 'comment.more' }, { name })}
               trigger={<IconButton ref={more} icon="dots-three" name={formatMessage({ id: 'comment.more' }, { name })} />}
-              onEdit={isMine ? () => draft.begin(draft.saved ?? { text: body, base: { version: 0, text: body } }) : undefined}
+              onEdit={isMine && !older ? () => draft.begin(draft.saved ?? { text: body, base: { version: 0, text: body } }) : undefined}
               onDelete={() => {
                 void dialog.load()
                 setDeleting(true)
@@ -108,11 +117,15 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
           action={<FormattedMessage id="action.save" />}
           onSend={send}
           onDone={close}
-          onCancel={close}
+          onCancel={() => {
+            const text = writer.current!.read()
+            discard({ text, base: draft.open!.base }, text !== draft.open!.base.text)
+          }}
         />
       ) : (
         <Text text={body} {...around} />
       )}
+      {older && <Saved draft={older} onContinue={() => draft.begin(older)} onDiscard={() => discard(older, true)} />}
       {dialog.show({ workspace: workspace.id, task: task.id, comment: id, open: isDeleting, onClose: () => setDeleting(false) })}
     </>
   )

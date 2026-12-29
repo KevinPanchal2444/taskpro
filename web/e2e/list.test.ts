@@ -5,8 +5,8 @@ let server: Filled
 beforeAll(async () => void (server = await filled()), 300_000)
 afterAll(() => server?.stop(), 60_000)
 
-/** The rows as somebody sees them: for each its cells with | between them. */
-const rows = ({ page }: Somebody) => page.locator('[data-row]').evaluateAll(all => all.map(r => [...r.querySelectorAll<HTMLElement>('[data-cell]')].map(c => c.innerText.replace(/\s+/g, ' ').trim()).join('|')))
+/** The rows as somebody sees them: for each its cells with | between them. WebKit puts no space before hidden text. */
+const rows = ({ page }: Somebody) => page.locator('[data-row]').evaluateAll(all => all.map(r => [...r.querySelectorAll<HTMLElement>('[data-cell]')].map(c => c.innerText.replace(/\s+/g, ' ').replace('–none', '– none').trim()).join('|')))
 const shows = (somebody: Somebody, expected: string[]) => expect.poll(() => rows(somebody), { timeout: 5_000 }).toEqual(expected)
 const hasFocus = ({ page }: Somebody, row: string, column: string) =>
   expect

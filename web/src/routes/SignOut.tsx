@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { leaving, signOut, whoIsHere } from '../api/ask'
-import { dropDraftsOf } from '../features/task/drafts'
+import { forget } from '../api/kept'
 import { Button, endsClass } from '../ui/Button'
 import { usePageTitle } from '../ui/usePageTitle'
 
@@ -13,7 +13,7 @@ export function SignOut() {
   // The old address can name a workspace. By now the page is gone that would keep a text that somebody is writing.
   useEffect(() => {
     history.replaceState(null, '', '/sign-in')
-    dropDraftsOf(whoIsHere() ?? '')
+    forget(whoIsHere()!)
   }, [])
   return (
     <main className="min-h-dvh bg-sheet">

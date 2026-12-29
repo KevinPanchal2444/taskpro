@@ -1,5 +1,6 @@
 import { createStore } from '../ui/store'
 import type { Endpoints, ProfileBody } from './gen/types'
+import { forget } from './kept'
 import { request, RequestFault } from './request'
 
 type Need = 'sign_in' | 'password'
@@ -22,7 +23,10 @@ let person: string | undefined
 export function recognise(now: ProfileBody) {
   if (person && person !== now.id) return startAnew('/')
   person = now.id
-  return Promise.resolve(now)
+  const step = meanwhile.get(now.id)
+  if (!step) return Promise.resolve(now)
+  void leave(step)
+  return new Promise<never>(() => {})
 }
 
 /** Loads the page again at another address, so that nothing stays in its memory. */
@@ -35,6 +39,7 @@ const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.c
 
 /** Sends something for the person of this page, and for nobody else. Only who is signed in is not asked for somebody. */
 async function send(method: string, address: string, options: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {}) {
+  if (address === '/me') meanwhile.clear() // the answer is newer than what was said before
   const once = () => request(method, address, { ...options, person: method === 'GET' && address === '/me' ? undefined : person })
   try {
     return await once()
@@ -56,10 +61,18 @@ export const whoIsHere = () => person
 /** All tabs share the sign-in, so they also leave together. */
 const tabs = new BroadcastChannel('signing-out')
 type Step = 'asked' | 'failed' | 'done'
-tabs.onmessage = ({ data }: MessageEvent<{ person: string; step: Step }>) => void (person && person === data.person && leave(data.step))
+/** Who signed out in another tab while this one was still asking who is signed in. */
+const meanwhile = new Map<string, Step>()
+tabs.onmessage = ({ data }: MessageEvent<{ person: string; step: Step }>) => {
+  if (!person) meanwhile.set(data.person, data.step)
+  else if (person === data.person) void leave(data.step)
+}
 
 function leave(step: Step) {
-  if (step === 'done') return startAnew('/sign-in')
+  if (step === 'done') {
+    forget(person!) // once more: since the beginning somebody may have written in a new tab
+    return startAnew('/sign-in')
+  }
   leaving.set(() => step)
 }
 
@@ -71,7 +84,7 @@ function leaveEverywhere(step: Step) {
 export async function signOut() {
   await leaveEverywhere('asked')
   try {
-    await send('POST', '/auth/sign-out')
+    await send('POST', '/auth/sign-out', { signal: AbortSignal.timeout(20_000) })
   } catch (e) {
     if (!isSignedOut(e)) return leaveEverywhere('failed')
   }

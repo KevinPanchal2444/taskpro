@@ -68,13 +68,18 @@ export function Navigation({ place, person, inert, children }: { place: ReactNod
       thumb.style.setProperty('--x', String(places.indexOf(here)))
       thumb.style.setProperty('--n', String(places.length))
     }
-    putThumb()
-    const watcher = new MutationObserver(putThumb)
+    // Not with the window alone: what stands above gets its new size a moment later.
+    const sizes = new ResizeObserver(putThumb)
+    const watch = () => {
+      putThumb()
+      for (const child of nav.current!.children) sizes.observe(child)
+    }
+    watch()
+    const watcher = new MutationObserver(watch)
     watcher.observe(nav.current!, { childList: true, subtree: true, attributeFilter: ['aria-current'] })
-    addEventListener('resize', putThumb)
     return () => {
       watcher.disconnect()
-      removeEventListener('resize', putThumb)
+      sizes.disconnect()
     }
   }, [])
   return (

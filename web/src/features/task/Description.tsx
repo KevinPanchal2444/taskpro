@@ -10,7 +10,7 @@ import { Text } from '../../editor/Text'
 import { Writer, type Writer as WriterHandle } from '../../editor/Writer'
 import { Button } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
-import { announce, say } from '../../ui/messages'
+import { announce, complain, say } from '../../ui/messages'
 import { currentOf, useOwn, whoChanged } from '../tasks'
 import { Part, useAround, type Open } from './parts'
 import { Saved } from './Saved'
@@ -60,6 +60,8 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
       announce(formatMessage({ id: 'description.saved' }))
     } catch (fault) {
       const current = currentOf(fault)
+      // Whoever has closed the task hears of it all the same. The text is still there as a draft.
+      if (!writer.current) return complain(<FormattedMessage id="description.not_saved" values={{ key: task.key, reason: <Reason fault={fault} changing /> }} />)
       if (!current) return setState(old => ({ ...old, isSaving: false, fault: <Reason fault={fault} changing /> }))
       const events = await client.fetchQuery({ ...queries.history(workspace.id, task.id), staleTime: 0 }).catch(() => [])
       const last = whoChanged(events, 'description')

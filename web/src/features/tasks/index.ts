@@ -3,7 +3,7 @@ import { opens } from '../../ui/opens'
 
 export { readShown, readSort, sortBy, type Shown, type SortField } from './address'
 export { addDays, daysBetween, toDay, today } from './dates'
-export { Assignee, Due, isFinished, Labels } from './facts'
+export { Assignee, Due, isFinished, Labels, statusAfterBox, statusOf } from './facts'
 export { entriesOf, whoChanged, type Entry } from './history'
 export type { MenuField } from './FieldMenu'
 export { useChangeTask, useValueText, type Change, type Field } from './useChangeTask'

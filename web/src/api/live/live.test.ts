@@ -273,6 +273,47 @@ test('what changes while it is loaded for the first time is loaded once more', a
 })
 
 type Sample = Partial<TaskItem>
+const ofProject: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }], sort: [] }
+
+test('while only the changes fail, they are asked for seldom', async () => {
+  setUp(150)
+  const { live } = await open(ofProject)
+  let asked = 0
+  vi.stubGlobal('fetch', (address: string, init: RequestInit) => {
+    if (!address.includes('/changes')) return answer(address, init)
+    asked++
+    return Promise.reject(new TypeError('Failed to fetch'))
+  })
+  server.change('ops0001', { priority: 1 })
+  await seconds(2)
+  const more = live.more(ofProject).catch(() => 'refused')
+  const at = asked
+  await seconds(60)
+  expect(await more).toBe('refused')
+  expect(asked - at).toBeLessThan(60)
+})
+
+test('what is overdue after midnight stands in the list "due before today"', async () => {
+  setUp()
+  const overdue: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }, { field: 'due_date', op: 'before', values: ['today'] }], counts: true }
+  server.change('ops0001', { due_date: '2027-03-10' })
+  const { shown } = await open(overdue)
+  expect(ids(shown[0]!())).toEqual([''])
+  await seconds(24 * 3600)
+  server.change('ops0002', { title: 'Something else happens' })
+  await seconds(60)
+  expectRight(shown[0]!(), overdue)
+})
+
+test('"due today" the next day', async () => {
+  setUp()
+  const today: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }, { field: 'due_date', op: 'on', values: ['today'] }], counts: true }
+  server.change('ops0001', { due_date: '2027-03-10' })
+  const { shown } = await open(today)
+  await seconds(24 * 3600)
+  expectRight(shown[0]!(), today)
+})
+
 const samples = JSON.parse(readFileSync(new URL('../../../../testdata/events.json', import.meta.url), 'utf8')) as {
   task: Sample
   statuses: Record<string, (typeof categories)[number]>

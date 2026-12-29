@@ -6,7 +6,9 @@ import type { ProjectBody, StatusItem } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
 import { Reason } from '../../api/Reason'
 import { useChange } from '../../api/useChange'
+import { useKeys } from '../../api/useKeys'
 import { controlClass } from '../../ui/fields'
+import { isComposing } from '../../ui/isComposing'
 import { announce, complain } from '../../ui/messages'
 import { itemOf } from '../tasks'
 
@@ -16,12 +18,16 @@ export function AddLine({ workspace, project, status, onClose }: { workspace: st
   const client = useQueryClient()
   const field = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
+  const withKey = useKeys()
   useEffect(() => {
     field.current?.scrollIntoView({ block: 'nearest' })
     field.current?.focus()
   }, [])
   const add = useChange({
-    mutationFn: (title: string) => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace }, body: { project_id: project.id, status_id: status.id, title } }),
+    mutationFn: (title: string) => {
+      const body = { project_id: project.id, status_id: status.id, title }
+      return withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace }, body, idempotencyKey }))
+    },
     onSuccess: task => {
       liveOf(client, workspace).show(itemOf(task), [], task.seq)
       announce(formatMessage({ id: 'task.created' }, { key: task.key }))
@@ -49,7 +55,7 @@ export function AddLine({ workspace, project, status, onClose }: { workspace: st
         value={title}
         onChange={e => setTitle(e.target.value)}
         onKeyDown={e => {
-          if (e.key !== 'Escape') return
+          if (e.key !== 'Escape' || isComposing(e)) return
           e.preventDefault()
           onClose()
         }}

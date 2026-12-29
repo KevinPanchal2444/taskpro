@@ -43,7 +43,7 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
     let isHere = true
     import('./Editor').then(
       // In one go, so that no key is pressed between the two fields.
-      ({ Editor }) => isHere && flushSync(() => setNow({ Editor, text: field.value, isFocused: document.activeElement === field })),
+      ({ Editor, isTooMuch }) => isHere && (isTooMuch(field.value) ? setMissing(true) : flushSync(() => setNow({ Editor, text: field.value, isFocused: document.activeElement === field }))),
       () => isHere && setMissing(true),
     )
     return () => void (isHere = false)

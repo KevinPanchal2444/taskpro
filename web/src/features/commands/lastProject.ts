@@ -1,18 +1,8 @@
-const key = (workspace: string) => `taskpro-last-project-${workspace}`
+import { whoIsHere } from '../../api/ask'
+import { keep, kept } from '../../api/kept'
 
-/** The project in which somebody worked last, for a task that is created where no project is open. */
-export function lastProject(workspace: string) {
-  try {
-    return localStorage.getItem(key(workspace))
-  } catch {
-    return null
-  }
-}
+const nameOf = (workspace: string) => `last-project:${workspace}`
 
-export function rememberProject(workspace: string, project: string) {
-  try {
-    localStorage.setItem(key(workspace), project)
-  } catch {
-    // Then the first project is offered.
-  }
-}
+/** The project in which somebody worked last, for a task that is created where no project is open. Without a memory the first one is offered. */
+export const lastProject = (workspace: string) => kept(whoIsHere()!, nameOf(workspace))
+export const rememberProject = (workspace: string, project: string) => keep(whoIsHere()!, nameOf(workspace), project)

@@ -7,8 +7,9 @@ beforeAll(async () => void (server = await filled()), 300_000)
 afterAll(() => server?.stop(), 60_000)
 
 /** What is drawn of a list or a board, as text. */
+// Not `innerText`: Firefox and WebKit leave out the cards that are out of sight, and the pages stand at different places.
 const seen = ({ page }: Somebody) =>
-  page.locator('[data-column], [data-row]').evaluateAll(all => all.map(e => (e as HTMLElement).innerText.replace(/\s+/g, ' ')).join('\n'))
+  page.locator('[data-column], [data-row]').evaluateAll(all => all.map(e => e.textContent!.replace(/\s+/g, ' ')).join('\n'))
 
 /** The same numbers for the same seed, so that a fault can be seen again. */
 function dice(seed: number) {

@@ -66,7 +66,7 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
       if (!now) return undefined
       const text = said('task.changed', now)
       if (isUndo) announce(text)
-      else say(text, { name: <FormattedMessage id="action.undo" />, run: () => void change(itemOf(now), field, task[field], true) })
+      else say(text, { name: <FormattedMessage id="action.undo" />, run: () => void change(itemOf(now), field, field === 'label_ids' ? (withoutChange(now.label_ids, task.label_ids, value as string[]) as TaskItem[F]) : task[field], true) })
       return itemOf(now)
     } catch (fault) {
       const current = currentOf(fault)
@@ -81,6 +81,9 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
   }
   return (task, field, value) => change(task, field, value)
 }
+
+/** What others have put on or taken off meanwhile stays. */
+const withoutChange = (now: string[], before: string[], after: string[]) => [...now.filter(l => before.includes(l) || !after.includes(l)), ...before.filter(l => !after.includes(l) && !now.includes(l))]
 
 /** Labels are put on and taken off one by one, so that two people never disturb each other. */
 function labelsChanged(before: string[], after: string[]) {

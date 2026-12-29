@@ -1,29 +1,23 @@
+import { whoIsHere } from '../../api/ask'
 import type { ProjectItem } from '../../api/gen/types'
+import { attempt, keep, kept } from '../../api/kept'
 import { createStore } from '../../ui/store'
 
-const key = 'taskpro-favourites'
-
-/** Ids of projects. Only this browser knows them, and without a memory of its own only this page. */
-const favourites = createStore<string[]>(read())
+/** Ids of projects. Only this browser knows them, and if it keeps nothing, only this page. */
+const favourites = createStore<string[] | undefined>(undefined)
 
 function read() {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(kept) ? kept.filter(id => typeof id === 'string') : []
-  } catch {
-    return []
-  }
+  const ids: unknown = attempt(() => JSON.parse(kept(whoIsHere()!, 'favourites') ?? '[]'))
+  return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []
 }
 
-export const useFavourites = favourites.use
+export const useFavourites = () => favourites.use() ?? read()
 
 export function toggleFavourite(id: string) {
-  favourites.set(all => (all.includes(id) ? all.filter(other => other !== id) : [...all, id]))
-  try {
-    localStorage.setItem(key, JSON.stringify(favourites.get()))
-  } catch {
-    // It holds until the page is closed.
-  }
+  const all = favourites.get() ?? read()
+  const now = all.includes(id) ? all.filter(other => other !== id) : [...all, id]
+  favourites.set(() => now)
+  keep(whoIsHere()!, 'favourites', JSON.stringify(now))
 }
 
 const mostEntries = 10
