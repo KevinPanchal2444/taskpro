@@ -6,6 +6,7 @@ import { long } from '../src/i18n/long'
 import '../src/styles/fonts.css'
 import '../src/styles/tokens.css'
 import '../src/styles/base.css'
+import '../src/styles/text.css'
 import '../src/styles/theme.css'
 
 // Links need a router to know their address. Nothing is loaded when one is pressed.

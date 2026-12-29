@@ -2,13 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { TaskBody, TaskItem } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
 import { RequestFault } from '../../api/request'
-
-/** What a list holds of a task that was loaded whole. */
-export function itemOf(task: TaskBody): TaskItem {
-  const item: Partial<TaskBody> = { ...task }
-  for (const more of ['description', 'subtasks', 'seq'] as const) delete item[more]
-  return item as TaskItem
-}
+import { itemOf, keepTask, underWay } from './useTask'
 
 /** What the server has of a task whose fields somebody else has changed meanwhile. */
 export const currentOf = (fault: unknown) => (fault instanceof RequestFault && fault.code === 'conflict' ? (fault.current as TaskBody | undefined) : undefined)
@@ -28,6 +22,7 @@ export function useOwn(workspace: string) {
     const live = liveOf(client, workspace)
     const fields = Object.keys(changes)
     live.show({ ...task, ...changes }, fields)
+    underWay.set(all => new Map(all).set(id, { ...all.get(id), ...changes }))
     const earlier = onTheirWay.get(id)
     const sent = Promise.resolve(earlier?.catch(() => undefined)).then(before => send(before?.version ?? task.version))
     onTheirWay.set(id, sent)
@@ -35,19 +30,25 @@ export function useOwn(workspace: string) {
       const now = await sent
       if (onTheirWay.get(id) !== sent) return undefined
       live.show(itemOf(now), fields, now.seq)
+      keepTask(client, workspace, now)
       return now
     } catch (fault) {
       if (onTheirWay.get(id) === sent) {
         const current = currentOf(fault)
         live.show(task, fields)
-        if (current) live.show(itemOf(current), fields, current.seq)
-        else live.release(id)
+        if (current) {
+          live.show(itemOf(current), fields, current.seq)
+          keepTask(client, workspace, current)
+        } else live.release(id)
       }
       // What was shown can rest on more than this one change, so the server says how it is.
-      void client.invalidateQueries({ queryKey: ['workspace', workspace, 'tasks'] })
+      for (const kind of ['tasks', 'task']) void client.invalidateQueries({ queryKey: ['workspace', workspace, kind] })
       throw fault
     } finally {
-      if (onTheirWay.get(id) === sent) onTheirWay.delete(id)
+      if (onTheirWay.get(id) === sent) {
+        onTheirWay.delete(id)
+        underWay.set(all => new Map([...all].filter(([other]) => other !== id)))
+      }
     }
   }
 }

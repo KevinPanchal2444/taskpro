@@ -6,6 +6,7 @@ import { Entry, EntryHeading, Frame } from '../features/navigation'
 import { ProjectEntries } from '../features/projects'
 import { buttonLooks } from '../ui/Button'
 import { Empty } from '../ui/Empty'
+import { useTaskPlace } from './TaskPlace'
 import { useWorkspace } from './useWorkspace'
 
 /** The frame of every page of a workspace. It shows only the places that somebody's permissions open. */
@@ -14,7 +15,8 @@ export function Workspace() {
   const workspace = useWorkspace()
   const { id, name, slug, permissions } = workspace
   useLive(id)
-  const isBoard = !!useMatch({ from: '/w/$slug/p/$key/', shouldThrow: false })
+  const project = useMatch({ from: '/w/$slug/p/$key/', shouldThrow: false })
+  const task = useTaskPlace(project?.search.task)
   const entries = (
     <>
       <Entry icon="house" name={formatMessage({ id: 'navigation.start' })} to="/w/$slug" params={{ slug }} />
@@ -33,7 +35,7 @@ export function Workspace() {
     </>
   )
   return (
-    <Frame place={<PlaceButton name={name} />} entries={entries} person={<PersonButton />} onGround={isBoard}>
+    <Frame place={<PlaceButton name={name} />} entries={entries} person={<PersonButton />} task={task} onGround={!!project}>
       <Outlet />
     </Frame>
   )

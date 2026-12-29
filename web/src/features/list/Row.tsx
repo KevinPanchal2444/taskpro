@@ -2,19 +2,15 @@ import { Link } from '@tanstack/react-router'
 import { memo, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, TaskItem } from '../../api/gen/types'
-import { Day, Moment } from '../../ui/Moment'
+import { Moment } from '../../ui/Moment'
 import { PriorityMark } from '../../ui/Priority'
-import { Face, SwatchLabel } from '../../ui/small'
-import { StatusBox } from '../../ui/StatusBox'
-import { Assignee, Due, FieldMenu, isFinished, Labels, type Change, type Words } from '../tasks'
+import { Assignee, Due, FieldMenu, isFinished, valueOf, type Change, type Words } from '../tasks'
 import { factsOf, type Column } from './columns'
 
 const rowClass = 'absolute inset-x-0 top-0 grid items-center gap-x-2 border-be border-line px-3 hover:bg-hover'
 const cellClass = 'flex h-full min-w-0 items-center rounded-control px-2'
 const valueClass = `${cellClass} w-full gap-2 text-start [transition:background_var(--time-quick)] hover:bg-ink/7 data-[state=open]:bg-ink/7`
 
-/** `isNew`: its menu opens now. Later it does so only when somebody presses it, also if the row was away meanwhile. */
-export type Editing = { id: string; column: Column; isNew: boolean }
 type Props = {
   workspace: string
   project: ProjectBody
@@ -28,7 +24,6 @@ type Props = {
   template: string
   /** The column whose cell the tab key comes to. */
   stop?: Column
-  editing?: Editing
   isOpen: boolean
   isNarrow: boolean
   mayEdit: boolean
@@ -36,41 +31,15 @@ type Props = {
 }
 
 // Remembered, because one of many changes while the others stay.
-export const Row = memo(function Row({ task, columns, number, top, height, template, stop, editing, isOpen, isNarrow, mayEdit, ...rest }: Props) {
+export const Row = memo(function Row({ task, columns, number, top, height, template, stop, isOpen, isNarrow, mayEdit, ...rest }: Props) {
   const status = rest.project.statuses.find(s => s.id === task.status_id)
   const isDone = isFinished(status?.category)
   const { words } = rest
-  const cells: Record<Column, () => ReactNode> = {
-    key: () => <span className="truncate text-muted tabular-nums font-stretch-92%">{task.key}</span>,
-    title: () => null,
-    status: () =>
-      status && (
-        <>
-          <StatusBox category={status.category} colour={status.color} />
-          <span className="truncate">{status.name}</span>
-        </>
-      ),
-    priority: () => task.priority > 0 && <PriorityMark priority={task.priority} />,
-    assignee: () => {
-      const person = task.assignee_id && (words.people.get(task.assignee_id)?.name ?? '?')
-      return (
-        person && (
-          <>
-            <Face name={person} />
-            <span className="truncate">{person}</span>
-          </>
-        )
-      )
-    },
-    labels: () => task.label_ids.length > 0 && <Labels ids={task.label_ids} words={words} isLine />,
-    type: () => {
-      const type = words.types.get(task.type_id)
-      return type && <SwatchLabel name={type.name} colour={type.color} />
-    },
-    start_date: () => task.start_date && <Day day={task.start_date} />,
-    due_date: () => task.due_date && <Due day={task.due_date} isDone={isDone} />,
-    created_at: () => <Moment at={task.created_at} />,
-    updated_at: () => <Moment at={task.updated_at} />,
+  const shown = (column: Column): ReactNode => {
+    const { field } = factsOf(column)
+    if (field) return valueOf(field, { task, project: rest.project, words }, true)
+    if (column === 'key') return <span className="truncate text-muted tabular-nums font-stretch-92%">{task.key}</span>
+    return (column === 'created_at' || column === 'updated_at') && <Moment at={task[column]} />
   }
   const cell = (column: Column) => {
     const at = { 'data-cell': column, tabIndex: stop === column ? 0 : -1 }
@@ -79,16 +48,15 @@ export const Row = memo(function Row({ task, columns, number, top, height, templ
     if (!field || !mayEdit)
       return (
         <div className={cellClass} {...at}>
-          {cells[column]() || <None />}
+          {shown(column) || <None />}
         </div>
       )
     const button = (
       <button type="button" className={valueClass} aria-haspopup="menu" {...at}>
-        {cells[column]() || <None />}
+        {shown(column) || <None />}
       </button>
     )
-    // The menu comes with the first press, because hundreds of them would make scrolling slow.
-    return editing?.column === column ? <FieldMenu field={field} task={task} trigger={button} isOpenAtFirst={editing.isNew} {...rest} /> : button
+    return <FieldMenu field={field} task={task} trigger={button} {...rest} />
   }
   return (
     <div role="row" aria-rowindex={number} data-row={task.id} aria-selected={isOpen} className={`${rowClass} ${isOpen ? 'bg-selected' : ''}`} style={{ height, gridTemplateColumns: template, translate: `0 ${top}px` }}>

@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { button, count, focus, longAddress, longPerson, longPlace, longWord, looking, type Looking } from './look'
+import { button, count, focus, longAddress, longPerson, longPlace, longWord, patient, looking, type Looking } from './look'
 
 let server: Looking
 beforeAll(async () => {
@@ -45,6 +46,36 @@ test('projects, their settings and their dialogs', { timeout: 120_000 }, async (
   await page.getByRole('dialog').waitFor()
   await server.look(page, 'moving a task')
   await page.keyboard.press('Escape')
+  // A task with everything: a long text, subtasks, comments and a history.
+  const everything = readFileSync('../testdata/markdown/everything.md', 'utf8').replaceAll('LONG', longWord)
+  const first = `from tasks t where t.number = 1`
+  await server.ask(count(`update tasks set description = convert_from(decode('${Buffer.from(everything).toString('base64')}', 'base64'), 'UTF8') where number = 1`))
+  await server.ask(count(`update tasks set parent_id = (select t.id ${first}) where number = 2`))
+  await server.ask(count(`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.workspace_id, t.project_id, t.id, t.created_by, 'See LONGPLACE1-2 and ${longWord}' ${first}`))
+  for (const [path, name] of [['p/LONGPLACE1?task=LONGPLACE1-1', 'a task beside the board'], ['t/LONGPLACE1-1', 'a task']] as const) {
+    await server.lookAt(page, `/w/blue-door/${path}`, name)
+    await page.getByRole('link', { name: 'LONGPLACE1-2' }).first().waitFor()
+  }
+  await button(page, 'Edit').click()
+  await expect.poll(() => page.getByRole('textbox', { name: 'Description' }).getAttribute('contenteditable'), patient).toBe('true')
+  await server.look(page, 'writing a description')
+  const tab = await page.context().newPage()
+  await tab.goto('/w/blue-door/t/LONGPLACE1-1')
+  await button(tab, 'Edit').click()
+  await expect.poll(() => tab.getByRole('textbox', { name: 'Description' }).getAttribute('contenteditable'), patient).toBe('true')
+  await tab.keyboard.press('ControlOrMeta+a')
+  await tab.keyboard.type('Shorter')
+  await button(tab, 'Save').click()
+  await button(tab, 'Edit').waitFor()
+  await tab.close()
+  await page.getByRole('textbox', { name: 'Description' }).press('End')
+  await page.keyboard.type('!')
+  await button(page, 'Save').click()
+  await page.getByRole('dialog').waitFor()
+  await server.look(page, 'two texts')
+  await button(page, 'Use theirs').click()
+  await button(page, 'Write a comment').click()
+  await server.look(page, 'writing a comment')
   await server.lookAt(page, '/w/blue-door/p/LONGPLACE1?layout=list&columns=key,status,labels,due_date&sort=-priority,due_date', 'a list')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.locator('[data-cell=due_date]').nth(1).click()

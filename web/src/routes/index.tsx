@@ -136,6 +136,7 @@ const workspace = createRoute({
 const workspacePages = [
   createRoute({ getParentRoute: () => workspace, path: '/', component: later(inWorkspace, 'WorkspaceStart') }),
   createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
+  createRoute({ getParentRoute: () => workspace, path: '/t/$key', component: later(() => import('./TaskPage'), 'TaskPage') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
 ] as const

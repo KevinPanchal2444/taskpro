@@ -3,7 +3,8 @@ import { getSchema, type JSONContent } from '@tiptap/core'
 import { expect, test } from 'vitest'
 import { extensions } from './extensions'
 import { meaningOfDocument, meaningOfText } from './judge'
-import { toDocument, toMarkdown } from './markdown'
+import { toDocument } from './read'
+import { toMarkdown } from './write'
 
 export const schema = getSchema(extensions)
 

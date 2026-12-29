@@ -18,7 +18,7 @@ const stories = Object.values(files).flatMap(file =>
 test('every component has stories', () => {
   const parts = Object.keys(import.meta.glob(['./*.tsx', '!./*.stories.tsx', '!./*.test.tsx']))
   const withStories = Object.keys(files).map(file => file.replace('../ui/', './').replace('.stories', ''))
-  const unseen = ['./Glide.tsx']
+  const unseen = ['./Glide.tsx', './opens.tsx']
   const inOthers = ['./Tooltip.tsx'] // Button, Focused
   expect(parts.filter(p => ![...withStories, ...unseen, ...inOthers].includes(p))).toEqual([])
 })

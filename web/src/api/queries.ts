@@ -1,9 +1,13 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, replaceEqualDeep } from '@tanstack/react-query'
 import { ask, recognise } from './ask'
+import type { TaskBody } from './gen/types'
 import type { Asked, Tasks } from './live/lists'
 
 /** `live` keeps what has this up to date, so that nobody needs to ask again. */
 const kept = { staleTime: Infinity }
+
+/** An answer can come later than a newer one, if it was asked for before somebody changed the task. */
+const newest = (old: unknown, now: unknown) => ((old as TaskBody | undefined)?.seq ?? 0) > (now as TaskBody).seq ? old : replaceEqualDeep(old, now)
 
 /** Everything that is loaded, with its place in memory. */
 export const queries = {
@@ -76,6 +80,32 @@ export const queries = {
     queryOptions({
       queryKey: ['workspace', id, 'project', project],
       queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/projects/{id}', { signal, path: { workspace_id: id, id: project } }),
+      ...kept,
+    }),
+  task: (id: string, task: string) =>
+    queryOptions({ queryKey: ['workspace', id, 'task', task], queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/tasks/{id}', { signal, path: { workspace_id: id, id: task } }), structuralSharing: newest, ...kept }),
+  /** The id of the task with this key, such as OPS-12. The task itself is loaded with it. */
+  taskByKey: (id: string, key: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'task-key', key],
+      queryFn: async ({ signal, client }) => {
+        const task = await ask('GET /workspaces/{workspace_id}/task-keys/{key}', { signal, path: { workspace_id: id, key } })
+        client.setQueryData(['workspace', id, 'task', task.id], task)
+        return task.id
+      },
+      ...kept,
+    }),
+  // shortcut: every page of both at once, until a task has thousands of comments
+  comments: (id: string, task: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'task', task, 'comments'],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/tasks/{id}/comments', { signal, query, path: { workspace_id: id, id: task } })),
+      ...kept,
+    }),
+  history: (id: string, task: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'task', task, 'history'],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/tasks/{id}/history', { signal, query, path: { workspace_id: id, id: task } })),
       ...kept,
     }),
   /** A list or a board. Its rules come later than the page's frame, because they are not small. */

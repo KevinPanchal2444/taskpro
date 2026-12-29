@@ -13,6 +13,7 @@ import { useKeptFocus } from './ui/useKeptFocus'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/text.css'
 import './styles/theme.css'
 
 // "Back" can show a page as it was, with the data of somebody who has signed out since.

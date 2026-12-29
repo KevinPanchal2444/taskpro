@@ -6,7 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { open, schema } from './chance'
 import { meaningOfDocument, meaningOfText } from './judge'
-import { toDocument, toMarkdown } from './markdown'
+import { toDocument } from './read'
+import { toMarkdown } from './write'
 
 function expectUnchanged(markdown: string) {
   const document = open(markdown).toJSON() as JSONContent

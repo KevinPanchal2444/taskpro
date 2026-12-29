@@ -34,7 +34,7 @@ export function startAnew(address: string) {
 const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_signed_in'
 
 /** Sends something for the person of this page, and for nobody else. Only who is signed in is not asked for somebody. */
-async function send(method: string, address: string, options: { body?: unknown; signal?: AbortSignal } = {}) {
+async function send(method: string, address: string, options: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {}) {
   const once = () => request(method, address, { ...options, person: method === 'GET' && address === '/me' ? undefined : person })
   try {
     return await once()
@@ -49,6 +49,9 @@ async function send(method: string, address: string, options: { body?: unknown; 
 
 /** How far signing out is. From its beginning main.tsx shows nothing else, so that nothing of the person is left, also without the server. */
 export const leaving = createStore<'' | 'asked' | 'failed'>('')
+
+/** Who is signed in on this page, also while they are signing out. */
+export const whoIsHere = () => person
 
 /** All tabs share the sign-in, so they also leave together. */
 const tabs = new BroadcastChannel('signing-out')
@@ -75,21 +78,22 @@ export async function signOut() {
   return leaveEverywhere('done')
 }
 
-type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & { signal?: AbortSignal }
-type AnySent = { path?: Record<string, string>; query?: Record<string, string | number>; body?: unknown; signal?: AbortSignal }
+/** `idempotencyKey`: the same one when trying again, so that nothing is created twice. */
+type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & { idempotencyKey?: string; signal?: AbortSignal }
+type AnySent = { path?: Record<string, string>; query?: Record<string, string | number>; body?: unknown; idempotencyKey?: string; signal?: AbortSignal }
 
 /**
  * Asks an endpoint of the server. If the session has ended or the password is needed again, this waits for the person and
  * then sends the same once more, because the server has done nothing yet.
  */
 export async function ask<E extends keyof Endpoints>(endpoint: E, ...given: object extends Sent<E> ? [Sent<E>?] : [Sent<E>]): Promise<Endpoints[E]['answer']> {
-  const { path = {}, query = {}, body, signal } = (given[0] ?? {}) as AnySent
+  const { path = {}, query = {}, ...rest } = (given[0] ?? {}) as AnySent
   const [method, pattern] = endpoint.split(' ') as [string, string]
   const asked = new URLSearchParams(Object.entries(query).map(([name, value]) => [name, String(value)])).toString()
   const address = pattern.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name]!)) + (asked && `?${asked}`)
   for (;;) {
     try {
-      return (await send(method, address, { body, signal })) as Endpoints[E]['answer']
+      return (await send(method, address, rest)) as Endpoints[E]['answer']
     } catch (e) {
       const needsPassword = e instanceof RequestFault && e.code === 'confirmation_required'
       const need = needsPassword ? 'password' : person && isSignedOut(e) ? 'sign_in' : undefined

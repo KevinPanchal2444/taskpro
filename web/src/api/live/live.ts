@@ -209,6 +209,9 @@ export class Live {
     this.#reading.clear()
     for (const id of this.#held.keys()) this.#held.set(id, new Map())
     this.#since = this.#from = seq
+    // What is loaded now has a smaller number, and must count all the same, see `newest` in queries.ts.
+    for (const q of this.client.getQueryCache().findAll({ queryKey: ['workspace', this.id, 'task'] }))
+      if (q.queryKey.length === 4 && q.state.data) q.setState({ data: { ...q.state.data, seq: 0 } })
     this.#stale(['workspace', this.id], q => q.queryKey.length > 2)
   }
 
@@ -532,6 +535,9 @@ export class Live {
     }
     if (seq) this.release(task.id, task)
   }
+
+  /** This person has just changed something, so there is something new. */
+  look = () => this.#hear(0)
 
   /** What has happened to a task while it was held comes now. */
   release(id: string, answer?: TaskItem) {

@@ -1,11 +1,10 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { Popover } from 'radix-ui'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { AppearanceSwitch } from '../../ui/Appearance'
 import { buttonLooks, plainClass } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
-import { menuClass } from '../../ui/menuLooks'
+import { opens } from '../../ui/opens'
 import { usePageTitle } from '../../ui/usePageTitle'
 import { Face } from '../../ui/small'
 
@@ -41,27 +40,7 @@ export const View = ({ icon, children, ...to }: { icon?: string; children: React
   </Link>
 )
 
-/** What a button opens beside it: more than a menu may hold, such as links and the appearance. */
-export function Panel({ name, trigger, align, children }: { name: string; trigger: ReactNode; align?: 'start' | 'end'; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          className={menuClass}
-          aria-label={name}
-          align={align}
-          sideOffset={6}
-          collisionPadding={8}
-          onClick={e => (e.target as Element).closest('a') && setOpen(false)}
-        >
-          {children}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  )
-}
+export const Panel = opens(() => import('./Panel').then(m => m.Panel))
 
 /** Title, the person and the appearance on narrow screens, and the page's main button. `links` are the places of the person. */
 export function PageHead({ title, person, links, children }: { title: string; person: string; links?: ReactNode; children?: ReactNode }) {

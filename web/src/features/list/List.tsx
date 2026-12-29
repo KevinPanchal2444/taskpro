@@ -1,6 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, Sort, TaskItem, WorkspaceBody } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
@@ -8,12 +8,14 @@ import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
 import { Icon } from '../../ui/Icon'
-import { Menu, MenuTick } from '../../ui/Menu'
+import { opens } from '../../ui/opens'
 import { useNarrow } from '../navigation'
 import { readSort, sortBy, useChangeTask, useWords } from '../tasks'
-import { allColumns, askList, factsOf, readColumns, writeColumns, type Column } from './columns'
-import { Row, type Editing } from './Row'
+import { askList, factsOf, readColumns, type Column } from './columns'
+import { Row } from './Row'
 import { useRows } from './useRows'
+
+const ColumnMenu = opens(() => import('./ColumnMenu').then(m => m.ColumnMenu))
 
 /** So many rows before the end the next ones are asked for. */
 const ahead = 60
@@ -36,22 +38,9 @@ export function List({ workspace: { id: workspace }, project }: { workspace: Wor
   const latest = useRef(change)
   useLayoutEffect(() => void (latest.current = change))
   const onChange = useCallback<typeof change>((...args) => latest.current(...args), [])
-  const [editing, setEditing] = useState<Editing>()
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- it has been drawn, and that is what counts
-    if (editing?.isNew) setEditing({ ...editing, isNew: false })
-  }, [editing])
 
   const more = useMore(workspace, asked, !!next && to > items.length - ahead)
   const cell = useCell(items, shown, box, reach, page)
-
-  const onClick = (e: MouseEvent) => {
-    const button = (e.target as Element).closest<HTMLElement>('button[data-cell]')
-    const id = button?.closest<HTMLElement>('[data-row]')?.dataset.row
-    const column = button?.dataset.cell as Column
-    if (id && !(editing?.id === id && editing.column === column)) setEditing({ id, column, isNew: true })
-  }
 
   if (!items.length && !next) return <Nothing isFiltered={!!filter} />
   const drawn = items.slice(from, to).map((task, i) => ({ task, at: from + i }))
@@ -63,7 +52,14 @@ export function List({ workspace: { id: workspace }, project }: { workspace: Wor
         <FormattedMessage id={total > most ? 'list.count.more' : 'list.count'} values={{ count: Math.min(total, most) }} />
         {!isNarrow && (
           <span className="ms-auto">
-            <ColumnMenu shown={shown} />
+            <ColumnMenu
+              shown={shown}
+              trigger={
+                <Button>
+                  <FormattedMessage id="list.columns" />
+                </Button>
+              }
+            />
           </span>
         )}
       </div>
@@ -76,7 +72,6 @@ export function List({ workspace: { id: workspace }, project }: { workspace: Wor
         className="relative min-h-0 flex-1 overflow-auto rounded-card bg-sheet shadow-card max-medium:rounded-none max-medium:pb-[5.5rem] max-medium:shadow-none"
         onKeyDown={cell.onKeyDown}
         onFocus={cell.onFocus}
-        onClick={onClick}
       >
         <Head shown={shown} template={template} sort={readSort(sortText)} stop={cell.row < 0 ? cell.column : undefined} isNarrow={isNarrow} />
         <div role="rowgroup" className="relative min-w-fit" style={{ height: items.length * height }}>
@@ -88,7 +83,6 @@ export function List({ workspace: { id: workspace }, project }: { workspace: Wor
               number={at + 2}
               top={at * height}
               stop={cell.row === at ? cell.column : undefined}
-              editing={editing?.id === task.id ? editing : undefined}
               isOpen={open === task.key}
             />
           ))}
@@ -218,32 +212,6 @@ function Head({ shown, template, sort, stop, isNarrow }: { shown: Column[]; temp
         })}
       </div>
     </div>
-  )
-}
-
-function ColumnMenu({ shown }: { shown: Column[] }) {
-  const navigate = useNavigate()
-  const { formatMessage } = useIntl()
-  const pick = (column: Column, isOn: boolean) =>
-    void navigate({ to: '.', search: old => ({ ...old, columns: writeColumns(isOn ? [...shown, column] : shown.filter(c => c !== column)) }), replace: true })
-  return (
-    <Menu
-      name={formatMessage({ id: 'list.columns' })}
-      align="end"
-      trigger={
-        <Button>
-          <FormattedMessage id="list.columns" />
-        </Button>
-      }
-    >
-      {allColumns
-        .filter(c => c !== 'title')
-        .map(c => (
-          <MenuTick key={c} isOn={shown.includes(c)} onPick={isOn => pick(c, isOn)}>
-            <FormattedMessage id={`list.column.${c}`} />
-          </MenuTick>
-        ))}
-    </Menu>
   )
 }
 

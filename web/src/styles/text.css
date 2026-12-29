@@ -1,0 +1,145 @@
+/* A text that somebody has written. It looks the same while it is read and while it is written. */
+@layer base {
+  [data-text] {
+    font-size: var(--text-reading);
+    line-height: var(--line-reading);
+    overflow-wrap: anywhere;
+    outline: none;
+
+    & > * + *,
+    & li > * + *,
+    & blockquote > * + * {
+      margin-block-start: var(--space-2);
+    }
+    & :is(h1, h2, h3, h4, h5, h6) {
+      font: 620 var(--text-reading)/var(--line-reading) var(--sans);
+    }
+    & > :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+      margin-block-start: var(--space-4);
+    }
+    & :is([data-level="1"], h1:not([data-level])) {
+      font: 620 var(--text-heading)/var(--line-heading) var(--sans);
+    }
+    & :is([data-level="2"], h2:not([data-level])) {
+      font-size: 1.0625rem;
+    }
+    & :is(ul, ol) {
+      padding-inline-start: 1.375rem;
+    }
+    & ul {
+      list-style: disc;
+    }
+    & ol {
+      list-style: decimal;
+    }
+    & li::marker {
+      color: var(--text-muted);
+    }
+    & li + li {
+      margin-block-start: var(--space-1);
+    }
+    & li[data-task] {
+      display: grid;
+      grid-template-columns: 1.375rem minmax(0, 1fr);
+      margin-inline-start: -1.375rem;
+      & > input {
+        margin: 0.25rem 0 0;
+        width: 0.9375rem;
+        height: 0.9375rem;
+      }
+      & > div {
+        margin: 0;
+      }
+    }
+    & blockquote {
+      padding-inline-start: var(--space-3);
+      border-inline-start: 3px solid var(--line-strong);
+      color: var(--text-muted);
+    }
+    & hr {
+      border: 0;
+      border-block-start: 1px solid var(--line-strong);
+    }
+    & :is(code, pre) {
+      font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+      font-size: 0.875em;
+      background: var(--hover);
+      border-radius: var(--corner-box);
+    }
+    & code {
+      padding: 0.0625rem 0.25rem;
+    }
+    & pre {
+      padding: var(--space-2) var(--space-3);
+      overflow: auto;
+      white-space: pre;
+      & code {
+        padding: 0;
+        font-size: inherit;
+        background: none;
+      }
+    }
+    & [data-table],
+    & .tableWrapper {
+      overflow: auto;
+    }
+    & table {
+      border-collapse: collapse;
+    }
+    & :is(th, td) {
+      min-width: 4rem;
+      padding: var(--space-1) var(--space-2);
+      border: 1px solid var(--line-strong);
+      text-align: start;
+      vertical-align: top;
+    }
+    & th {
+      font-weight: 620;
+    }
+    & [data-mention] {
+      font-weight: 500;
+      color: var(--link);
+    }
+  }
+
+  /* What the editor needs to work. It brings these rules itself, but the server allows no styles from a script. */
+  .ProseMirror {
+    position: relative;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+
+    & [contenteditable="false"] {
+      white-space: normal;
+    }
+    & pre {
+      white-space: pre-wrap;
+    }
+    & img.ProseMirror-separator {
+      display: inline;
+      width: 0;
+      height: 0;
+    }
+  }
+  .ProseMirror-hideselection {
+    caret-color: transparent;
+    & *::selection {
+      background: transparent;
+    }
+  }
+  /* The place between two blocks where no text can stand yet, for example before a table at the beginning. */
+  .ProseMirror-gapcursor {
+    display: none;
+    position: absolute;
+    pointer-events: none;
+    &::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      width: 1.25rem;
+      border-block-start: 1px solid var(--ink);
+    }
+  }
+  .ProseMirror-focused .ProseMirror-gapcursor {
+    display: block;
+  }
+}

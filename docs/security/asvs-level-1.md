@@ -147,7 +147,7 @@ The code for it exists, but no endpoint of the server leads to it.
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
 | V14.2.1 | No secrets in addresses | Met by sending them in the body or the cookie. In links they stand after `#`, which no browser sends, and the page takes them out of the address at once | `server/internal/mail/mail.go`, `web/src/api/link.ts` | `server/internal/mail: TestLinksComeFromTheInstallation`, `web/e2e/people.test.ts: from the set-up to signing out elsewhere, with the keyboard alone and 320 px wide` |
-| V14.3.1 | Nothing stays after signing out | Met by loading the page anew, and by storing nothing about a person in the browser | `web/src/features/account/Frame.tsx`, `web/src/main.tsx` | `web/e2e/people.test.ts: signing out leaves nothing behind, also without the server` |
+| V14.3.1 | Nothing stays after signing out | Met by loading the page anew, and by deleting the texts that the person has begun, which are all that the browser stores of them. If a session only ends, these texts stay for 30 days | `web/src/features/account/Frame.tsx`, `web/src/main.tsx` | `web/e2e/people.test.ts: signing out leaves nothing behind, also without the server` |
 
 ## V15 Libraries and answers
 

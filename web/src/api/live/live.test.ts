@@ -213,6 +213,23 @@ test('when too much has happened, or the server was restored from a backup, ever
   expectRight(shown[0]!(), board)
 })
 
+test('of a whole task the newest answer counts, until the server was restored from a backup', async () => {
+  setUp()
+  await open(board)
+  const whole = { ...queries.task('w', 'ops0001'), enabled: false }
+  const stopWatching = new QueryObserver(client, whole).subscribe(() => undefined)
+  const comes = (seq: number, title: string) => {
+    client.setQueryData(whole.queryKey, { ...server.tasks.get('ops0001')!, description: '', subtasks: [], seq, title })
+    return client.getQueryData(whole.queryKey)!.title
+  }
+  expect([comes(900, 'New'), comes(899, 'Old')]).toEqual(['New', 'New'])
+  server.epoch = 'second'
+  server.hangUp()
+  await seconds(40)
+  expect(comes(7, 'From the backup')).toBe('From the backup')
+  stopWatching()
+})
+
 test('whoever does not want to sign in again is asked once, and sees everything after signing in', async () => {
   setUp()
   const { shown } = await open(board)

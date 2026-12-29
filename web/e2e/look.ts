@@ -93,7 +93,7 @@ export async function looking() {
       await page.setViewportSize({ width, height: 720 })
       await settle(page)
       const sideways = await page.evaluate(() => {
-        const rows = '[role=group].overflow-x-auto' // buttons in one line that scrolls
+        const rows = '[role=group].overflow-x-auto, [data-text] pre, [data-text] [data-table]' // what scrolls by itself
         const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
         return all
           .filter(e => {

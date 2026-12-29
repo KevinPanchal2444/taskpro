@@ -8,7 +8,8 @@ import { Reason } from '../../api/Reason'
 import { announce, complain, say } from '../../ui/messages'
 import { isFinished } from './facts'
 import { rankBetween } from './rank'
-import { itemOf, useOwn } from './useOwn'
+import { useOwn } from './useOwn'
+import { itemOf } from './useTask'
 
 /** The column, and the tasks above and below. Without both it goes to the end. */
 export type Target = { status: string; above?: TaskItem; below?: TaskItem }

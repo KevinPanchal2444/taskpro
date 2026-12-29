@@ -6,6 +6,7 @@ import { english } from './i18n'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/text.css'
 import './styles/theme.css'
 
 let root: Root | undefined

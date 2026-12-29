@@ -42,6 +42,13 @@ export function MenuItem({ icon, children, danger, onPick }: { icon: string; chi
   )
 }
 
+/** An entry without a symbol, in a menu where none has one. */
+export const MenuAction = ({ children, onPick }: { children: ReactNode; onPick: () => void }) => (
+  <DropdownMenu.Item className={itemClass} onSelect={onPick}>
+    {children}
+  </DropdownMenu.Item>
+)
+
 /** One of several that can be chosen together. The menu stays open. */
 export function MenuTick({ isOn, children, typed, onPick }: { isOn: boolean; children: ReactNode; typed?: string; onPick: (isOn: boolean) => void }) {
   return (

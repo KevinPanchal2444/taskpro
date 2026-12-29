@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from 'react'
+import { useState, type ComponentProps, type ReactElement, type SyntheticEvent } from 'react'
 import { expect, test, vi } from 'vitest'
 import { cdp, page, server, userEvent } from 'vitest/browser'
 import { show } from '../show'
@@ -8,6 +8,7 @@ import { Dialog } from './Dialog'
 import { Choices, PasswordField, TextField } from './fields'
 import { ChoiceMenu } from './Menu'
 import { announce, complain, Messages, say } from './messages'
+import { opens } from './opens'
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 const keys = (text: string) => userEvent.keyboard(text)
@@ -217,4 +218,29 @@ test('short messages go after 6 seconds, 10 with an action, and wait for the poi
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('a menu whose script comes with the first press opens by that press, and says so if the script does not arrive', async () => {
+  let isGone = true
+  type Props = ComponentProps<typeof ChoiceMenu<number>> & { trigger: ReactElement }
+  const Later = opens<Props>(() => (isGone ? Promise.reject(new Error('gone')) : Promise.resolve(ChoiceMenu<number>)))
+  const pick = vi.fn()
+  show(
+    <>
+      <Messages />
+      <Later name="Priority" trigger={<Button>Priority</Button>} choices={[{ value: 1, text: 'Low' }, { value: 2, text: 'High' }]} chosen={1} onPick={pick} />
+    </>,
+  )
+  await expect.element(button('Priority')).toHaveAttribute('aria-expanded', 'false')
+  await keys('{Tab}{Enter}')
+  await expect.element(page.getByRole('alert')).toHaveTextContent('could not be opened')
+  isGone = false
+  await keys('{Enter}')
+  await expect.element(page.getByRole('menu', { name: 'Priority' })).toBeVisible()
+  await expect.element(page.getByRole('menuitemradio', { name: 'Low' })).toHaveAttribute('aria-checked', 'true')
+  await keys('{Escape}')
+  await expect.element(button('Priority')).toHaveFocus()
+  await button('Priority').click()
+  await page.getByRole('menuitemradio', { name: 'High' }).click()
+  expect(pick).toHaveBeenCalledExactlyOnceWith(2)
 })

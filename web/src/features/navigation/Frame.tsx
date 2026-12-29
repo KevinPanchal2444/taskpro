@@ -24,7 +24,7 @@ type Props = {
   entries: ReactNode
   /** At the lower end of the navigation. On narrow screens the person is in the head of the page. */
   person?: ReactNode
-  /** The task beside the page. `open` is its key; the panel stays drawn while it slides away. */
+  /** The task beside the page. `open` is its key; the panel stays drawn while it slides away, and is nothing after that. */
   task?: { open?: string; title?: string; panel: ReactNode; onClose: () => void }
   /** For the board, whose cards lie on the ground. */
   onGround?: boolean
@@ -62,9 +62,9 @@ export function Frame({ place, entries, person, task, onGround, children }: Prop
         <main id="main" tabIndex={-1} className={`${mainClass} ${onGround ? groundClass : sheetClass}`} data-on-ground={onGround || undefined} inert={covered}>
           {children}
         </main>
-        {task && (
+        {task?.panel && (
           <aside
-            className={`${taskClass} ${open ? 'max-wide:translate-none' : 'max-wide:translate-x-[calc(100%+var(--space-4))] max-medium:translate-x-[100%]'}`}
+            className={`${taskClass} ${open ? 'max-wide:translate-none max-wide:starting:translate-x-[calc(100%+var(--space-4))] max-medium:starting:translate-x-[100%]' : 'max-wide:translate-x-[calc(100%+var(--space-4))] max-medium:translate-x-[100%]'}`}
             aria-label={task.title ?? formatMessage({ id: 'navigation.task' })}
             inert={!open}
           >

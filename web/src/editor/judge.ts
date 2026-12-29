@@ -1,4 +1,4 @@
-// Says what a text means, for the tests. It uses another reader than markdown.ts on purpose:
+// Says what a text means, for the tests. It uses another reader than read.ts on purpose:
 // with the same one, a mistake of that reader would confirm itself.
 import type { JSONContent } from '@tiptap/core'
 import MarkdownIt from 'markdown-it'

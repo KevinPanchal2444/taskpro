@@ -5,30 +5,40 @@ import { Reason } from '../../api/Reason'
 import { announce, complain, say } from '../../ui/messages'
 import { priorities } from '../../ui/Priority'
 import { isFinished } from './facts'
-import { currentOf, itemOf, useOwn } from './useOwn'
+import { currentOf, useOwn } from './useOwn'
+import { itemOf } from './useTask'
 import type { Words } from './useWords'
 
 /** The fields that are saved as soon as they are changed. */
 export type Field = 'status_id' | 'priority' | 'assignee_id' | 'label_ids' | 'type_id' | 'start_date' | 'due_date' | 'parent_id' | 'title'
 export type Change = <F extends Field>(task: TaskItem, field: F, value: TaskItem[F]) => Promise<void>
 
-/** A field of a task in words, for messages. */
+/** The value of a field in words, for messages and the history. */
 export function useValueText(project: ProjectBody, words: Words) {
   const { formatMessage, formatDate, formatList } = useIntl()
-  return (task: TaskItem, field: Field): string => {
-    const nameOf = (all: Map<string, { name: string }>, id: string) => all.get(id)?.name ?? '?'
-    const text = {
-      status_id: () => project.statuses.find(s => s.id === task.status_id)?.name,
-      priority: () => formatMessage({ id: `priority.${priorities[task.priority]!}` }),
-      assignee_id: () => task.assignee_id && nameOf(words.people, task.assignee_id),
-      label_ids: () => formatList(task.label_ids.map(id => nameOf(words.labels, id))),
-      type_id: () => nameOf(words.types, task.type_id),
-      start_date: () => task.start_date && formatDate(`${task.start_date}T12:00`, { dateStyle: 'medium' }),
-      due_date: () => task.due_date && formatDate(`${task.due_date}T12:00`, { dateStyle: 'medium' }),
-      parent_id: () => task.parent_id && formatMessage({ id: 'task.parent.other' }),
-      title: () => task.title,
-    }[field]()
-    return text || formatMessage({ id: 'task.field.none' })
+  return (field: Field, value: unknown): string => {
+    const none = formatMessage({ id: 'task.field.none' })
+    if (value === null || value === '' || value === undefined) return none
+    const of = (all: Map<string, { name: string }>, id = value as string) => all.get(id)?.name ?? '?'
+    switch (field) {
+      case 'status_id':
+        return project.statuses.find(s => s.id === value)?.name ?? '?'
+      case 'priority':
+        return formatMessage({ id: `priority.${priorities[value as number]!}` })
+      case 'assignee_id':
+        return of(words.people)
+      case 'label_ids':
+        return formatList((value as string[]).map(id => of(words.labels, id))) || none
+      case 'type_id':
+        return of(words.types)
+      case 'start_date':
+      case 'due_date':
+        return formatDate(`${value as string}T12:00`, { dateStyle: 'medium' })
+      case 'parent_id':
+        return formatMessage({ id: 'task.parent.other' })
+      case 'title':
+        return value as string
+    }
   }
 }
 
@@ -47,7 +57,7 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
         body: { base_version: version, changes: field === 'label_ids' ? labelsChanged(task.label_ids, value as string[]) : { [field]: value } },
       })
     const said = (id: 'task.changed' | 'task.changed.meanwhile', of: TaskItem) =>
-      formatMessage({ id }, { key: task.key, field: formatMessage({ id: `task.field.${field}` }), value: textOf(of, field) })
+      formatMessage({ id }, { key: task.key, field: formatMessage({ id: `task.field.${field}` }), value: textOf(field, of[field]) })
     try {
       const now = await own(task, shown, send)
       if (!now) return
@@ -58,7 +68,7 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
       const current = currentOf(fault)
       if (current)
         say(said('task.changed.meanwhile', current), {
-          name: <FormattedMessage id="task.change.anyway" values={{ value: textOf({ ...task, ...shown }, field) }} />,
+          name: <FormattedMessage id="task.change.anyway" values={{ value: textOf(field, value) }} />,
           run: () => void change(itemOf(current), field, value, true),
         })
       else complain(<FormattedMessage id="task.not_changed" values={{ key: task.key, reason: <Reason fault={fault} changing /> }} />)
