@@ -36,6 +36,31 @@ var (
 	startErr  error
 )
 
+// The address of a server that another program has started with Address, so that several can use one.
+const sharedAddress = "TASKPRO_TEST_DB"
+
+// Address starts the server and says where it is, for other programs that get it in TASKPRO_TEST_DB.
+func Address(t *testing.T) string {
+	t.Helper()
+	startShared(t)
+	return shared.address
+}
+
+// Alone lets nobody else change the roles of the server until done is called, not even another program.
+func Alone(t *testing.T) (done func()) {
+	t.Helper()
+	startShared(t)
+	conn := Connect(t, shared.url("postgres", "postgres"))
+	if _, err := conn.Exec(t.Context(), "select pg_advisory_lock(1)"); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := conn.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // Main runs the tests of a package and removes the container afterwards.
 func Main(m *testing.M) {
 	runTool()
@@ -60,6 +85,10 @@ func startShared(t *testing.T) {
 		t.Skip("needs a database")
 	}
 	startOnce.Do(func() {
+		if address := os.Getenv(sharedAddress); address != "" {
+			shared = &Server{address: address}
+			return
+		}
 		// The data lies in memory and is gone with the container, so it need not survive a power cut.
 		shared, startErr = start([]string{"-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql"}, "-c", "fsync=off")
 	})
@@ -156,6 +185,9 @@ func (s *Server) url(user, database string) string {
 }
 
 func (s *Server) remove() {
+	if s.container == "" {
+		return // it belongs to another program
+	}
 	if _, err := docker("rm", "-f", "-v", s.container); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

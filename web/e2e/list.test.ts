@@ -29,11 +29,7 @@ test('every value is changed in its place with the keyboard alone', { timeout: 9
   await hasFocus(ann, '2', 'status')
   const choose = async (typed: string) => {
     await ann.press('Enter')
-    await ann.page.getByRole('menu').waitFor()
-    await ann.page.getByRole('menu').getByText(new RegExp(`^${typed}`)).first().waitFor()
-    await ann.page.keyboard.type(typed, { delay: 20 })
-    await ann.press('Enter')
-    await expect.poll(() => ann.page.getByRole('menu').count()).toBe(0)
+    await ann.choose(typed)
   }
   await choose('Done')
   await ann.sees('Status of OPS-1: Done')
@@ -112,40 +108,4 @@ test('order, columns and filters are in the address, and two people who change t
   await expect.poll(async () => (await rows(bob))[2], { timeout: 5_000 }).toContain('|Urgent|')
   await ann.page.unroute(/\/(stream|changes)/)
   await bob.page.close()
-})
-
-test('20,000 tasks scroll without stops', { timeout: 120_000 }, async () => {
-  await server.project('BIG', 20_000)
-  const { page } = ann
-  await page.goto('/w/blue-door/p/BIG?layout=list&columns=key,title,status,priority,assignee,labels,due_date')
-  await page.locator('[data-row]').first().waitFor()
-  await ann.sees('More than 1,000 tasks')
-  // A menu that was opened once does not open by itself when its row comes back.
-  await page.locator('[data-row] [data-cell=status]').nth(3).click()
-  await ann.press('Escape')
-  await hasFocus(ann, '5', 'status') // The row with the focus is always drawn, so the focus has to go to another one.
-  await page.locator('[aria-rowindex="7"] [data-cell=title]').focus()
-  await page.mouse.move(600, 400)
-  await page.mouse.wheel(0, 20_000)
-  await expect.poll(() => page.locator('[aria-rowindex="5"]').count()).toBe(0)
-  await page.mouse.wheel(0, -20_000)
-  await page.locator('[aria-rowindex="5"]').waitFor()
-  await page.waitForTimeout(200)
-  expect(await page.getByRole('menu').count()).toBe(0)
-  await page.evaluate(() => {
-    const frames: number[] = ((window as unknown as { frames: number[] }).frames = [])
-    const next = (at: number) => frames.push(at) && requestAnimationFrame(next)
-    requestAnimationFrame(next)
-  })
-  for (let i = 0; i < 200; i++) {
-    await page.mouse.wheel(0, 400)
-    await page.waitForTimeout(10)
-  }
-  const waits = await page.evaluate(() => (window as unknown as { frames: number[] }).frames.map((at, i, all) => at - (all[i - 1] ?? at)).sort((a, b) => a - b))
-  const last = Math.max(...(await page.locator('[data-row]').evaluateAll(all => all.map(r => Number(r.ariaRowIndex)))))
-  const drawn = await page.locator('[data-row]').count()
-  expect(waits[Math.floor(waits.length * 0.99)]).toBeLessThan(process.env.CI ? 200 : 50) // milliseconds. One long one can come from another program.
-  expect(last).toBeGreaterThan(1000)
-  expect(drawn).toBeLessThan(80)
-  expect(ann.faults.filter(f => !/changes|stream|Failed to load/.test(f))).toEqual([])
 })

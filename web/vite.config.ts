@@ -11,6 +11,7 @@ import { groupOf } from './src/i18n/groups.ts'
 const browser = playwright({ launchOptions })
 const inBrowser = '**/*.browser.test.tsx'
 const wholeServer = 'e2e/*.test.ts'
+const withClock = 'e2e/clock.test.ts'
 
 /** The typeface and the symbols lie in design/, so Vite does not know that their licences must go along. */
 const designLicences: Plugin = {
@@ -85,8 +86,9 @@ export default defineConfig({
     projects: [
       // After the browser: some of its tests watch the clock, and the tests of the editor take every processor.
       { extends: true, test: { name: 'node', exclude: [inBrowser, wholeServer, 'node_modules'], sequence: { groupOrder: 1 } } },
-      // One after the other: each starts a container, and Chrome on Linux cuts all connections when Docker makes a network.
-      { extends: true, test: { name: 'e2e', include: [wholeServer], fileParallelism: false, sequence: { groupOrder: 2 } } },
+      // Several beside each other, each with a server, a database and a browser of its own.
+      { extends: true, test: { name: 'e2e', include: [wholeServer], exclude: [withClock], globalSetup: 'e2e/once.ts', maxWorkers: process.env.CI ? 2 : 4, sequence: { groupOrder: 2 } } },
+      { extends: true, test: { name: 'e2e alone', include: [withClock], globalSetup: 'e2e/once.ts', sequence: { groupOrder: 3 } } },
       {
         extends: true,
         test: {

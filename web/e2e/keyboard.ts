@@ -52,6 +52,20 @@ export async function person(browser: Browser, address: string) {
       await to(page.getByRole('button', { name, exact: true }))
       await page.keyboard.press('Enter')
     },
+    /** The button of the open dialog. The page often has one of the same name, which opened it. */
+    confirm: async (name: string) => {
+      await to(page.getByRole('dialog').getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    },
+    /** Chooses in the open menu by typing. The mark comes a moment after the letters if the computer is busy. */
+    choose: async (typed: string) => {
+      const menu = page.getByRole('menu')
+      await isThere(menu.getByText(new RegExp(`^${typed}`)).first())
+      await page.keyboard.type(typed, { delay: 20 })
+      await isThere(menu.locator('[data-highlighted]').filter({ hasText: typed }))
+      await page.keyboard.press('Enter')
+      await expect.poll(() => menu.count()).toBe(0)
+    },
     link: async (name: string) => {
       await to(page.getByRole('link', { name, exact: true }))
       await page.keyboard.press('Enter')

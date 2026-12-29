@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,19 +16,32 @@ import (
 )
 
 // TestForBrowser is the server for the tests in web/e2e, which start it: a whole one with an empty database and, unless
-// TASKPRO_FOR_BROWSER is "without mail", a mail server. It is a test because only tests can have a database of their own.
+// TASKPRO_FOR_BROWSER is "without mail", a mail server. With "database" it is only the database for several of them, which
+// get its address in TASKPRO_TEST_DB. It is a test because only tests can have a database of their own.
 // On its output it writes a line of JSON with its address, one for each mail and one for each answer. Each line of its
 // input is a question to the database, which gives one text, or "restart". The end of the input stops it.
 func TestForBrowser(t *testing.T) {
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "" {
 		t.Skip("only for web/e2e")
 	}
-	env, owner, admin := emptyDatabase(t, "app_browser")
+	if os.Getenv("TASKPRO_FOR_BROWSER") == "database" {
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]string{"address": dbtest.Address(t)}); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	}
+	done := dbtest.Alone(t)
+	env, owner, admin := emptyDatabase(t, "app_browser_"+strconv.FormatInt(time.Now().UnixNano(), 36))
 	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	done()
 	// Encrypted as in real use, because Safari keeps the cookie of the sign-in only then.
 	encryptedAddress, authorities = freeAddress(t), x509.NewCertPool()
+	for len(encryptedAddress) < len("127.0.0.1:10000") {
+		encryptedAddress = freeAddress(t) // browsers refuse some of the ports below 10000, such as 6667
+	}
 	address := "https://" + strings.Replace(encryptedAddress, "127.0.0.1", "localhost", 1)
 	certificate, key := certificateFiles(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	env = append(env, "TASKPRO_URL="+address, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+key)

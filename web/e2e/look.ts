@@ -1,0 +1,145 @@
+import axe from 'axe-core'
+import type { Page } from 'playwright'
+import { expect } from 'vitest'
+import { person } from './keyboard'
+import { start } from './server'
+
+export const password = 'seven quiet harbours'
+// The longest that the server takes, with a word that fits on no line of a phone.
+export const longWord = 'Wasserwirtschaftsverwaltungsgemeinschaftsbetriebsgesellschaft'
+export const longPerson = `Maximiliana-Alexandrina von ${longWord} zu Norden`
+export const longPlace = `${longWord} Norddeutschland AG`
+export const longAddress = (who: string) => `${who}.with.a.rather.long.address@department.of.water.example.com`
+
+export const count = (change: string) => `with changed as (${change} returning 1) select count(*)::text from changed`
+
+export const patient = { timeout: 5_000 }
+export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true })
+/** What has the focus: its element and its text or label. */
+export const focus = (page: Page) =>
+  expect.poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.ariaLabel ?? document.activeElement?.textContent}`), patient)
+
+/** Comes back to the tab, which asks everything again that is older than a second, until the page shows this. */
+export const comeBack = (page: Page, see: () => Promise<unknown>) =>
+  expect.poll(async () => {
+    await page.evaluate(() => void dispatchEvent(new Event('visibilitychange')))
+    return see()
+  }, patient)
+
+/** A server for tests that look at pages, and what they do on it. */
+export async function looking() {
+  const server = await start()
+  /** Somebody with the password of Ann, and with this role in the workspaces. */
+  async function join(name: string, email: string, places: Record<string, string> = {}) {
+    await server.ask(count(`insert into auth.users (name, email, password_hash) select '${name}', '${email}', password_hash from auth.users where is_instance_admin`))
+    for (const [slug, role] of Object.entries(places))
+      await server.ask(
+        count(`insert into workspace_members (workspace_id, user_id, role) select w.id, u.id, '${role}' from workspaces w, auth.users u where w.slug = '${slug}' and u.email = '${email}'`),
+      )
+  }
+
+  async function open() {
+    const { page, faults } = await person(server.browser, server.address)
+    page.setDefaultTimeout(10_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.context().addInitScript({ content: axe.source })
+    return { page, faults }
+  }
+  async function signIn(email: string, to: string) {
+    const { page, faults } = await open()
+    await page.goto(`/sign-in?to=${to}`)
+    await page.getByLabel('Mail address').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.keyboard.press('Enter')
+    await page.waitForURL(url => url.pathname === to)
+    await page.locator('main h1').waitFor()
+    return { page, faults }
+  }
+
+  /** The set-up of the server by somebody with a long name, with the workspace blue-door. */
+  async function setUp(page: Page) {
+    await page.goto(`/setup#${server.setup}`)
+    await page.getByLabel('Your name').fill(longPerson)
+    await page.getByLabel('Mail address').fill('ann@example.com')
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await button(page, 'Next').click()
+    await page.getByLabel('Name of the workspace').fill(longPlace)
+    await page.getByLabel('Part of the address').fill('blue-door')
+    await button(page, 'Set up Taskpro').click()
+    await page.waitForURL('**/w/blue-door')
+  }
+
+  const seen: string[] = []
+  const wrong: string[] = []
+
+  /** Until everything has moved, and the colours have changed. */
+  const settle = (page: Page) =>
+    page.evaluate(async () => {
+      // Several times, because in WebKit what is inside changes its colour only after what is around it.
+      for (let quiet = 0; quiet < 4; quiet++) {
+        await new Promise(done => requestAnimationFrame(() => setTimeout(done, 15)))
+        for (const a of document.getAnimations())
+          if (a.effect?.getComputedTiming().iterations !== Infinity) {
+            a.finish()
+            quiet = 0
+          }
+      }
+    })
+
+  /** Looks at what is on the page now. Everything that is wrong is told at the end, not only the first. */
+  async function look(page: Page, name: string, widths = [320, 1280]) {
+    seen.push(name)
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 720 })
+      await settle(page)
+      const sideways = await page.evaluate(() => {
+        const rows = '[role=group].overflow-x-auto' // buttons in one line that scrolls
+        const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
+        return all
+          .filter(e => {
+            const own = e.getBoundingClientRect()
+            const around = (e.parentElement!.closest('[role=dialog]') ?? document.documentElement).getBoundingClientRect()
+            const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
+            const { overflowX, display } = getComputedStyle(e)
+            // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
+            const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
+            return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
+          })
+          .map(e => e.outerHTML.slice(0, 160))
+      })
+      wrong.push(...sideways.map(e => `${name}, ${width} px, sideways: ${e}`))
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        // WebKit takes the new colours a moment later.
+        const hasInk = () => {
+          const { color } = getComputedStyle(document.body)
+          const ink = getComputedStyle(document.body).getPropertyValue('--ink')
+          return color.includes([1, 3, 5].map(at => parseInt(ink.slice(at, at + 2), 16)).join(', '))
+        }
+        await expect.poll(() => page.evaluate(hasInk), patient).toBe(true)
+        await settle(page)
+        const found = await page.evaluate(async () => {
+          const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document)
+          return violations.map(v => `${v.id}: ${v.nodes.map(n => n.html.slice(0, 160)).join(' | ')}`)
+        })
+        wrong.push(...found.map(f => `${name}, ${width} px, ${colorScheme}: ${f}`))
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+  }
+
+  async function lookAt(page: Page, path: string, name = path) {
+    await page.goto(path)
+    await page.locator('main h1').waitFor()
+    await expect.poll(() => page.locator('[data-loading]').count(), patient).toBe(0)
+    await look(page, name)
+  }
+
+  /** Every page and its dialogs, light and dark, 320 and 1280 px wide, with the longest names. */
+  const nothingWrong = (atLeast: number) => {
+    expect(wrong).toEqual([])
+    expect(seen.length).toBeGreaterThan(atLeast)
+  }
+  return { ...server, join, open, signIn, setUp, look, lookAt, nothingWrong }
+}
+export type Looking = Awaited<ReturnType<typeof looking>>

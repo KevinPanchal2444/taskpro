@@ -1,13 +1,8 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import playwright from 'playwright'
-import { build } from 'vite'
+import { inject } from 'vitest'
 import { browserName, launchOptions } from './browser'
-
-const root = resolve(import.meta.dirname, '../..')
 
 /** What somebody waits for, and what has come and nobody has taken yet. */
 function queue() {
@@ -20,25 +15,12 @@ function queue() {
 }
 
 /**
- * Starts the real server with the built web app inside, an empty database, a mail server and a browser. A test of one of
- * the main paths begins with this, and ends with `stop`. It needs Go and Docker, as the tests of the server do.
+ * Starts the real server with an empty database, a mail server and a browser. A test of one of the main paths begins with
+ * this, and ends with `stop`.
  */
 export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
-  const folder = mkdtempSync(join(tmpdir(), 'taskpro-e2e-'))
-  const outDir = join(folder, 'web')
-  process.env.NODE_ENV = 'production' // else the build would be one for development
-  await build({ logLevel: 'error', build: { outDir } })
-  // The program holds the web app in itself. Go takes the files from here instead of its own folder, which stays empty.
-  const files = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter(f => f.isFile())
-  const inside = files.map(f => join(f.parentPath, f.name))
-  const Replace = Object.fromEntries(inside.map(file => [join(root, 'server/internal/webapp/built', file.slice(outDir.length)), file]))
-  writeFileSync(join(folder, 'overlay.json'), JSON.stringify({ Replace }))
-  const program = join(folder, 'server.exe') // Windows needs the ending, Linux does not mind
-  execFileSync('go', ['test', '-c', '-overlay', join(folder, 'overlay.json'), '-o', program, './server/internal/app'], { cwd: root, stdio: 'inherit' })
-
-  const server = spawn(program, ['-test.run=^TestForBrowser$', '-test.timeout=10m'], {
-    cwd: folder,
-    env: { ...process.env, TASKPRO_FOR_BROWSER: mail },
+  const server = spawn(inject('program'), ['-test.run=^TestForBrowser$', '-test.timeout=10m'], {
+    env: { ...process.env, TASKPRO_FOR_BROWSER: mail, TASKPRO_TEST_DB: inject('database') },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   const ended = new Promise<void>(done => server.once('exit', () => done()))
@@ -54,8 +36,6 @@ export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
     })
     void ended.then(() => fail(new Error(`the server did not start:\n${said.join('\n')}`)))
   })
-  // Two seconds after a container has started, Linux gives its network an address, and Chrome then drops every request.
-  if (process.platform === 'linux') await new Promise(done => setTimeout(done, 2_500))
   const browser = await playwright[browserName].launch(launchOptions)
   return {
     browser,
@@ -81,7 +61,6 @@ export async function start(mail: 'with mail' | 'without mail' = 'with mail') {
       await browser.close()
       server.stdin.end()
       await ended
-      rmSync(folder, { recursive: true })
     },
   }
 }
