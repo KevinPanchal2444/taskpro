@@ -93,6 +93,9 @@ test('a table: made, larger, smaller, gone', async () => {
   const choose = async (name: string) => {
     await page.getByRole('button', { name: 'Table' }).click()
     await page.getByRole('menuitem', { name }).click()
+    // With the next frame, which can take long on a busy computer.
+    await expect.element(page.getByRole('textbox')).toHaveFocus()
+    await new Promise(done => setTimeout(done, 100))
   }
   const size = () => {
     const rows = [...document.querySelectorAll('tr')]

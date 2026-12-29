@@ -67,6 +67,7 @@ test('20,000 tasks scroll without stops', { timeout: 120_000 }, async () => {
   await ann.sees('More than 1,000 tasks')
   // A menu that was opened once does not open by itself when its row comes back.
   await page.locator('[data-row] [data-cell=status]').nth(3).click()
+  await page.getByRole('menu').waitFor() // its script comes with the first press
   await ann.press('Escape')
   await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).dataset.cell)).toBe('status') // The row with the focus is always drawn, so the focus has to go to another one.
   await page.locator('[aria-rowindex="7"] [data-cell=title]').focus()
