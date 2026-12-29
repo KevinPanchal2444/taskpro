@@ -36,8 +36,9 @@ export function writeColumns(chosen: Column[]) {
   return text === standard ? undefined : text
 }
 
+/** The conditions of the address come first, so that the server and the address count them alike. */
 export const askList = (project: string, { filter = [], sort }: { filter?: Condition[]; sort?: string }): Asked => ({
-  filter: [{ field: 'project', op: 'in', values: [project] }, ...filter],
+  filter: [...filter, { field: 'project', op: 'in', values: [project] }],
   sort: readSort(sort),
   counts: true,
 })

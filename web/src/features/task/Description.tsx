@@ -86,6 +86,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
             <button
               ref={edit}
               type="button"
+              data-edit-description=""
               className="-ms-2 inline-flex min-h-control-list items-center rounded-control px-2 text-muted hover:bg-hover hover:text-ink max-medium:min-h-[2.75rem]"
               onClick={() => draft.begin({ text: task.description, base: now })}
             >

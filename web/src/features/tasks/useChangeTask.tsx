@@ -11,7 +11,7 @@ import type { Words } from './useWords'
 
 /** The fields that are saved as soon as they are changed. */
 export type Field = 'status_id' | 'priority' | 'assignee_id' | 'label_ids' | 'type_id' | 'start_date' | 'due_date' | 'parent_id' | 'title'
-export type Change = <F extends Field>(task: TaskItem, field: F, value: TaskItem[F]) => Promise<void>
+export type Change = <F extends Field>(task: TaskItem, field: F, value: TaskItem[F]) => Promise<TaskItem | undefined>
 
 /** The value of a field in words, for messages and the history. */
 export function useValueText(project: ProjectBody, words: Words) {
@@ -42,7 +42,10 @@ export function useValueText(project: ProjectBody, words: Words) {
   }
 }
 
-/** Changes one field: at once on the screen, with "Undo", and back again with the reason if the server refuses. */
+/**
+ * Changes one field: at once on the screen, with "Undo", and back again with the reason if the server refuses. Gives back the
+ * task after that, or nothing if it was refused or changed again meanwhile.
+ */
 export function useChangeTask(workspace: string, project: ProjectBody, words: Words): Change {
   const own = useOwn(workspace)
   const { formatMessage } = useIntl()
@@ -60,10 +63,11 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
       formatMessage({ id }, { key: task.key, field: formatMessage({ id: `task.field.${field}` }), value: textOf(field, of[field]) })
     try {
       const now = await own(task, shown, send)
-      if (!now) return
+      if (!now) return undefined
       const text = said('task.changed', now)
       if (isUndo) announce(text)
       else say(text, { name: <FormattedMessage id="action.undo" />, run: () => void change(itemOf(now), field, task[field], true) })
+      return itemOf(now)
     } catch (fault) {
       const current = currentOf(fault)
       if (current)
@@ -72,6 +76,7 @@ export function useChangeTask(workspace: string, project: ProjectBody, words: Wo
           run: () => void change(itemOf(current), field, value, true),
         })
       else complain(<FormattedMessage id="task.not_changed" values={{ key: task.key, reason: <Reason fault={fault} changing /> }} />)
+      return undefined
     }
   }
   return (task, field, value) => change(task, field, value)

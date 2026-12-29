@@ -15,7 +15,8 @@ import type { ReactNode } from 'react'
 import { queries } from '../api/queries'
 import { askBoard } from '../features/board/columns'
 import { askList } from '../features/list/columns'
-import { readShown } from '../features/tasks/address'
+import { readShown, type Shown } from '../features/tasks/address'
+import { askMyWork } from '../features/work/asked'
 import { RequestFault } from '../api/request'
 import { Loading } from '../ui/Loading'
 import { Missing } from '../ui/Missing'
@@ -115,7 +116,11 @@ const entrances = [
   }),
 ] as const
 
-const inWorkspace = () => import('./Workspace')
+/** The names of what a task has only the ids of. */
+function loadWords(client: QueryClient, workspace: string) {
+  for (const words of [queries.people, queries.labels, queries.taskTypes]) void client.prefetchQuery(words(workspace) as FetchQueryOptions)
+}
+
 const workspace = createRoute({
   getParentRoute: () => root,
   path: '/w/$slug',
@@ -131,10 +136,19 @@ const workspace = createRoute({
     await Promise.all([client.ensureQueryData(queries.workspace(found.id)), client.prefetchQuery(queries.projects(found.id))])
     return { workspaceId: found.id }
   },
-  component: later(inWorkspace, 'Workspace'),
+  component: later(() => import('./Workspace'), 'Workspace'),
 })
 const workspacePages = [
-  createRoute({ getParentRoute: () => workspace, path: '/', component: later(inWorkspace, 'WorkspaceStart') }),
+  createRoute({
+    getParentRoute: () => workspace,
+    path: '/',
+    validateSearch: (search: Record<string, unknown>): Pick<Shown, 'task'> => ({ task: readShown(search).task }),
+    loader: ({ context: { client, workspaceId } }) => {
+      void client.prefetchQuery(queries.tasks(workspaceId, askMyWork))
+      loadWords(client, workspaceId)
+    },
+    component: later(() => import('./MyWork'), 'MyWork'),
+  }),
   createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
   createRoute({ getParentRoute: () => workspace, path: '/t/$key', component: later(() => import('./TaskPage'), 'TaskPage') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),
@@ -170,10 +184,19 @@ const projectPages = [
     loader: ({ context: { client, workspaceId, projectId }, deps }) => {
       const asked = deps.layout ? askList(projectId, deps) : askBoard(projectId, deps.finished === 'all', deps.filter)
       void client.prefetchQuery(queries.tasks(workspaceId, asked))
-      for (const words of [queries.people, queries.labels, queries.taskTypes]) void client.prefetchQuery(words(workspaceId) as FetchQueryOptions)
+      loadWords(client, workspaceId)
       void client.prefetchQuery(queries.projectPeople(workspaceId, projectId)) // for the menus, in which somebody may type at once
     },
     component: BoardOrList,
+  }),
+  createRoute({
+    getParentRoute: () => project,
+    path: '/bin',
+    loader: ({ context: { client, workspaceId, projectId } }) => {
+      void client.prefetchQuery(queries.bin(workspaceId, projectId))
+      loadWords(client, workspaceId)
+    },
+    component: later(() => import('./ProjectBin'), 'ProjectBin'),
   }),
   createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
   createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),

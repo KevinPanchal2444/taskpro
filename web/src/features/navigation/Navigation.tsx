@@ -33,6 +33,20 @@ export function Entry({ icon, name, isHere, ...to }: { icon: string; name: strin
   )
 }
 
+/** Something that opens over the page instead of leading to another one. On narrow screens it is the last in the bar. */
+export function EntryButton({ icon, name, hint, onClick }: { icon: string; name: string; /** The keys that do the same. */ hint: string; onClick: () => void }) {
+  return (
+    <Tooltip text={name} className="hidden medium:max-wide:block" side="right">
+      <button type="button" className={`${entryClass} w-full max-medium:order-last max-medium:w-auto`} aria-label={name} aria-haspopup="dialog" aria-keyshortcuts="Control+K" data-entry="" onClick={onClick}>
+        <Icon name={icon} className="text-[1.125rem] max-medium:text-[1.5rem]" />
+        <span className="min-w-0 truncate max-wide:hidden max-medium:block">{name}</span>
+        {/* A picture and no text, because the name of the button does not contain it. */}
+        <span aria-hidden="true" data-hint={hint} className="ms-auto text-small text-spine-muted before:content-[attr(data-hint)] max-wide:hidden" />
+      </button>
+    </Tooltip>
+  )
+}
+
 /** Above a group of entries. */
 export const EntryHeading = ({ children }: { children: ReactNode }) => (
   <h2 className="px-[0.625rem] pt-6 pb-[0.375rem] text-small font-[400] tracking-[0] text-spine-muted max-wide:hidden">{children}</h2>
@@ -50,8 +64,8 @@ export function Navigation({ place, person, inert, children }: { place: ReactNod
       thumb.hidden = !here
       if (!here) return
       thumb.style.setProperty('--y', `${here.offsetTop}px`)
-      const places = [...nav.current!.querySelectorAll('a')]
-      thumb.style.setProperty('--x', String(places.indexOf(here as HTMLAnchorElement)))
+      const places = [...nav.current!.querySelectorAll('a'), ...nav.current!.querySelectorAll('[data-entry]')]
+      thumb.style.setProperty('--x', String(places.indexOf(here)))
       thumb.style.setProperty('--n', String(places.length))
     }
     putThumb()

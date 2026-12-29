@@ -8,13 +8,12 @@ import { queries } from '../../api/queries'
 import { Button, IconButton, plainClass } from '../../ui/Button'
 import { opens } from '../../ui/opens'
 import { complain, say } from '../../ui/messages'
-import { FieldMenu, useChangeTask, useTask, useWords, valueOf, whoChanged, type Change, type MenuField } from '../tasks'
+import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf, whoChanged } from '../tasks'
 import { Description } from './Description'
 import { dropOldDrafts } from './drafts'
 import { nameClass, Part, TaskLink, type Open } from './parts'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
-import { useRestore } from './useRemove'
 import { NewComment } from './NewComment'
 
 /** A task, the same beside a page and as a page: first what colleagues look up, then the text, then what was said. */
@@ -27,7 +26,7 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
   const open: Open = { workspace, project, task, words, isPage }
   const may = (permission: string) => !task.deleted_at && project.permissions.includes(permission)
   return (
-    <div className={`flex min-h-0 flex-1 flex-col ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`}>
+    <div data-task={task.id} className={`flex min-h-0 flex-1 flex-col ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`}>
       <Top {...open} mayDelete={may('tasks.delete')} />
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-medium:px-4">
         {task.deleted_at && (

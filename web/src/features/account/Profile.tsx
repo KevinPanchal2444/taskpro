@@ -1,4 +1,5 @@
 import '../../i18n/account'
+import '../../i18n/work'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -14,6 +15,7 @@ import { Empty } from '../../ui/Empty'
 import { TextField } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { formClass, MarginPart } from '../../ui/small'
+import { SingleKeysSwitch } from '../commands'
 import { Head } from './Frame'
 
 const zones = Intl.supportedValuesOf('timeZone')
@@ -28,6 +30,11 @@ export function Profile() {
       </MarginPart>
       <MarginPart margin={<FormattedMessage id="field.address" />} as="div">
         <Address />
+      </MarginPart>
+      <MarginPart margin={<FormattedMessage id="keys.name" />} as="div">
+        <div className={formClass}>
+          <SingleKeysSwitch />
+        </div>
       </MarginPart>
       <Workspaces />
     </>

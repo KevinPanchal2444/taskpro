@@ -108,6 +108,12 @@ export const queries = {
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/tasks/{id}/history', { signal, query, path: { workspace_id: id, id: task } })),
       ...kept,
     }),
+  /** What was deleted in the last 30 days. shortcut: every page at once, until somebody deletes thousands of tasks */
+  bin: (id: string, project: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'bin', project],
+      queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects/{id}/bin', { signal, query, path: { workspace_id: id, id: project } })),
+    }),
   /** A list or a board. Its rules come later than the page's frame, because they are not small. */
   tasks: (id: string, asked: Asked) =>
     queryOptions({

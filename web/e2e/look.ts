@@ -92,6 +92,8 @@ export async function looking() {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 720 })
       await settle(page)
+      // For whoever wants to see the pages too: a folder.
+      if (process.env.TASKPRO_PICTURES) await page.screenshot({ path: `${process.env.TASKPRO_PICTURES}/${name.replaceAll(' ', '-')}-${width}.png` })
       const sideways = await page.evaluate(() => {
         const rows = '[role=group].overflow-x-auto, [data-text] pre, [data-text] [data-table]' // what scrolls by itself
         const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))

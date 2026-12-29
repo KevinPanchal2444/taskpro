@@ -1,11 +1,10 @@
-import { Link, Outlet, useMatch } from '@tanstack/react-router'
+import { Outlet, useMatch } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { useLive } from '../api/live/useLive'
-import { Head, PersonButton, PlaceButton } from '../features/account'
-import { Entry, EntryHeading, Frame } from '../features/navigation'
+import { PersonButton, PlaceButton } from '../features/account'
+import { open, searchKeys, Shortcuts } from '../features/commands'
+import { Entry, EntryButton, EntryHeading, Frame } from '../features/navigation'
 import { ProjectEntries } from '../features/projects'
-import { buttonLooks } from '../ui/Button'
-import { Empty } from '../ui/Empty'
 import { useTaskPlace } from './TaskPlace'
 import { useWorkspace } from './useWorkspace'
 
@@ -16,10 +15,12 @@ export function Workspace() {
   const { id, name, slug, permissions } = workspace
   useLive(id)
   const project = useMatch({ from: '/w/$slug/p/$key/', shouldThrow: false })
-  const task = useTaskPlace(project?.search.task)
+  const work = useMatch({ from: '/w/$slug/', shouldThrow: false })
+  const task = useTaskPlace((project ?? work)?.search.task)
   const entries = (
     <>
-      <Entry icon="house" name={formatMessage({ id: 'navigation.start' })} to="/w/$slug" params={{ slug }} />
+      <EntryButton icon="magnifying-glass" name={formatMessage({ id: 'navigation.search' })} hint={searchKeys} onClick={() => open('search')} />
+      <Entry icon="check-square" name={formatMessage({ id: 'navigation.work' })} to="/w/$slug" params={{ slug }} />
       <ProjectEntries workspace={workspace} />
       {/members.read|workspace.manage/.test(permissions.join()) && (
         <EntryHeading>
@@ -37,26 +38,7 @@ export function Workspace() {
   return (
     <Frame place={<PlaceButton name={name} />} entries={entries} person={<PersonButton />} task={task} onGround={!!project}>
       <Outlet />
+      <Shortcuts key={id} workspace={workspace} />
     </Frame>
-  )
-}
-
-/** Until "My work" comes with the first tasks. */
-export function WorkspaceStart() {
-  const { name, slug, permissions } = useWorkspace()
-  const invites = permissions.includes('invitations.manage')
-  return (
-    <>
-      <Head title={name} />
-      <div className="ps-[calc(var(--margin-column)+var(--space-8)-var(--space-1))] pe-6 max-medium:px-0 medium:@max-page-medium/page:ps-[calc(5.75rem+var(--space-8)-var(--space-1))]">
-        <Empty text={<FormattedMessage id={invites ? 'workspace.start.invite' : 'workspace.start.text'} />}>
-          {invites && (
-            <Link to="/w/$slug/settings/people" params={{ slug }} className={buttonLooks.normal}>
-              <FormattedMessage id="workspace.start.people" />
-            </Link>
-          )}
-        </Empty>
-      </div>
-    </>
   )
 }

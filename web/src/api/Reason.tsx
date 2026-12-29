@@ -6,6 +6,7 @@ const known = [
   'busy',
   'confirmation_required',
   'conflict',
+  'filter_invalid',
   'forbidden',
   'internal',
   'last_owner',

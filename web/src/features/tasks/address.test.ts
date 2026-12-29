@@ -2,8 +2,11 @@ import { expect, test } from 'vitest'
 import { readShown, readSort, sortBy } from './address'
 
 test('an address with nonsense shows what is left of it', () => {
-  expect(readShown({ layout: 'circle', task: 7, filter: 'x', sort: '', finished: 'some' })).toEqual({})
-  expect(readShown({ layout: 'list', filter: [{ field: 'priority', op: 'in', values: [4] }, 5] })).toEqual({ layout: 'list' })
+  expect(readShown({ layout: 'circle', task: 7, filter: [], sort: '', finished: 'some' })).toEqual({})
+  // A broken filter is not left out, because the page would then show more than whoever sent the link saw.
+  const broken = { field: '', op: '' }
+  expect(readShown({ filter: 'x' })).toEqual({ filter: [broken] })
+  expect(readShown({ layout: 'list', filter: [{ field: 'priority', op: 'in', values: [4] }, 5] }).filter).toEqual([{ field: 'priority', op: 'in', values: [4] }, broken])
   expect(readShown({ filter: [{ field: 'text', op: 'contains', values: ['a'] }] }).filter).toHaveLength(1)
   expect(readSort('-priority,nonsense,due_date,priority,key,created_at')).toEqual([
     { field: 'priority', direction: 'desc' },

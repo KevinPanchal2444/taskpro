@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
 import { Icon } from '../../ui/Icon'
 import { opens } from '../../ui/opens'
+import { singleKeys } from '../../ui/singleKeys'
 import { useNarrow } from '../navigation'
 import { readSort, sortBy, useChangeTask, useWords } from '../tasks'
 import { askList, factsOf, readColumns, type Column } from './columns'
@@ -144,7 +145,7 @@ function useCell(items: TaskItem[], shown: Column[], box: React.RefObject<HTMLDi
   }
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement
-    if (!target.dataset.cell || e.altKey || e.metaKey || e.shiftKey) return
+    if (!target.dataset.cell || e.altKey || e.metaKey || e.shiftKey || (/^[jk]$/.test(e.key) && !singleKeys.get())) return
     const place = shown.indexOf(column)
     const side = (step: number) => shown[Math.max(0, Math.min(shown.length - 1, place + step))]!
     const ways: Record<string, () => void> = e.ctrlKey

@@ -6,20 +6,7 @@ import { liveOf } from '../../api/live/live'
 import { Reason } from '../../api/Reason'
 import { useChange } from '../../api/useChange'
 import { complain, say } from '../../ui/messages'
-import { keepTask } from '../tasks'
-
-export function useRestore(workspace: string, id: string) {
-  const client = useQueryClient()
-  return useChange({
-    mutationFn: () => ask('POST /workspaces/{workspace_id}/tasks/{id}/restore', { path: { workspace_id: workspace, id } }),
-    onSuccess: now => {
-      keepTask(client, workspace, now)
-      liveOf(client, workspace).look()
-      say(<FormattedMessage id="task.restored" values={{ key: now.key }} />)
-    },
-    onError: fault => complain(<Reason fault={fault} changing />),
-  })
-}
+import { useRestore } from '../tasks'
 
 /** Into the bin, with its subtasks. */
 export function useRemove(workspace: string, { id, key }: TaskItem) {

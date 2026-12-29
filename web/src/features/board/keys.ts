@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { singleKeys } from '../../ui/singleKeys'
 import { neighbours, type Column, type Place } from './columns'
 
 export const cardOf = (id = '') => document.querySelector<HTMLElement>(`[data-card="${id}"]`)
@@ -23,7 +24,7 @@ export function boardKeys(e: KeyboardEvent<HTMLElement>, columns: Column[], { on
     if (e.key === 'ArrowDown' && items[at + 1]) onMove?.({ id, status: status.id, before: items[at + 2]?.id })
     return
   }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (/^[jkm]$/.test(e.key) && !singleKeys.get())) return
   if (e.key === 'Enter') onOpen(id)
   else if (e.key === 'm' && onAsk) onAsk(id)
   else if (e.key === 'ArrowDown' || e.key === 'j') cardOf(items[at + 1]?.id)?.focus()

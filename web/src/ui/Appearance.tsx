@@ -30,7 +30,7 @@ addEventListener('storage', e => {
 })
 
 /** The new colours open as a circle from the button that was pressed. */
-function choose(next: Appearance) {
+export function chooseAppearance(next: Appearance) {
   const isDark = (value: Appearance) => value === 'dark' || (value === 'system' && dark.matches)
   const same = isDark(next) === isDark(chosen.get())
   // The navigation and the account each have a switch; one of them is hidden.
@@ -77,7 +77,7 @@ export function AppearanceSwitch() {
       className={switchClass}
       aria-label={formatMessage({ id: 'appearance.name' })}
       value={now}
-      onValueChange={value => choose(known(value))}
+      onValueChange={value => chooseAppearance(known(value))}
       style={{ '--at': choices.findIndex(c => c.id === now) } as CSSProperties}
     >
       {choices.map(c => (

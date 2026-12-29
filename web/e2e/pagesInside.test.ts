@@ -21,11 +21,11 @@ test('of somebody who is signed in', { timeout: 120_000 }, async () => {
   await page.getByLabel('Name of the workspace').fill('Red Door')
   await button(page, 'Create workspace').click()
   await page.waitForURL('**/w/red-door')
-  await focus(page).toBe('H1 Red Door')
+  await focus(page).toBe('H1 My work')
 
   await server.lookAt(page, '/', 'your workspaces')
   await server.lookAt(page, '/w/nowhere', 'a page that does not exist')
-  await server.lookAt(page, '/w/blue-door', 'start of a workspace')
+  await server.lookAt(page, '/w/blue-door', 'my work, nothing yet')
   await page.setViewportSize({ width: 320, height: 720 })
   await button(page, 'Account and appearance').click()
   await server.look(page, 'the panel of the person', [320])
@@ -166,7 +166,7 @@ test('two steps back in the history show the settings of that workspace, and del
   await page.keyboard.press('Enter')
   await page.waitForURL('**/w/blue-door')
   await page.getByText('The workspace "Red Door" is deleted').waitFor()
-  await focus(page).toBe('H1 Yellow Door')
+  await focus(page).toBe('H1 My work')
   expect(faults).toEqual([])
 })
 
