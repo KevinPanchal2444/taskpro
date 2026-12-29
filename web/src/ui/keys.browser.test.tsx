@@ -9,6 +9,7 @@ import { Choices, PasswordField, TextField } from './fields'
 import { ChoiceMenu } from './Menu'
 import { announce, complain, Messages, say } from './messages'
 import { opens } from './opens'
+import { useKeptFocus } from './useKeptFocus'
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 const keys = (text: string) => userEvent.keyboard(text)
@@ -53,6 +54,36 @@ test('a menu opens, jumps to a letter, chooses, and gives the focus back', async
   await keys('{Enter}')
   expect(pick).toHaveBeenCalledExactlyOnceWith('Member')
   await expect.element(button('Role')).toHaveFocus()
+})
+
+test('a lost focus goes to the heading only if nobody gives it back a moment later', async () => {
+  function Page() {
+    useKeptFocus()
+    return (
+      <main>
+        <h1>Project</h1>
+        <input />
+        <button type="button">Title</button>
+        <p />
+      </main>
+    )
+  }
+  show(<Page />)
+  await expect.element(page.getByRole('heading')).toBeVisible()
+  const [main, field, button, line] = ['main', 'input', 'main button', 'main p'].map(s => document.querySelector<HTMLElement>(s)!)
+  const after = (ms: number) => new Promise(done => setTimeout(done, ms))
+  field!.focus()
+  // Something changes, and just before the look at the focus that follows, the field closes. Its button comes with the next drawing.
+  line!.textContent = 'changed'
+  await after(85)
+  field!.remove()
+  await after(40)
+  if (document.activeElement === document.body) button!.focus()
+  await after(300)
+  expect(document.activeElement).toBe(button)
+  // Nobody gives it back.
+  button!.remove()
+  await expect.poll(() => document.activeElement).toBe(main!.querySelector('h1'))
 })
 
 test('the appearance changes with the arrow keys', async () => {

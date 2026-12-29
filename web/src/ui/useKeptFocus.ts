@@ -9,13 +9,22 @@ export function useKeptFocus() {
     let last: Element | undefined
     let page: string | undefined // of the heading that was seen last
     let timer: ReturnType<typeof setTimeout> | undefined
+    let wasLost = false
     const look = () => {
       timer = undefined
       const heading = document.querySelector<HTMLElement>('main h1')
       if (!heading) return // The page is still loading. This runs again when it is there.
       const isElsewhere = page !== undefined && page !== location.pathname
+      const isLost = document.activeElement === document.body && (isElsewhere || (!!last && !last.isConnected))
+      // It may have gone just now, and whoever gives it back needs until the next drawing. So it is lost at the second look.
+      if (isLost && !wasLost) {
+        wasLost = true
+        timer = setTimeout(look, 100)
+        return
+      }
+      wasLost = false
       page = location.pathname
-      if (document.activeElement !== document.body || (!isElsewhere && (!last || last.isConnected))) return
+      if (!isLost) return
       heading.tabIndex = -1
       heading.focus({ preventScroll: true })
     }
