@@ -98,6 +98,7 @@ test('from the set-up to signing out elsewhere, with the keyboard alone and 320 
   await elsewhere.button('Account and appearance')
   await elsewhere.button('Sign out')
   await elsewhere.arrives('**/sign-in')
+  await elsewhere.sees('Forgot your password?') // The address alone is there before the server has answered.
   await elsewhere.page.goBack()
   await elsewhere.arrives('**/sign-in*')
   expect(await elsewhere.page.getByText('Robert').count()).toBe(0)
@@ -199,10 +200,26 @@ test('the page of one person does nothing for somebody who signed in in another 
 
 test('signing out leaves nothing behind, also without the server', { timeout: 60_000 }, async () => {
   const ann = await person(server.browser, server.address)
+  // Whoever loses the connection at once does not have the scripts that come after the page.
+  await ann.page.context().route('**/Again-*', route => route.abort())
   await ann.page.goto('/sign-in?to=/account/profile')
   await ann.field('Mail address', 'lee@example.com')
   await ann.field('Password', second)
   await ann.press('Enter')
+  await ann.sees('You sign in with')
+
+  // The dialog that asks for the password again comes as soon as its script does, and what is typed below it stays.
+  await server.ask(`with old as (update auth.sessions set confirmed_at = now() - interval '1 hour' where ended_at is null returning 1) select count(*)::text from old`)
+  await ann.field('New address', 'ann.lee@example.com')
+  await ann.press('Enter')
+  await ann.page.waitForTimeout(500)
+  await ann.page.context().unroute('**/Again-*')
+  await ann.sees('Confirm that it is you')
+  await ann.press('Escape')
+  expect(await ann.page.getByLabel('New address').inputValue()).toBe('ann.lee@example.com')
+
+  await ann.page.context().route('**/Again-*', route => route.abort())
+  await ann.page.reload()
   await ann.sees('You sign in with')
   await ann.link('Security') // so that the way back leads to a page of hers
   await ann.sees('What happened')

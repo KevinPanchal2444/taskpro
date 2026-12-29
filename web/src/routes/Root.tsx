@@ -8,7 +8,9 @@ import { Messages } from '../ui/messages'
 
 /** The dialogs for signing in again. Loaded a moment after the first page of somebody who is signed in. */
 export const loadAgain = () => import('../features/account/Again')
-const Again = lazy(() => loadAgain().then(m => ({ default: m.Again })))
+/** `lazy` would remember for ever that it failed once, and take the page away with everything that is typed there. */
+const untilLoaded = (): ReturnType<typeof loadAgain> => loadAgain().catch(() => new Promise(done => setTimeout(done, 2000)).then(untilLoaded))
+const Again = lazy(() => untilLoaded().then(m => ({ default: m.Again })))
 
 /** What stands around every page. */
 export function Root() {
