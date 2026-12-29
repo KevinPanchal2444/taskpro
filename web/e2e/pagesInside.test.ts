@@ -147,7 +147,7 @@ test('two steps back in the history show the settings of that workspace, and del
   await page.setViewportSize({ width: 1280, height: 720 })
   await button(page, 'Red Door, choose a workspace').click()
   await page.getByRole('link', { name: 'Yellow Door' }).click()
-  await page.waitForURL(address => !address.pathname.startsWith('/w/red-door')) // until then "Settings" are those of the old one
+  await button(page, 'Yellow Door, choose a workspace').waitFor() // The address changes first, and until now "Settings" are those of the old one.
   await page.getByRole('link', { name: 'Settings' }).click()
   const name = page.getByLabel('Name of the workspace')
   await expect.poll(() => name.inputValue(), patient).toBe('Yellow Door')
