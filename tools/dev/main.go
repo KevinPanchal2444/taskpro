@@ -17,6 +17,7 @@ const usage = `usage: go run ./tools/dev <command>
   gen     make schema.sql, the Go code of the queries, the guide's page about permissions, api/openapi.json and the types
           of the web app again
   holes   look for known holes and forbidden licences, needs a network
+  images  look for known holes in the systems inside our image and that of PostgreSQL, needs Docker and a network
   prove   break each check on purpose, in a copy, and see that it refuses`
 
 func main() {
@@ -27,7 +28,7 @@ func main() {
 }
 
 func run(args []string) error {
-	commands := map[string]func() error{"up": up, "holes": holes, "prove": prove, "gen": generate}
+	commands := map[string]func() error{"up": up, "holes": holes, "images": images, "prove": prove, "gen": generate}
 	switch {
 	case len(args) > 0 && args[0] == "check":
 		return checkParts(args[1:])

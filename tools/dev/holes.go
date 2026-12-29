@@ -26,7 +26,8 @@ func holes() error {
 	return err
 }
 
-type dartPackage struct {
+// osvPackage is a package as osv.dev calls it. Only names and versions of public packages are sent there.
+type osvPackage struct {
 	Package struct {
 		Ecosystem string `json:"ecosystem"`
 		Name      string `json:"name"`
@@ -34,7 +35,7 @@ type dartPackage struct {
 	Version string `json:"version"`
 }
 
-// checkDartHoles asks osv.dev, because Dart has no command for it. Only names and versions of public packages are sent.
+// checkDartHoles asks osv.dev, because Dart has no command for it.
 func checkDartHoles(root string) error {
 	lock, err := os.ReadFile(filepath.Join(root, "app/pubspec.lock"))
 	if err != nil {
@@ -44,49 +45,76 @@ func checkDartHoles(root string) error {
 	if len(packages) == 0 {
 		return errors.New("app/pubspec.lock names no packages")
 	}
-	return askOSV(packages)
+	found, err := askOSV(packages)
+	for _, h := range found {
+		err = errors.Join(err, h)
+	}
+	return err
 }
 
 var lockEntry = regexp.MustCompile(`(?m)^  (\w+):\r?\n(?:    .*\n)*?    source: hosted\r?\n    version: "([^"]+)"`)
 
-func dartPackages(lock string) []dartPackage {
-	var packages []dartPackage
+func dartPackages(lock string) []osvPackage {
+	var packages []osvPackage
 	for _, entry := range lockEntry.FindAllStringSubmatch(lock, -1) {
-		p := dartPackage{Version: entry[2]}
+		p := osvPackage{Version: entry[2]}
 		p.Package.Ecosystem, p.Package.Name = "Pub", entry[1]
 		packages = append(packages, p)
 	}
 	return packages
 }
 
-func askOSV(packages []dartPackage) error {
+// hole is a known one in a package that we have.
+type hole struct {
+	osvPackage
+	id string
+}
+
+func (h hole) Error() string {
+	return fmt.Sprintf("%s %s has a known hole: https://osv.dev/%s", h.Package.Name, h.Version, h.id)
+}
+
+func askOSV(packages []osvPackage) (found []hole, err error) {
 	question, err := json.Marshal(map[string]any{"queries": packages})
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Results []struct {
+			Vulns []struct{ ID string }
+			More  string `json:"next_page_token"`
+		}
+	}
+	if err := osv(http.MethodPost, "querybatch", question, &answer); err != nil {
+		return nil, err
+	}
+	if len(answer.Results) != len(packages) {
+		return nil, fmt.Errorf("osv.dev answered for %d of %d packages", len(answer.Results), len(packages))
+	}
+	for i, result := range answer.Results {
+		if result.More != "" {
+			return nil, fmt.Errorf("osv.dev has more holes of %s than fit into an answer", packages[i].Package.Name)
+		}
+		for _, v := range result.Vulns {
+			found = append(found, hole{packages[i], v.ID})
+		}
+	}
+	return found, nil
+}
+
+func osv(method, path string, question []byte, answer any) error {
+	request, err := http.NewRequest(method, "https://api.osv.dev/v1/"+path, bytes.NewReader(question))
 	if err != nil {
 		return err
 	}
 	client := http.Client{Timeout: 30 * time.Second}
-	response, err := client.Post("https://api.osv.dev/v1/querybatch", "application/json", bytes.NewReader(question))
+	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	var answer struct {
-		Results []struct{ Vulns []struct{ ID string } }
-	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("osv.dev answered %s", response.Status)
 	}
-	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil {
-		return err
-	}
-	if len(answer.Results) != len(packages) {
-		return fmt.Errorf("osv.dev answered for %d of %d Dart packages", len(answer.Results), len(packages))
-	}
-	var faults []error
-	for i, result := range answer.Results {
-		for _, hole := range result.Vulns {
-			faults = append(faults, fmt.Errorf("%s %s has a known hole: https://osv.dev/%s", packages[i].Package.Name, packages[i].Version, hole.ID))
-		}
-	}
-	return errors.Join(faults...)
+	return json.NewDecoder(response.Body).Decode(answer)
 }

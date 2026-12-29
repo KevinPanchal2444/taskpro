@@ -58,7 +58,7 @@ People see wrong tries on their account under "Security" in their account.
 
 ## Holes in libraries
 
-Every change of Taskpro is compared with the public lists of known holes. A hole in a library counts like one of our own:
+Every change of Taskpro is compared with the public lists of known holes, and every night the newest state is compared again. That includes the packages of the system inside Taskpro's image and inside the image of PostgreSQL. A hole in a library counts like one of our own:
 
 | Level | Example | Repaired |
 |---|---|---|
@@ -70,3 +70,13 @@ Every change of Taskpro is compared with the public lists of known holes. A hole
 Libraries without a hole are renewed with the small versions. A new version of a library waits 7 days before it is used, unless it closes a hole.
 
 These are goals of the project and no promise by contract. **Your part:** install new versions of Taskpro, and keep the system, Docker and the proxy up to date. How to report a hole stands in [SECURITY.md](../../../SECURITY.md).
+
+## Holes in PostgreSQL
+
+`compose.yaml` names one exact image of PostgreSQL, so that nothing changes without you. If a newer image closes a hole, the next version of Taskpro names that one, within the times above. If you do not want to wait:
+
+1. Make a backup, as [Backup](backup.md) says.
+2. Look up the newest version with the same first number in the [list of PostgreSQL](https://www.postgresql.org/support/security/), for example 18.8 if you have 18.7. Never take another first number here: PostgreSQL 19 cannot read the data of PostgreSQL 18.
+3. In `compose.yaml`, change the line `image: postgres:…` below `db:` to `image: postgres:18.8`. Leave out what stood after the `@`, because it names the old image.
+4. Run `docker compose pull db` and then `docker compose up -d`. Taskpro is away for some seconds.
+5. `docker compose exec server taskpro doctor` shows the new version of PostgreSQL in its first line.

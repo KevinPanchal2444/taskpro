@@ -19,8 +19,10 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags tim
     -ldflags "-X github.com/KevinPanchal2444/taskpro/server/internal/app.version=$VERSION" -o /taskpro ./server/cmd/taskpro
 
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-# Without versions, because Alpine keeps only the newest build of each package.
-RUN apk add --no-cache postgresql18-client postgresql19-client \
+# Without versions, because Alpine keeps only the newest build of each package. The upgrade closes holes that are older
+# than the image above.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache postgresql18-client postgresql19-client \
  && install -d -o 10001 -g 10001 -m 700 /data/files /data/tls
 COPY --from=program /taskpro /usr/local/bin/taskpro
 # `taskpro init` writes into the folder that is mounted here, and is refused if there is none.

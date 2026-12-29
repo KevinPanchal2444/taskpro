@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every night too, because new holes become known without any change here.
   check:
-    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +57,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - run: docker build -f deploy/Dockerfile -t taskpro:dev .
       - run: bash deploy/try-install.sh
+      - run: go run ./tools/dev images
+        if: ${{ !cancelled() }}
+
+  # Every night: is the server still fast enough with the largest planned installation?
+  load:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./server/internal/load -v -count=1 -timeout 35m -tasks 100000 -runs 20 -for 3m -busy 20s
 
   # Every night: the web app in the browsers that nobody here has installed. WebKit is the engine of Safari.
   browsers:
