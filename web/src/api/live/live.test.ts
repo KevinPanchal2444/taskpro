@@ -275,6 +275,33 @@ test('what changes while it is loaded for the first time is loaded once more', a
 type Sample = Partial<TaskItem>
 const ofProject: Asked = { filter: [{ field: 'project', op: 'in', values: ['ops'] }], sort: [] }
 
+test('after a short interruption the changes are there within seconds, and a server that stays away is asked more and more seldom', async () => {
+  setUp()
+  const { shown } = await open(board)
+  for (let i = 0; i < 20; i++) {
+    server.hangUp()
+    server.change('ops0001', { title: `While nobody listened ${i}` })
+    await seconds(5.5)
+    expectRight(shown[0]!(), board)
+  }
+  let asked = 0
+  vi.stubGlobal('fetch', (address: string) => {
+    asked += Number(address.endsWith('/stream'))
+    return Promise.reject(new TypeError('Failed to fetch'))
+  })
+  server.hangUp()
+  await seconds(600)
+  expect(asked).toBeLessThan(80)
+})
+
+test('an invitation that was accepted leaves the open ones', async () => {
+  await open()
+  client.setQueryData(['workspace', 'w', 'invitations'], [])
+  server.tell('member.joined', { person_id: 'you' })
+  await seconds(2)
+  expect(client.getQueryState(['workspace', 'w', 'invitations'])!.isInvalidated).toBe(true)
+})
+
 test('while only the changes fail, they are asked for seldom', async () => {
   setUp(150)
   const { live } = await open(ofProject)

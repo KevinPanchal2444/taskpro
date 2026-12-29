@@ -5,6 +5,7 @@ import { fieldOf, Form, useSettings } from '../../api/Form'
 import type { ProjectBody, StatusItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
+import { useKeys } from '../../api/useKeys'
 import { Dialog } from '../../ui/Dialog'
 import { SelectField, TextField } from '../../ui/fields'
 import { say } from '../../ui/messages'
@@ -31,10 +32,11 @@ function Fields({ workspace, project, status, onClose }: Omit<Props, 'open'>) {
   const client = useQueryClient()
   const { name = '', category = 'in_progress', color = 'blue' } = status ?? {}
   const { form, typed } = useSettings<Values>({ name, category, color })
+  const withKey = useKeys()
   const save = useChange({
     mutationFn: async (values: Values) => {
       if (status) await ask('PATCH /workspaces/{workspace_id}/statuses/{id}', { path: { workspace_id: workspace.id, id: status.id }, body: typed(values) })
-      else await ask('POST /workspaces/{workspace_id}/projects/{id}/statuses', { path: { workspace_id: workspace.id, id: project.id }, body: values })
+      else await withKey(values, idempotencyKey => ask('POST /workspaces/{workspace_id}/projects/{id}/statuses', { path: { workspace_id: workspace.id, id: project.id }, body: values, idempotencyKey }))
     },
     onSuccess: async (_, values) => {
       await client.invalidateQueries({ queryKey: queries.project(workspace.id, project.id).queryKey })

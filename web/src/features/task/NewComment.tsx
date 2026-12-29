@@ -20,8 +20,8 @@ export function NewComment({ workspace, task, words, isPage }: Open) {
   const writer = useRef<Writer>(null)
   const line = useRef<HTMLButtonElement>(null)
   const draft = useDraft(`comment:${task.id}`, () => writer.current?.read() ?? '')
-  const close = () => {
-    draft.end()
+  const close = (sent?: string) => {
+    draft.end(sent)
     requestAnimationFrame(() => document.activeElement === document.body && line.current?.focus())
   }
   const discard = (text: string) => {
@@ -34,7 +34,7 @@ export function NewComment({ workspace, task, words, isPage }: Open) {
       // The first version did arrive, only its answer did not. It must be seen, and this one can be sent as another comment.
       if (e instanceof RequestFault && e.code === 'idempotency_mismatch') {
         void client.invalidateQueries({ queryKey: options.queryKey })
-        draft.renew()
+        draft.renew(body)
       }
       throw e
     })

@@ -41,6 +41,7 @@ export const Card = memo(function Card({ task, status, words, isOpen, isHeld, is
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go from card to card, see keys.ts
       tabIndex={isStop ? 0 : -1}
       data-card={id}
+      data-open={key}
       data-glide={id}
       aria-label={formatMessage({ id: 'task.card' }, { key, title, status: status.name })}
     >

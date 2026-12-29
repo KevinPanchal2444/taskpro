@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { ProfileBody, ProjectBody, ProjectItem, TaskBody, TaskPageBody } from '../src/api/gen/types'
 import { filled, type Filled, type Somebody } from './filled'
+import { patient } from './look'
 
 // What fresh eyes found in phase 2: slow and lost answers, two people at the same moment, and unusual texts and keyboards.
 let server: Filled
@@ -417,4 +418,100 @@ test('who has lost the project is marked on their tasks', { timeout: 60_000 }, a
   } finally {
     await server.put(`update projects set visibility = 'workspace'`)
   }
+})
+
+const kept = () => ann.page.evaluate(() => JSON.stringify({ ...localStorage }))
+/** Within the app, so that the page is not loaded again. */
+async function go(key: string) {
+  await ann.page.evaluate(to => {
+    history.pushState({}, '', to)
+    dispatchEvent(new PopStateEvent('popstate', { state: {} }))
+  }, `/w/blue-door/t/${key}`)
+  await ann.page.getByText(key.replace('OPS-', 'Task '), { exact: true }).first().waitFor()
+}
+
+test('"Undo" after coming back to the task does not destroy what was written since', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.goto('/w/blue-door/t/OPS-27')
+  const write = async (text: string) => {
+    await page.getByRole('button', { name: 'Add a description', exact: true }).click()
+    await editor('Description')
+    await page.keyboard.type(text)
+  }
+  await write('FIRST')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  await undo.waitFor()
+  await undo.hover()
+  await go('OPS-30')
+  await go('OPS-27')
+  await write('SECOND')
+  await expect.poll(() => kept(), patient).toContain('SECOND')
+  await undo.click()
+  await expect.poll(async () => (await editor('Description')).innerText()).toMatch(/FIRST\s+SECOND/)
+  await go('OPS-30')
+  await new Promise(done => setTimeout(done, 600))
+  expect(await kept()).toContain('SECOND')
+})
+
+test('a comment that is refused as another one after its task was left stays as a draft', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.goto('/w/blue-door/t/OPS-28')
+  await page.getByRole('button', { name: /Write a comment/ }).click()
+  const box = page.getByRole('textbox', { name: 'Comment', exact: true })
+  await editor('Comment')
+  await page.keyboard.type('ALPHA')
+  let release = () => {}
+  const held = new Promise<void>(done => (release = done))
+  let times = 0
+  await page.route('**/comments', async r => {
+    if (r.request().method() !== 'POST') return r.continue()
+    const response = await r.fetch()
+    if (++times === 1) return r.abort() // it has arrived, but its answer has not
+    await held
+    await r.fulfill({ response })
+  })
+  const send = page.locator('[data-comment-line] button').filter({ hasText: /^(Send|Comment)/ })
+  await send.click()
+  await expect.poll(() => times, patient).toBe(1)
+  await page.locator('[data-comment-line] [role=alert]').getByText(/\w/).first().waitFor()
+  await box.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' BETA')
+  await expect.poll(() => kept(), patient).toContain('ALPHA BETA')
+  await send.click()
+  await expect.poll(() => times, patient).toBe(2)
+  await go('OPS-30')
+  release()
+  await page.locator('[data-note=fault]').waitFor()
+  expect(await kept()).toContain('ALPHA BETA')
+})
+
+test('closing a task gives the focus back to its card', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.goto('/w/blue-door/p/OPS')
+  const card = page.locator('[data-card]').nth(2)
+  await card.click()
+  await page.locator('aside h1, aside h2').first().waitFor()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.locator('aside').count()).toBe(0)
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-card'))).toBe(await card.getAttribute('data-card'))
+})
+
+test('a new project whose answer was lost is made once', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  let times = 0
+  await page.route('**/projects', async r => {
+    if (r.request().method() !== 'POST' || ++times > 1) return r.continue()
+    await r.fetch()
+    await r.abort()
+  })
+  await page.goto('/w/blue-door/projects')
+  await page.getByRole('button', { name: 'Create project' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').first().fill('Lost answer')
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  await dialog.getByRole('alert').getByText(/\w/).first().waitFor()
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  await page.getByRole('heading', { name: 'Lost answer' }).waitFor()
 })

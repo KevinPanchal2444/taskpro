@@ -16,7 +16,7 @@ type Props = Pick<Open, 'workspace' | 'task' | 'words' | 'isPage'> & {
   /** The caller makes it with the draft, which has to read the text. */
   writer: RefObject<WriterHandle | null>
   onSend: (text: string) => Promise<unknown>
-  onDone: () => void
+  onDone: (sent?: string) => void
   onCancel: () => void
 }
 
@@ -36,7 +36,7 @@ export function CommentField({ label, action, draft, writer, onSend, onDone, onC
     setFault(undefined)
     try {
       await onSend(text)
-      onDone()
+      onDone(text)
     } catch (e) {
       const reason = <Reason fault={e} changing />
       // Whoever has closed the task hears of it all the same. The text is still there as a draft.

@@ -2655,6 +2655,13 @@ CREATE INDEX files_task ON public.files USING btree (task_id) WHERE (task_id IS 
 
 
 --
+-- Name: idempotency_keys_made; Type: INDEX; Schema: public; Owner: taskpro_owner
+--
+
+CREATE INDEX idempotency_keys_made ON public.idempotency_keys USING btree (user_id, ((response_body #>> '{Body,id}'::text[])));
+
+
+--
 -- Name: idempotency_keys_old; Type: INDEX; Schema: public; Owner: taskpro_owner
 --
 

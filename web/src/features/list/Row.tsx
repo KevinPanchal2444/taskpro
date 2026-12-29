@@ -85,6 +85,7 @@ function Title({ task, isOpen, at, children }: { task: TaskItem; isOpen: boolean
       search={old => ({ ...old, task: task.key })}
       className={`${cellClass} no-underline text-inherit max-medium:flex-col max-medium:items-stretch max-medium:justify-center`}
       aria-current={isOpen || undefined}
+      data-open={task.key}
       {...at}
     >
       <span className="truncate font-[500] max-medium:text-[1rem]" title={task.title}>

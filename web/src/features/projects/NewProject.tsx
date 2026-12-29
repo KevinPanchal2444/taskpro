@@ -7,6 +7,7 @@ import { fieldOf, Form, useFields } from '../../api/Form'
 import type { ProjectBody, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
+import { useKeys } from '../../api/useKeys'
 import { Dialog } from '../../ui/Dialog'
 import { TextField } from '../../ui/fields'
 import { say } from '../../ui/messages'
@@ -21,8 +22,10 @@ export function NewProject({ workspace, open, onClose }: { workspace: WorkspaceB
   const { id, slug } = workspace
   const [suggested, setSuggested] = useState('')
   const form = useFields<Pick<ProjectBody, 'name' | 'key' | 'visibility'>>({ name: '', key: '', visibility: 'workspace' })
+  const withKey = useKeys()
   const create = useChange({
-    mutationFn: (body: Pick<ProjectBody, 'name' | 'key' | 'visibility'>) => ask('POST /workspaces/{workspace_id}/projects', { path: { workspace_id: id }, body }),
+    mutationFn: (body: Pick<ProjectBody, 'name' | 'key' | 'visibility'>) =>
+      withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/projects', { path: { workspace_id: id }, body, idempotencyKey })),
     onSuccess: async project => {
       client.setQueryData(queries.project(id, project.id).queryKey, project)
       await client.invalidateQueries({ queryKey: queries.projects(id).queryKey })

@@ -2,7 +2,6 @@ package http
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -116,7 +115,15 @@ func once[I, O any](fn func(context.Context, *db.Tx, *I) (*O, error)) func(conte
 				return nil, Fault{Code: IdempotencyMismatch}
 			}
 			out := new(O)
-			return out, cmp.Or(json.Unmarshal(stored.ResponseBody, out), feed.ErrUnchanged)
+			if err := json.Unmarshal(stored.ResponseBody, out); err != nil {
+				return nil, err
+			}
+			if made, ok := any(out).(*project); ok { // it was made by this request, so nothing else names it
+				if err := tx.May(ctx, access.ProjectRead, made.Body.ID); err != nil {
+					return nil, err
+				}
+			}
+			return out, feed.ErrUnchanged
 		}
 		out, err := fn(ctx, tx, in)
 		if err != nil {

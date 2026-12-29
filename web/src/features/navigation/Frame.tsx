@@ -88,7 +88,7 @@ function useFocus(open: string | undefined) {
     const buttons = [...document.querySelectorAll<HTMLElement>('aside [data-close]')]
     const target = open
       ? buttons.find(b => b.offsetParent)
-      : (document.querySelector<HTMLElement>(`[data-card="${was}"], [data-open="${was}"]`) ?? document.querySelector<HTMLElement>('main'))
+      : (document.querySelector<HTMLElement>(`[data-open="${was}"]`) ?? document.querySelector<HTMLElement>('main'))
     target?.focus({ preventScroll: true })
   }, [open])
 }

@@ -18,6 +18,7 @@ const times = {
   apart: 1_000,
   /** Without a live connection. */
   poll: 30_000,
+  /** At most, the first time and in the end. */
   reconnect: [5_000, 30_000],
   retry: 5_000,
   read: 1_000,
@@ -138,6 +139,7 @@ export class Live {
     if (this.#connection) return
     const connection = (this.#connection = new AbortController())
     let isOpen = false
+    let refused = 0
     const poll = setInterval(() => !isOpen && this.#hear(), times.poll)
     connection.signal.addEventListener('abort', () => clearInterval(poll))
     const keepOpen = async () => {
@@ -145,11 +147,12 @@ export class Live {
         // Whatever is wrong with the connection, asking for the changes finds it out too, and says it.
         await listen(this.id, connection.signal, () => {
           isOpen = true
+          refused = 0
           this.#hear()
         }).catch(() => undefined)
         isOpen = false
-        const [least, most] = times.reconnect as [number, number]
-        await pause(least + Math.random() * (most - least))
+        const [first, most] = times.reconnect as [number, number]
+        await pause(Math.random() * Math.min(most, first * 2 ** refused++))
       }
     }
     void keepOpen()
@@ -487,7 +490,7 @@ export class Live {
       const [area, what] = kind.split('.') as [string, string]
       if (area === 'access') isEverything = true
       if (area === 'workspace') isMe = isEverything = true
-      if (area === 'member') for (const list of ['members', 'people']) stale(list)
+      if (area === 'member') for (const list of ['members', 'people', 'invitations']) stale(list)
       if (area === 'invitation') stale('invitations')
       if (area === 'label') stale('labels')
       if (area === 'status') stale('project', project!)

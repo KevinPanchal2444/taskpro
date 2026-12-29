@@ -108,6 +108,7 @@ test('beside the list, with the keyboard alone: title, fields, subtasks, a comme
   await ann.press('Escape')
   await page.waitForURL('**/p/OPS?layout=list')
   await expect.poll(() => page.locator('aside').count()).toBe(0)
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest<HTMLElement>('[data-row]')?.innerText)).toContain('OPS-2')
 
   await task(ann, 'OPS-2')
   await ann.button('More')

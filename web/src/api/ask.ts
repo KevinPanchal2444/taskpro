@@ -68,7 +68,11 @@ tabs.onmessage = ({ data }: MessageEvent<{ person: string; step: Step }>) => {
   else if (person === data.person) void leave(data.step)
 }
 
+let tooLate: ReturnType<typeof setTimeout> | undefined
 function leave(step: Step) {
+  clearTimeout(tooLate)
+  // The tab that asks the server can be closed before the answer comes. Then the others say so, a little later than it would.
+  if (step === 'asked') tooLate = setTimeout(() => leaving.set(() => 'failed'), longest + 5_000)
   if (step === 'done') {
     forget(person!) // once more: since the beginning somebody may have written in a new tab
     return startAnew('/sign-in')
@@ -81,10 +85,12 @@ function leaveEverywhere(step: Step) {
   return leave(step)
 }
 
+const longest = 20_000
+
 export async function signOut() {
   await leaveEverywhere('asked')
   try {
-    await send('POST', '/auth/sign-out', { signal: AbortSignal.timeout(20_000) })
+    await send('POST', '/auth/sign-out', { signal: AbortSignal.timeout(longest) })
   } catch (e) {
     if (!isSignedOut(e)) return leaveEverywhere('failed')
   }

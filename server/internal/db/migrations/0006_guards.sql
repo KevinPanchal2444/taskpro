@@ -38,6 +38,9 @@ create function app.forget_task() returns trigger
       where user_id = old.created_by and response_body #>> '{Body,id}' = old.id::text;
     return null;
   end $$;
+-- For this and for forget_comment, which would otherwise read all answers of a person. The table holds one day, so making the
+-- index takes a moment.
+create index idempotency_keys_made on idempotency_keys (user_id, (response_body #>> '{Body,id}'));
 create trigger forget_task after delete on tasks for each row execute function app.forget_task();
 
 revoke execute on function app.guard_tasks(), app.forget_task() from public;

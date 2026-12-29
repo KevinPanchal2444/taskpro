@@ -68,8 +68,8 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
   const dialog = useDialog(loadDelete)
   const [isDeleting, setDeleting] = useState(false)
   const name = external_author ?? words.people.get(author_id)?.name ?? formatMessage({ id: 'history.somebody' })
-  const close = () => {
-    draft.end()
+  const close = (sent?: string) => {
+    draft.end(sent)
     requestAnimationFrame(() => document.activeElement === document.body && more.current?.focus())
   }
   type From = Parameters<typeof draft.begin>[0]

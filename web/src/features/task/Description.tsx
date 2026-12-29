@@ -38,8 +38,8 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
   const dialog = useDialog(loadConflict)
   const now = { version: task.version, text: task.description }
 
-  const close = () => {
-    draft.end()
+  const close = (sent?: string) => {
+    draft.end(sent)
     setState({})
     requestAnimationFrame(() => document.activeElement === document.body && edit.current?.focus())
   }
@@ -56,7 +56,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
       // With the version from which the text was made, not with a later one: only so the server notices what others did.
       const send = () => ask('PATCH /workspaces/{workspace_id}/tasks/{id}', { path: { workspace_id: workspace.id, id: task.id }, body: { base_version: base.version, changes: { description: text } } })
       await own(task, {}, send)
-      close()
+      close(text)
       announce(formatMessage({ id: 'description.saved' }))
     } catch (fault) {
       const current = currentOf(fault)

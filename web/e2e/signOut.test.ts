@@ -125,3 +125,16 @@ for (const [key, button] of [['OPS-9', 'Add a description'], ['OPS-7', 'Edit']] 
     await page.waitForURL('**/p/OPS**')
     await expect.poll(() => kept(page)).toContain('A long text of an hour. x')
   })
+
+test('another tab does not wait for ever when the one that signs out is closed', { timeout: 90_000 }, async () => {
+  const { page } = await server.signIn('ann@example.com', at)
+  const other = await page.context().newPage()
+  await other.goto(at)
+  await other.locator('main h1').waitFor()
+  await page.context().route('**/auth/sign-out', () => {})
+  await page.bringToFront()
+  await signOut(page)
+  await other.getByRole('heading', { name: 'Sign out' }).waitFor()
+  await page.close()
+  await isRefused(other, 45_000)
+})
