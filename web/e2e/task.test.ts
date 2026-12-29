@@ -173,7 +173,7 @@ test('what somebody typed is there again after closing the tab, without a connec
   await ann.page.keyboard.type('Half a sent')
   // Closed at once, before the pause after which it is kept.
   const other = await ann.page.context().newPage()
-  await ann.page.close({ runBeforeUnload: true })
+  await Promise.all([ann.page.waitForEvent('close'), ann.page.close({ runBeforeUnload: true })]) // Firefox takes a moment
   await other.goto('/w/blue-door/t/OPS-4')
   ann = { ...ann, page: other, press: key => other.keyboard.press(key) }
   await other.getByText('You have an unsaved text').waitFor()

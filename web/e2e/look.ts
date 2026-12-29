@@ -103,16 +103,19 @@ export async function looking() {
       const sideways = await page.evaluate(() => {
         const rows = '[role=group].overflow-x-auto, [data-text] pre, [data-text] [data-table]' // what scrolls by itself
         const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
+        const isWrong = (e: HTMLElement) => {
+          const own = e.getBoundingClientRect()
+          const around = (e.parentElement!.closest('[role=dialog]') ?? document.documentElement).getBoundingClientRect()
+          const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
+          const { overflowX, display } = getComputedStyle(e)
+          // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
+          const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
+          return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
+        }
+        // Twice, because WebKit gives an old width for a card that was out of sight until now.
         return all
-          .filter(e => {
-            const own = e.getBoundingClientRect()
-            const around = (e.parentElement!.closest('[role=dialog]') ?? document.documentElement).getBoundingClientRect()
-            const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
-            const { overflowX, display } = getComputedStyle(e)
-            // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
-            const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
-            return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
-          })
+          .filter(isWrong)
+          .filter(isWrong)
           .map(e => {
             const right = e.getBoundingClientRect().right
             const inside = [...e.querySelectorAll('*')].filter(i => i.getBoundingClientRect().right > right + 1).slice(0, 3)

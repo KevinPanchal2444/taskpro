@@ -101,13 +101,11 @@ test('a status is deleted while a task and its parent are open', { timeout: 60_0
   await page.getByRole('link', { name: 'Buy oil' }).waitFor()
   await page.waitForTimeout(1500)
   await api(ann, 'DELETE', `${w}/statuses/${s.id}?move_to=${project.statuses[0]!.id}`)
-  await page.waitForTimeout(5000)
-  const status = await other.locator('[data-field=status_id]').innerText()
-  const again = await page.getByText('This page could not be shown').count()
+  await expect.poll(() => other.locator('[data-field=status_id]').innerText(), { timeout: 20_000 }).toContain('To do')
+  await page.waitForTimeout(2000)
+  expect(await page.getByText('This page could not be shown').count()).toBe(0)
   await page.getByRole('link', { name: 'Buy oil' }).waitFor()
   await other.close()
-  expect.soft(status).toContain('To do')
-  expect(again).toBe(0)
 })
 
 test('a comment whose answer was lost is there once, and what was changed since can be sent as another one', { timeout: 60_000 }, async () => {

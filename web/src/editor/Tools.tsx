@@ -48,7 +48,8 @@ export function Tools({ editor }: { editor: Editor }) {
   const { formatMessage } = useIntl()
   const [isLinking, setLinking] = useState(false)
   const name = (id: string) => formatMessage({ id: `editor.${id}` as 'editor.bold' })
-  const back = () => void editor.commands.focus()
+  // A menu that closes calls this a moment later, and by then the field can be gone.
+  const back = () => void (editor.isDestroyed || editor.commands.focus())
   const mark = (type: 'bold' | 'italic' | 'strike' | 'code', letters: ReactNode) => (
     <Toolbar.Button
       className={toolClass}
