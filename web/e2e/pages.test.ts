@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { button, count, focus, longAddress, longPerson, longPlace, password, patient, looking, type Looking } from './look'
+import { button, count, cursorIn, focus, longAddress, longPerson, longPlace, password, patient, looking, type Looking } from './look'
 
 let server: Looking
 beforeAll(async () => {
@@ -18,6 +18,7 @@ test('before signing in, and with every mailed link', { timeout: 120_000 }, asyn
   await page.getByLabel('Mail address').fill('ann@example.com')
   await page.getByLabel('Password', { exact: true }).fill(password)
   await button(page, 'Next').click()
+  await cursorIn(page, 'Name of the workspace')
   await page.getByLabel('Name of the workspace').fill(longPlace)
   await page.getByLabel('Part of the address').fill('blue-door')
   await server.look(page, 'set-up, second step')

@@ -19,6 +19,9 @@ export const button = (page: Page, name: string | RegExp) => page.getByRole('but
 export const focus = (page: Page) =>
   expect.poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.ariaLabel ?? document.activeElement?.textContent}`), patient)
 
+/** The cursor comes into the first field a moment after a form is drawn, and would leave the field in which a test already types. */
+export const cursorIn = (page: Page, label: string) => expect.poll(() => page.getByLabel(label).evaluate(field => field === document.activeElement), patient).toBe(true)
+
 /** Comes back to the tab, which asks everything again that is older than a second, until the page shows this. */
 export const comeBack = (page: Page, see: () => Promise<unknown>) =>
   expect.poll(async () => {
@@ -63,10 +66,11 @@ export async function looking() {
     await page.getByLabel('Mail address').fill('ann@example.com')
     await page.getByLabel('Password', { exact: true }).fill(password)
     await button(page, 'Next').click()
+    await cursorIn(page, 'Name of the workspace')
     await page.getByLabel('Name of the workspace').fill(longPlace)
     await page.getByLabel('Part of the address').fill('blue-door')
     await button(page, 'Set up Taskpro').click()
-    await page.waitForURL('**/w/blue-door', { timeout: 30_000 }) // Four servers begin at the same moment, beside everything else that is checked.
+    await page.waitForURL('**/w/blue-door')
   }
 
   const seen: string[] = []
