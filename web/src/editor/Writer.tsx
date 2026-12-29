@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentType, type KeyboardEvent, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { FormattedMessage } from 'react-intl'
 import type { EditorProps } from './Editor'
@@ -48,9 +48,9 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
     )
     return () => void (isHere = false)
   }, [])
-  // `inert` takes the focus away. If the text comes back, it goes there again.
+  // `inert` takes the focus away. If the text comes back, it goes there again, before the next key.
   const wasSent = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wasSent.current && !isSent && document.activeElement === document.body) (editor.current ?? plain.current)?.focus()
     wasSent.current = isSent
   }, [isSent])
@@ -65,7 +65,7 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
     [onLeave, onSend],
   )
   return (
-    <div inert={isSent} className="overflow-clip rounded-card bg-sheet inset-ring inset-ring-line-strong focus-within:inset-ring-2 focus-within:inset-ring-focus forced-colors:border">
+    <div inert={isSent} data-sending={isSent || undefined} className="overflow-clip rounded-card bg-sheet inset-ring inset-ring-line-strong focus-within:inset-ring-2 focus-within:inset-ring-focus forced-colors:border">
       {now ? (
         <now.Editor ref={editor} start={now.text} isFocused={now.isFocused} onKeyDown={onKeyDown} {...rest} />
       ) : (

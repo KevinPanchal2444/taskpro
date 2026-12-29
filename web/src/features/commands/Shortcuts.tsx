@@ -66,6 +66,8 @@ export function Shortcuts({ workspace }: { workspace: WorkspaceBody }) {
       }
       const from = e.target as HTMLElement
       if (e.ctrlKey || e.metaKey || e.altKey || from.closest('input, textarea, select, [contenteditable="true"]')) return
+      // Whoever goes on typing while a text is sent means the text, whose field has no focus for that moment.
+      if (from === document.body && document.querySelector('[data-sending]')) return
       const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[key]
       if (key.startsWith('Arrow') ? !from.closest('[data-task-row]') : !singleKeys.get()) return
       const field = Object.hasOwn(fieldOfKey, key) && fieldOfKey[key]

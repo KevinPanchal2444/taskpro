@@ -69,7 +69,7 @@ export function Editor({ ref, label, start, isFocused, people, nameOf, onChange,
       const text = editor ? toMarkdown(editor.getJSON()) : untouched.current
       return text === untouched.current ? start : text // whoever changes nothing gets back what was there
     }
-    return { read, focus: () => void editor?.commands.focus() }
+    return { read, focus: () => editor?.view.focus() } // at once as well
   }, [editor, start])
 
   return (

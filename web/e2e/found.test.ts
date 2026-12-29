@@ -134,6 +134,39 @@ test('a comment whose answer was lost is there once, and what was changed since 
   expect(await server.ask(`select string_agg(body, ' / ' order by id) from comments`)).toBe('One / One and two')
 })
 
+test('whoever goes on typing while a comment is sent opens no menus, and has the focus again at once if it fails', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.goto('/w/blue-door/t/OPS-26')
+  await page.getByRole('button', { name: 'Write a comment' }).click()
+  await editor('Comment')
+  await page.keyboard.type('One')
+  let answer = () => {}
+  const held = new Promise<void>(done => (answer = done))
+  await page.route('**/comments', async r => {
+    if (r.request().method() !== 'POST') return r.continue()
+    await held
+    await r.abort()
+  })
+  const focused = page.evaluate(
+    () =>
+      new Promise(done => {
+        const place = document.querySelector('[data-comment-line]')!
+        const look = new MutationObserver(() => place.querySelector('[role=alert]')?.textContent && done(document.activeElement?.role))
+        look.observe(place, { subtree: true, childList: true, attributes: true })
+      }),
+  )
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await page.locator('[data-comment-line] [inert]').waitFor()
+  await page.waitForTimeout(300)
+  await page.keyboard.type('as')
+  await page.waitForTimeout(500)
+  expect(await page.getByRole('menu').count()).toBe(0)
+  answer()
+  expect(await focused).toBe('textbox')
+  await page.keyboard.type(' and two')
+  expect(await (await editor('Comment')).innerText()).toBe('One and two')
+})
+
 test('a task whose answer was lost is created once', { timeout: 60_000 }, async () => {
   const { page } = ann
   await page.goto('/w/blue-door/p/OPS')
