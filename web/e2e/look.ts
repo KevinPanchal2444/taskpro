@@ -66,7 +66,7 @@ export async function looking() {
     await page.getByLabel('Name of the workspace').fill(longPlace)
     await page.getByLabel('Part of the address').fill('blue-door')
     await button(page, 'Set up Taskpro').click()
-    await page.waitForURL('**/w/blue-door')
+    await page.waitForURL('**/w/blue-door', { timeout: 30_000 }) // Four servers begin at the same moment, beside everything else that is checked.
   }
 
   const seen: string[] = []

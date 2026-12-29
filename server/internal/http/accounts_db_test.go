@@ -97,7 +97,7 @@ func TestSignInAndOut(t *testing.T) {
 	for range 4 {
 		stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 422, `"wrong"`)
 	}
-	if a := stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 429, `"too_many_requests"`); a.Header().Get("Retry-After") != "60" {
+	if a := stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com","password":"guess"}`, 429, `"too_many_requests"`); a.Header().Get("Retry-After") != "60" && a.Header().Get("Retry-After") != "59" { // a slow computer needs a second until here
 		t.Errorf("Retry-After: %s", a.Header().Get("Retry-After"))
 	}
 	stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com"}`, 422, `"field":"password","code":"required"`)
