@@ -239,6 +239,23 @@ CREATE FUNCTION app.forget_comment() RETURNS trigger
 ALTER FUNCTION app.forget_comment() OWNER TO taskpro_owner;
 
 --
+-- Name: forget_task(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.forget_task() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  begin
+    update public.idempotency_keys set response_body = jsonb_set(jsonb_set(response_body, '{Body,title}', '""'), '{Body,description}', '""')
+      where user_id = old.created_by and response_body #>> '{Body,id}' = old.id::text;
+    return null;
+  end $$;
+
+
+ALTER FUNCTION app.forget_task() OWNER TO taskpro_owner;
+
+--
 -- Name: guard_archived(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -289,6 +306,34 @@ CREATE FUNCTION app.guard_change() RETURNS trigger
 
 
 ALTER FUNCTION app.guard_change() OWNER TO taskpro_owner;
+
+--
+-- Name: guard_tasks(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.guard_tasks() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+  begin
+    if current_user <> 'taskpro_app' then return null; end if;
+    if exists (
+      select 1 from (select id, project_id, deleted_at from was union all select id, project_id, deleted_at from becomes) both_sides
+      group by id having (count(deleted_at) = 1 or min(deleted_at) <> max(deleted_at))
+        and bool_or(project_id <> all ((select app.projects_with('tasks.delete'))::uuid[]))) then     -- moved and binned at once
+      raise exception 'needs tasks.delete' using errcode = '42501';
+    end if;
+    if exists (
+      select 1 from (select id, project_id, false as is_new from was union all select id, project_id, true from becomes) both_sides
+      group by id having count(distinct project_id) > 1
+        and bool_or(is_new and project_id <> all ((select app.projects_with('tasks.create'))::uuid[]))) then
+      raise exception 'needs tasks.create' using errcode = '42501';
+    end if;
+    return null;
+  end $$;
+
+
+ALTER FUNCTION app.guard_tasks() OWNER TO taskpro_owner;
 
 --
 -- Name: is_full_member(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -2918,6 +2963,13 @@ CREATE TRIGGER forget_comment AFTER DELETE OR UPDATE OF body ON public.comments 
 
 
 --
+-- Name: tasks forget_task; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER forget_task AFTER DELETE ON public.tasks FOR EACH ROW EXECUTE FUNCTION app.forget_task();
+
+
+--
 -- Name: projects guard_access; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -2939,13 +2991,6 @@ CREATE TRIGGER guard_delete BEFORE UPDATE ON public.projects FOR EACH ROW WHEN (
 
 
 --
--- Name: tasks guard_delete; Type: TRIGGER; Schema: public; Owner: taskpro_owner
---
-
-CREATE TRIGGER guard_delete BEFORE UPDATE ON public.tasks FOR EACH ROW WHEN ((new.deleted_at IS DISTINCT FROM old.deleted_at)) EXECUTE FUNCTION app.guard_change('tasks.delete');
-
-
---
 -- Name: workspaces guard_delete; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -2953,17 +2998,17 @@ CREATE TRIGGER guard_delete BEFORE UPDATE ON public.workspaces FOR EACH ROW WHEN
 
 
 --
--- Name: tasks guard_move; Type: TRIGGER; Schema: public; Owner: taskpro_owner
---
-
-CREATE TRIGGER guard_move BEFORE UPDATE ON public.tasks FOR EACH ROW WHEN ((new.project_id IS DISTINCT FROM old.project_id)) EXECUTE FUNCTION app.guard_change('tasks.create');
-
-
---
 -- Name: projects guard_settings; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
 CREATE TRIGGER guard_settings BEFORE UPDATE ON public.projects FOR EACH ROW WHEN ((((new.name IS DISTINCT FROM old.name) OR (new.description IS DISTINCT FROM old.description)) OR (new.archived_at IS DISTINCT FROM old.archived_at))) EXECUTE FUNCTION app.guard_change('project.manage');
+
+
+--
+-- Name: tasks guard_tasks; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER guard_tasks AFTER UPDATE ON public.tasks REFERENCING OLD TABLE AS was NEW TABLE AS becomes FOR EACH STATEMENT EXECUTE FUNCTION app.guard_tasks();
 
 
 --
@@ -4755,6 +4800,15 @@ GRANT ALL ON FUNCTION app.forget_comment() TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION forget_task(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.forget_task() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.forget_task() TO taskpro_app;
+GRANT ALL ON FUNCTION app.forget_task() TO taskpro_worker;
+
+
+--
 -- Name: FUNCTION guard_archived(); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -4770,6 +4824,15 @@ GRANT ALL ON FUNCTION app.guard_archived() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.guard_change() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.guard_change() TO taskpro_app;
 GRANT ALL ON FUNCTION app.guard_change() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION guard_tasks(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.guard_tasks() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.guard_tasks() TO taskpro_app;
+GRANT ALL ON FUNCTION app.guard_tasks() TO taskpro_worker;
 
 
 --

@@ -50,6 +50,9 @@ type commentList struct {
 	Body List[commentItem]
 }
 
+// pageBytes ends a page of comments early. 200 of the longest ones would be 40 MB.
+const pageBytes = 2 << 20
+
 func commentsOfTask(ctx context.Context, tx *db.Tx, in *struct {
 	ID uuid.UUID `path:"id"`
 	Page
@@ -58,14 +61,19 @@ func commentsOfTask(ctx context.Context, tx *db.Tx, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.CommentsOfTask(ctx, gen.CommentsOfTaskParams{Task: in.ID, After: after, Most: in.Limit})
+	rows, err := tx.CommentsOfTask(ctx, gen.CommentsOfTaskParams{Task: in.ID, After: after, Most: in.Limit, MostBytes: pageBytes})
 	if err != nil {
 		return nil, err
 	}
 	var out commentList
+	bytes := 0
 	for _, r := range rows {
+		bytes += len(r.Body)
 		out.Body.Items = append(out.Body.Items, commentOf(gen.ShowCommentRow(r)))
 		after = r.ID
+	}
+	if bytes >= pageBytes {
+		in.Limit = 0 // there may be more, although the page is not full
 	}
 	out.Body.NextCursor = in.next(len(rows), after)
 	out.Body.Seq, err = tx.NewestNumber(ctx)

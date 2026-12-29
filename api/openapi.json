@@ -1197,6 +1197,78 @@
         ],
         "type": "object"
       },
+      "NewTaskBody": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_id": {
+            "description": "Somebody who can see the project",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Markdown",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels_add": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "parent_id": {
+            "description": "Another task of the project. Four levels at most",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "format": "int32",
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
       "PasswordRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -1655,78 +1727,6 @@
         },
         "required": [
           "ids"
-        ],
-        "type": "object"
-      },
-      "Post-api-v1-workspaces-by-workspace-id-tasksRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "assignee_id": {
-            "description": "Somebody who can see the project",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
-            "description": "Markdown",
-            "type": "string"
-          },
-          "due_date": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "labels_add": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          },
-          "parent_id": {
-            "description": "Another task of the project. Four levels at most",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "priority": {
-            "format": "int32",
-            "maximum": 4,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "project_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "start_date": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "project_id"
         ],
         "type": "object"
       },
@@ -5926,7 +5926,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasksRequest"
+                "$ref": "#/components/schemas/NewTaskBody"
               }
             }
           },

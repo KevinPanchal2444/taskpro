@@ -2,8 +2,12 @@
 select project_id from comments where id = @id;
 
 -- The ids grow with time, so this is also the order of writing.
+-- The page ends early behind the comment with which it has this many bytes.
 -- name: CommentsOfTask :many
-select id, task_id, author_id, external_author, body, created_at, edited_at from comments where task_id = @task and id > @after order by id limit @most;
+select id, task_id, author_id, external_author, body, created_at, edited_at from (
+  select c.*, sum(octet_length(c.body)) over (order by c.id) - octet_length(c.body) as bytes_before
+  from (select * from comments where task_id = @task and id > @after order by id limit @most) c
+) page where bytes_before < @most_bytes::bigint order by id;
 
 -- No row if the task is in the bin, where nothing can be edited.
 -- name: CommentToChange :one

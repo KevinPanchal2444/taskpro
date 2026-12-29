@@ -116,14 +116,14 @@ func check(ctx context.Context, tx *db.Tx, id uuid.UUID, was, t row) error {
 	if t.StartDate != nil && t.DueDate != nil && t.DueDate.Before(*t.StartDate) {
 		faults.Refuse("due_date", "before_start", "The due date is before the start date")
 	}
-	if t.TypeID != was.TypeID {
+	if t.TypeID != was.TypeID || t.TypeID == uuid.Nil {
 		if ok, err := tx.IsType(ctx, t.TypeID); err != nil {
 			return err
 		} else if !ok {
 			faults.Refuse("type_id", "unknown", "This type does not exist here")
 		}
 	}
-	if t.StatusID != was.StatusID {
+	if t.StatusID != was.StatusID || t.StatusID == uuid.Nil {
 		if project, err := tx.ProjectOfStatus(ctx, t.StatusID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		} else if project != t.ProjectID {
@@ -290,18 +290,19 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	if err != nil {
 		return nil, err
 	}
+	described := t.Description != was.Description
+	if base < was.Version { // before the labels are written, because the answer to a conflict shows the task as it is
+		if err := conflicts(ctx, tx, id, base, was.Version, changed, described); err != nil {
+			return nil, err
+		}
+	}
 	labelled, labels, err := c.label(ctx, tx, project, id)
 	if err != nil {
 		return nil, err
 	}
-	described, others := t.Description != was.Description, !slices.Equal(labelled, labels)
+	others := !slices.Equal(labelled, labels)
 	if len(changed) == 0 && !described && !others {
 		return nil, feed.ErrUnchanged // also if somebody else has done the same
-	}
-	if base < was.Version {
-		if err := conflicts(ctx, tx, id, base, was.Version, changed, described); err != nil {
-			return nil, err
-		}
 	}
 	if err := check(ctx, tx, id, was, t); err != nil {
 		return nil, err

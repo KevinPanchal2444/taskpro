@@ -89,6 +89,11 @@ func ChangeStatus(ctx context.Context, tx *db.Tx, by workspaces.Actor, status uu
 	if event.Name == nil && event.Category == nil && event.Color == nil {
 		return feed.ErrUnchanged
 	}
+	if event.Category != nil { // it writes tasks, and so does the bin. Without the lock they could wait for each other
+		if err := tx.LockProject(ctx, project); err != nil {
+			return err
+		}
+	}
 	if err := statusDone(tx.ChangeStatus(ctx, gen.ChangeStatusParams{ID: status, Name: c.Name, Category: c.Category, Color: c.Color})); err != nil {
 		return err
 	}
@@ -153,6 +158,9 @@ func DeleteStatus(ctx context.Context, tx *db.Tx, by workspaces.Actor, status uu
 	}
 	if moveTo != nil && (*moveTo == status || !slices.ContainsFunc(all, func(s gen.StatusesOfRow) bool { return s.ID == *moveTo })) {
 		return identity.Invalid{{Field: "move_to", Code: "unknown", Message: "Choose another status of this project"}}
+	}
+	if err := tx.LockProject(ctx, project); err != nil { // as in ChangeStatus
+		return err
 	}
 	if err := tx.LockStatus(ctx, status); err != nil {
 		return err

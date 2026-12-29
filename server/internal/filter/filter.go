@@ -18,6 +18,7 @@ const (
 	MostValues     = 100
 	MostSorts      = 3
 	longestText    = 200
+	MostWords      = 20 // in the whole filter. Each one is looked for in every text
 )
 
 // Condition is one line of the filter bar. All of them must hold; of several values one is enough.
@@ -87,6 +88,7 @@ var categories = []string{"backlog", "todo", "in_progress", "done", "cancelled"}
 type query struct {
 	where []string
 	args  []any
+	words map[string]bool
 }
 
 func (q *query) arg(value any) string {
@@ -341,8 +343,17 @@ func (q *query) contains(c Condition) (string, *Invalid) {
 	if len(c.Values) != 1 || len(words) == 0 || len([]rune(s)) > longestText || strings.ContainsRune(s, 0) {
 		return "", &Invalid{".values", "invalid", fmt.Sprintf("Use one text with 1 to %d characters", longestText)}
 	}
-	var all []string
+	all := []string{"true"}
 	for _, word := range words {
+		if word = strings.ToLower(word); q.words[word] {
+			continue // all conditions must hold, so this one does already
+		}
+		if q.words == nil {
+			q.words = map[string]bool{}
+		}
+		if q.words[word] = true; len(q.words) > MostWords {
+			return "", &Invalid{".values", "too_many", fmt.Sprintf("Look for %d words at most", MostWords)}
+		}
 		n := q.arg(word)
 		all = append(all, "(strpos(lower(t.title), lower("+n+"::text)) > 0 or strpos(lower(t.description), lower("+n+"::text)) > 0)")
 	}

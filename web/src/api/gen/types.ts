@@ -281,6 +281,22 @@ export type MemberItem = {
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
 }
+export type NewTaskBody = {
+  /** Somebody who can see the project */
+  assignee_id?: string | null
+  /** Markdown */
+  description?: string
+  due_date?: string | null
+  labels_add?: Array<string>
+  /** Another task of the project. Four levels at most */
+  parent_id?: string | null
+  priority?: number
+  project_id: string
+  start_date?: string | null
+  status_id?: string
+  title?: string
+  type_id?: string
+}
 export type PasswordRequestBody = {
   password: string
 }
@@ -390,22 +406,6 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
   ids: Array<string>
-}
-export type PostApiV1WorkspacesByWorkspaceIdTasksRequest = {
-  /** Somebody who can see the project */
-  assignee_id?: string | null
-  /** Markdown */
-  description?: string
-  due_date?: string | null
-  labels_add?: Array<string>
-  /** Another task of the project. Four levels at most */
-  parent_id?: string | null
-  priority?: number
-  project_id: string
-  start_date?: string | null
-  status_id?: string
-  title?: string
-  type_id?: string
 }
 export type PostApiV1WorkspacesRequest = {
   name: string
@@ -753,7 +753,7 @@ export type Endpoints = {
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/task-keys/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'GET /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; answer: TaskTypeListBody }
-  'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksRequest; answer: TaskBody }
+  'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: NewTaskBody; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/board': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest; answer: BoardAnswerBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }

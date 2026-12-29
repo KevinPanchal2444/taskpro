@@ -107,13 +107,17 @@ func (q *Queries) CommentToChange(ctx context.Context, id uuid.UUID) (CommentToC
 }
 
 const commentsOfTask = `-- name: CommentsOfTask :many
-select id, task_id, author_id, external_author, body, created_at, edited_at from comments where task_id = $1 and id > $2 order by id limit $3
+select id, task_id, author_id, external_author, body, created_at, edited_at from (
+  select c.id, c.workspace_id, c.project_id, c.task_id, c.author_id, c.external_author, c.body, c.created_at, c.edited_at, c.search, sum(octet_length(c.body)) over (order by c.id) - octet_length(c.body) as bytes_before
+  from (select id, workspace_id, project_id, task_id, author_id, external_author, body, created_at, edited_at, search from comments where task_id = $1 and id > $2 order by id limit $3) c
+) page where bytes_before < $4::bigint order by id
 `
 
 type CommentsOfTaskParams struct {
-	Task  uuid.UUID
-	After uuid.UUID
-	Most  int32
+	Task      uuid.UUID
+	After     uuid.UUID
+	Most      int32
+	MostBytes int64
 }
 
 type CommentsOfTaskRow struct {
@@ -127,8 +131,14 @@ type CommentsOfTaskRow struct {
 }
 
 // The ids grow with time, so this is also the order of writing.
+// The page ends early behind the comment with which it has this many bytes.
 func (q *Queries) CommentsOfTask(ctx context.Context, arg CommentsOfTaskParams) ([]CommentsOfTaskRow, error) {
-	rows, err := q.db.Query(ctx, commentsOfTask, arg.Task, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, commentsOfTask,
+		arg.Task,
+		arg.After,
+		arg.Most,
+		arg.MostBytes,
+	)
 	if err != nil {
 		return nil, err
 	}

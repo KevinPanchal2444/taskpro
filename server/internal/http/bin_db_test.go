@@ -145,7 +145,8 @@ func TestBinAtTheSameMoment(t *testing.T) {
 	for i, who := range []string{"member", "member2", "pman", "pcon", "guest", "admin", "owner", "both"} {
 		b := as(who)
 		all.Go(func() {
-			for range 25 {
+			added := i%4 < 2
+			for n := 0; n < 25 || !added && n < 1000; n++ { // on a busy computer all of the first ones can meet a task in the bin
 				status := 0
 				switch i % 4 {
 				case 0:
@@ -155,9 +156,13 @@ func TestBinAtTheSameMoment(t *testing.T) {
 				default:
 					status = b.send("POST", in+"/tasks", `{"project_id":"`+project+`","title":"x","parent_id":"`+dbtest.ID("topen")+`"}`).Code
 				}
+				added = added || status == 200
 				if status != 200 && (status != 422 || i%4 < 2) {
 					t.Errorf("%s: %d", who, status)
 				}
+			}
+			if i%4 == 0 {
+				b.send("POST", root+"/restore", "")
 			}
 		})
 	}

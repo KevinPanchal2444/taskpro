@@ -102,6 +102,12 @@ func once[I, O any](fn func(context.Context, *db.Tx, *I) (*O, error)) func(conte
 			return nil, err
 		}
 		if first == 0 {
+			// Somebody may have lost the project since then. Where the path does not name it, nobody has asked yet.
+			if named, ok := any(in).(interface{ project() uuid.UUID }); ok {
+				if err := tx.May(ctx, access.TasksCreate, named.project()); err != nil {
+					return nil, err
+				}
+			}
 			stored, err := tx.StoredAnswer(ctx, key)
 			if err != nil {
 				return nil, err
@@ -299,6 +305,9 @@ func (a adapter) Handle(op *huma.Operation, handler func(huma.Context)) {
 			Fail(w, r, err)
 			return
 		}
+		person, size := answerOf(r.Context()).session.UserID.String(), ready.body.Len()
+		a.limits.wait(person, size)
+		defer a.limits.wait(person, -size)
 		if ready.status != 0 {
 			w.WriteHeader(ready.status)
 		}

@@ -4,14 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 )
 
-// question is a frequent query as the web app sends it. Without a page, the first one.
-type question struct {
+// query is a frequent one as the web app sends it. Without a page, the first one.
+type query struct {
 	name, method, path, body string
 	page                     int
 }
@@ -22,21 +23,21 @@ var askers = []struct {
 	person int
 }{{"owner", 1}, {"member", 50}, {"guest", 204}}
 
-func (i *installation) questions() []question {
+func (i *installation) questions() []query {
 	project, newest := id("project 1"), one[int64](i, "select last_seq from workspace_counters")
 	// One with everything: in the middle of the largest project, with comments and subtasks.
 	task := one[string](i, `select id::text from tasks t where project_id = $1 and deleted_at is null and number % 10 = 0
 		and exists (select from comments where task_id = t.id) order by number offset (select count(*) from tasks where project_id = $1) / 40 limit 1`, project)
-	list := func(name string, page int, filter, sort string) question {
-		return question{name, "POST", "/tasks/query", fmt.Sprintf(`{"filter":[%s],"sort":[%s]`, filter, sort), page}
+	list := func(name string, page int, filter, sort string) query {
+		return query{name, "POST", "/tasks/query", fmt.Sprintf(`{"filter":[%s],"sort":[%s]`, filter, sort), page}
 	}
 	inProject := fmt.Sprintf(`{"field":"project","op":"in","values":[%q]}`, project)
 	recent := `{"field":"completed_at","op":"not_before","values":["today-13"]}`
 	by := func(field, direction string) string {
 		return fmt.Sprintf(`{"field":%q,"direction":%q}`, field, direction)
 	}
-	get := func(name, path string) question { return question{name, "GET", path, "", 1} }
-	all := []question{
+	get := func(name, path string) query { return query{name, "GET", path, "", 1} }
+	all := []query{
 		get("who is this, and what may they do", ""),
 		get("projects", "/projects?limit=100"),
 		{"board", "POST", "/tasks/board", fmt.Sprintf(`{"project_id":%q,"filter":[%s]}`, project, recent), 1},
@@ -67,8 +68,21 @@ func (i *installation) questions() []question {
 	return all
 }
 
+// question asks and says how long that took. If this person has asked too much in this minute, because here one of them does
+// the work of many, it waits before that.
+func (i *installation) question(person int, method, path, body string, answer any) (time.Duration, error) {
+	for {
+		start := time.Now()
+		err := i.ask(i.Context(), person, method, path, body, answer)
+		if r, is := errors.AsType[refused](err); !is || r.status != http.StatusTooManyRequests {
+			return time.Since(start), err
+		}
+		pauseFor(i.Context(), 5*time.Second)
+	}
+}
+
 // aim goes to the page of a question, or to the last one if there are fewer, and returns the body that asks for it.
-func (i *installation) aim(person int, q question) (string, error) {
+func (i *installation) aim(person int, q query) (string, error) {
 	if !strings.HasSuffix(q.path, "/query") {
 		return q.body, nil
 	}
@@ -77,7 +91,7 @@ func (i *installation) aim(person int, q question) (string, error) {
 		var answer struct {
 			Next *string `json:"next_cursor"`
 		}
-		if err := i.ask(i.Context(), person, q.method, q.path, body, &answer); err != nil {
+		if _, err := i.question(person, q.method, q.path, body, &answer); err != nil {
 			return "", err
 		}
 		if answer.Next == nil {
@@ -94,7 +108,7 @@ const mostRead = 200 * time.Millisecond
 func (i *installation) frequentQueries() {
 	questions := i.questions()
 	bodies := map[string]string{}
-	key := func(q question, person int) string { return fmt.Sprint(q.name, q.page, " ", person) }
+	key := func(q query, person int) string { return fmt.Sprint(q.name, q.page, " ", person) }
 	var table strings.Builder
 	fmt.Fprintf(&table, "%-42s%6s%26s%26s%26s\n", "the whole way, ms: median and 95 of 100", "page", askers[0].name, askers[1].name, askers[2].name)
 	for _, q := range questions {
@@ -106,9 +120,9 @@ func (i *installation) frequentQueries() {
 			}
 			var took times
 			for n := range *runs + 2 {
-				start := time.Now()
+				var spent time.Duration
 				if err == nil {
-					err = i.ask(i.Context(), asker.person, q.method, q.path, body, nil)
+					spent, err = i.question(asker.person, q.method, q.path, body, nil)
 				}
 				if r, is := errors.AsType[refused](err); is && (r.status == 403 || r.status == 404) {
 					break // not for this person
@@ -117,7 +131,7 @@ func (i *installation) frequentQueries() {
 					i.Fatalf("%s: %v", q.name, err)
 				}
 				if n >= 2 { // the first ones prepare the statements
-					took.add(time.Since(start))
+					took.add(spent)
 				}
 			}
 			if took.len() == 0 {
@@ -143,7 +157,7 @@ func (i *installation) frequentQueries() {
 			if body, asked := bodies[key(q, asker.person)]; asked {
 				i.exec(fmt.Sprintf("do $$ begin raise log 'question: %s, page %d, as %s'; end $$", q.name, q.page, asker.name))
 				for range 2 { // the first request of a connection also reads the catalogue
-					if err := i.ask(i.Context(), asker.person, q.method, q.path, body, nil); err != nil {
+					if _, err := i.question(asker.person, q.method, q.path, body, nil); err != nil {
 						i.Fatal(err)
 					}
 				}

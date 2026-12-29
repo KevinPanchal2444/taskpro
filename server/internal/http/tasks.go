@@ -216,12 +216,16 @@ func (s *Server) showChanged(ctx context.Context, tx *db.Tx, id uuid.UUID, event
 	return out, err
 }
 
-func (s *Server) createTask(ctx context.Context, tx *db.Tx, in *struct {
+type newTask struct {
 	Body struct {
 		ProjectID uuid.UUID `json:"project_id"`
 		TaskFields
 	}
-}) (*task, error) {
+}
+
+func (n *newTask) project() uuid.UUID { return n.Body.ProjectID }
+
+func (s *Server) createTask(ctx context.Context, tx *db.Tx, in *newTask) (*task, error) {
 	c, err := in.Body.change()
 	if err != nil {
 		return nil, err

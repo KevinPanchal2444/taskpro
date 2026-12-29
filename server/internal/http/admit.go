@@ -33,6 +33,8 @@ const (
 	perMinute = 600
 	// How many of the 256 places one person can take, for example by sending large bodies slowly.
 	maxPerPerson = 32
+	// Whoever has this much waiting in memory, for example by reading slowly, first has to take it.
+	maxUnread = 16 << 20
 )
 
 // admit checks everything about a request that needs no knowledge of the endpoint, and then calls next. The cheapest
@@ -167,6 +169,7 @@ type limits struct {
 	end    time.Time
 	counts map[string]int
 	inside map[string]int // requests of a person that are in progress
+	unread map[string]int // bytes of finished answers that a person has not taken yet
 }
 
 // count adds n requests and refuses them if there were too many in this minute. With 0 it only looks.
@@ -189,7 +192,7 @@ func (l *limits) count(who string, n int) error {
 func (l *limits) enter(person string) bool {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
-	if l.inside[person] == maxPerPerson {
+	if l.inside[person] == maxPerPerson || l.unread[person] > maxUnread {
 		return false
 	}
 	if l.inside == nil {
@@ -204,5 +207,17 @@ func (l *limits) leave(person string) {
 	defer l.mutex.Unlock()
 	if l.inside[person]--; l.inside[person] == 0 {
 		delete(l.inside, person)
+	}
+}
+
+// wait notes how many bytes of answers begin to wait for a person. With fewer than 0, they do no longer.
+func (l *limits) wait(person string, bytes int) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if l.unread == nil {
+		l.unread = map[string]int{}
+	}
+	if l.unread[person] += bytes; l.unread[person] == 0 {
+		delete(l.unread, person)
 	}
 }
