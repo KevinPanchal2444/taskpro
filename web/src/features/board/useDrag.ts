@@ -20,6 +20,20 @@ export function useDrag(columns: Column[], onMove: ((place: Place) => void) | un
     return column && { id, status: column.status.id, before: column.items[column.items.findIndex(t => t.id === id) + 1]?.id }
   }
 
+  /** Where the card would land if the hand let it go now. */
+  const placeBelow = (h: Hand): Place | undefined => {
+    const column = document.elementFromPoint(h.x, h.y)?.closest<HTMLElement>('[data-column]')
+    if (!column) return
+    const below = [...column.querySelectorAll<HTMLElement>('[data-card]')].find(card => {
+      if (card.dataset.card === h.id) return false
+      const { y, height } = card.getBoundingClientRect()
+      // A card that is still gliding counts where it will stand.
+      const gliding = parseFloat(getComputedStyle(card).translate.split(' ')[1] ?? '') || 0
+      return h.y < y - gliding + height / 2
+    })
+    return { id: h.id, status: column.dataset.column!, before: below?.dataset.card }
+  }
+
   const pickUp = () => {
     const h = hand.current!
     const card = cardOf(h.id)
@@ -30,22 +44,23 @@ export function useDrag(columns: Column[], onMove: ((place: Place) => void) | un
     document.documentElement.setAttribute('data-dragging', '')
     getSelection()?.removeAllRanges()
     setPlace(from)
-    requestAnimationFrame(scrollAtEdges)
+    requestAnimationFrame(follow)
   }
 
-  const scrollAtEdges = () => {
+  /** Once for each drawing, and what is asked before what is changed: otherwise Safari arranges the whole page for each question. */
+  const follow = () => {
     const h = hand.current
     const board = document.querySelector<HTMLElement>('[data-board]')
     if (!h?.copy || !board) return
+    const next = placeBelow(h)
+    if (next) setPlace(old => (old && old.status === next.status && old.before === next.before ? old : next))
     const pull = (at: number, from: number, to: number) => (at < from + 56 ? (at - from - 56) / 5 : at > to - 56 ? (at - to + 56) / 5 : 0)
-    const b = board.getBoundingClientRect()
-    board.scrollLeft += pull(h.x, b.left, b.right)
-    const list = document.querySelector<HTMLElement>('[data-slot]')?.parentElement
-    if (list && list.scrollHeight > list.clientHeight) {
-      const l = list.getBoundingClientRect()
-      list.scrollTop += pull(h.y, l.top, l.bottom)
-    }
-    requestAnimationFrame(scrollAtEdges)
+    const list = document.querySelector('[data-slot]')?.closest('ol')?.parentElement
+    const [b, l] = [board.getBoundingClientRect(), list?.getBoundingClientRect()]
+    h.copy.style.translate = `${h.x - h.startX}px ${h.y - h.startY}px`
+    board.scrollBy(pull(h.x, b.left, b.right), 0)
+    if (l) list!.scrollBy(0, pull(h.y, l.top, l.bottom))
+    requestAnimationFrame(follow)
   }
 
   const end = useEffectEvent((lands: boolean) => {
@@ -59,7 +74,8 @@ export function useDrag(columns: Column[], onMove: ((place: Place) => void) | un
     dropped.current = true
     setTimeout(() => (dropped.current = false), 60)
     const was = placeOf(id)
-    if (lands && place && (was?.status !== place.status || was.before !== place.before)) onMove?.(place)
+    const to = lands && (placeBelow(h) ?? place) // The hand may have moved since the last drawing.
+    if (to && (was?.status !== to.status || was.before !== to.before)) onMove?.(to)
     // What has moved is drawn with a timer. Until then the card stays where the hand let it go.
     setTimeout(() => {
       const from = copy.getBoundingClientRect()
@@ -80,19 +96,7 @@ export function useDrag(columns: Column[], onMove: ((place: Place) => void) | un
       if (far && h.wait !== undefined) end(false)
       if (!far || h.wait !== undefined) return
       pickUp()
-      if (!h.copy) return
     }
-    h.copy!.style.translate = `${h.x - h.startX}px ${h.y - h.startY}px`
-    const column = document.elementFromPoint(h.x, h.y)?.closest<HTMLElement>('[data-column]')
-    if (!column) return
-    const below = [...column.querySelectorAll<HTMLElement>('[data-card]:not([data-slot])')].find(card => {
-      const { y, height } = card.getBoundingClientRect()
-      // A card that is still gliding counts where it will stand.
-      const gliding = parseFloat(getComputedStyle(card).translate.split(' ')[1] ?? '') || 0
-      return h.y < y - gliding + height / 2
-    })
-    const next: Place = { id: h.id, status: column.dataset.column!, before: below?.dataset.card }
-    setPlace(old => (old && old.status === next.status && old.before === next.before ? old : next))
   })
 
   useEffect(() => {

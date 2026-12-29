@@ -167,6 +167,25 @@ test('whoever goes on typing while a comment is sent opens no menus, and has the
   expect(await (await editor('Comment')).innerText()).toBe('One and two')
 })
 
+test('a long column scrolls below a hand that rests at its edge, and the marked place goes with it', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await page.goto('/w/blue-door/p/OPS')
+  const column = page.locator('[data-column]').first()
+  await column.locator('[data-card]').first().waitFor()
+  const area = column.locator('ol').locator('..')
+  const from = (await column.locator('[data-card]').first().boundingBox())!
+  const { y, height } = (await area.boundingBox())!
+  await page.mouse.move(from.x + 40, from.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 40, y + height - 10, { steps: 3 })
+  await expect.poll(() => area.evaluate(a => Math.round(a.scrollHeight - a.clientHeight - a.scrollTop)), patient).toBeLessThan(2)
+  await expect.poll(() => column.locator('[data-card]').last().getAttribute('data-slot'), patient).toBe('')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await page.setViewportSize({ width: 1280, height: 720 })
+})
+
 test('a task whose answer was lost is created once', { timeout: 60_000 }, async () => {
   const { page } = ann
   await page.goto('/w/blue-door/p/OPS')

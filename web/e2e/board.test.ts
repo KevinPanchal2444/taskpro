@@ -139,6 +139,30 @@ test('dragging, the dialog and the keys lead to the same, and a screen reader he
   await isEverywhere('To do: c d | In progress: b | Done: a', ann, bob)
 })
 
+test('the page is asked once for each drawing what is below the hand, however often the hand moves', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  const box = (await page.locator('[data-card]').first().boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 60, box.y + 30, { steps: 3 })
+  const [questions, frames] = await page.evaluate(async ([x, y]) => {
+    let questions = 0
+    const old = document.elementFromPoint
+    document.elementFromPoint = (x, y) => (questions++, old.call(document, x, y))
+    const event = (n: number) => new PointerEvent('pointermove', { clientX: x! + n, clientY: y!, pointerId: 1, pointerType: 'mouse', bubbles: true })
+    for (let frame = 0; frame < 5; frame++) {
+      for (let n = 0; n < 10; n++) document.body.dispatchEvent(event(n))
+      await new Promise(requestAnimationFrame)
+    }
+    document.elementFromPoint = old
+    return [questions, 5]
+  }, [box.x + 60, box.y + 30])
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  expect(questions).toBeGreaterThan(0)
+  expect(questions).toBeLessThanOrEqual(frames! + 1)
+})
+
 test('a refused move goes back and says why', { timeout: 60_000 }, async () => {
   await ann.page.route('**/move', route =>
     route.fulfill({ status: 403, headers: { 'Taskpro-Request-Id': 'r1', 'Content-Type': 'application/problem+json' }, body: '{"code":"forbidden"}' }),
