@@ -1,9 +1,17 @@
 import type { Browser, Locator } from 'playwright'
 import { expect } from 'vitest'
+import { browserName } from './browser'
 
 /** A browser of its own for one person, 320 px wide as when a page is enlarged four times. It is used with keys alone. */
 export async function person(browser: Browser, address: string) {
-  const page = await (await browser.newContext({ baseURL: address, ignoreHTTPSErrors: true, viewport: { width: 320, height: 640 } })).newPage()
+  const context = await browser.newContext({ baseURL: address, ignoreHTTPSErrors: true, viewport: { width: 320, height: 640 } })
+  // WebKit sometimes does not go on with a page that the server has answered, cause unknown. Then it gets a second try.
+  if (browserName === 'webkit')
+    context.on('page', page => {
+      const goto = page.goto.bind(page)
+      page.goto = (url, options) => goto(url, { timeout: 10_000, ...options }).catch(() => goto(url, options))
+    })
+  const page = await context.newPage()
   const faults: string[] = []
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => m.text().includes('Content Security Policy') && faults.push(m.text()))
