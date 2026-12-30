@@ -60,6 +60,12 @@ func (i *installation) questions() []query {
 		get("people", "/people?limit=200"),
 		get("labels", "/labels"),
 		get("bin", "/projects/"+project+"/bin"),
+		// word1 is in almost every text. The last word also finds all that begin with it, unless it stands in quotation marks.
+		get("search for a rare word", "/search?q=word15000"),
+		get("search for two usual words", "/search?q=word20+word30"),
+		get("search for the most common word", "/search?q=%22word1%22"),
+		get("search for the most common word while it is typed", "/search?q=word1"),
+		get("search for the most common word in a project", "/search?q=%22word1%22&status_category=done&project_id="+project),
 	}
 	// Sorting without an index.
 	for _, field := range []string{"priority", "start_date", "created_at", "completed_at"} {
@@ -102,8 +108,8 @@ func (i *installation) aim(person int, q query) (string, error) {
 	return body, nil
 }
 
-// mostRead is the promise for 95 of 100 reading requests, the whole way.
-const mostRead = 200 * time.Millisecond
+// The promises for 95 of 100 reading requests and for 95 of 100 searches, the whole way.
+const mostRead, mostSearch = 200 * time.Millisecond, 300 * time.Millisecond
 
 func (i *installation) frequentQueries() {
 	questions := i.questions()
@@ -140,7 +146,11 @@ func (i *installation) frequentQueries() {
 			}
 			bodies[key(q, asker.person)] = body
 			fmt.Fprintf(&table, "%26s", took.String())
-			if isFull() && took.within(95) > mostRead {
+			most := mostRead
+			if strings.HasPrefix(q.path, "/search") {
+				most = mostSearch
+			}
+			if isFull() && took.within(95) > most {
 				i.Errorf("%s, page %d, as %s is too slow: %v", q.name, q.page, asker.name, &took)
 			}
 		}

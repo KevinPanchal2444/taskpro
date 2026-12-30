@@ -97,6 +97,9 @@ test('a board, a list, a task and what one does with it, My work and the bin', {
   await page.locator('[data-task-row]').nth(10).waitFor()
   await server.lookAt(page, '/w/blue-door?task=LONGPLACE1-1', 'my work with a task')
   await server.lookAt(page, '/w/blue-door/p/LONGPLACE1/bin', 'a bin')
+  await server.lookAt(page, `/w/blue-door/search?q=${longWord.slice(0, 9)}`, 'a search')
+  await page.locator('[data-hit] mark').first().waitFor()
+  await server.lookAt(page, `/w/blue-door/search?q=${longWord}x&status=done`, 'a search without a hit')
   for (const [key, name] of [['c', 'a new task'], ['ControlOrMeta+k', 'the search'], ['?', 'all keys']] as const) {
     await page.keyboard.press(key)
     await page.getByRole('dialog').waitFor()

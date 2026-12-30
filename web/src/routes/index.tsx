@@ -16,6 +16,7 @@ import { queries } from '../api/queries'
 import { askBoard } from '../features/board/columns'
 import { askList } from '../features/list/columns'
 import { readShown, type Shown } from '../features/tasks/address'
+import { readSought } from '../features/search/sought'
 import { askMyWork } from '../features/work/asked'
 import { RequestFault } from '../api/request'
 import { Loading } from '../ui/Loading'
@@ -151,6 +152,7 @@ const workspacePages = [
     },
     component: later(() => import('./MyWork'), 'MyWork'),
   }),
+  createRoute({ getParentRoute: () => workspace, path: '/search', validateSearch: readSought, component: later(() => import('./Search'), 'Search') }),
   createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
   createRoute({ getParentRoute: () => workspace, path: '/t/$key', component: later(() => import('./TaskPage'), 'TaskPage') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),

@@ -56,6 +56,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /projects/{id}":           "GET /projects/PROJECT",
 		"GET /projects/{id}/bin":       "GET /projects/PROJECT/bin?limit=200",
 		"GET /projects/{id}/members":   "GET /projects/PROJECT/members?limit=200",
+		"GET /search":                  "GET /search?q=task",
 		"GET /task-keys/{key}":         "",
 		"GET /task-types":              "GET /task-types",
 		"GET /tasks/{id}":              "GET /tasks/TASK",

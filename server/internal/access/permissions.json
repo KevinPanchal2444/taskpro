@@ -98,6 +98,7 @@
     "GET /api/v1/workspaces/{workspace_id}/tasks/{id}": ["project.read"],
     "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}": ["tasks.edit"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/move": ["tasks.edit"],
+    "GET /api/v1/workspaces/{workspace_id}/search": ["workspace.read"],
     "GET /api/v1/workspaces/{workspace_id}/labels": ["workspace.read"],
     "POST /api/v1/workspaces/{workspace_id}/labels": ["labels.create"],
     "PATCH /api/v1/workspaces/{workspace_id}/labels/{id}": ["labels.manage"],

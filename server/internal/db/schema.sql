@@ -735,40 +735,47 @@ CREATE FUNCTION app.role_after_change() RETURNS trigger
 ALTER FUNCTION app.role_after_change() OWNER TO taskpro_owner;
 
 --
--- Name: search_tasks(tsquery, integer, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+-- Name: search_tasks(tsquery, integer, uuid, text, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
-CREATE FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid DEFAULT NULL::uuid) RETURNS TABLE(task_id uuid, score real)
+CREATE FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid) RETURNS TABLE(task_id uuid, comment_id uuid, score double precision, only_newest boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     SET plan_cache_mode TO 'force_custom_plan'
     AS $$
-    with task_hits as (
+    with task_hits as materialized (
       select t.id, t.search from public.tasks t
       where t.workspace_id = (select app.workspace_id())
         and t.project_id = any ((select app.projects_with('project.read', true))::uuid[])
         and (only_project is null or t.project_id = only_project)
+        and (only_category is null or t.status_id in (select s.id from public.statuses s where s.category = only_category))
+        and (only_assignee is null or t.assignee_id = only_assignee)
         and t.deleted_at is null and t.search @@ wanted
-      order by t.id desc limit 2000
-    ), comment_hits as (
-      select c.task_id, c.search from public.comments c
+      order by t.id desc limit 2001
+    ), comment_hits as materialized (
+      select c.id, c.task_id, c.search from public.comments c
       join public.tasks t on t.id = c.task_id and t.deleted_at is null
       where c.workspace_id = (select app.workspace_id())
         and c.project_id = any ((select app.projects_with('project.read', true))::uuid[])
         and (only_project is null or c.project_id = only_project)
+        and (only_category is null or t.status_id in (select s.id from public.statuses s where s.category = only_category))
+        and (only_assignee is null or t.assignee_id = only_assignee)
         and c.search @@ wanted
-      order by c.id desc limit 2000
+      order by c.id desc limit 2001
     ), hits as (
-      select id, ts_rank(search, wanted) as score from task_hits
+      select id, null::uuid as comment,
+        ts_rank(search, wanted) + case when ts_filter(search, '{a}') @@ wanted then 2 else 1 end as score from task_hits
       union all
-      select task_id, ts_rank(search, wanted) * 0.5 from comment_hits
+      select task_id, id, ts_rank(search, wanted) from comment_hits
+    ), best as (
+      select distinct on (h.id) h.id, h.comment, h.score from hits h order by h.id, h.score desc, h.comment desc
     )
-    select h.id, max(h.score)::real from hits h
-    group by h.id order by max(h.score) desc, h.id desc limit least(max_rows, 100)
+    select b.id, b.comment, b.score, (select count(*) from task_hits) > 2000 or (select count(*) from comment_hits) > 2000
+    from best b order by b.score desc, b.id desc limit least(max_rows, 100)
   $$;
 
 
-ALTER FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) OWNER TO taskpro_owner;
+ALTER FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid) OWNER TO taskpro_owner;
 
 --
 -- Name: take_event_numbers(uuid, integer); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -5042,12 +5049,12 @@ GRANT ALL ON FUNCTION app.role_after_change() TO taskpro_worker;
 
 
 --
--- Name: FUNCTION search_tasks(wanted tsquery, max_rows integer, only_project uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+-- Name: FUNCTION search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
-REVOKE ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) TO taskpro_app;
-GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid) TO taskpro_worker;
+REVOKE ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid) TO taskpro_app;
+GRANT ALL ON FUNCTION app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid) TO taskpro_worker;
 
 
 --

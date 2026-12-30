@@ -28,6 +28,42 @@ var (
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
 
+// Search goes around the rules, so it is asked by itself: everybody finds exactly the tasks that they can open, also with a
+// filter, and neither tasks in the bin nor their comments.
+func TestRightsOfSearch(t *testing.T) {
+	t.Parallel()
+	url := dbtest.New(t, "rights_search", db.Migrations())
+	dbtest.Fill(t, url)
+	if _, err := dbtest.Connect(t, url).Exec(t.Context(), `insert into comments (workspace_id, project_id, task_id, author_id, body) select workspace_id, project_id, id, created_by, 'secret' from tasks where title = 'second';
+		update tasks set description = 'secret', deleted_at = now() where title = 'second'`); err != nil {
+		t.Fatal(err)
+	}
+	const secret, word = "select 1 from app.search_tasks('secret', 100, null, null, null) f", "select 1 from app.search_tasks('word', 100, null, null, null) f" // in titles, and in comments
+	var all []question
+	for _, who := range slices.Sorted(maps.Keys(people)) {
+		a, readable := asker{&all, who, one}, 0
+		for _, name := range slices.Sorted(maps.Keys(projects)) {
+			reads := inProject(who, name)["project.read"] && !projects[name].Deleted
+			if reads {
+				readable++
+			}
+			a.sees("find a title in "+name, reads, secret+" where task_id = '%s' and comment_id is null", id("t"+name))
+			a.sees("find a comment in "+name, reads, word+" where task_id = '%s' and comment_id = '%s'", id("t"+name), id("c"+name))
+			a.sees("find by project in "+name, reads, "select 1 from app.search_tasks('secret', 100, '%s', 'todo', null)", id(name))
+		}
+		a.counts("titles", readable, secret)
+		a.counts("comments", readable, word)
+	}
+	for _, a := range []asker{{&all, "gone", one}, {&all, "other", one}, {&all, "", one}, {&all, "owner", ""}, {&all, "owner", two}} {
+		a.sees("search from outside", false, secret)
+	}
+	asker{&all, "both", two}.counts("search in the other workspace", 1, secret)
+	_, differences := askRights(t, url, all)
+	for _, d := range differences {
+		t.Error(d)
+	}
+}
+
 // The database allows each kind of person exactly what access/permissions.json says.
 func TestRights(t *testing.T) {
 	t.Parallel()
@@ -424,7 +460,7 @@ func askAboutWorkspace(a asker) {
 		a.touches("leave all projects", memberships, "delete from project_members")
 		a.touches("stop watching everything", watched, "update task_watchers set stopped = true")
 	}
-	a.counts("search", readable, "select 1 from app.search_tasks('secret'::tsquery, 100)")
+	a.counts("search", readable, "select 1 from app.search_tasks('secret', 100, null, null, null)")
 	a.counts("list projects", listed, "select 1 from projects")
 
 	for _, table := range []string{"roles", "workspace_members", "invitations", "projects", "project_members", "statuses", "task_types", "tasks", "task_aliases", "labels", "task_labels",

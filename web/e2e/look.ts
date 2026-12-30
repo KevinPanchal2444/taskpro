@@ -114,7 +114,8 @@ export async function looking() {
           const { overflowX, display } = getComputedStyle(e)
           // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
           const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
-          return (isCut && !e.closest(rows)) || (!isFree && e.scrollWidth > e.clientWidth + 1)
+          // What stands in a shortened name is cut with it.
+          return (isCut && !e.closest(rows) && !e.closest('.truncate > *')) || (!isFree && e.scrollWidth > e.clientWidth + 1)
         }
         // Twice, because WebKit gives an old width for a card that was out of sight until now.
         return all

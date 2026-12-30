@@ -1,9 +1,9 @@
 import '../../i18n/work'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import type { TaskBody, TaskItem, WorkspaceBody } from '../../api/gen/types'
+import type { Mark, TaskBody, TaskItem, WorkspaceBody } from '../../api/gen/types'
 import type { Tasks } from '../../api/live/lists'
 import { queries } from '../../api/queries'
 import { Reason } from '../../api/Reason'
@@ -14,11 +14,12 @@ import { controlClass, Wrong } from '../../ui/fields'
 import { Icon } from '../../ui/Icon'
 import { isComposing } from '../../ui/isComposing'
 import { itemClass } from '../../ui/menuLooks'
+import { Marked } from '../search'
 import { lastProject } from './lastProject'
 import { open as openDialog, type Opened } from './opened'
 
 type Props = { workspace: WorkspaceBody; /** Key of the project that is open. */ projectKey?: string; open: boolean; onClose: () => void }
-type Entry = { id: string; group: 'tasks' | 'projects' | 'people' | 'commands'; icon: string; name: string; hint?: string; run: () => void }
+type Entry = { id: string; group: 'tasks' | 'projects' | 'people' | 'commands' | 'found'; icon: string; name: string; marks?: Mark[]; hint?: string; run: () => void }
 
 /** One field for everything: a task by its key or its words, a project, what somebody works on, and what one can do. */
 export const Commands = ({ open, onClose, ...rest }: Props) => (
@@ -28,7 +29,8 @@ export const Commands = ({ open, onClose, ...rest }: Props) => (
 )
 
 const isKey = /^[a-z][a-z0-9]*-\d+$/i
-const mostOf = { tasks: 8, projects: 6, people: 4, commands: 20 }
+// What the server finds comes last, so that nothing moves away under the hand when it arrives.
+const mostOf = { tasks: 8, projects: 6, people: 4, commands: 20, found: 9 }
 
 function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
   const { formatMessage } = useIntl()
@@ -42,7 +44,8 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
   const { toTask } = useWays(workspace)
   const words = text.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const found = words.length ? all.filter(e => words.every(w => `${e.group === 'commands' ? e.id : ''} ${e.name} ${e.hint ?? ''}`.toLocaleLowerCase().includes(w))) : all.filter(e => e.group === 'commands' || e.group === 'projects')
-  const groups = Object.entries(mostOf).map(([group, most]) => [group as Entry['group'], found.filter(e => e.group === group).slice(0, most)] as const)
+  const { hits, isSearching, failed } = useHits(workspace, text.trim(), new Set(found.filter(e => e.group === 'tasks').slice(0, mostOf.tasks).map(e => e.id)))
+  const groups = Object.entries(mostOf).map(([group, most]) => [group as Entry['group'], [...found, ...hits].filter(e => e.group === group).slice(0, most)] as const)
   const shown = groups.flatMap(([, entries]) => entries)
   const chosen = Math.min(at, shown.length - 1)
 
@@ -124,7 +127,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
                       >
                         <Icon name={entry.icon} className="shrink-0 text-[1.125rem] text-muted" />
                         <span className="min-w-1/3 flex-1 truncate" title={entry.name}>
-                          {entry.name}
+                          <Marked text={entry.name} marks={entry.marks ?? []} />
                         </span>
                         {entry.hint && <span className="min-w-0 truncate text-small text-muted tabular-nums font-stretch-92%" title={entry.hint}>
                             {entry.hint}
@@ -138,7 +141,15 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
         </div>
       )}
       <p role="status" className="px-2 pb-2 text-muted empty:hidden">
-        {!shown.length ? <FormattedMessage id={isKey.test(text.trim()) ? 'commands.key' : 'commands.nothing'} /> : words.length > 0 && <FormattedMessage id="commands.loaded" />}
+        {isKey.test(text.trim()) && !shown.length ? (
+          <FormattedMessage id="commands.key" />
+        ) : isSearching ? (
+          <FormattedMessage id="commands.searching" />
+        ) : failed ? (
+          <Reason fault={failed} />
+        ) : (
+          !shown.length && <FormattedMessage id="commands.nothing" />
+        )}
       </p>
     </div>
   )
@@ -146,10 +157,38 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
 
 const intoView = (option: HTMLElement | null) => option?.scrollIntoView({ block: 'nearest' })
 
+/** What the server finds in all tasks, asked when somebody pauses. Only the answer to what stands in the field counts. */
+function useHits(workspace: WorkspaceBody, text: string, shown: Set<string>) {
+  const { formatMessage } = useIntl()
+  const navigate = useNavigate()
+  const { toTask } = useWays(workspace)
+  const [asked, setAsked] = useState('')
+  useEffect(() => {
+    const pause = setTimeout(() => setAsked(text), 300)
+    return () => clearTimeout(pause)
+  }, [text])
+  const isAsked = !!text && asked === text
+  const { data, error } = useQuery({ ...queries.search(workspace.id, { q: asked }), enabled: isAsked })
+  const items = isAsked ? (data?.items ?? []) : []
+  const hits: Entry[] = items
+    .filter(t => !shown.has(t.key))
+    .slice(0, mostOf.found - 1)
+    .map(t => ({ id: `found-${t.key}`, group: 'found', icon: 'check-square', name: t.title, marks: t.title_marks, hint: t.key, run: () => toTask(t.key) }))
+  if (items.length)
+    hits.push({
+      id: 'found',
+      group: 'found',
+      icon: 'magnifying-glass',
+      name: formatMessage({ id: 'commands.all_hits' }, { words: text }),
+      run: () => void navigate({ to: '/w/$slug/search', params: { slug: workspace.slug }, search: { q: text } }),
+    })
+  return { hits, isSearching: !!text && !(isAsked && (data ?? error)), failed: isAsked && !data ? error : null }
+}
+
 function useWays({ slug }: WorkspaceBody) {
   const navigate = useNavigate()
   return {
-    to: (to: '/w/$slug' | '/w/$slug/projects' | '/w/$slug/settings/people' | '/w/$slug/settings/general') => void navigate({ to, params: { slug } }),
+    to: (to: '/w/$slug' | '/w/$slug/search' | '/w/$slug/projects' | '/w/$slug/settings/people' | '/w/$slug/settings/general') => void navigate({ to, params: { slug } }),
     toTask: (key: string) => void navigate({ to: '/w/$slug/t/$key', params: { slug, key } }),
     toProject: (key: string) => void navigate({ to: '/w/$slug/p/$key', params: { slug, key } }),
     /** The tasks of somebody in this project. */
@@ -180,6 +219,7 @@ function useEntries(workspace: WorkspaceBody, projectKey?: string): Entry[] {
     command('new-task', 'plus', formatMessage({ id: 'task.new' }), dialog('task'), 'C'),
     ...(permissions.includes('projects.create') ? [command('new-project', 'plus', formatMessage({ id: 'project.new' }), dialog('project'))] : []),
     command('work', 'check-square', formatMessage({ id: 'navigation.work' }), () => ways.to('/w/$slug')),
+    command('search', 'magnifying-glass', formatMessage({ id: 'commands.search_page' }), () => ways.to('/w/$slug/search')),
     command('projects', 'folder-simple', formatMessage({ id: 'projects.all' }), () => ways.to('/w/$slug/projects')),
     ...(permissions.includes('members.read') ? [command('people', 'users-three', formatMessage({ id: 'people.title' }), () => ways.to('/w/$slug/settings/people'))] : []),
     ...(permissions.includes('workspace.manage') ? [command('settings', 'gear', formatMessage({ id: 'workspace.settings' }), () => ways.to('/w/$slug/settings/general'))] : []),
@@ -189,7 +229,7 @@ function useEntries(workspace: WorkspaceBody, projectKey?: string): Entry[] {
   ]
 }
 
-/** What the pages have loaded, the newest first. The whole search comes with the search page. */
+/** What the pages have loaded, the newest first. They are there at once, before the server has answered. */
 function loadedTasks(client: QueryClient, workspace: string) {
   const all = new Map<string, TaskItem>()
   const note = (t: TaskItem) => !t.deleted_at && (all.get(t.id)?.version ?? 0) <= t.version && all.set(t.id, t)

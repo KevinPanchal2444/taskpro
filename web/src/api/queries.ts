@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions, replaceEqualDeep } from '@tanstack/react-query'
 import { ask, recognise } from './ask'
+import type { Category } from '../ui/StatusBox'
 import type { TaskBody } from './gen/types'
 import type { Asked, Tasks } from './live/lists'
 
@@ -8,6 +9,9 @@ const kept = { staleTime: Infinity }
 
 /** An answer can come later than a newer one, if it was asked for before somebody changed the task. */
 const newest = (old: unknown, now: unknown) => ((old as TaskBody | undefined)?.seq ?? 0) > (now as TaskBody).seq ? old : replaceEqualDeep(old, now)
+
+/** What somebody searches for. The ids are those of a project and of a person. */
+export type Sought = { q?: string; project?: string; status?: string; person?: string }
 
 /** Everything that is loaded, with its place in memory. */
 export const queries = {
@@ -113,6 +117,17 @@ export const queries = {
     queryOptions({
       queryKey: ['workspace', id, 'bin', project],
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/projects/{id}/bin', { signal, query, path: { workspace_id: id, id: project } })),
+    }),
+  /** The best 50 tasks with these words. `live` does not keep it up to date, so it is asked again when it is shown again. */
+  search: (id: string, { q = '', project, status, person }: Sought) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'search', { q, project, status, person }],
+      queryFn: ({ signal }) =>
+        ask('GET /workspaces/{workspace_id}/search', {
+          signal,
+          path: { workspace_id: id },
+          query: { q, ...(project && { project_id: project }), ...(status && { status_category: status as Category }), ...(person && { assignee_id: person }) },
+        }),
     }),
   /** A list or a board. Its rules come later than the page's frame, because they are not small. */
   tasks: (id: string, asked: Asked) =>

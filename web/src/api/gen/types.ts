@@ -292,6 +292,12 @@ export type ListSessionItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type Mark = {
+  /** Where it has ended, counted in the same way */
+  end: number
+  /** Where the word begins, counted from 0 in UTF-16 code units, as JavaScript counts */
+  start: number
+}
 export type MemberItem = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
@@ -533,6 +539,56 @@ export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest = {
 }
 export type RoleChangeBody = {
   role: 'admin' | 'member' | 'guest'
+}
+export type SearchAnswerBody = {
+  /** At most 50. First the task that has this key or number, then hits in the title, in the description and in a comment; of equal ones the newest first */
+  items: Array<SearchHit>
+  /** The present key of the one task that has the key, an old key or the number that was searched for. It is the first of the items */
+  meant: string | null
+  /** The words are so common that only the newest hits were ranked */
+  only_newest: boolean
+}
+export type SearchHit = {
+  assignee_id: string | null
+  /** The comment from which the passage comes. null: it comes from the description */
+  comment_id: string | null
+  completed_at: string | null
+  counts: SearchHitCountsStruct
+  created_at: string
+  created_by: string
+  /** It is in the bin */
+  deleted_at: string | null
+  due_date: string | null
+  /** Name from the old system, for an imported task whose author has no account */
+  external_author: string | null
+  id: string
+  key: string
+  label_ids: Array<string>
+  number: number
+  parent_id: string | null
+  /** A piece of the text, as it was written and without marks. Never HTML. Empty if the task has no description */
+  passage: string
+  /** The found words in the passage */
+  passage_marks: Array<Mark>
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
+  priority: number
+  project_id: string
+  /** Place in the manual order: sorts by its bytes, then by id. It cannot be sent */
+  rank: string
+  start_date: string | null
+  status_id: string
+  title: string
+  /** The found words in the title */
+  title_marks: Array<Mark>
+  type_id: string
+  updated_at: string
+  version: number
+}
+export type SearchHitCountsStruct = {
+  comments: number
+  files: number
+  subtasks: number
+  subtasks_done: number
 }
 export type SentInvitation = {
   expires_at: string
@@ -790,6 +846,7 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/projects/{id}/restore': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/projects/{id}/statuses': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest; answer: StatusItem }
   'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/search': { path: { workspace_id: string }; query?: { q?: string; project_id?: string; status_category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'; assignee_id?: string }; answer: SearchAnswerBody }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/task-keys/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }

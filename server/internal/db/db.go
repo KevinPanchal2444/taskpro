@@ -174,6 +174,11 @@ func (d *DB) Read(ctx context.Context, who Who, fn func(*Tx) error) error {
 	return d.as(ctx, who, "begin isolation level repeatable read read only", fn)
 }
 
+// Search is Read for the search, whose statements may take 3 seconds.
+func (d *DB) Search(ctx context.Context, who Who, fn func(*Tx) error) error {
+	return d.as(ctx, who, "begin isolation level repeatable read read only; set local statement_timeout = '3s'", fn)
+}
+
 // Change runs fn as this person, and keeps what it wrote only if it returns no error.
 func (d *DB) Change(ctx context.Context, who Who, fn func(*Tx) error) error {
 	return d.as(ctx, who, "begin", fn)

@@ -3,6 +3,7 @@ package db_test
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,10 +15,17 @@ import (
 // TestRights must notice a damaged rule. Each of these is damaged alone.
 func TestDamagedRulesAreNoticed(t *testing.T) {
 	t.Parallel()
-	const file = "0001_design.sql"
-	source, err := fs.ReadFile(db.Migrations(), file)
+	migrations := map[string]string{}
+	files, err := fs.Glob(db.Migrations(), "*.sql")
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, file := range files {
+		source, err := fs.ReadFile(db.Migrations(), file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		migrations[file] = string(source)
 	}
 	questions := rightsQuestions()
 	for i, d := range []struct{ name, old, new string }{
@@ -30,12 +38,12 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"any fixed role may be given", "when role_id is null then app.fixed_role(role) <@ app.my_permissions()", "when role_id is null then true"},
 		{"any project role may be given", "case when role_id is null then app.fixed_role(role) <@ a.permissions", "case when role_id is null then true"},
 		{"own roles may contain anything", "case scope when 'workspace' then permissions <@ (select app.my_permissions())", "case scope when 'workspace' then true"},
-		{"editors may use the bin", "allowed := new.project_id = any (app.projects_with(tg_argv[0]))\n", "allowed := true or new.project_id = any (app.projects_with(tg_argv[0]))\n"},
+		{"editors may use the bin", "and bool_or(project_id <> all ((select app.projects_with('tasks.delete'))::uuid[]))", "and false"},
 		{"managers may open private projects", "where a.project_id = new.id and 'project.members' = any (a.permissions) and", "where a.project_id = new.id and"},
 		{"guests read news about members", "when 'members' then (select app.is_full_member())", "when 'members' then true"},
 		{"no rules for comments", "alter table comments              enable row level security;", ""},
 		{"requests read passwords", "grant select on people to taskpro_app;", "grant select on people, auth.users to taskpro_app; grant usage on schema auth to taskpro_app;"},
-		{"search ignores rights", "        and t.project_id = any ((select app.projects_with('project.read', true))::uuid[])\n        and (only", "        and (only"},
+		{"search ignores rights", "        and t.project_id = any ((select app.projects_with('project.read', true))::uuid[])\n        and (only_project is null or t.project_id = only_project)\n        and (only_category", "        and (only_category"},
 		{"comments as another person", "with check (author_id = (select app.user_id()) and", "with check ("},
 		{"people give themselves more by opening a project", "(new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions)", "true"},
 		{"history can be changed", "grant select (workspace_id, seq, created_at,",
@@ -56,11 +64,18 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 	} {
 		t.Run(d.name, func(t *testing.T) {
 			t.Parallel()
-			if !strings.Contains(string(source), d.old) {
+			damaged, found := fstest.MapFS{}, false
+			for _, file := range slices.Backward(files) { // a later migration can replace a rule
+				source := migrations[file]
+				if !found && strings.Contains(source, d.old) {
+					source, found = strings.Replace(source, d.old, d.new, 1), true
+				}
+				damaged[file] = &fstest.MapFile{Data: []byte(source)}
+			}
+			if !found {
 				t.Fatal("the rule to damage is not there any more; adapt this test")
 			}
-			damaged := strings.Replace(string(source), d.old, d.new, 1)
-			url := dbtest.New(t, fmt.Sprintf("damaged_%d", i), fstest.MapFS{file: {Data: []byte(damaged)}})
+			url := dbtest.New(t, fmt.Sprintf("damaged_%d", i), damaged)
 			dbtest.Fill(t, url)
 			if _, differences := askRights(t, url, questions); len(differences) == 0 {
 				t.Error("TestRights does not notice this")

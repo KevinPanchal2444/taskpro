@@ -374,6 +374,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /labels":                            {path: "/labels", body: `{"name":"New","color":"red"}`, status: 200, undo: "delete from labels where name = 'New'"},
 		"PATCH /labels/{id}":                      {path: "/labels/" + dbtest.ID("unused one"), body: `{"color":"pink"}`, status: 204},
 		"DELETE /labels/{id}":                     {path: "/labels/" + dbtest.ID("unused one"), status: 204, undo: "insert into labels (id, workspace_id, name, color) values ('" + dbtest.ID("unused one") + "', '" + dbtest.One + "', 'unused', 'blue') on conflict (id) do update set color = 'blue'"},
+		"GET /search":                             {path: "/search?q=secret", status: 200},
 		"POST /tasks/query":                       {path: "/tasks/query", body: `{}`, status: 200},
 		"POST /tasks/board":                       {path: "/tasks/board", body: `{"project_id":"PROJECT"}`, status: 200},
 		"GET /task-types":                         {path: "/task-types", status: 200},

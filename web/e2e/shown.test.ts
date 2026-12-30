@@ -44,18 +44,16 @@ test('the names after @ stand whole on a phone, and the page stays light', { tim
   await page.keyboard.press('Escape')
 })
 
-test('the field of the search stays where it is, and the search says that it knows only what is loaded', { timeout: 60_000 }, async () => {
+test('the field of the search stays where it is, also when the server has answered', { timeout: 60_000 }, async () => {
   await open(w)
   await page.keyboard.press('ControlOrMeta+k')
   const field = page.getByRole('combobox')
   await field.waitFor()
   await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))) // the dialog comes from a little below
   const before = (await field.boundingBox())!.y
-  const says = page.getByText('Only tasks that are loaded already')
-  expect(await says.count()).toBe(0)
   await field.fill('Task 1')
   await page.getByRole('option', { name: 'Task 1' }).waitFor()
-  await says.waitFor()
+  await page.getByRole('option', { name: 'Show all hits for “Task 1”' }).waitFor()
   expect((await field.boundingBox())!.y).toBe(before)
   await page.keyboard.press('Escape')
 })
