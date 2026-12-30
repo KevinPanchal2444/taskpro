@@ -6,6 +6,7 @@ import { useDialog } from '../../api/useDialog'
 import { Icon } from '../../ui/Icon'
 import { PriorityMark } from '../../ui/Priority'
 import { StatusBox } from '../../ui/StatusBox'
+import { useNarrow } from '../navigation'
 import { Due, FieldMenu, isFinished, loadFieldMenu, statusAfterBox, statusOf, useChangeTask, type Words } from '../tasks'
 
 type Props = {
@@ -32,6 +33,7 @@ export function Row({ workspace, project, words, task, isOpen, isDated, onFinish
   const status = statusOf(project, task.status_id)
   const isDone = isFinished(status.category)
   const mayEdit = project.permissions.includes('tasks.edit')
+  const isDayFirst = useNarrow() && isDated // the others have only a symbol there
 
   const set: typeof change = async (of, field, value) => {
     const isDone = isFinished(statusOf(project, field === 'status_id' ? value : of.status_id).category)
@@ -47,6 +49,11 @@ export function Row({ workspace, project, words, task, isOpen, isDated, onFinish
   const menu = { workspace: workspace.id, project, words, task, onChange: set }
   const box = <StatusBox category={status.category} colour={status.color} />
   const day = isDated ? <Due day={task.due_date} isDone={isDone} /> : mayEdit && <Icon name="calendar-blank" className="text-[1.125rem] text-muted" />
+  const dayCell = (
+    <Cell key="day" name="day" label={<FormattedMessage id="task.field.due_date" />} widthClass="w-[10rem]" menu={mayEdit && (trigger => <FieldMenu field="due_date" {...menu} trigger={trigger} />)}>
+      {day}
+    </Cell>
+  )
   return (
     <li className={rowClass} data-task-row={task.key} data-id={task.id} aria-current={isOpen || undefined}>
       {mayEdit ? (
@@ -66,6 +73,7 @@ export function Row({ workspace, project, words, task, isOpen, isDated, onFinish
         {task.title}
       </Link>
       <span className={factsClass}>
+        {isDayFirst && dayCell}
         <span className={`w-[8rem] truncate text-muted ${anyWidthClass}`} title={project.name}>
           {project.name}
         </span>
@@ -75,9 +83,7 @@ export function Row({ workspace, project, words, task, isOpen, isDated, onFinish
         <Cell name="status" label={<FormattedMessage id="task.field.status_id" />} widthClass="w-[8rem]" menu={mayEdit && (trigger => <FieldMenu field="status_id" {...menu} trigger={trigger} />)}>
           <span className="truncate">{status.name}</span>
         </Cell>
-        <Cell name="day" label={<FormattedMessage id="task.field.due_date" />} widthClass="w-[10rem]" menu={mayEdit && (trigger => <FieldMenu field="due_date" {...menu} trigger={trigger} />)}>
-          {day}
-        </Cell>
+        {!isDayFirst && dayCell}
       </span>
     </li>
   )

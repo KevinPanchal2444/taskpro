@@ -31,7 +31,7 @@ test('what the server finds wrong in the first step is shown there, and nothing 
   await page.getByLabelText('Password').fill('short')
   await userEvent.keyboard('{Enter}')
   await expect.element(page.getByLabelText('Mail address')).toHaveFocus()
-  await expect.element(page.getByLabelText('Mail address')).toHaveAccessibleDescription('This is not a mail address. It looks like ann@example.com')
+  await expect.element(page.getByLabelText('Mail address')).toHaveAccessibleDescription('This is not a mail address. It looks like ann@example.com.')
   await expect.element(page.getByText('Use at least 15 characters')).toBeVisible()
   await page.getByLabelText('Mail address').fill('ann@example.com')
   await page.getByLabelText('Password').fill(password)

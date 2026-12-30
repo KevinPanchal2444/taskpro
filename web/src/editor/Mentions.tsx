@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { useEffect, useImperativeHandle, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { itemClass, menuClass } from '../ui/menuLooks'
+import { floatClass, itemClass } from '../ui/menuLooks'
 import { Face } from '../ui/small'
 import type { Person } from './Writer'
 
@@ -63,8 +63,8 @@ export function Mentions({ ref, id, editor, mention: { from, to, typed }, people
       id={id}
       role="listbox"
       aria-label="@"
-      className={`${menuClass} fixed w-[16rem] max-medium:inset-auto max-medium:max-h-none max-medium:w-[16rem] max-medium:rounded-float max-medium:p-[0.375rem]`}
-      style={{ left: Math.min(left, innerWidth - 264), ...(bottom > innerHeight - 260 ? { bottom: innerHeight - bottom + 24 } : { top: bottom + 4 }) }}
+      className={`${floatClass} fixed w-[16rem]`}
+      style={{ left: Math.min(left, innerWidth - 264), ...(bottom > innerHeight - 320 ? { bottom: innerHeight - bottom + 24 } : { top: bottom + 4 }) }}
     >
       {found.map((p, i) => (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the keys come from the text, see press

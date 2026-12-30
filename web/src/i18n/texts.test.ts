@@ -10,6 +10,12 @@ test('every text has a note, and every note a text', () => {
   expect(Object.values(notes).filter(note => !note)).toEqual([])
 })
 
+test('a text of several sentences ends with a full stop', () => {
+  // What is filled in at the end brings its own.
+  const open = Object.entries(en).filter(([, text]) => /[.?!] \p{Lu}/u.test(text) && !/[.?!}]$/.test(text))
+  expect(open.map(([name]) => name)).toEqual([])
+})
+
 test('every page imports the groups of texts that it uses', () => {
   const files = Object.fromEntries(Object.keys(import.meta.glob('../**/*.{ts,tsx}')).map(file => [new URL(file, 'file:///i18n/').pathname, readFileSync(new URL(file, import.meta.url), 'utf8')]))
   const targets = (from: string, how: RegExp) =>

@@ -138,7 +138,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
         </div>
       )}
       <p role="status" className="px-2 pb-2 text-muted empty:hidden">
-        {!shown.length && <FormattedMessage id={isKey.test(text.trim()) ? 'commands.key' : 'commands.nothing'} />}
+        {!shown.length ? <FormattedMessage id={isKey.test(text.trim()) ? 'commands.key' : 'commands.nothing'} /> : words.length > 0 && <FormattedMessage id="commands.loaded" />}
       </p>
     </div>
   )

@@ -101,8 +101,14 @@ function Row({ workspace, project: { key, name, role, visibility }, children }: 
           {name}
         </Link>
         <span className={`${noteClass} flex shrink-0 gap-x-4`}>
-          {visibility === 'private' && <FormattedMessage id="project.private" />}
-          <FormattedMessage id={`role.${role}`} />
+          {visibility === 'private' && (
+            <span>
+              <FormattedMessage id="project.private" />
+            </span>
+          )}
+          <span>
+            <FormattedMessage id={`role.${role}`} />
+          </span>
         </span>
       </span>
       {children}

@@ -5,7 +5,7 @@ import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
 import { Day } from '../../ui/Moment'
-import { MarginPart } from '../../ui/small'
+import { MarginPart, rowWidthClass } from '../../ui/small'
 import { toDay, useRestore, useToday, useWords } from '../tasks'
 
 /** The tasks that were deleted in the last 30 days, the last ones first. */
@@ -34,7 +34,7 @@ function Row({ workspace, task: { id, key, title }, by, mayRestore }: { workspac
   const { formatMessage } = useIntl()
   const restore = useRestore(workspace, id)
   return (
-    <li className="flex min-h-[3rem] items-center gap-3 rounded-control px-2 hover:bg-hover max-medium:rounded-none max-medium:px-4 max-medium:py-1" data-person-row>
+    <li className={`${rowWidthClass} flex min-h-[3rem] items-center gap-3 rounded-control px-2 hover:bg-hover max-medium:rounded-none max-medium:px-4 max-medium:py-1`} data-person-row>
       <span className="flex min-w-0 flex-1 items-center gap-x-4 max-medium:flex-col max-medium:items-start">
         <span className="min-w-0 flex-1 max-medium:wrap-anywhere medium:truncate" title={title}>
           {title}

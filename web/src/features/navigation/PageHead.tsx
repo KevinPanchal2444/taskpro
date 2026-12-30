@@ -28,9 +28,10 @@ export const Views = ({ name, children }: { name: string; children: ReactNode })
   </nav>
 )
 
-export const View = ({ icon, children, ...to }: { icon?: string; children: ReactNode } & Pick<LinkProps, 'to' | 'params' | 'search'>) => (
+export const View = ({ icon, name, children, ...to }: { icon?: string; /** If the word alone says too little. */ name?: string; children: ReactNode } & Pick<LinkProps, 'to' | 'params' | 'search'>) => (
   <Link
     {...to}
+    aria-label={name}
     className="inline-flex min-h-control-list min-w-0 items-center gap-[0.375rem] rounded-control px-3 font-[500] wrap-anywhere text-muted no-underline [transition:color_var(--time-quick)] hover:text-ink aria-[current]:bg-ink/8 aria-[current]:text-ink max-medium:min-h-[2.5rem]"
     // Two views of the same page differ only in what stands behind the question mark.
     activeOptions={{ exact: true, includeSearch: !!to.search }}

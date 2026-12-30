@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
 import { say } from '../../ui/messages'
 import { Moment } from '../../ui/Moment'
-import { MarginPart } from '../../ui/small'
+import { MarginPart, rowWidthClass } from '../../ui/small'
 import { Head } from './Frame'
 
 export function Sessions() {
@@ -41,7 +41,7 @@ function List() {
     },
   })
   const row = (s: SessionItem, button?: ReactNode) => (
-    <li key={s.id} className="flex min-h-[3rem] items-center gap-3 px-2 py-1 max-medium:px-4">
+    <li key={s.id} className={`${rowWidthClass} flex min-h-[3rem] items-center gap-3 px-2 py-1 max-medium:px-4`}>
       <span className="min-w-0 flex-1">
         {nameOf(s)}
         <span className="block text-muted">

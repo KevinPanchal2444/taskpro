@@ -7,6 +7,7 @@ import { liveOf } from '../../api/live/live'
 import { queries } from '../../api/queries'
 import { useDialog } from '../../api/useDialog'
 import { Button, plainClass } from '../../ui/Button'
+import { Empty } from '../../ui/Empty'
 import { Glide, withoutGliding } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { StatusBox } from '../../ui/StatusBox'
@@ -73,9 +74,10 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
   // One card of each column can be reached with the tab key, and from there the others with the arrows.
   const isStop = (c: Column, id: string) => (c.items.some(t => t.id === stop) ? stop : c.items[0]?.id) === id
   const moving = asking && taskOf(asking.id)
+  const isEmpty = !adding && !shown.some(c => c.total)
   return (
     <>
-      {isNarrow && <Tabs columns={shown} chosen={tab} onChoose={setTab} />}
+      {isNarrow && <Tabs columns={shown} chosen={tab} onChoose={setTab} onAdd={mayCreate ? setAdding : undefined} />}
       <Glide key={project.id}>
         <div
           className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:px-4 max-medium:pb-4"
@@ -90,13 +92,23 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
         >
           {shown
             .filter(c => !isNarrow || c.status.id === tab)
-            .map(c => (
+            .map((c, at) => (
               <ColumnPart
                 key={c.status.id}
                 column={c}
+                isAlone={isNarrow}
                 onAdd={mayCreate ? () => setAdding(c.status.id) : undefined}
                 below={
                   <>
+                    {isEmpty && at === 0 && (
+                      <Empty text={<FormattedMessage id={filter ? 'list.no_match' : 'board.empty'} />}>
+                        {!filter && mayCreate && (
+                          <Button onClick={() => setAdding(c.status.id)}>
+                            <FormattedMessage id="task.create" />
+                          </Button>
+                        )}
+                      </Empty>
+                    )}
                     <Below column={c} isAll={finished === 'all'} onMore={() => liveOf(client, workspace).more(asked, c.status.id)} />
                     {adding === c.status.id && (
                       <AddLine workspace={workspace} project={project} status={c.status} onClose={() => setAdding(undefined)} />
@@ -128,55 +140,68 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
 
 const inView = { block: 'nearest', inline: 'nearest' } as const
 
-/** On narrow screens one column has the whole width. */
-function Tabs({ columns, chosen, onChoose }: { columns: Column[]; chosen: string; onChoose: (status: string) => void }) {
+type TabsProps = { columns: Column[]; chosen: string; onChoose: (status: string) => void; onAdd?: (status: string) => void }
+
+/** On narrow screens one column has the whole width, and these are the heads of all. */
+function Tabs({ columns, chosen, onChoose, onAdd }: TabsProps) {
   const { formatMessage } = useIntl()
   const row = useRef<HTMLDivElement>(null)
   // A card that a key moves takes its column along.
   useEffect(() => {
     row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView(inView)
   }, [chosen])
+  const here = columns.find(c => c.status.id === chosen)
   return (
-    <div
-      ref={row}
-      onFocus={e => e.target.scrollIntoView(inView)}
-      className="flex shrink-0 scroll-px-4 gap-2 overflow-x-auto px-4 pt-[2px] pb-3"
-      role="group"
-      aria-label={formatMessage({ id: 'board.columns' })}
-    >
-      {columns.map(({ status, total }) => (
-        <button
-          key={status.id}
-          type="button"
-          className="flex min-h-[2.5rem] max-w-[14rem] shrink-0 items-center gap-2 rounded-control px-3 font-[500] text-muted aria-pressed:bg-ink/8 aria-pressed:text-ink"
-          aria-pressed={status.id === chosen}
-          onClick={() => onChoose(status.id)}
-        >
-          <span className="truncate" title={status.name}>
-            {status.name}
-          </span>
-          <span className="tabular-nums font-stretch-92%">{total}</span>
-        </button>
-      ))}
+    <div className="flex shrink-0 items-center pe-3 pb-2">
+      <div
+        ref={row}
+        onFocus={e => e.target.scrollIntoView(inView)}
+        className="flex min-w-0 flex-1 scroll-px-4 gap-2 overflow-x-auto px-4 py-1"
+        role="group"
+        aria-label={formatMessage({ id: 'board.columns' })}
+      >
+        {columns.map(({ status, total }) => (
+          <button
+            key={status.id}
+            type="button"
+            className="flex min-h-[2.5rem] max-w-[14rem] shrink-0 items-center gap-2 rounded-control px-3 font-[500] text-muted aria-pressed:bg-ink/8 aria-pressed:text-ink"
+            aria-pressed={status.id === chosen}
+            onClick={() => onChoose(status.id)}
+          >
+            <StatusBox category={status.category} colour={status.color} />
+            <span className="truncate" title={status.name}>
+              {status.name}
+            </span>
+            <span className="tabular-nums font-stretch-92%">{total}</span>
+          </button>
+        ))}
+      </div>
+      {here && onAdd && <AddButton status={here.status.name} onClick={() => onAdd(chosen)} />}
     </div>
   )
 }
 
-function ColumnPart({ column: { status, total }, onAdd, below, children }: { column: Column; onAdd?: () => void; below: ReactNode; children: ReactNode[] }) {
-  const { formatMessage } = useIntl()
+function AddButton({ status, onClick }: { status: string; onClick: () => void }) {
+  const name = useIntl().formatMessage({ id: 'task.new.in' }, { status })
+  return (
+    <button type="button" className={`${plainClass} ms-auto shrink-0 max-medium:size-[2.75rem]`} onClick={onClick} aria-label={name}>
+      <Icon name="plus" />
+    </button>
+  )
+}
+
+type PartProps = { column: Column; /** The tabs say its name already. */ isAlone: boolean; onAdd?: () => void; below: ReactNode; children: ReactNode[] }
+
+function ColumnPart({ column: { status, total }, isAlone, onAdd, below, children }: PartProps) {
   return (
     <section className="flex min-h-0 max-w-[21rem] flex-[1_0_15.75rem] flex-col max-medium:max-w-none max-medium:min-w-0 max-medium:flex-1" data-column={status.id} aria-label={status.name}>
-      <header className="flex items-center gap-2 pt-1 pe-1 pb-2 ps-2">
+      <header className={isAlone ? 'sr-only' : 'flex items-center gap-2 pt-1 pe-1 pb-2 ps-2'}>
         <StatusBox category={status.category} colour={status.color} />
         <h2 className="min-w-0 truncate text-interface font-[600] tracking-[0]" title={status.name}>
           {status.name}
         </h2>
         <span className="text-muted tabular-nums font-stretch-92%">{total}</span>
-        {onAdd && (
-          <button type="button" className={`${plainClass} ms-auto shrink-0 max-medium:size-[2.75rem]`} onClick={onAdd} aria-label={formatMessage({ id: 'task.new.in' }, { status: status.name })}>
-            <Icon name="plus" />
-          </button>
-        )}
+        {onAdd && !isAlone && <AddButton status={status.name} onClick={onAdd} />}
       </header>
       <div className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-card px-[2px] pt-[2px] pb-8 max-medium:pb-[6rem]">
         <ol className="flex flex-col gap-2">{children}</ol>

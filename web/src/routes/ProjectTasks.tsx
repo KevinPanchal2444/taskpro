@@ -28,8 +28,8 @@ export function ProjectTasks({ isBin, asked, children }: { isBin?: boolean; /** 
           <View to="/w/$slug/p/$key/bin" params={params}>
             <FormattedMessage id="bin.name" />
           </View>
-          <View icon="gear" to={maySettle(project) ? '/w/$slug/p/$key/settings/general' : '/w/$slug/p/$key/settings/people'} params={params}>
-            <FormattedMessage id="project.settings" />
+          <View icon="gear" name={formatMessage({ id: 'project.settings' })} to={maySettle(project) ? '/w/$slug/p/$key/settings/general' : '/w/$slug/p/$key/settings/people'} params={params}>
+            <FormattedMessage id="workspace.settings" />
           </View>
         </Views>
         {project.permissions.includes('tasks.create') && !isBin && <NewTaskButton />}

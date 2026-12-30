@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button'
 import { PasswordField } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { Moment } from '../../ui/Moment'
-import { formClass, MarginPart } from '../../ui/small'
+import { formClass, MarginPart, rowWidthClass } from '../../ui/small'
 import { NewPassword, Whose } from './fields'
 import { Head } from './Frame'
 
@@ -84,7 +84,7 @@ function Events() {
           .map(e => {
             const kind = known.find(k => k === e.kind)
             return (
-              <li key={e.id} className="flex min-h-[2.5rem] flex-wrap items-center gap-x-4 px-2 py-1 max-medium:px-4">
+              <li key={e.id} className={`${rowWidthClass} flex min-h-[2.5rem] flex-wrap items-center gap-x-4 px-2 py-1 max-medium:px-4`}>
                 <span className="min-w-[9rem] flex-1">
                   {kind ? <FormattedMessage id={`security.${kind}`} /> : <FormattedMessage id="security.other" values={{ kind: e.kind }} />}
                 </span>

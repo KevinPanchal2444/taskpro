@@ -13,7 +13,7 @@ import { Icon } from '../../ui/Icon'
 import { Menu, MenuItem, MenuLine } from '../../ui/Menu'
 import { say } from '../../ui/messages'
 import { Day } from '../../ui/Moment'
-import { Face, MarginPart } from '../../ui/small'
+import { Face, MarginPart, rowWidthClass } from '../../ui/small'
 import { keepFocus } from '../../ui/useKeptFocus'
 import { Head } from '../account'
 import { HeadButton } from '../navigation'
@@ -21,7 +21,7 @@ import { LinkToCopy } from './LinkToCopy'
 import { rightsOver, type Role } from './rights'
 
 const personClass =
-  'grid min-h-[3rem] grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_9.5rem_var(--control-list)] items-center gap-x-3 gap-y-0 rounded-control px-2 [transition:background_var(--time-quick)] *:first:max-medium:size-[2rem] *:first:max-medium:row-[1/span_3] *:first:@max-page-medium/page:row-[1/span_3] hover:bg-hover max-medium:grid-cols-[2.5rem_minmax(0,1fr)_3rem] max-medium:rounded-none max-medium:py-2 max-medium:ps-4 max-medium:pe-1 @max-page-medium/page:grid-cols-[2rem_minmax(0,1fr)_var(--control-list)] @max-page-medium/page:py-2'
+  `${rowWidthClass} grid min-h-[3rem] grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_9.5rem_var(--control-list)] items-center gap-x-3 gap-y-0 rounded-control px-2 [transition:background_var(--time-quick)] *:first:max-medium:size-[2rem] *:first:max-medium:row-[1/span_3] *:first:@max-page-medium/page:row-[1/span_3] hover:bg-hover max-medium:grid-cols-[2.5rem_minmax(0,1fr)_3rem] max-medium:rounded-none max-medium:py-2 max-medium:ps-4 max-medium:pe-1 @max-page-medium/page:grid-cols-[2rem_minmax(0,1fr)_var(--control-list)] @max-page-medium/page:py-2`
 const detailClass = 'truncate text-muted @max-page-medium/page:col-2 max-medium:col-2'
 const buttonPlaceClass = `${plainClass} -col-2 max-medium:col-3 max-medium:row-[1/span_3] max-medium:size-[3rem] @max-page-medium/page:col-3 @max-page-medium/page:row-[1/span_3]`
 
