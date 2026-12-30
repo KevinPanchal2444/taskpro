@@ -36,9 +36,11 @@ export function useDraft(place: string, read: () => string) {
   // holds the text: an ordinary effect ends only after that.
   useLayoutEffect(() => {
     addEventListener('pagehide', keep)
+    addEventListener('beforeunload', keep) // Firefox stops the code of a closing tab in the middle, unless the page listens to this
     isHere.current = true
     return () => {
       removeEventListener('pagehide', keep)
+      removeEventListener('beforeunload', keep)
       keep()
       isHere.current = false
     }

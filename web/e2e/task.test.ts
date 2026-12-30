@@ -179,7 +179,7 @@ test('what somebody typed is there again after closing the tab, without a connec
   const other = await ann.page.context().newPage()
   await Promise.all([ann.page.waitForEvent('close'), ann.page.close({ runBeforeUnload: true })]) // Firefox takes a moment
   ann = { ...ann, page: other, press: key => other.keyboard.press(key) }
-  // A closed tab of Firefox hands over what it kept a moment later, and the page looks for it only once.
+  // The page looks for it only once, and a closed tab can hand it over a moment later.
   await expect
     .poll(
       async () => {

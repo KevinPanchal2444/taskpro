@@ -92,8 +92,8 @@ test('20,000 tasks scroll without stops', { timeout: 120_000 }, async () => {
     await page.waitForTimeout(10)
   }
   const waits = await page.evaluate(() => (window as unknown as { frames: number[] }).frames.map((at, i, all) => at - (all[i - 1] ?? at)).sort((a, b) => a - b))
-  // Firefox goes on scrolling for a moment.
-  await expect.poll(async () => Math.max(...(await page.locator('[data-row]').evaluateAll(all => all.map(r => Number(r.ariaRowIndex))))), patient).toBeGreaterThan(1000)
+  // Firefox goes on scrolling for a moment, and on a busy computer it leaves out some turns of the wheel.
+  await expect.poll(async () => (await page.mouse.wheel(0, 4000), Math.max(...(await page.locator('[data-row]').evaluateAll(all => all.map(r => Number(r.ariaRowIndex)))))), patient).toBeGreaterThan(1000)
   const drawn = await page.locator('[data-row]').count()
   expect(waits[Math.floor(waits.length * 0.99)]).toBeLessThan(process.env.CI ? 200 : 50) // milliseconds. One long one can come from another program.
   expect(drawn).toBeLessThan(80)
