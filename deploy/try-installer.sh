@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Runs install.sh as somebody does who has only that file and taskpro.tar: a new installation, a second run, and what
+# it must refuse. Needs Linux, the image taskpro:dev and the ports 80 and 443. Removes everything it started.
+set -euo pipefail
+image=registry.example/taskpro:1
+source=$(cd "$(dirname "$0")" && pwd)
+folder=$(mktemp -d)
+export COMPOSE_PROJECT_NAME=taskpro-installer
+fail() { echo "FAULT: $*" >&2; exit 1; }
+finish() {
+  state=$?
+  [ ! -f "$folder/taskpro/compose.yaml" ] || docker compose --project-directory "$folder/taskpro" down --volumes --timeout 5 || state=1
+  docker rm -f taskpro-in-the-way > /dev/null 2>&1 || true
+  docker run --rm --user 0 -v "$folder:/out" --entrypoint sh taskpro:dev -c 'rm -rf /out/*'
+  cd / && rm -rf "$folder"
+  exit $state
+}
+trap finish EXIT
+cp "$source/install.sh" "$folder"
+cd "$folder"
+refuses() { # words of the reason, then the command
+  words=$1; shift
+  if said=$("$@" 2>&1 < /dev/null); then fail "no refusal: $words"; fi
+  grep -qF -- "$words" <<< "$said" || fail "expected \"$words\", but: $said"
+  [ ! -e taskpro/compose.yaml ] || fail "$words: it wrote settings"
+}
+
+docker image rm $image > /dev/null 2>&1 || true
+refuses "taskpro.tar is missing" sh install.sh http://localhost
+docker tag taskpro:dev $image
+docker save $image -o taskpro.tar
+docker image rm $image > /dev/null
+refuses "No address" sh install.sh
+refuses "--url: wrong value" sh install.sh http://tasks.example.com
+mkdir old
+for what in '26.1.0:2.40.0:Docker 26.1.0 is too old' '29.0.0:2.23.0:Docker Compose 2.23.0 is too old'; do
+  IFS=: read -r docker compose words <<< "$what"
+  # shellcheck disable=SC2016 # the written file reads $1
+  printf '#!/bin/sh\n[ "$1" = compose ] && echo %s || echo %s\n' "$compose" "$docker" > old/docker
+  chmod +x old/docker
+  PATH="$folder/old:$PATH" refuses "$words" sh install.sh http://localhost
+done
+docker run -d --name taskpro-in-the-way -p 80:80 --entrypoint sleep taskpro:dev 300 > /dev/null
+refuses "Port 80 is not free" sh install.sh http://localhost
+docker rm -f taskpro-in-the-way > /dev/null
+
+# Enter alone means: only on this machine.
+said=$(echo | sh install.sh) || fail "$said"
+link=$(grep -o 'http://localhost/setup#[A-Za-z0-9._-]*' <<< "$said") || fail "no address for the set-up: $said"
+grep -qF "copy TASKPRO_SECRET_KEY" <<< "$said" || fail "nobody is told to keep the key: $said"
+[ "$(curl -sS --max-time 5 http://localhost/readyz)" = ok ] || fail "the server is not ready"
+[ "$(docker port "$(docker compose --project-directory taskpro ps -q server)")" = "8080/tcp -> 127.0.0.1:80" ] || fail "other computers can reach what is not encrypted"
+docker compose --project-directory taskpro exec -T backup taskpro backup || fail "it cannot write a backup"
+setup="{\"token\":\"${link#*#}\",\"name\":\"Ann\",\"email\":\"ann@example.com\",\"password\":\"seven quiet harbours\",\"workspace\":{\"name\":\"Example\",\"slug\":\"example\"}}"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$setup" http://localhost/api/v1/setup)" = 204 ] || fail "the set-up does not work"
+
+# Again, as for an update: nothing is asked, nothing is lost.
+before=$(sha256sum taskpro/*.env taskpro/compose.yaml)
+said=$(sh install.sh < /dev/null) || fail "$said"
+grep -qF "Open it in the browser: http://localhost" <<< "$said" || fail "after an update: $said"
+[ "$before" = "$(sha256sum taskpro/*.env taskpro/compose.yaml)" ] || fail "an update changed the settings"
+[ "$(curl -sS http://localhost/api/v1/setup)" = '{"open":false}' ] || fail "an update lost the account"
+
+# From another folder a new installation would take the data of the old one, with passwords that do not fit.
+mkdir other && cp install.sh taskpro.tar other && cd other
+refuses "installed on this machine already, in $folder/taskpro" sh install.sh http://localhost
+echo "The installer is as it should be."

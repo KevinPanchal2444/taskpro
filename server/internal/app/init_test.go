@@ -100,6 +100,11 @@ func TestInitForThisComputer(t *testing.T) {
 	if err := Init(folder, "http://localhost", io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	// Without encryption no other computer may come in.
+	if written, err := os.ReadFile(filepath.Join(folder, "compose.yaml")); err != nil || !strings.Contains(string(written), `ports: ["127.0.0.1:80:8080"]`) ||
+		strings.Contains(string(written), "\n    ports: [\"80:") {
+		t.Errorf("the ports are open to others: %v", err)
+	}
 	content, err := os.ReadFile(filepath.Join(folder, "taskpro.env"))
 	if err != nil {
 		t.Fatal(err)

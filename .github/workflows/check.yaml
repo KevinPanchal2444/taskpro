@@ -63,6 +63,7 @@ jobs:
           cache: false
       - run: docker build -f deploy/Dockerfile -t taskpro:dev .
       - run: bash deploy/try-install.sh
+      - run: bash deploy/try-installer.sh
       - run: go run ./tools/dev images
         if: ${{ !cancelled() }}
 

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed compose.yaml
@@ -20,6 +21,11 @@ func Init(folder, url string, out io.Writer) (err error) {
 	var settings Settings
 	if !setURL(&settings, url) {
 		return fmt.Errorf("--url: wrong value. Expected: %s", find("TASKPRO_URL").expected)
+	}
+	compose := compose
+	if strings.HasPrefix(settings.URL, "http:") { // only localhost. Nothing is encrypted, so no other computer may come in
+		compose = strings.Replace(compose, `ports: ["80:8080", "443:8443"]`,
+			`ports: ["127.0.0.1:80:8080"]   # only this computer. With a name of its own: ["80:8080", "443:8443"]`, 1)
 	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key) // never fails, it stops the program instead
