@@ -1,3 +1,4 @@
+import '../../i18n/projects'
 import '../../i18n/work'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'

@@ -1,3 +1,4 @@
+import '../i18n/projects'
 import '../i18n/work'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'

@@ -79,7 +79,9 @@ func TestMissing(t *testing.T) {
 	needs := map[string][]string{ // what makes the setting necessary
 		"TASKPRO_URL": nil, "TASKPRO_SECRET_KEY": nil, "TASKPRO_DB": nil,
 		"TASKPRO_TLS_CERT": {"TASKPRO_TLS=files"}, "TASKPRO_TLS_KEY": {"TASKPRO_TLS=files"},
-		"TASKPRO_MAIL_FROM": {"TASKPRO_SMTP_URL=smtps://mail.example.com:465"},
+		"TASKPRO_MAIL_FROM":   {"TASKPRO_SMTP_URL=smtps://mail.example.com:465"},
+		"TASKPRO_S3_ENDPOINT": {"TASKPRO_FILES=s3"}, "TASKPRO_S3_BUCKET": {"TASKPRO_FILES=s3"},
+		"TASKPRO_S3_ACCESS_KEY": {"TASKPRO_FILES=s3"}, "TASKPRO_S3_SECRET_KEY": {"TASKPRO_FILES=s3"},
 	}
 	for _, k := range known {
 		more, found := needs[k.name]
@@ -119,18 +121,20 @@ func TestWrong(t *testing.T) {
 		"TASKPRO_TRUSTED_PROXIES": {"MARKED", "10.0.0.0/33", "10.0.0.0/8,,", "10.0.0.0/8 10.1.0.0/16", "::ffff:10.0.0.0/104", "::ffff:10.0.0.1", "fe80::1%eth0"},
 		"TASKPRO_SMTP_URL": {"mail.example.com:465", "http://name:MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com?tls=off",
 			"smtp://name:MARKED@mail.example.com:587?tls=off", "smtp://mail.example.com?tls=MARKED", "smtps://MARKED@mail.example.com", "smtps://name:MARKED%@mail.example.com:465", "smtps://name:p#MARKED@mail.example.com:465", "smtps://name:MARKED@mail.example.com:465/x"},
-		"TASKPRO_MAIL_FROM":    {"MARKED"},
-		"TASKPRO_BACKUP_AT":    {"24:00", "2:30", "02:60", "MARKED"},
-		"TASKPRO_BACKUP_KEEP":  {"14", "0d,6m", "6m,14d", "MARKED"},
-		"TASKPRO_BACKUP_KEY":   {"AGE-SECRET-KEY-1MARKED", "age1MARKED", mistyped, "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"},
-		"TASKPRO_FILES":        {"S3", "/data/files", "MARKED"},
-		"TASKPRO_S3_ENDPOINT":  {"s3.example.com", "https://MARKED:MARKED@s3.example.com", "https://s3.example.com/MARKED", "https://s3.example.com?MARKED", "ftp://MARKED", "https://"},
-		"TASKPRO_S3_BUCKET":    {"ab", "MARKED", "a/b", "-abc"},
-		"TASKPRO_S3_REGION":    {"MARKED/x"},
-		"TASKPRO_MAX_FILE_MB":  {"0", "5001", "50 MB", "MARKED"},
-		"TASKPRO_METRICS_ADDR": {"9464", ":0", ":65536", "MARKED:x"},
-		"TASKPRO_LOG_LEVEL":    {"INFO", "MARKED"},
-		"TASKPRO_ROLE":         {"both", "MARKED"},
+		"TASKPRO_MAIL_FROM":     {"MARKED"},
+		"TASKPRO_BACKUP_AT":     {"24:00", "2:30", "02:60", "MARKED"},
+		"TASKPRO_BACKUP_KEEP":   {"14", "0d,6m", "6m,14d", "MARKED"},
+		"TASKPRO_BACKUP_KEY":    {"AGE-SECRET-KEY-1MARKED", "age1MARKED", mistyped, "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"},
+		"TASKPRO_FILES":         {"S3", "/data/files", "MARKED"},
+		"TASKPRO_S3_ENDPOINT":   {"s3.example.com", "https://MARKED:MARKED@s3.example.com", "https://s3.example.com/MARKED", "https://s3.example.com?MARKED", "ftp://MARKED", "https://"},
+		"TASKPRO_S3_BUCKET":     {"ab", "MARKED", "a/b", "-abc"},
+		"TASKPRO_S3_REGION":     {"MARKED/x", "eu central"},
+		"TASKPRO_S3_ACCESS_KEY": {"MARKED word"},
+		"TASKPRO_S3_SECRET_KEY": {"MARKED word", "MARKED…"},
+		"TASKPRO_MAX_FILE_MB":   {"0", "5001", "50 MB", "MARKED"},
+		"TASKPRO_METRICS_ADDR":  {"9464", ":0", ":65536", "MARKED:x"},
+		"TASKPRO_LOG_LEVEL":     {"INFO", "MARKED"},
+		"TASKPRO_ROLE":          {"both", "MARKED"},
 	}
 	for _, k := range known {
 		if len(wrong[k.name]) == 0 {
@@ -151,7 +155,7 @@ func TestWrong(t *testing.T) {
 			continue
 		}
 		// One value from a file is enough: it goes the same way afterwards.
-		_, _, err := Load(needed(k.name+"=", k.name+"_FILE="+file(t, "MARKED")))
+		_, _, err := Load(needed(k.name+"=", k.name+"_FILE="+file(t, "MARKED word")))
 		if err == nil || !strings.Contains(err.Error(), k.name+": wrong value.") || strings.Contains(err.Error(), "MARKED") {
 			t.Errorf("%s_FILE: %v", k.name, err)
 		}
@@ -260,7 +264,7 @@ func TestSecretInTheName(t *testing.T) {
 func TestUnknownNames(t *testing.T) {
 	for name, nearest := range map[string]string{
 		"TASKPRO_SMTP_ULR": "TASKPRO_SMTP_URL", "TASKPRO_SECRETKEY_FILE": "TASKPRO_SECRET_KEY_FILE", "TASKPRO_LOGLEVEL": "TASKPRO_LOG_LEVEL",
-		"TASKPRO_COMPLETELY_ELSE": "", "TASKPRO_S3_BUCKET": "",
+		"TASKPRO_COMPLETELY_ELSE": "", "TASKPRO_PUSH_RELAY": "",
 	} {
 		_, _, err := Load(needed(name + "=MARKED"))
 		if err == nil || !strings.Contains(err.Error(), name+": unknown setting") || strings.Contains(err.Error(), "MARKED") {

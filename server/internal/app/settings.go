@@ -136,11 +136,11 @@ var known = []setting{
 	{name: "TASKPRO_S3_BUCKET", required: withS3, expected: "the name of a bucket, from 3 to 63 small letters, digits, dots and hyphens, for TASKPRO_FILES=s3",
 		set: func(s *Settings, v string) bool { s.S3Bucket = v; return bucketName.MatchString(v) }},
 	{name: "TASKPRO_S3_REGION", standard: "us-east-1", expected: "the region of the storage, such as eu-central-1",
-		set: func(s *Settings, v string) bool { s.S3Region = v; return hostName.MatchString(v) }},
-	{name: "TASKPRO_S3_ACCESS_KEY", secret: true, required: withS3, expected: "the name of a key that may read, write, list and delete in the bucket, for TASKPRO_FILES=s3",
-		set: func(s *Settings, v string) bool { s.S3AccessKey = Secret{v}; return true }},
-	{name: "TASKPRO_S3_SECRET_KEY", secret: true, required: withS3, expected: "the secret part of the key, for TASKPRO_FILES=s3",
-		set: func(s *Settings, v string) bool { s.S3SecretKey = Secret{v}; return true }},
+		set: func(s *Settings, v string) bool { s.S3Region = v; return regionName.MatchString(v) }},
+	{name: "TASKPRO_S3_ACCESS_KEY", secret: true, required: withS3, expected: "the name of a key that may read, write, list and delete in the bucket, without spaces, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool { s.S3AccessKey = Secret{v}; return keyOfS3.MatchString(v) }},
+	{name: "TASKPRO_S3_SECRET_KEY", secret: true, required: withS3, expected: "the secret part of the key, without spaces, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool { s.S3SecretKey = Secret{v}; return keyOfS3.MatchString(v) }},
 	{name: "TASKPRO_MAX_FILE_MB", standard: "50", expected: "the size of the largest upload in megabytes, from 1 to 5000",
 		set: func(s *Settings, v string) bool {
 			megabytes, err := strconv.ParseInt(v, 10, 64)
@@ -364,6 +364,8 @@ var (
 	// Names with other letters have a second form (xn--…), which is the one that browsers send.
 	hostName   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	regionName = regexp.MustCompile(`^[a-z0-9-]+$`)
+	keyOfS3    = regexp.MustCompile(`^[!-~]+$`)
 	backupKeep = regexp.MustCompile(`^([1-9]\d{0,3})d,(\d{1,3})m$`)
 )
 
