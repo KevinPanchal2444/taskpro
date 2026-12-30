@@ -6,7 +6,11 @@ image=registry.example/taskpro:1
 source=$(cd "$(dirname "$0")" && pwd)
 folder=$(mktemp -d)
 export COMPOSE_PROJECT_NAME=taskpro-installer
-fail() { echo "FAULT: $*" >&2; exit 1; }
+fail() {
+  echo "FAULT: $*" >&2
+  sudo ss -tanp 'sport = :80 or sport = :443' >&2 # once port 443 was taken here, and nobody knew by what
+  exit 1
+}
 finish() {
   state=$?
   [ ! -f "$folder/taskpro/compose.yaml" ] || docker compose --project-directory "$folder/taskpro" down --volumes --timeout 5 || state=1
