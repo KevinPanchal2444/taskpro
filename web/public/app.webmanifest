@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Taskpro",
+  "short_name": "Taskpro",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ebf0f0",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-full-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

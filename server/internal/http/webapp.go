@@ -60,6 +60,9 @@ func webApp(files fs.FS) http.HandlerFunc {
 		if strings.HasSuffix(name, ".svg") {
 			w.Header().Set("Content-Type", svg)
 		}
+		if strings.HasSuffix(name, ".webmanifest") { // Go does not know it
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		http.ServeContent(w, r, name, time.Time{}, file.(io.ReadSeeker)) // files of embed and os can do this
 	}
 }

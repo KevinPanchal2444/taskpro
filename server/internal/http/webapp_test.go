@@ -15,6 +15,7 @@ func TestWebApp(t *testing.T) {
 		"index.html":            {Data: []byte("page")},
 		"sign.svg":              {Data: []byte("<svg/>")},
 		"assets/main-Ab12_-.js": {Data: []byte("script")},
+		"app.webmanifest":       {Data: []byte("{}")},
 	}
 	const forEver, never = "public, max-age=31536000, immutable", "no-store"
 	for request, want := range map[string]struct {
@@ -27,6 +28,7 @@ func TestWebApp(t *testing.T) {
 		"HEAD /p/WEB-12":                {200, "", never, "text/html; charset=utf-8"},
 		"GET /apiary":                   {200, "page", never, "text/html; charset=utf-8"},
 		"GET /sign.svg":                 {200, "<svg/>", never, "image/svg+xml; charset=utf-8"},
+		"GET /app.webmanifest":          {200, "{}", never, "application/manifest+json"},
 		"GET /assets/main-Ab12_-.js":    {200, "script", forEver, "text/javascript; charset=utf-8"},
 		"GET /assets/main-old.js":       {404, "not_found", never, "application/problem+json"},
 		"GET /assets":                   {404, "not_found", never, "application/problem+json"},

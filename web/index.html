@@ -7,6 +7,11 @@
     <!-- The server writes a new value into each answer. Only styles with it may be made while the page runs; scripts get none. -->
     <meta name="style-nonce" nonce="" />
     <link rel="icon" href="/sign.svg" />
+    <!-- Installed like a program. The colours are the ground of design/tokens.json; the bar above the window follows the system. -->
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-apple.png" />
+    <meta name="theme-color" content="#ebf0f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1112" media="(prefers-color-scheme: dark)" />
     <link rel="preload" href="/symbols.svg" as="fetch" crossorigin />
     <!-- Before the first drawing, so that no page flashes white. A file of its own, because the server will forbid scripts inside pages. -->
     <script src="/appearance.js"></script>
