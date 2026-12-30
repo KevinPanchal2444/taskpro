@@ -73,9 +73,11 @@ test('beside the list, with the keyboard alone: title, fields, subtasks, a comme
   await ann.press('Space')
   await ann.sees('1 of 2 done')
 
+  const editorScripts = () => scripts.filter(s => /\/Editor-/.test(s)).length
+  expect(editorScripts(), 'the editor comes only when somebody writes').toBe(0)
   await ann.button('Write a comment')
-  expect(scripts.filter(s => /\/Editor-/.test(s)).length, 'the editor comes only when somebody writes').toBe(1)
   await editor(ann, 'Comment')
+  expect(editorScripts()).toBe(1)
   await page.keyboard.type('Ask @Bo')
   await page.getByRole('option', { name: 'Bob Ray' }).waitFor()
   await ann.press('Enter')
@@ -207,7 +209,7 @@ test('what somebody typed is there again after closing the tab, without a connec
   expect(await other.evaluate(() => JSON.stringify(localStorage))).toContain('Half a sentence')
   await other.getByLabel('Password', { exact: true }).fill(password)
   await other.keyboard.press('Enter') // what was asked before goes on by itself then
-  await expect.poll(() => descriptionOf('OPS-4')).toBe('Half a sentence')
+  await expect.poll(() => descriptionOf('OPS-4'), { timeout: 10_000 }).toBe('Half a sentence') // looking at a password is slow on purpose
   await other.reload()
   await other.getByText('Half a sentence').waitFor()
   expect(await other.getByText('You have an unsaved text').count()).toBe(0)
