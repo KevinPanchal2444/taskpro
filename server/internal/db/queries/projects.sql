@@ -8,8 +8,10 @@ where p.id > @after and case @state::text when 'deleted' then p.deleted_at is no
 order by p.id limit @most;
 
 -- name: PrivateProjectsAfter :many
-select id::uuid as id, key::text as key, name::text as name, managers::uuid[] as managers from app.private_projects()
-where id > @after::uuid order by id limit @most;
+select id::uuid as id, key::text as key, name::text as name, managers::uuid[] as managers from app.private_projects() p
+where id > @after::uuid
+  and not exists (select from project_members m where m.project_id = p.id and m.user_id = app.user_id())
+order by id limit @most;
 
 -- name: ShowProject :one
 select p.id, p.key, p.name, p.description, p.visibility, p.default_role, p.archived_at, p.deleted_at, a.permissions::text[] as permissions

@@ -146,8 +146,10 @@ func (q *Queries) OpenInvitationsIn(ctx context.Context, arg OpenInvitationsInPa
 }
 
 const privateProjectsAfter = `-- name: PrivateProjectsAfter :many
-select id::uuid as id, key::text as key, name::text as name, managers::uuid[] as managers from app.private_projects()
-where id > $1::uuid order by id limit $2
+select id::uuid as id, key::text as key, name::text as name, managers::uuid[] as managers from app.private_projects() p
+where id > $1::uuid
+  and not exists (select from project_members m where m.project_id = p.id and m.user_id = app.user_id())
+order by id limit $2
 `
 
 type PrivateProjectsAfterParams struct {
