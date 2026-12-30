@@ -76,11 +76,19 @@ test('a filter is saved under a name, shared, changed and deleted', { timeout: 1
   await page.locator('[data-board]').waitFor()
   await bob.page.locator('[data-board]').waitFor() // what the owner saves shows at everybody who has it open
 
+  // The menu is still fading out while somebody types in the dialog that it opened. Nothing they typed may go.
+  await page.evaluate(() => {
+    const slow = new CSSStyleSheet()
+    slow.replaceSync('[role=menu] { animation-duration: 0.5s !important }')
+    document.adoptedStyleSheets.push(slow)
+  })
   const more = page.getByRole('button', { name: 'More for the view What presses' })
   await ann.to(more)
   await ann.press('Enter')
   await ann.choose('Rename')
-  await ann.field('Name', 'All of it')
+  await ann.field('Name', 'All of')
+  await page.locator('[role=menu]').waitFor({ state: 'detached' })
+  await page.keyboard.type(' it')
   await ann.press('Enter')
   await expect.poll(() => bob.page.locator('main h1').innerText()).toBe('All of it')
 

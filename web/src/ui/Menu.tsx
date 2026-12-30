@@ -20,7 +20,9 @@ export function Menu({ name, trigger, children, align = 'start', isOpenAtFirst, 
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          onCloseAutoFocus={() => {
+          onCloseAutoFocus={e => {
+            // It comes when the menu has faded out. The dialog that it opened may have the focus by then, and somebody types there.
+            if (document.activeElement !== document.body) e.preventDefault()
             keepFocus()
             if (onClosed) setTimeout(onClosed) // when the button has the focus again
           }}
