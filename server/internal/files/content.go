@@ -411,8 +411,8 @@ func (c *copier) sizeOfWebP(name string, begin []byte) bool {
 	switch name {
 	case "VP8X":
 		c.flags = begin[0]
-		c.Width = 1 + int(begin[4]) | int(begin[5])<<8 | int(begin[6])<<16
-		c.Height = 1 + int(begin[7]) | int(begin[8])<<8 | int(begin[9])<<16
+		c.Width = 1 + (int(begin[4]) | int(begin[5])<<8 | int(begin[6])<<16)
+		c.Height = 1 + (int(begin[7]) | int(begin[8])<<8 | int(begin[9])<<16)
 	case "VP8 ":
 		c.Width, c.Height = int(binary.LittleEndian.Uint16(begin[6:])&0x3FFF), int(binary.LittleEndian.Uint16(begin[8:])&0x3FFF)
 	case "VP8L":

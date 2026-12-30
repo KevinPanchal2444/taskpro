@@ -229,9 +229,35 @@ func TestUploadsThatAreRefused(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d %s", name, a.Code, a.Body, test.code, test.part)
 		}
 	}
-	s.HasRoom = func(int64) bool { return false }
-	if a := send(s, uploading("pcom", "priv", named, strings.NewReader("x"))); a.Code != 507 || !strings.Contains(a.Body.String(), "storage_full") {
-		t.Errorf("a full disk: %d %s", a.Code, a.Body)
+	var asked int64
+	s.HasRoom = func(bytes int64) bool { asked = bytes; return false }
+	if a := send(s, uploading("pcom", "priv", named, strings.NewReader("x"))); a.Code != 507 || !strings.Contains(a.Body.String(), "storage_full") || asked != 1 {
+		t.Errorf("a full disk: %d %s, room for %d", a.Code, a.Body, asked)
+	}
+	unsized = uploading("pcom", "priv", named, strings.NewReader("x"))
+	unsized.ContentLength = -1
+	if a := send(s, unsized); a.Code != 507 || asked != 1000 {
+		t.Errorf("without a size: %d, room for %d", a.Code, asked)
+	}
+	// What others are sending at this moment needs room too.
+	s.HasRoom = func(bytes int64) bool { asked = bytes; return bytes <= 700 }
+	body, more := io.Pipe()
+	running := uploading("pcom", "priv", named, body)
+	running.ContentLength = 700
+	ended := make(chan int)
+	go func() { ended <- send(s, running).Code }()
+	if _, err := more.Write([]byte("\xFF\xD8\xFF\xE0")); err != nil {
+		t.Fatal(err)
+	}
+	if a := send(s, uploading("pcom", "priv", named, strings.NewReader("x"))); a.Code != 507 || asked != 701 {
+		t.Errorf("beside another one: %d, room for %d", a.Code, asked)
+	}
+	_ = more.Close()
+	if code := <-ended; code != 422 {
+		t.Errorf("the damaged picture: %d", code)
+	}
+	if send(s, uploading("pcom", "priv", named, strings.NewReader("\xFF\xD8\xFF\xE0"))); asked != 4 {
+		t.Errorf("%d bytes are still promised", asked-4)
 	}
 	if n := value[int](t, conn, "select count(*) from files where uploaded_by = $1 and task_id is null", dbtest.ID("pcom")); n != 0 {
 		t.Errorf("%d rows are left", n)

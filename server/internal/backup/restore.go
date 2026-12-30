@@ -290,7 +290,7 @@ func (p Place) restoreFiles(ctx context.Context, root *os.Root, b Backup, key *c
 // putInOrder takes away what would cause damage in a database that has gone back in time.
 func (p Place) putInOrder(ctx context.Context, database string, b Backup) (tokens []gen.WorkingTokensRow, err error) {
 	err = p.Owner.Inside(ctx, database, func(q *gen.Queries) error {
-		for _, do := range []func(context.Context) error{q.RenewEpoch, q.EndAllSessions, q.DropWaitingJobs, q.DropWaitingDeliveries, q.SilenceNotifications} {
+		for _, do := range []func(context.Context) error{q.RenewEpoch, q.EndAllSessions, q.DropWaitingJobs, q.RemakeThumbnails, q.ForgetNotesOfLost, q.DropWaitingDeliveries, q.SilenceNotifications} {
 			if err := do(ctx); err != nil {
 				return err
 			}

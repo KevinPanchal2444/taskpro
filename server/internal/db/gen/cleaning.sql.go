@@ -314,6 +314,41 @@ func (q *Queries) ForgetFiles(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
+const forgetLost = `-- name: ForgetLost :many
+with noted as (
+  insert into auth.lost_contents (storage_key, since) select unnest($1::text[]), $2::pg_catalog.timestamptz on conflict do nothing
+)
+delete from auth.lost_contents where storage_key = any($1::text[]) and since < $2::pg_catalog.timestamptz - interval '7 days'
+returning storage_key
+`
+
+type ForgetLostParams struct {
+	Keys []string
+	Now  time.Time
+}
+
+// Notes the contents that nobody has, and gives back those that nobody has had for 7 days. Their notes are gone then: if
+// deleting a content fails, it is noted anew.
+func (q *Queries) ForgetLost(ctx context.Context, arg ForgetLostParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, forgetLost, arg.Keys, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var storage_key string
+		if err := rows.Scan(&storage_key); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const keysInUse = `-- name: KeysInUse :many
 select storage_key from files where storage_key = any($1::text[])
 union all select avatar_key::text from auth.users where avatar_key = any($1::text[])

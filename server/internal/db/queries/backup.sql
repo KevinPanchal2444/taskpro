@@ -32,6 +32,15 @@ update auth.sessions set ended_at = now() where ended_at is null;
 -- name: DropWaitingJobs :exec
 delete from river.river_job where finalized_at is null;
 
+-- A backup is without the previews, because the server can make them again. New pictures go first.
+-- name: RemakeThumbnails :exec
+with pictures as (update files set has_thumbnail = false where width is not null and deleted_at is null returning id)
+insert into river.river_job (kind, queue, priority, args) select 'make_thumbnail', 'pictures', 4, jsonb_build_object('file', id) from pictures;
+
+-- The seven days until a content without an owner is deleted begin anew, so that one can still go back.
+-- name: ForgetNotesOfLost :exec
+delete from auth.lost_contents;
+
 -- name: DropWaitingDeliveries :exec
 delete from webhook_deliveries where state = 'waiting';
 

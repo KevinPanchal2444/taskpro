@@ -1056,6 +1056,18 @@ CREATE TABLE auth.instance_settings (
 ALTER TABLE auth.instance_settings OWNER TO taskpro_owner;
 
 --
+-- Name: lost_contents; Type: TABLE; Schema: auth; Owner: taskpro_owner
+--
+
+CREATE TABLE auth.lost_contents (
+    storage_key text NOT NULL,
+    since timestamp with time zone NOT NULL
+);
+
+
+ALTER TABLE auth.lost_contents OWNER TO taskpro_owner;
+
+--
 -- Name: recovery_codes; Type: TABLE; Schema: auth; Owner: taskpro_owner
 --
 
@@ -2075,6 +2087,14 @@ ALTER TABLE ONLY auth.identity_providers
 
 ALTER TABLE ONLY auth.instance_settings
     ADD CONSTRAINT instance_settings_pkey PRIMARY KEY (only_row);
+
+
+--
+-- Name: lost_contents lost_contents_pkey; Type: CONSTRAINT; Schema: auth; Owner: taskpro_owner
+--
+
+ALTER TABLE ONLY auth.lost_contents
+    ADD CONSTRAINT lost_contents_pkey PRIMARY KEY (storage_key);
 
 
 --
@@ -5158,6 +5178,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE auth.identity_providers TO taskpro_au
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE auth.instance_settings TO taskpro_auth;
 GRANT SELECT ON TABLE auth.instance_settings TO taskpro_worker;
+
+
+--
+-- Name: TABLE lost_contents; Type: ACL; Schema: auth; Owner: taskpro_owner
+--
+
+GRANT SELECT,INSERT,DELETE ON TABLE auth.lost_contents TO taskpro_worker;
 
 
 --

@@ -11,6 +11,12 @@ alter table auth.users add avatar_sha256 bytea check (octet_length(avatar_sha256
 -- How many files of the server the last backup is without, because the server cannot read them.
 alter table auth.instance_settings add last_backup_missing int not null default 0;
 
+-- Contents that no file and no person has any more, and since when. The nightly cleaning deletes them after 7 days.
+create table auth.lost_contents (
+  storage_key text primary key,
+  since       timestamptz not null
+);
+grant select, insert, delete on auth.lost_contents to taskpro_worker;
 grant select (avatar_key) on auth.users to taskpro_worker;                   -- to know which contents are still in use
 
 -- The content of a removed file goes after 7 days, so from then on nobody can bring the file back either.

@@ -135,6 +135,9 @@ func memoryForJPEG(begin []byte) int64 {
 	const most = 4 * 5
 	for at := 2; at+4 <= len(begin) && begin[at] == 0xFF; {
 		marker, length := begin[at+1], int(binary.BigEndian.Uint16(begin[at+2:]))
+		if marker == 0x01 || marker >= 0xD0 && marker <= 0xD9 { // these have no length, and no camera writes them here
+			return most
+		}
 		if marker < 0xC0 || marker > 0xC2 {
 			at += 2 + length
 			continue

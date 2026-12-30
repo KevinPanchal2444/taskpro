@@ -10,6 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"slices"
 	"testing"
 	"testing/iotest"
 )
@@ -103,10 +104,14 @@ func TestMemoryForJPEG(t *testing.T) {
 	at := bytes.Index(coloured, []byte{0xFF, 0xC0})
 	progressive := bytes.Clone(coloured)
 	progressive[at+1] = 0xC2
+	// A sign without a length, after which a wrong reader jumps to a size that is none.
+	trick := make([]byte, 65533)
+	copy(trick[65502:], partOfJPEG(0xC0, []byte{8, 0, 1, 0, 1, 1, 1, 0x11, 0}))
+	jump := slices.Concat(progressive[:2], []byte{0xFF, 0xD0}, partOfJPEG(0xE2, trick), progressive[2:])
 	for _, test := range []struct {
 		in   []byte
 		want int64
-	}{{coloured, 2}, {progressive, 8}, {coloured[:at+5], 20}} {
+	}{{coloured, 2}, {progressive, 8}, {coloured[:at+5], 20}, {jump, 20}} {
 		if got := memoryForJPEG(test.in); got != test.want {
 			t.Errorf("%d bytes for a pixel, want %d", got, test.want)
 		}

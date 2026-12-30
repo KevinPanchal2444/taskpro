@@ -173,6 +173,16 @@ func same(a, b image.Image) bool {
 	return true
 }
 
+func TestSizeOfWebP(t *testing.T) {
+	for _, side := range []int{1, 255, 256, 257, 512, 1024, 4096, 1 << 24} {
+		var c copier
+		n := side - 1
+		if !c.sizeOfWebP("VP8X", []byte{0, 0, 0, 0, byte(n), byte(n >> 8), byte(n >> 16), byte(n), byte(n >> 8), byte(n >> 16)}) || c.Width != side || c.Height != side {
+			t.Errorf("%d by %d, want %d", c.Width, c.Height, side)
+		}
+	}
+}
+
 func TestTypeComesFromTheContent(t *testing.T) {
 	small := made(t, func(w io.Writer) error { return gif.Encode(w, colours(), nil) })
 	upright := photo(t, 1)

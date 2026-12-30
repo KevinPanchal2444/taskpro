@@ -37,6 +37,16 @@ func (q *Queries) EndAllSessions(ctx context.Context) error {
 	return err
 }
 
+const forgetNotesOfLost = `-- name: ForgetNotesOfLost :exec
+delete from auth.lost_contents
+`
+
+// The seven days until a content without an owner is deleted begin anew, so that one can still go back.
+func (q *Queries) ForgetNotesOfLost(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetNotesOfLost)
+	return err
+}
+
 const lastTrial = `-- name: LastTrial :one
 select last_trial_at from auth.instance_settings
 `
@@ -89,6 +99,17 @@ update auth.instance_settings set last_trial_at = $1::pg_catalog.timestamptz
 
 func (q *Queries) NoteTrial(ctx context.Context, triedAt time.Time) error {
 	_, err := q.db.Exec(ctx, noteTrial, triedAt)
+	return err
+}
+
+const remakeThumbnails = `-- name: RemakeThumbnails :exec
+with pictures as (update files set has_thumbnail = false where width is not null and deleted_at is null returning id)
+insert into river.river_job (kind, queue, priority, args) select 'make_thumbnail', 'pictures', 4, jsonb_build_object('file', id) from pictures
+`
+
+// A backup is without the previews, because the server can make them again. New pictures go first.
+func (q *Queries) RemakeThumbnails(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, remakeThumbnails)
 	return err
 }
 

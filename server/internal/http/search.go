@@ -31,6 +31,10 @@ func (s *Server) searchEndpoint() {
 		if err := s.limits.count("search "+who.User.String(), perMinute/searchesPerMinute); err != nil {
 			return err
 		}
+		if err := s.searches.enter(ctx, who.User.String()); err != nil {
+			return err
+		}
+		defer s.searches.leave(who.User.String())
 		return s.DB.Search(ctx, who, run)
 	}, search)
 }
@@ -66,8 +70,8 @@ func search(ctx context.Context, tx *db.Tx, in *struct {
 	project, category, assignee := given(in.Project), given(in.Category), given(in.Assignee)
 	var out searchAnswer
 	out.Body.Items = []SearchHit{}
-	words, anyWord, err := searchWords(in.Q)
-	if err != nil || words == "" {
+	words, err := searchWords(in.Q)
+	if err != nil || words.all == "" {
 		return &out, err
 	}
 	ids, err := tasksMeant(ctx, tx, in.Q)
@@ -80,7 +84,7 @@ func search(ctx context.Context, tx *db.Tx, in *struct {
 		}
 	}
 	isMeant := len(ids) == 1
-	found, err := tx.SearchTasks(ctx, gen.SearchTasksParams{Words: words, Project: project, Category: category, Assignee: assignee})
+	found, err := tx.SearchTasks(ctx, gen.SearchTasksParams{Words: words.all, Project: project, Category: category, Assignee: assignee})
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +101,7 @@ func search(ctx context.Context, tx *db.Tx, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	passages, err := tx.Passages(ctx, gen.PassagesParams{Words: words, AnyWord: anyWord, Tasks: ids, Comments: from})
+	passages, err := tx.Passages(ctx, gen.PassagesParams{Words: words.all, AnyWord: words.each, Together: words.together, Found: words.one, Tasks: ids, Comments: from})
 	if err != nil {
 		return nil, err
 	}
@@ -156,17 +160,27 @@ var (
 	inQuery  = strings.NewReplacer(`\`, `\\`, `'`, `''`)
 )
 
-// searchWords writes the words for to_tsquery: once so that all must occur, and once so that each one counts alone. Without a
-// word both are empty.
-func searchWords(q string) (all, each string, err error) {
-	var parts []string
+// wanted is what somebody searches for. Without a word all of it is empty.
+type wanted struct {
+	all, each     string // for to_tsquery: all words must occur, or each one counts alone
+	together, one string // regular expressions of PostgreSQL that find in a text all words after each other, or one of them
+}
+
+const (
+	noWord  = `[^[:alnum:]]` // unlike \W also an underscore, as the search sees it
+	wordEnd = `(?![[:alnum:]])`
+)
+
+func searchWords(q string) (w wanted, err error) {
+	var parts, places []string
 	count, open := 0, false // open: the last part is a word that may be incomplete
 	pieces := strings.Split(oneQuote.Replace(strings.ToValidUTF8(q, " ")), `"`)
 	for i, piece := range pieces {
-		var words []string
+		var words, plain []string
 		for word := range strings.FieldsFuncSeq(piece, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 			if strings.ContainsFunc(word, isWordRune) {
 				words = append(words, inQuery.Replace(word))
+				plain = append(plain, regexp.QuoteMeta(strings.TrimFunc(word, func(r rune) bool { return !isWordRune(r) })))
 			}
 		}
 		if len(words) == 0 {
@@ -177,12 +191,20 @@ func searchWords(q string) (all, each string, err error) {
 			for _, word := range words {
 				parts = append(parts, "'"+word+"'")
 			}
+			places = append(places, plain...)
 		} else {
 			parts = append(parts, "'"+strings.Join(words, " ")+"'")
+			places = append(places, strings.Join(plain, noWord+"+"))
 		}
 	}
 	if count > mostSearchWords {
-		return "", "", Fault{Code: ValidationFailed, Fields: []FieldFault{{"q", "too_many", "Search for eight words at most"}}}
+		return w, Fault{Code: ValidationFailed, Fields: []FieldFault{{"q", "too_many", "Search for eight words at most"}}}
+	}
+	if len(parts) == 0 {
+		return w, nil
+	}
+	for i := range places {
+		places[i] += wordEnd
 	}
 	if open {
 		letters := 0
@@ -193,9 +215,12 @@ func searchWords(q string) (all, each string, err error) {
 		}
 		if letters >= 2 {
 			parts[len(parts)-1] += ":*"
+			places[len(places)-1] = strings.TrimSuffix(places[len(places)-1], wordEnd)
 		}
 	}
-	return strings.Join(parts, " & "), strings.Join(parts, " | "), nil
+	const begin = "(?i)(?:^|" + noWord + ")(?:"
+	return wanted{strings.Join(parts, " & "), strings.Join(parts, " | "),
+		begin + strings.Join(places, noWord+"+") + ")", begin + strings.Join(places, "|") + ")"}, nil
 }
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }

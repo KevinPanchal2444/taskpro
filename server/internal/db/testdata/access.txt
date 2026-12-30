@@ -191,6 +191,8 @@ table auth.identity_providers: taskpro_auth delete, insert, select, update
 table auth.instance_settings: no row level security
 table auth.instance_settings: taskpro_auth delete, insert, select, update
 table auth.instance_settings: taskpro_worker select
+table auth.lost_contents: no row level security
+table auth.lost_contents: taskpro_worker delete, insert, select
 table auth.recovery_codes: no row level security
 table auth.recovery_codes: taskpro_auth delete, insert, select, update
 table auth.refresh_tokens: no row level security

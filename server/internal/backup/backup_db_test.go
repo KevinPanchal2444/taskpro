@@ -126,6 +126,12 @@ func TestRestoreOnAnotherMachine(t *testing.T) {
 			p.PublicKey = key.Recipient().String()
 		}
 		epoch := ask[string](t, conn, "select feed_epoch::text from auth.instance_settings")
+		if _, err := conn.Exec(t.Context(), "update files set content_type = 'image/png', width = 1, height = 1, has_thumbnail = true where storage_key = $1", kept); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(t.Context(), "insert into auth.lost_contents values ('old note', now() - interval '6 days')"); err != nil {
+			t.Fatal(err)
+		}
 
 		// Somebody works all the time: a workspace and its counter come together, so the backup has both or none.
 		working, stop := context.WithCancel(t.Context())
@@ -186,9 +192,11 @@ func TestRestoreOnAnotherMachine(t *testing.T) {
 			t.Errorf("%d workspaces, not of one moment", n)
 		}
 		for question, want := range map[string]int{
-			"select count(*) from auth.sessions where ended_at is null":                                                                        0,
-			"select count(*) from river.river_job where finalized_at is null":                                                                  0,
-			"select count(*) from river.river_job":                                                                                             1,
+			"select count(*) from auth.sessions where ended_at is null":           0,
+			"select count(*) from river.river_job where finalized_at is null":     1,
+			"select count(*) from river.river_job where finalized_at is not null": 1,
+			"select count(*) from river.river_job j join files f on j.args = jsonb_build_object('file', f.id) and j.kind = 'make_thumbnail' and j.queue = 'pictures' and j.priority = 4 and not f.has_thumbnail": 1,
+			"select count(*) from auth.lost_contents":                                                                                          0,
 			"select count(*) from webhook_deliveries where state = 'waiting'":                                                                  0,
 			"select count(*) from webhook_deliveries":                                                                                          1,
 			"select count(*) from notifications where emailed_at is null or pushed_at is null":                                                 0,

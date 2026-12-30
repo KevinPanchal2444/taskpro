@@ -137,6 +137,15 @@ select id, storage_key from files where deleted_at < sqlc.arg(now)::pg_catalog.t
 -- name: ForgetFiles :exec
 delete from files where id = any(@ids::uuid[]);
 
+-- Notes the contents that nobody has, and gives back those that nobody has had for 7 days. Their notes are gone then: if
+-- deleting a content fails, it is noted anew.
+-- name: ForgetLost :many
+with noted as (
+  insert into auth.lost_contents (storage_key, since) select unnest(@keys::text[]), sqlc.arg(now)::pg_catalog.timestamptz on conflict do nothing
+)
+delete from auth.lost_contents where storage_key = any(@keys::text[]) and since < sqlc.arg(now)::pg_catalog.timestamptz - interval '7 days'
+returning storage_key;
+
 -- name: KeysInUse :many
 select storage_key from files where storage_key = any(@keys::text[])
 union all select avatar_key::text from auth.users where avatar_key = any(@keys::text[]);

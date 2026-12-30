@@ -198,12 +198,11 @@ func (c *cleaner) forgetFiles(tx *db.Tx, ctx context.Context, now time.Time) (in
 	return int64(len(old)), tx.ForgetFiles(ctx, ids)
 }
 
-const (
-	keepLost     = 7 * 24 * time.Hour // contents that nobody knows, for example after a crash or a restore
-	keepIncoming = 24 * time.Hour
-)
+const keepIncoming = 24 * time.Hour // uploads that never ended
 
-// forgetLost deletes the contents that no file and no person has, and uploads that never ended.
+// forgetLost deletes uploads that never ended, and the contents that no file and no person has had for seven days. Such are
+// left by a crash, a new picture of a person or a restore. A backup may still name them, and somebody may go back to the
+// database from before the restore.
 func (c *cleaner) forgetLost(ctx context.Context, now time.Time) error {
 	if err := c.contents.Clean(now.Add(-keepIncoming)); err != nil {
 		return err
@@ -214,25 +213,29 @@ func (c *cleaner) forgetLost(ctx context.Context, now time.Time) error {
 		for i, key := range some {
 			originals[i] = files.Original(key)
 		}
-		var used []string
-		if err := c.database.Work(ctx, func(tx *db.Tx) (err error) {
-			used, err = tx.KeysInUse(ctx, originals)
+		var old []string
+		if err := c.database.Work(ctx, func(tx *db.Tx) error {
+			used, err := tx.KeysInUse(ctx, originals)
+			if err != nil {
+				return err
+			}
+			lost := slices.DeleteFunc(some, func(key string) bool { return slices.Contains(used, files.Original(key)) })
+			old, err = tx.ForgetLost(ctx, gen.ForgetLostParams{Keys: lost, Now: now})
 			return err
 		}); err != nil {
 			return err
 		}
-		for i, key := range some {
-			if !slices.Contains(used, originals[i]) {
-				if err := c.contents.Delete(ctx, key); err != nil {
-					return err
-				}
+		for _, key := range old {
+			if err := c.contents.Delete(ctx, key); err != nil {
+				return err
 			}
 		}
 		some = some[:0]
 		return nil
 	}
 	if err := c.contents.List(ctx, func(content storage.Info) error {
-		if !content.At.Before(now.Add(-keepLost)) {
+		// A newer one may get its owner at this moment.
+		if !content.At.Before(now.Add(-keepIncoming)) {
 			return nil
 		}
 		if some = append(some, content.Key); len(some) < 500 {

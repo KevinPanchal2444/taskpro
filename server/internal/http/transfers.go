@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"sync"
@@ -11,13 +12,16 @@ import (
 )
 
 const (
-	maxTransfers     = 40               // uploads and downloads in progress, for the whole server
-	maxTransfersOf   = 3                // and for one person. More of them wait
+	maxTransfersOf   = 3                // uploads and downloads of one person in progress
 	transferPatience = 30 * time.Second // for a place, and for the next bytes of somebody slow
+	leastSpeed       = 8 << 10          // bytes in a second, on average
 )
 
-// transfers counts uploads and downloads. They may take long, so they get no place among the other requests.
-type transfers struct {
+// queue lets only so many of something run at once, and lets the others wait. Uploads and downloads have one, because they
+// may take long and get no place among the other requests. Searches have one, because they weigh much.
+type queue struct {
+	most, mostOf, mayWait int // for the whole server, for one person, and how many more of that person
+
 	mutex   sync.Mutex
 	inside  int
 	of      map[string]int
@@ -26,7 +30,7 @@ type transfers struct {
 }
 
 // enter waits for a place, because a page asks for all its pictures at once.
-func (t *transfers) enter(ctx context.Context, person string) error {
+func (t *queue) enter(ctx context.Context, person string) error {
 	ctx, cancel := context.WithTimeout(ctx, transferPatience)
 	defer cancel()
 	t.mutex.Lock()
@@ -34,10 +38,10 @@ func (t *transfers) enter(ctx context.Context, person string) error {
 	if t.of == nil {
 		t.of, t.waiting = map[string]int{}, map[string]int{}
 	}
-	if t.waiting[person] >= maxPerPerson {
+	if t.waiting[person] >= t.mayWait {
 		return Fault{Code: Busy}
 	}
-	for t.inside >= maxTransfers || t.of[person] >= maxTransfersOf {
+	for t.inside >= t.most || t.of[person] >= t.mostOf {
 		if t.freed == nil {
 			t.freed = make(chan struct{})
 		}
@@ -61,7 +65,7 @@ func (t *transfers) enter(ctx context.Context, person string) error {
 	return nil
 }
 
-func (t *transfers) leave(person string) {
+func (t *queue) leave(person string) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.inside--
@@ -102,24 +106,53 @@ func (s *Server) admitTransfer(r *http.Request, next func() error) error {
 	return next()
 }
 
-// steady lets a transfer take as long as it needs, but ends it when nothing has moved for a while.
+// steady lets a transfer take as long as it needs, but ends it when nothing has moved for a while, or almost nothing.
 type steady struct {
 	http.ResponseWriter
-	body io.Reader
+	body  io.Reader // nil for a download
+	begun time.Time
+	moved int64
 }
 
-func (s steady) Read(b []byte) (int, error) {
-	if err := http.NewResponseController(s.ResponseWriter).SetReadDeadline(time.Now().Add(transferPatience)); err != nil {
+func newSteady(w http.ResponseWriter, body io.Reader) *steady {
+	return &steady{ResponseWriter: w, body: body, begun: time.Now()}
+}
+
+// goOn ends a transfer that is so slow that it only keeps its place from others.
+func (s *steady) goOn() {
+	if took := time.Since(s.begun); took > answerTime && float64(s.moved) < took.Seconds()*leastSpeed {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func (s *steady) Read(b []byte) (int, error) {
+	s.goOn()
+	connection, now := http.NewResponseController(s.ResponseWriter), time.Now()
+	// The answer has its time from the last byte on. Otherwise it would have run out during the upload.
+	if err := errors.Join(connection.SetReadDeadline(now.Add(transferPatience)), connection.SetWriteDeadline(now.Add(answerTime))); err != nil {
 		return 0, err
 	}
-	return s.body.Read(b)
+	n, err := s.body.Read(b)
+	s.moved += int64(n)
+	if errors.Is(err, io.EOF) {
+		// net/http reads on, to see whether the client is still there, and would take the end of the time for its leaving.
+		if fault := connection.SetReadDeadline(time.Time{}); fault != nil {
+			return n, fault
+		}
+	}
+	return n, err
 }
 
-func (s steady) Write(b []byte) (int, error) {
+func (s *steady) Write(b []byte) (int, error) {
+	if s.body == nil {
+		s.goOn()
+	}
 	if err := http.NewResponseController(s.ResponseWriter).SetWriteDeadline(time.Now().Add(transferPatience)); err != nil {
 		return 0, err
 	}
-	return s.ResponseWriter.Write(b)
+	n, err := s.ResponseWriter.Write(b)
+	s.moved += int64(n)
+	return n, err
 }
 
-func (s steady) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+func (s *steady) Unwrap() http.ResponseWriter { return s.ResponseWriter }

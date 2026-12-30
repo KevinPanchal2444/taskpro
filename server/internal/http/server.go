@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,7 +48,8 @@ type Server struct {
 	streams              *feed.Streams
 	places, publicPlaces chan struct{} // one is taken for each request in progress
 	limits               limits
-	transfers            transfers
+	transfers, searches  queue
+	promised             atomic.Int64 // bytes of the uploads in progress
 	strangeProxy         sync.Once
 	readiness            struct {
 		sync.Mutex
@@ -61,7 +63,9 @@ type Server struct {
 func New(parts Parts) (*Server, error) {
 	s := &Server{Parts: parts, mux: http.NewServeMux(), endpoints: map[string][]access.Permission{},
 		withoutEvent: map[string]string{}, streams: feed.NewStreams(parts.DB),
-		places: make(chan struct{}, maxInProgress), publicPlaces: make(chan struct{}, maxPublic), origins: http.NewCrossOriginProtection()}
+		places: make(chan struct{}, maxInProgress), publicPlaces: make(chan struct{}, maxPublic), origins: http.NewCrossOriginProtection(),
+		transfers: queue{most: 40, mostOf: maxTransfersOf, mayWait: 250}, // as many as a browser asks for at once over HTTP/2
+		searches:  queue{most: 8, mostOf: 2, mayWait: 10}}                // half of the connections to the database
 	// Behind a proxy that changes the host, the browser still names the address that people type.
 	if err := s.origins.AddTrustedOrigin(parts.URL); err != nil {
 		return nil, err

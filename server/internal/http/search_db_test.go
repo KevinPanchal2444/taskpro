@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -100,6 +101,13 @@ func TestSearch(t *testing.T) {
 	far := strings.Repeat("wörd 😀 ", 3000)
 	add("open", "Far", far+"die Größe der Wärmepumpe 🔧 und List<Ventil> "+far, "")
 	add("look", "Blob", "", strings.Repeat("😀", 400)+" valve "+strings.Repeat("z", 1000))
+	// Long texts, of which only the piece around the words is looked at.
+	rest, mention := strings.Repeat("nothing here ", 1000), "[@](user:"+dbtest.ID("owner")+") "
+	add("open", "Whole", "articles "+rest+"modern art hangs", "")
+	add("open", "Mentioned", mention+rest+"the user zebra", "")
+	add("open", "Cut", "lemon "+strings.Repeat("a", 2944)+" lemon lime is "+mention+rest, "") // the first 3,000 characters end in the mention
+	add("open", "Joined", rest+"max_connections", "")
+	add("open", "Together", "release "+rest+"release_plan of may", "")
 	add("open", "Told", "", "[@](user:"+dbtest.ID("owner")+") wrote sieve")
 	member := as("member")
 	open, look := "&project_id="+dbtest.ID("open"), "&project_id="+dbtest.ID("look")
@@ -159,6 +167,11 @@ func TestSearch(t *testing.T) {
 		{"größe wärmep", "", "die Größe der Wärmepumpe 🔧 und List<Ventil>", "Größe Wärmepumpe"},
 		{"valve", "", "valve z", "valve"},
 		{"sieve", "", "wrote sieve", "sieve"},
+		{"art hangs", "", "modern art hangs", "art hangs"},
+		{"user zebra", "", "the user zebra", "user zebra"},
+		{"lime lemon", "", "lemon lime is @", "lemon lemon lime"},
+		{"connections", "", "max_connections", "connections"},
+		{"release plan", "", "release_plan of may", "release plan"},
 		{"red pump-house", "Red pump pump house", "It's <b>loud</b>", ""},
 		{"loud pump", "pump pump", "It's <b>loud</b", "loud"},
 	} {
@@ -175,6 +188,9 @@ func TestSearch(t *testing.T) {
 			return strings.Join(all, " ")
 		}
 		hit := s.Items[0]
+		if strings.Contains(hit.Passage, "(user:") {
+			t.Errorf("%s shows half of a mention: %q", c.words, hit.Passage)
+		}
 		title := cut(hit.Title, hit.TitleMarks)
 		if title != c.title || cut(hit.Passage, hit.PassageMarks) != c.marked || !strings.Contains(hit.Passage, c.passage) || len([]rune(hit.Passage)) > longestPassage {
 			t.Errorf("%s: %q with %v, and %q with %v", c.words, hit.Title, hit.TitleMarks, hit.Passage, hit.PassageMarks)
@@ -210,10 +226,33 @@ func TestSearchIsLimited(t *testing.T) {
 	if took := time.Since(start); took < 2*time.Second || took > 4500*time.Millisecond {
 		t.Errorf("a search gives up after %v, want 3 seconds", took)
 	}
+	// However many one person sends, the others can work.
+	var all sync.WaitGroup
+	for range 24 {
+		all.Go(func() { as("pman").send("GET", path, "") })
+	}
+	time.Sleep(500 * time.Millisecond)
+	start = time.Now()
+	as("member").want("GET", inside+dbtest.One, "", 200, "")
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("somebody else waits %v", took)
+	}
 	if err := tx.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	all.Wait()
 	member := as("member")
+	// Long texts full of the word.
+	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, description, rank, created_by)
+		select workspace_id, project_id, 1000 + n, type_id, status_id, 'Long', repeat('aa ', 33333), 'X', created_by from tasks, generate_series(1, 50) n where id = $1`, dbtest.ID("topen")); err != nil {
+		t.Fatal(err)
+	}
+	start = time.Now()
+	found := searchFor(t, as("owner"), "aa", "")
+	t.Logf("50 long texts: %v", time.Since(start))
+	if took := time.Since(start); len(found.Items) != 50 || len(found.Items[49].PassageMarks) == 0 || took > 2*time.Second {
+		t.Errorf("%d long texts after %v", len(found.Items), took)
+	}
 	for n := range 60 {
 		member.want("GET", fmt.Sprint(path, n), "", 200, "")
 	}

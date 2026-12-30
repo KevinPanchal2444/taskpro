@@ -38,7 +38,7 @@ func TestForBrowser(t *testing.T) {
 	}
 	done()
 	// Encrypted as in real use, because Safari keeps the cookie of the sign-in only then.
-	encryptedAddress, authorities = freeAddress(t), x509.NewCertPool()
+	encryptedAddress, authorities, filesFolder = freeAddress(t), x509.NewCertPool(), t.TempDir()
 	for len(encryptedAddress) < len("127.0.0.1:10000") {
 		encryptedAddress = freeAddress(t) // browsers refuse some of the ports below 10000, such as 6667
 	}

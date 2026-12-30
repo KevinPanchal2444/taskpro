@@ -128,10 +128,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, who db.Who) erro
 	if err := s.DB.Read(ctx, who, may); err != nil {
 		return err
 	}
-	if err := s.fits(r, s.MaxFile); err != nil {
+	done, err := s.promise(r, s.MaxFile)
+	if err != nil {
 		return err
 	}
-	to := steady{w, r.Body}
+	defer done()
+	to := newSteady(w, r.Body)
 	content, id, err := s.keep(ctx, to)
 	if err != nil {
 		return err
@@ -173,14 +175,22 @@ func plain(r *http.Request) error {
 	return nil
 }
 
-func (s *Server) fits(r *http.Request, most int64) error {
-	if r.ContentLength > most {
-		return Fault{Code: TooLarge}
+// promise keeps room for an upload until done is called. A client that does not say how much it sends may send the most.
+// What has arrived counts twice until then, so the disk is called full a little early and never too late.
+func (s *Server) promise(r *http.Request, most int64) (done func(), err error) {
+	bytes := r.ContentLength
+	if bytes > most {
+		return nil, Fault{Code: TooLarge}
 	}
-	if s.HasRoom != nil && !s.HasRoom(max(r.ContentLength, 0)) {
-		return Fault{Code: StorageFull}
+	if bytes < 0 {
+		bytes = most
 	}
-	return nil
+	all := s.promised.Add(bytes)
+	if s.HasRoom != nil && !s.HasRoom(all) {
+		s.promised.Add(-bytes)
+		return nil, Fault{Code: StorageFull}
+	}
+	return func() { s.promised.Add(-bytes) }, nil
 }
 
 // keep reads an upload into the storage and gives it a name there.
@@ -219,16 +229,21 @@ var noPicture = Fault{Code: ValidationFailed, Fields: []FieldFault{{"content", "
 const largestAvatar = 20e6 // bytes, of what is sent
 
 func (s *Server) setAvatar(w http.ResponseWriter, r *http.Request, who db.Who) error {
-	if err := errors.Join(plain(r), s.fits(r, largestAvatar)); err != nil {
+	if err := plain(r); err != nil {
 		return err
 	}
+	done, err := s.promise(r, largestAvatar)
+	if err != nil {
+		return err
+	}
+	defer done()
 	ctx := r.Context()
 	temporary, err := s.Files.Begin()
 	if err != nil {
 		return err
 	}
 	defer temporary.Close()
-	content, err := receive(steady{w, r.Body}, temporary, largestAvatar)
+	content, err := receive(newSteady(w, r.Body), temporary, largestAvatar)
 	if err != nil {
 		return err
 	}
@@ -355,7 +370,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, key, kind, name, 
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'")
 	h.Set("Cache-Control", "private, no-cache") // kept, but whether the person may see it is asked each time
 	h.Set("ETag", `"`+sum+`"`)
-	http.ServeContent(steady{w, nil}, r, "", time.Time{}, content)
+	http.ServeContent(newSteady(w, nil), r, "", time.Time{}, content)
 	if content.fault != nil {
 		panic(http.ErrAbortHandler) // half of it is out
 	}

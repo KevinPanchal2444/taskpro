@@ -359,7 +359,7 @@ func TestContentsAreForgotten(t *testing.T) {
 	}
 	put("nobody's", 8*day)
 	put(files.ThumbnailKey("nobody's"), 8*day)
-	put("nobody's yet", 6*day)
+	put("nobody's yet", 6*time.Hour)
 	exec("update files set deleted_at = now() where storage_key = 'fpriv'")
 	exec("update auth.users set avatar_key = 'avatar of owner', avatar_sha256 = sha256('x') where id = '" + dbtest.ID("owner") + "'")
 	left := func() string {
@@ -373,14 +373,27 @@ func TestContentsAreForgotten(t *testing.T) {
 	if err := c.clean(t.Context(), now); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview,fpriv,fpriv-preview,nobody's yet" {
+	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview,fpriv,fpriv-preview,nobody's,nobody's yet,nobody's-preview" {
 		t.Errorf("after the first night: %s", got)
 	}
 	if err := c.clean(t.Context(), now.Add(7*day+time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview" {
+	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview,nobody's yet" {
 		t.Errorf("a week later: %s", got)
+	}
+	// Seven days count from when nobody has a content any more, however old it is. Until then a backup may name it.
+	exec("update auth.users set avatar_key = null, avatar_sha256 = null where id = '" + dbtest.ID("owner") + "'")
+	for _, night := range []struct {
+		after time.Duration
+		want  string
+	}{{8 * day, "avatar of owner,avatar of owner-preview,fopen,fopen-preview,nobody's yet"}, {15*day + time.Minute, "fopen,fopen-preview"}} {
+		if err := c.clean(t.Context(), now.Add(night.after)); err != nil {
+			t.Fatal(err)
+		}
+		if got := left(); got != night.want {
+			t.Errorf("%v later: %s", night.after, got)
+		}
 	}
 	if got := text("select count(*) from files where storage_key = 'fpriv'"); got != "0" {
 		t.Error("the row of the removed file is still there")
