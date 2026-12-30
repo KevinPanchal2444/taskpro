@@ -51,7 +51,7 @@ test('beside the list, with the keyboard alone: title, fields, subtasks, a comme
   await ann.press('Enter')
   await page.keyboard.type('Something else')
   await ann.press('Escape')
-  expect(await server.ask(`select title from tasks where number = 2`)).toBe('Count the lamps')
+  await expect.poll(() => server.ask(`select title from tasks where number = 2`)).toBe('Count the lamps')
 
   const field = page.locator('aside [data-field=assignee_id]')
   await ann.to(field)
