@@ -46,7 +46,7 @@ function Row({ workspace, view }: { workspace: WorkspaceBody; view: ViewItem }) 
         >
           {view.name}
         </Link>
-        <span className="flex min-w-0 flex-wrap gap-x-4 text-muted max-medium:text-small">
+        <span className="flex max-w-full min-w-0 flex-wrap gap-x-4 text-muted *:min-w-0 *:wrap-anywhere max-medium:text-small">
           {view.project_id ? project && <span>{project}</span> : <span><FormattedMessage id="view.across" /></span>}
           {view.shared && (
             <span>

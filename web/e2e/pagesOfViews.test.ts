@@ -49,7 +49,9 @@ test('saved views, and what one does with them', { timeout: 120_000 }, async () 
   await page.getByRole('menuitem', { name: 'Delete view' }).click()
   await page.getByRole('dialog').waitFor()
   await server.look(page, 'deleting a view')
-  await server.lookAt(page, '/w/blue-door/projects', 'projects and views')
+  await page.goto('/w/blue-door/projects')
+  await page.locator('main li').filter({ hasText: 'Mine' }).getByText(longPlace).waitFor() // the project of a view comes a moment later
+  await server.look(page, 'projects and views')
   // Six on one day, one today, and two without a date.
   await server.ask(count(`insert into tasks (workspace_id, project_id, number, type_id, status_id, title, due_date, rank, created_by) select t.workspace_id, t.project_id, 10 + n, t.type_id, t.status_id, n || ' ${longWord}', case when n < 7 then date '2026-01-14' when n = 7 then current_date end, 'n' || n, t.created_by from tasks t, generate_series(1, 9) n where t.number = 1`))
   await server.lookAt(page, '/w/blue-door/p/LONGPLACE1?layout=calendar&day=2026-01-10', 'a month')
