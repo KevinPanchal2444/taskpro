@@ -28,6 +28,7 @@ func (s *Server) accountEndpoints() {
 	account(s, "POST", "/api/v1/me/confirm", access.Self, s.confirm)
 	account(s, "POST", "/api/v1/me/password", access.Self, s.changePassword)
 	account(s, "POST", "/api/v1/me/email", access.Self, s.changeAddress)
+	account(s, "DELETE", "/api/v1/me/avatar", access.Self, s.removeAvatar)
 	account(s, "GET", "/api/v1/me/sessions", access.Self, s.sessions)
 	account(s, "DELETE", "/api/v1/me/sessions", access.Self, s.endOtherSessions)
 	account(s, "DELETE", "/api/v1/me/sessions/{id}", access.Self, s.endSession)
@@ -177,6 +178,7 @@ type profile struct {
 		Name          string             `json:"name"`
 		Locale        string             `json:"locale"`
 		TimeZone      string             `json:"timezone"`
+		Avatar        *string            `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 		InstanceAdmin bool               `json:"is_instance_admin"`
 		CanCreate     bool               `json:"can_create_workspaces"`
 		Workspaces    []profileWorkspace `json:"workspaces"`
@@ -198,6 +200,7 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
 	}
 	var out profile
 	b := &out.Body
+	b.Avatar = p.AvatarKey
 	b.ID, b.Email, b.Name, b.Locale, b.TimeZone, b.InstanceAdmin = p.ID, p.Email, p.Name, p.Locale, p.Timezone, p.IsInstanceAdmin
 	for _, w := range p.Workspaces {
 		b.Workspaces = append(b.Workspaces, profileWorkspace(w))

@@ -27,8 +27,8 @@ func checkComment(body string) error {
 	return nil
 }
 
-// AddComment writes a comment below a task, in Markdown.
-func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, body string) (gen.AddCommentRow, error) {
+// AddComment writes a comment below a task, in Markdown, with files that this person has uploaded before.
+func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, body string, files []uuid.UUID) (gen.AddCommentRow, error) {
 	if err := checkComment(body); err != nil {
 		return gen.AddCommentRow{}, err
 	}
@@ -39,6 +39,11 @@ func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, 
 	c, err := tx.AddComment(ctx, gen.AddCommentParams{Task: task, Body: body})
 	if err != nil {
 		return c, done(db.Found(err)) // in the bin nothing can be added
+	}
+	if len(files) > 0 {
+		if err := AttachFiles(ctx, tx, by, task, files, &c.ID); err != nil {
+			return c, err
+		}
 	}
 	return c, feed.Add(ctx, tx, by, feed.CommentCreated{Project: project, Task: task, Comment: c.ID})
 }
@@ -69,7 +74,7 @@ func ChangeComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	return gen.ShowCommentRow(c), feed.Add(ctx, tx, by, feed.CommentUpdated{Project: was.ProjectID, Task: was.TaskID, Comment: id})
 }
 
-// DeleteComment is for the person who wrote it, and for those who may moderate. Nothing stays of the text.
+// DeleteComment is for the person who wrote it, and for those who may moderate. Nothing stays of the text, and its files go.
 func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid.UUID) error {
 	was, err := tx.CommentToChange(ctx, id)
 	if err != nil {
@@ -81,6 +86,15 @@ func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	}
 	if err != nil {
 		return err
+	}
+	files, err := tx.RemoveFilesOfComment(ctx, &id)
+	if err != nil {
+		return done(err)
+	}
+	for _, file := range files {
+		if err := feed.Add(ctx, tx, by, feed.FileRemoved{Project: was.ProjectID, Task: was.TaskID, File: file}); err != nil {
+			return err
+		}
 	}
 	if n, err := tx.DeleteComment(ctx, id); err != nil {
 		return done(err)

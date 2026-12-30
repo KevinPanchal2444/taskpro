@@ -19,7 +19,9 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/files"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 const inside = "/api/v1/workspaces/" // the id follows
@@ -29,6 +31,7 @@ func world(t *testing.T, name string) (as func(who string) *browser, conn *pgx.C
 	d, admin := dbtest.Open(t, name)
 	dbtest.Fill(t, admin)
 	s := newServerWith(Parts{Log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn})), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key),
+		Files: storage.NewFolder(t.TempDir()), MaxFile: 1000,
 		Session: func(_ context.Context, token string) (Session, error) {
 			who, old := strings.CutSuffix(token, " an hour ago")
 			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now(), Timezone: "UTC"}
@@ -331,6 +334,7 @@ const (
 	undoStatuses = `insert into statuses table was_statuses on conflict do nothing;
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
+	undoFiles    = "delete from files where id in (select id from loose_files); insert into files table loose_files"
 	undoMembers  = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
 		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
 )
@@ -344,6 +348,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET /changes":                  {path: "/changes?since=100", status: 200},
 		"GET /people":                   {path: "/people", status: 200},
 		"GET /members":                  {path: "/members", status: 200},
+		"GET /people/{user_id}/avatar":  {path: "/people/PERSON/avatar", status: 200},
 		"PATCH /members/{user_id}":      {path: "/members/" + dbtest.ID("guest2"), body: `{"role":"guest"}`, status: 204},
 		"DELETE /members/{user_id}":     {path: "/members/" + dbtest.ID("guest2"), status: 204, undo: "update workspace_members set removed_at = null where user_id = '" + dbtest.ID("guest2") + "'"},
 		"PUT /owners/{user_id}":         {path: "/owners/" + dbtest.ID("owner2"), status: 204},
@@ -379,7 +384,12 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET /tasks/{id}":                         {status: 200},
 		"PATCH /tasks/{id}":                       {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
 		"GET /tasks/{id}/comments":                {path: "/comments", status: 200},
-		"POST /tasks/{id}/comments":               {path: "/comments", body: `{"body":"New"}`, status: 200},
+		"POST /tasks/{id}/comments":               {path: "/comments", body: `{"body":"New"}`, status: 200, undo: undoFiles, second: `{"body":"New","file_ids":["LOOSE"]}`},
+		"POST /files":                             {path: "/files?project_id=PROJECT", body: "x", status: 200},
+		"POST /tasks/{id}/files":                  {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
+		"GET /files/{id}/content":                 {path: "/content", status: 200},
+		"GET /files/{id}/thumbnail":               {path: "/thumbnail", status: 200},
+		"DELETE /files/{id}":                      {status: 204, undo: "update files set deleted_at = null where deleted_at is not null"},
 		"GET /tasks/{id}/history":                 {path: "/history", status: 200},
 		"PATCH /comments/{id}":                    {body: `{"body":"Other"}`, status: 200},
 		"DELETE /comments/{id}":                   {status: 204, undo: undoComments},
@@ -402,6 +412,12 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				insert into project_members (workspace_id, project_id, user_id, role) select workspace_id, id, '%[1]s', 'viewer' from projects where workspace_id = '%[2]s';
 				insert into comments (id, workspace_id, project_id, task_id, author_id, body) select t.id('comment ' || p.name || ' ' || u.name), p.workspace_id, p.id, t.id('t' || p.name), u.id, 'theirs'
 			from projects p, workspace_members m join auth.users u on u.id = m.user_id where p.workspace_id = '%[2]s' and m.workspace_id = p.workspace_id;
+				insert into files (id, workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('file ' || p.name || ' ' || u.name), p.workspace_id, p.id, t.id('t' || p.name), u.id, 'x', 'text/plain', 1, sha256('x'), 'file ' || p.name || ' ' || u.name
+			from projects p, workspace_members m join auth.users u on u.id = m.user_id where p.workspace_id = '%[2]s' and m.workspace_id = p.workspace_id;
+				insert into files (id, workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('loose file ' || u.name), m.workspace_id, u.id, 'x', 'text/plain', 1, sha256('x'), 'loose file ' || u.name
+			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
+				update auth.users set avatar_key = 'picture', avatar_sha256 = sha256('x');
+				update files set has_thumbnail = true; create table loose_files as select * from files where storage_key like 'loose file %%';
 		create table was_projects as table projects; create table was_members as table project_members;
 				create table was_comments as select id, workspace_id, project_id, task_id, author_id, body from comments; create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
 				t.Fatal(err)
@@ -414,6 +430,17 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			names := map[string]string{"theirs": "PRT-1", "nothing": "NO-1"}
 			for project := range dbtest.Projects {
 				names[project] = value[string](t, conn, "select p.key || '-' || t.number from tasks t join projects p on p.id = t.project_id where t.id = $1", dbtest.ID("t"+project))
+			}
+			contents := as("owner").s.Files
+			if err := files.Store(t.Context(), contents, "picture", []byte("x")); err != nil {
+				t.Fatal(err)
+			}
+			for project := range dbtest.Projects {
+				for _, key := range []string{"f" + project, files.ThumbnailKey("f" + project)} {
+					if err := files.Store(t.Context(), contents, key, []byte("x")); err != nil {
+						t.Fatal(err)
+					}
+				}
 			}
 			everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
 			asked := 0
@@ -447,6 +474,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
 						case strings.HasPrefix(path, "/comments/{id}"):
 							at = inside + dbtest.One + "/comments/COMMENT"
+						case path == "/files/{id}":
+							at = inside + dbtest.One + "/files/FILE"
+						case strings.HasPrefix(path, "/files/{id}"):
+							at = inside + dbtest.One + "/files/" + dbtest.ID("f"+project) + e.path
 						case strings.HasPrefix(path, "/tasks/{id}"):
 							at = inside + dbtest.One + "/tasks/" + dbtest.ID("t"+project) + e.path
 						case project != "" && strings.HasPrefix(path, "/projects/{id}"):
@@ -457,7 +488,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						for _, who := range everybody {
 							status, code := e.status, ""
 							expected := dbtest.Expected(who, permission, project)
-							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" {
+							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" {
 								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
 							}
 							switch expected {
@@ -467,8 +498,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 								status, code = 404, `"code":"not_found"`
 							}
 							// Everybody has a comment of their own in each project. The second permission is for those of others.
-							comment := dbtest.ID("comment " + project + " " + map[bool]string{true: who, false: "extra2"}[i == 0])
-							if a := as(who).send(method, strings.Replace(at, "COMMENT", comment, 1), body); a.Code != status || !strings.Contains(a.Body.String(), code) {
+							whose := project + " " + map[bool]string{true: who, false: "extra2"}[i == 0]
+							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who))
+							if a := as(who).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
 							}
 							if method != "GET" {

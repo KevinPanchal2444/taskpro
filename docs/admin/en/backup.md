@@ -14,9 +14,9 @@ backups/
     manifest.json               without it the backup is not complete
 ```
 
-Each installation needs a folder of its own for its backups. If the server cannot read an uploaded file, the last backup that has it stays, however old it is.
+Each installation needs a folder of its own for its backups. If the server cannot read an uploaded file, the last backup that has it stays, however old it is, and `doctor` warns.
 
-Once a week the container loads the newest backup into an empty database beside the real one, compares it and removes it again. This needs as much free space as the database has. If that fails, old backups are still removed when their time is over, but the last one that could be restored stays. It fails, for example, if a superuser has added an extension such as `pg_stat_statements` to the database, because the owner of the tables may not create that again: remove it with `drop extension`. What went wrong stands in `docker compose logs backup`.
+Once a week the container loads the newest backup into an empty database beside the real one, compares it and removes it again. It compares the uploaded files with their checksums, too. Encrypted ones it cannot open, because only you have the private key. This needs as much free space as the database has. If that fails, old backups are still removed when their time is over, but the last one that could be restored stays. It fails, for example, if a superuser has added an extension such as `pg_stat_statements` to the database, because the owner of the tables may not create that again: remove it with `drop extension`. What went wrong stands in `docker compose logs backup`.
 
 | I want | In `taskpro.env`, then `docker compose up -d` |
 |---|---|

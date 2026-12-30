@@ -17,6 +17,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 func TestKeep(t *testing.T) {
@@ -165,7 +166,7 @@ func TestNewestChecksumCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	name, err := place(kept)
+	name, err := storage.Place(kept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +189,7 @@ func TestNewKeyStoresFilesAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	name, err := place(kept)
+	name, err := storage.Place(kept)
 	if err != nil {
 		t.Fatal(err)
 	}

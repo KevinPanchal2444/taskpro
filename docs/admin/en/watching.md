@@ -64,6 +64,7 @@ The alarms are in [taskpro.yaml](../../../deploy/alerts/taskpro.yaml). Put the f
 | `taskpro_emails_failed_total` | Mails that were given up. A wrong address of a recipient counts too |
 | `taskpro_storage_free_bytes`, `taskpro_storage_size_bytes` | Space where the files lie |
 | `taskpro_backup_last_success_timestamp` | Time of the last backup |
+| `taskpro_backup_missing_files` | Files that the last backup is without, because the server has lost them or cannot read them. Should be 0 |
 | `taskpro_backup_last_trial_timestamp` | When a backup was last restored for trial. Missing if that never succeeded |
 | `taskpro_certificate_expires_timestamp` | End of the certificate. Missing with `TASKPRO_TLS=off` |
 

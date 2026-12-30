@@ -27,6 +27,17 @@ func (q *Queries) ActAs(ctx context.Context, arg ActAsParams) error {
 	return err
 }
 
+const avatarOf = `-- name: AvatarOf :one
+select avatar_key::text from people where id = $1 and avatar_key is not null
+`
+
+func (q *Queries) AvatarOf(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, avatarOf, id)
+	var avatar_key string
+	err := row.Scan(&avatar_key)
+	return avatar_key, err
+}
+
 const changeRole = `-- name: ChangeRole :execrows
 update workspace_members set role = $1, role_id = null where workspace_id = app.workspace_id() and user_id = $2 and removed_at is null
 `
@@ -139,7 +150,7 @@ func (q *Queries) MayCreateWorkspace(ctx context.Context) (bool, error) {
 }
 
 const membersAfter = `-- name: MembersAfter :many
-select p.id, p.name, p.email, m.role, m.joined_at from people p
+select p.id, p.name, p.avatar_key, p.email, m.role, m.joined_at from people p
 join workspace_members m on m.workspace_id = app.workspace_id() and m.user_id = p.id and m.removed_at is null
 where p.id > $1 order by p.id limit $2
 `
@@ -150,11 +161,12 @@ type MembersAfterParams struct {
 }
 
 type MembersAfterRow struct {
-	ID       uuid.UUID
-	Name     string
-	Email    string
-	Role     string
-	JoinedAt time.Time
+	ID        uuid.UUID
+	Name      string
+	AvatarKey *string
+	Email     string
+	Role      string
+	JoinedAt  time.Time
 }
 
 func (q *Queries) MembersAfter(ctx context.Context, arg MembersAfterParams) ([]MembersAfterRow, error) {
@@ -169,6 +181,7 @@ func (q *Queries) MembersAfter(ctx context.Context, arg MembersAfterParams) ([]M
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.AvatarKey,
 			&i.Email,
 			&i.Role,
 			&i.JoinedAt,
@@ -206,7 +219,7 @@ func (q *Queries) OpenInvitationsBy(ctx context.Context, person uuid.UUID) ([]uu
 }
 
 const peopleAfter = `-- name: PeopleAfter :many
-select id, name, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
+select id, name, avatar_key, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
 where id > $1 order by id limit $2
 `
 
@@ -216,10 +229,11 @@ type PeopleAfterParams struct {
 }
 
 type PeopleAfterRow struct {
-	ID     uuid.UUID
-	Name   string
-	Email  string
-	Active bool
+	ID        uuid.UUID
+	Name      string
+	AvatarKey *string
+	Email     string
+	Active    bool
 }
 
 // The view shows guests only the people of their projects, and addresses only to those who may see them. Whoever has left
@@ -236,6 +250,7 @@ func (q *Queries) PeopleAfter(ctx context.Context, arg PeopleAfterParams) ([]Peo
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.AvatarKey,
 			&i.Email,
 			&i.Active,
 		); err != nil {

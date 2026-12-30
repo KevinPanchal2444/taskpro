@@ -47,6 +47,7 @@ type Server struct {
 	streams              *feed.Streams
 	places, publicPlaces chan struct{} // one is taken for each request in progress
 	limits               limits
+	transfers            transfers
 	strangeProxy         sync.Once
 	readiness            struct {
 		sync.Mutex
@@ -87,6 +88,7 @@ func New(parts Parts) (*Server, error) {
 	s.labelEndpoints()
 	s.listEndpoints()
 	s.commentEndpoints()
+	s.fileEndpoints()
 	s.handle("GET "+inWorkspace+"/stream", s.stream, access.WorkspaceRead)
 	return s, nil
 }
@@ -143,7 +145,7 @@ func (s *Server) run(ctx context.Context, listener net.Listener, handler http.Ha
 		TLSConfig:         certificates,
 		ReadHeaderTimeout: headerTime,
 		ReadTimeout:       bodyTime,   // ends with the body, so streams may take longer
-		WriteTimeout:      answerTime, // streams, and later downloads, set their own
+		WriteTimeout:      answerTime, // streams, uploads and downloads set their own
 		IdleTimeout:       idleTime,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(serverLog{s.Log}, "", 0),

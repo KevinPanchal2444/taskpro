@@ -44,7 +44,7 @@ function endpointOf({ parameters = [], requestBody, responses }: Operation) {
   const parts = [
     from('path').length && `path: { ${from('path').join('; ')} }`,
     from('query').length && `query?: { ${from('query').join('; ')} }`,
-    requestBody && `body: ${typeOf(schema(requestBody)!)}`,
+    requestBody && `body: ${requestBody.content!['application/octet-stream'] ? 'Blob' : typeOf(schema(requestBody)!)}`,
     `answer: ${schema(answer) ? typeOf(schema(answer)!) : 'undefined'}`,
   ]
   return `{ ${parts.filter(Boolean).join('; ')} }`

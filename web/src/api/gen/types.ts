@@ -1,5 +1,7 @@
 // Made by makeTypes.ts from api/openapi.json. Do not edit.
 export type AboutBody = {
+  /** The largest upload */
+  max_file_bytes: number
   /** What the administrator calls this server */
   name: string
   /** The oldest version of the apps that this server supports */
@@ -157,6 +159,22 @@ export type FieldFault = {
   field: string
   message: string
 }
+export type FileItem = {
+  comment_id: string | null
+  /** What the server has found in the content. Only image/png, image/jpeg, image/gif and image/webp are shown */
+  content_type: string
+  created_at: string
+  /** It comes a moment after the upload, and for some pictures never */
+  has_thumbnail: boolean
+  height: number | null
+  id: string
+  name: string
+  /** Smaller than what was sent if a picture held data of a camera */
+  size_bytes: number
+  uploaded_by: string
+  /** Of a picture as it is shown */
+  width: number | null
+}
 export type InvitationItem = {
   email: string
   /** Can be over; then only sending it again helps */
@@ -275,6 +293,8 @@ export type ListSessionItem = {
   seq?: number
 }
 export type MemberItem = {
+  /** null: no picture. Another value whenever it changes, for ?v= in its address */
+  avatar: string | null
   email: string
   id: string
   joined_at: string
@@ -336,6 +356,8 @@ export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
 export type PersonItem = {
   /** False: this person has left, but old tasks still name them */
   active: boolean
+  /** null: no picture. Another value whenever it changes, for ?v= in its address */
+  avatar: string | null
   /** null if this person has left, or if the person who asks may not see addresses */
   email: string | null
   id: string
@@ -385,6 +407,12 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest = {
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest = {
   /** Markdown, 50,000 characters at most */
   body: string
+  /** Uploads that belong to this comment */
+  file_ids?: Array<string>
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksByIdFilesRequest = {
+  /** Files that this person has uploaded within the last 24 hours and not attached yet. All or none */
+  file_ids: Array<string>
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest = {
   /** The task above. It decides if both are sent and are no longer next to each other */
@@ -427,6 +455,8 @@ export type Problem = {
   type: string
 }
 export type ProfileBody = {
+  /** null: no picture. Another value whenever it changes, for ?v= in its address */
+  avatar: string | null
   can_create_workspaces: boolean
   email: string
   id: string
@@ -485,6 +515,8 @@ export type ProjectItem = {
   visibility: 'workspace' | 'private'
 }
 export type ProjectPersonItem = {
+  /** null: no picture. Another value whenever it changes, for ?v= in its address */
+  avatar: string | null
   id: string
   name: string
   /** Given to them in this project; null: they are here only because it is open */
@@ -580,6 +612,8 @@ export type TaskBody = {
   due_date: string | null
   /** Name from the old system, for an imported task whose author has no account */
   external_author: string | null
+  /** The first 500, those of its comments too, in the order of uploading */
+  files: Array<FileItem>
   id: string
   key: string
   label_ids: Array<string>
@@ -704,6 +738,8 @@ export type Endpoints = {
   'POST /invitations/show': { body: LinkRequestBody; answer: ShownInvitationBody }
   'GET /me': { answer: ProfileBody }
   'PATCH /me': { body: ProfileChangeBody; answer: ProfileBody }
+  'DELETE /me/avatar': { answer: undefined }
+  'PUT /me/avatar': { body: Blob; answer: undefined }
   'POST /me/confirm': { body: PasswordRequestBody; answer: undefined }
   'POST /me/email': { body: AddressRequestBody; answer: undefined }
   'POST /me/password': { body: PostApiV1MePasswordRequest; answer: undefined }
@@ -720,6 +756,10 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
   'DELETE /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest; answer: CommentItem }
+  'POST /workspaces/{workspace_id}/files': { path: { workspace_id: string }; query?: { project_id?: string }; body: Blob; answer: FileItem }
+  'DELETE /workspaces/{workspace_id}/files/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'GET /workspaces/{workspace_id}/files/{id}/content': { path: { workspace_id: string; id: string }; answer: string }
+  'GET /workspaces/{workspace_id}/files/{id}/thumbnail': { path: { workspace_id: string; id: string }; answer: string }
   'GET /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListInvitationItem }
   'POST /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdInvitationsRequest; answer: InvitedListBody }
   'DELETE /workspaces/{workspace_id}/invitations/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
@@ -735,6 +775,7 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PUT /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/people': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPersonItem }
+  'GET /workspaces/{workspace_id}/people/{user_id}/avatar': { path: { workspace_id: string; user_id: string }; answer: string }
   'GET /workspaces/{workspace_id}/projects': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; state?: 'active' | 'archived' | 'deleted' }; answer: ListProjectItem }
   'POST /workspaces/{workspace_id}/projects': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdProjectsRequest; answer: ProjectBody }
   'GET /workspaces/{workspace_id}/projects/private': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPrivateItem }
@@ -762,6 +803,7 @@ export type Endpoints = {
   'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
   'GET /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListCommentItem }
   'POST /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest; answer: CommentItem }
+  'POST /workspaces/{workspace_id}/tasks/{id}/files': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdFilesRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/tasks/{id}/history': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListEvent }
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }

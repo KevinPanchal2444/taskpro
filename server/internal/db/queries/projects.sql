@@ -47,7 +47,7 @@ select app.is_member(@person);
 
 -- Those with a role of their own, and those whom an open project lets in. The view shows guests only people they may know.
 -- name: ProjectPeopleAfter :many
-select pe.id, pe.name, pe.role as in_workspace, pm.role as own_role
+select pe.id, pe.name, pe.avatar_key, pe.role as in_workspace, pm.role as own_role
 from projects p cross join people pe left join project_members pm on pm.project_id = p.id and pm.user_id = pe.id
 where p.id = @project and pe.removed_at is null and pe.id > @after
   and (pm.user_id is not null or p.visibility = 'workspace' and pe.role <> 'guest')

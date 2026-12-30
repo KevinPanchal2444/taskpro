@@ -28,6 +28,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Parts is what the endpoints work with.
@@ -40,6 +41,9 @@ type Parts struct {
 	Version  string
 	Accounts *identity.Accounts
 	Mails    bool // there is a mail server
+	Files    storage.Store
+	MaxFile  int64            // bytes of one upload
+	HasRoom  func(int64) bool // whether so many bytes still fit; nil: nobody knows
 	// Session finds the session of a cookie. The error is identity.ErrRefused if there is none that is alive. New takes
 	// the one of Accounts if it is nil.
 	Session func(ctx context.Context, token string) (Session, error)
@@ -184,6 +188,7 @@ var projectOf = map[string]func(tx *db.Tx, ctx context.Context, id uuid.UUID) (u
 	"/statuses/{id}": (*db.Tx).ProjectOfStatus,
 	"/tasks/{id}":    (*db.Tx).ProjectOfTask,
 	"/comments/{id}": (*db.Tx).ProjectOfComment,
+	"/files/{id}":    (*db.Tx).ProjectOfFile,
 }
 
 // endpointAsking asks for one permission before fn, and says in the lists which ones the endpoint needs. A permission in a

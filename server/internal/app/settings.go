@@ -41,6 +41,7 @@ type Settings struct {
 	BackupDays     int
 	BackupMonths   int
 	BackupKey      string
+	MaxFile        int64  // bytes
 	MetricsAddr    string // empty: no measurements
 	LogLevel       slog.Level
 	Role           string // all, web or worker
@@ -114,6 +115,12 @@ var known = []setting{
 		expected: "how many daily and monthly backups to keep, such as 14d,6m, with at least one daily"},
 	{name: "TASKPRO_BACKUP_KEY", expected: "a public key of age that begins with age1pq1, without typing mistakes. age-keygen 1.4 or newer makes it",
 		set: func(s *Settings, v string) bool { s.BackupKey = v; return crypto.IsPublicBackupKey(v) }},
+	{name: "TASKPRO_MAX_FILE_MB", standard: "50", expected: "the size of the largest upload in megabytes, from 1 to 5000",
+		set: func(s *Settings, v string) bool {
+			megabytes, err := strconv.ParseInt(v, 10, 64)
+			s.MaxFile = megabytes * 1e6
+			return err == nil && megabytes >= 1 && megabytes <= 5000
+		}},
 	{name: "TASKPRO_METRICS_ADDR", expected: "an address and port such as :9464",
 		set: func(s *Settings, v string) bool {
 			s.MetricsAddr = v

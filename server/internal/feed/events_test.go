@@ -58,6 +58,8 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		CommentCreated{id, id, id},
 		CommentUpdated{id, id, id},
 		CommentDeleted{id, id, id},
+		FileAdded{id, id, id},
+		FileRemoved{id, id, id},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

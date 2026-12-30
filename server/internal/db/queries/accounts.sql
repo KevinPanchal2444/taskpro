@@ -70,7 +70,7 @@ select id, created_at, kind, ip, user_agent from auth.security_events
 where user_id = @user_id::uuid and id < @before order by id desc limit @most;
 
 -- name: ProfileOf :one
-select id, email, name, locale, timezone, is_instance_admin from auth.users where id = @id;
+select id, email, name, avatar_key, locale, timezone, is_instance_admin from auth.users where id = @id;
 
 -- name: WorkspacesOf :many
 select w.id, w.name, w.slug, m.role from workspace_members m join workspaces w on w.id = m.workspace_id
@@ -80,6 +80,9 @@ where m.user_id = @user_id and m.removed_at is null and w.deleted_at is null ord
 update auth.users set name = coalesce(sqlc.narg(name), name), locale = coalesce(sqlc.narg(locale), locale),
   timezone = coalesce(sqlc.narg(timezone), timezone), updated_at = @now
 where id = @id;
+
+-- name: SetAvatar :exec
+update auth.users set avatar_key = sqlc.narg(key), avatar_sha256 = sqlc.narg(sha256), updated_at = @now where id = @id;
 
 -- name: ShortestPassword :one
 select coalesce((select min_password_length from auth.instance_settings), 15)::int;

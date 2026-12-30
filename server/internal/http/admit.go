@@ -54,14 +54,8 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 			return err
 		}
 	} else {
-		cookie, err := r.Cookie(cookieName)
-		if err != nil {
-			return Fault{Code: NotSignedIn}
-		}
-		// Looking for a session costs a query, so a network cannot guess without end. Only wrong ones count:
-		// a whole office can have one address.
-		token, failures = cookie.Value, "failed "+from
-		if err := s.limits.count(failures, 0); err != nil {
+		var err error
+		if token, failures, err = s.tokenOf(r, from); err != nil {
 			return err
 		}
 	}
@@ -80,23 +74,11 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		return Fault{Code: Busy}
 	}
 	if p != access.Public {
-		ctx, cancel := context.WithTimeout(r.Context(), workTime)
-		session, err := s.Session(ctx, token)
-		cancel()
+		session, err := s.sessionOf(r, token, failures)
 		if err != nil {
-			if errors.Is(err, identity.ErrRefused) {
-				_ = s.limits.count(failures, 1)
-			}
 			return err
 		}
 		person := session.UserID.String()
-		if err := s.limits.count(person, 1); err != nil {
-			return err
-		}
-		// Two tabs share the cookie. After somebody else has signed in in one, the other still shows the first person.
-		if page := r.Header.Get(personHeader); page != "" && page != person {
-			return Fault{Code: NotSignedIn}
-		}
 		if !s.limits.enter(person) {
 			return Fault{Code: Busy}
 		}
@@ -113,6 +95,38 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 	}
 	next()
 	return nil
+}
+
+// tokenOf takes the session out of the cookie. Looking for one costs a query, so a network cannot guess without end. Only
+// wrong ones count: a whole office can have one address.
+func (s *Server) tokenOf(r *http.Request, from string) (token, failures string, err error) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return "", "", Fault{Code: NotSignedIn}
+	}
+	failures = "failed " + from
+	return cookie.Value, failures, s.limits.count(failures, 0)
+}
+
+func (s *Server) sessionOf(r *http.Request, token, failures string) (Session, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), workTime)
+	defer cancel()
+	session, err := s.Session(ctx, token)
+	if err != nil {
+		if errors.Is(err, identity.ErrRefused) {
+			_ = s.limits.count(failures, 1)
+		}
+		return Session{}, err
+	}
+	person := session.UserID.String()
+	if err := s.limits.count(person, 1); err != nil {
+		return Session{}, err
+	}
+	// Two tabs share the cookie. After somebody else has signed in in one, the other still shows the first person.
+	if page := r.Header.Get(personHeader); page != "" && page != person {
+		return Session{}, Fault{Code: NotSignedIn}
+	}
+	return session, nil
 }
 
 // readBody takes the whole body into memory. Whatever goes wrong with it is the client's fault.

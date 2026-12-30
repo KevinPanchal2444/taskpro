@@ -20,6 +20,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // serveMeasurements answers /metrics on a port of its own, which compose.yaml does not open to the outside.
@@ -92,7 +93,7 @@ func (s state) Collect(out chan<- prometheus.Metric) {
 	if err != nil {
 		missing("jobs", err)
 	}
-	if free, size, err := space(filesFolder); err != nil {
+	if free, size, err := storage.Space(filesFolder); err != nil {
 		missing("storage", err)
 	} else {
 		send("taskpro_storage_free_bytes", "Free space where the files lie.", float64(free))
@@ -103,6 +104,7 @@ func (s state) Collect(out chan<- prometheus.Metric) {
 	} else {
 		if !last.at.IsZero() {
 			send("taskpro_backup_last_success_timestamp", "When the newest complete backup was made. Missing if there is none.", float64(last.at.Unix()))
+			send("taskpro_backup_missing_files", "Files that the last backup is without, because the server has lost them or cannot read them.", float64(last.missing))
 		}
 		if !last.tried.IsZero() {
 			send("taskpro_backup_last_trial_timestamp", "When a backup was last restored for trial. Missing if that never succeeded.", float64(last.tried.Unix()))
@@ -137,6 +139,7 @@ func readCertificate(settings Settings) (*x509.Certificate, error) {
 type backupNote struct {
 	at      time.Time
 	bytes   int64
+	missing int32     // files that it is without
 	setupAt time.Time // when the set-up was completed
 	tried   time.Time // when one was last restored for trial
 }
@@ -158,7 +161,7 @@ func lastBackup(ctx context.Context, database *db.DB) (backupNote, error) {
 		note = row
 		return err
 	})
-	last := backupNote{bytes: note.Bytes}
+	last := backupNote{bytes: note.Bytes, missing: note.LastBackupMissing}
 	for to, from := range map[*time.Time]*time.Time{&last.at: note.LastBackupAt, &last.setupAt: note.SetupCompletedAt, &last.tried: note.LastTrialAt} {
 		if from != nil {
 			*to = *from

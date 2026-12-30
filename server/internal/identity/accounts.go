@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -348,6 +349,17 @@ func (a *Accounts) Profile(ctx context.Context, user uuid.UUID) (p Profile, err 
 		return err
 	})
 	return p, err
+}
+
+// SetAvatar notes under which key the picture of a person lies in the storage. An empty key: they have none any more. The
+// nightly cleaning removes the one from before.
+func (a *Accounts) SetAvatar(ctx context.Context, user uuid.UUID, key string, content []byte) error {
+	set := gen.SetAvatarParams{ID: user, Now: a.now()}
+	if key != "" {
+		sum := sha256.Sum256(content)
+		set.Key, set.Sha256 = &key, sum[:]
+	}
+	return a.db.AuthQuery(ctx, func(q *gen.Queries) error { return q.SetAvatar(ctx, set) })
 }
 
 const longestName = 100

@@ -275,6 +275,70 @@ func (q *Queries) DetachFiles(ctx context.Context, tasks []uuid.UUID) error {
 	return err
 }
 
+const filesToForget = `-- name: FilesToForget :many
+select id, storage_key from files where deleted_at < $1::pg_catalog.timestamptz - interval '7 days' limit 100 for update skip locked
+`
+
+type FilesToForgetRow struct {
+	ID         uuid.UUID
+	StorageKey string
+}
+
+// The delay keeps running backups complete. The lock keeps two servers from deleting the same content.
+func (q *Queries) FilesToForget(ctx context.Context, now time.Time) ([]FilesToForgetRow, error) {
+	rows, err := q.db.Query(ctx, filesToForget, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FilesToForgetRow
+	for rows.Next() {
+		var i FilesToForgetRow
+		if err := rows.Scan(&i.ID, &i.StorageKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const forgetFiles = `-- name: ForgetFiles :exec
+delete from files where id = any($1::uuid[])
+`
+
+func (q *Queries) ForgetFiles(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetFiles, ids)
+	return err
+}
+
+const keysInUse = `-- name: KeysInUse :many
+select storage_key from files where storage_key = any($1::text[])
+union all select avatar_key::text from auth.users where avatar_key = any($1::text[])
+`
+
+func (q *Queries) KeysInUse(ctx context.Context, keys []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, keysInUse, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var storage_key string
+		if err := rows.Scan(&storage_key); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCleaning = `-- name: LockCleaning :one
 
 select pg_try_advisory_xact_lock(hashtextextended('clean_up', 0))

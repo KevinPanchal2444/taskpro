@@ -189,6 +189,7 @@ type personList struct {
 type personItem struct {
 	ID     uuid.UUID `json:"id"`
 	Name   string    `json:"name"`
+	Avatar *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 	Email  *string   `json:"email" doc:"null if this person has left, or if the person who asks may not see addresses"`
 	Active bool      `json:"active" doc:"False: this person has left, but old tasks still name them"`
 }
@@ -204,7 +205,7 @@ func people(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*personList, er
 	}
 	var out personList
 	for _, r := range rows {
-		item := personItem{ID: r.ID, Name: r.Name, Active: r.Active}
+		item := personItem{ID: r.ID, Name: r.Name, Avatar: r.AvatarKey, Active: r.Active}
 		if r.Email != "" {
 			item.Email = &r.Email
 		}
@@ -224,6 +225,7 @@ type memberList struct {
 type memberItem struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
+	Avatar   *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 	Email    string    `json:"email"`
 	Role     string    `json:"role" enum:"owner,admin,member,guest"`
 	JoinedAt time.Time `json:"joined_at"`
@@ -240,7 +242,7 @@ func members(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*memberList, e
 	}
 	var out memberList
 	for _, r := range rows {
-		out.Body.Items = append(out.Body.Items, memberItem{r.ID, r.Name, r.Email, r.Role, r.JoinedAt.UTC()})
+		out.Body.Items = append(out.Body.Items, memberItem{r.ID, r.Name, r.AvatarKey, r.Email, r.Role, r.JoinedAt.UTC()})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)

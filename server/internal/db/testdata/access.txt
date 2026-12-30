@@ -212,7 +212,7 @@ table auth.user_identities: no row level security
 table auth.user_identities: taskpro_auth delete, insert, select, update
 table auth.users: no row level security
 table auth.users: taskpro_auth delete, insert, select, update
-table auth.users: taskpro_worker select (deactivated_at, deleted_at, email, id, is_instance_admin, locale, name, timezone)
+table auth.users: taskpro_worker select (avatar_key, deactivated_at, deleted_at, email, id, is_instance_admin, locale, name, timezone)
 table public.comments: taskpro_app delete, select
 table public.comments: taskpro_app insert (author_id, body, id, project_id, task_id, workspace_id)
 table public.comments: taskpro_app update (body)
@@ -227,7 +227,7 @@ table public.events: taskpro_worker update (ip)
 table public.exports: taskpro_app insert (kind, project_id, user_id, workspace_id)
 table public.exports: taskpro_app select
 table public.exports: taskpro_worker delete, insert, select, update
-table public.files: taskpro_app insert (comment_id, content_type, height, id, name, project_id, sha256, size_bytes, storage_key, task_id, uploaded_by, width, workspace_id)
+table public.files: taskpro_app insert (comment_id, content_type, height, id, name, project_id, sha256, size_bytes, storage_key, task_id, turning, uploaded_by, width, workspace_id)
 table public.files: taskpro_app select
 table public.files: taskpro_app update (comment_id, deleted_at, project_id, task_id)
 table public.files: taskpro_worker delete, insert, select, update

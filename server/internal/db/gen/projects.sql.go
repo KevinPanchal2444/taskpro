@@ -190,7 +190,7 @@ func (q *Queries) PrivateProjectsAfter(ctx context.Context, arg PrivateProjectsA
 }
 
 const projectPeopleAfter = `-- name: ProjectPeopleAfter :many
-select pe.id, pe.name, pe.role as in_workspace, pm.role as own_role
+select pe.id, pe.name, pe.avatar_key, pe.role as in_workspace, pm.role as own_role
 from projects p cross join people pe left join project_members pm on pm.project_id = p.id and pm.user_id = pe.id
 where p.id = $1 and pe.removed_at is null and pe.id > $2
   and (pm.user_id is not null or p.visibility = 'workspace' and pe.role <> 'guest')
@@ -206,6 +206,7 @@ type ProjectPeopleAfterParams struct {
 type ProjectPeopleAfterRow struct {
 	ID          uuid.UUID
 	Name        string
+	AvatarKey   *string
 	InWorkspace string
 	OwnRole     *string
 }
@@ -223,6 +224,7 @@ func (q *Queries) ProjectPeopleAfter(ctx context.Context, arg ProjectPeopleAfter
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.AvatarKey,
 			&i.InWorkspace,
 			&i.OwnRole,
 		); err != nil {

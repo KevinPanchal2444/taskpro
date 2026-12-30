@@ -2,8 +2,12 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +18,8 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/files"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
@@ -35,7 +41,7 @@ func cleaned(t *testing.T, name string) (c *cleaner, exec func(string), text fun
 		}
 		return value
 	}
-	return &cleaner{database: d, log: slog.New(slog.NewJSONHandler(log, nil)), limit: time.Minute}, exec, text, log
+	return &cleaner{database: d, contents: storage.NewFolder(t.TempDir()), log: slog.New(slog.NewJSONHandler(log, nil)), limit: time.Minute}, exec, text, log
 }
 
 // Each line of the plan's table: still there a day before its time, and gone a minute after it.
@@ -59,7 +65,8 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 		{"counter", day, "insert into auth.throttles (key, window_start, blocked_until) values ('here', $from - interval '1 hour', $from)", "auth.throttles where key = 'here'"},
 		{"sign-in code", day, "insert into auth.auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, through_sso, expires_at) values ('x', $owner, 'app', 'x', 'x', false, $from)", "auth.auth_codes"},
 		{"stored answer", day, "insert into idempotency_keys (user_id, key, request_hash, created_at) values ($owner, 'old-12345678', 'x', $from)", "idempotency_keys where key = 'old-12345678'"},
-		{"loose upload", day, "insert into files (workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, created_at) values ($one, $owner, 'c', 'text/plain', 1, sha256('c'), 'old', $from)", "files where storage_key = 'old' and deleted_at is null"},
+		{"loose upload", day, "insert into files (workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, created_at) values ($one, $owner, 'c', 'text/plain', 1, sha256('c'), 'old upload', $from)", "files where storage_key = 'old upload' and deleted_at is null"},
+		{"removed file", 7 * day, "insert into files (workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, created_at, deleted_at) values ($one, $owner, 'c', 'text/plain', 1, sha256('c'), 'removed', $from, $from)", "files where storage_key = 'removed'"},
 		{"used link", 7 * day, "insert into auth.email_tokens (user_id, purpose, used_at, expires_at) values ($owner, 'reset_password', $from, $later)", "auth.email_tokens where purpose = 'reset_password'"},
 		{"link that ended", 7 * day, "insert into auth.email_tokens (user_id, purpose, expires_at) values ($owner, 'change_email', $from)", "auth.email_tokens where purpose = 'change_email'"},
 		{"ended session", 30 * day, session(id("s1") + ", $owner, 'web', '1', $later, $later, $from"), "auth.sessions where token_hash = '1'"},
@@ -98,7 +105,7 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 	if err := c.clean(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if got := text("select concat_ws(' ', (select count(*) from invitations where email = 'c@x.test'), (select count(*) from events where kind = 'old'), (select count(*) from files where storage_key = 'old'))"); got != "1 1 1" {
+	if got := text("select concat_ws(' ', (select count(*) from invitations where email = 'c@x.test'), (select count(*) from events where kind = 'old'), (select count(*) from files where storage_key = 'old upload'))"); got != "1 1 1" {
 		t.Errorf("an accepted invitation, an audit entry and an upload that is only marked must stay: %s", got)
 	}
 }
@@ -115,16 +122,16 @@ func TestTasksArePurged(t *testing.T) {
 		t.Fatal(err)
 	}
 	for sql, want := range map[string]string{
-		"select count(*) from tasks where id = " + topen + " or parent_id = " + topen:                                                                                     "0",
-		"select count(*) from comments where task_id = " + topen:                                                                                                          "0",
-		"select string_agg(concat_ws(' ', kind, audience, is_audit, via, actor_id, data), ',') from events where task_id = " + topen:                                      `task.purged project t system {"key": "` + key + `"}`,
-		"select concat_ws(' ', count(*), count(distinct seq), max(seq)) from events where kind = 'task.purged'":                                                           "1503 1503 1603", // with the two of the deleted project
-		"select last_seq from workspace_counters where workspace_id = " + one:                                                                                             "1603",
-		"select count(*) from projects where id = '" + dbtest.ID("dele") + "'":                                                                                            "0",
-		"select count(*) from events where project_id = '" + dbtest.ID("dele") + "' and not is_audit":                                                                     "0",
-		"select string_agg(concat_ws(' ', storage_key, project_id, task_id), ',' order by storage_key) from files where deleted_at is not null and storage_key like 'f%'": "fdele,fopen",
-		"select count(*) from projects where workspace_id = " + one:                                                                                                       "5",
-		"select count(*) from tasks where workspace_id = " + one:                                                                                                          "9",
+		"select count(*) from tasks where id = " + topen + " or parent_id = " + topen:                                                "0",
+		"select count(*) from comments where task_id = " + topen:                                                                     "0",
+		"select string_agg(concat_ws(' ', kind, audience, is_audit, via, actor_id, data), ',') from events where task_id = " + topen: `task.purged project t system {"key": "` + key + `"}`,
+		"select concat_ws(' ', count(*), count(distinct seq), max(seq)) from events where kind = 'task.purged'":                      "1503 1503 1603", // with the two of the deleted project
+		"select last_seq from workspace_counters where workspace_id = " + one:                                                        "1603",
+		"select count(*) from projects where id = '" + dbtest.ID("dele") + "'":                                                       "0",
+		"select count(*) from events where project_id = '" + dbtest.ID("dele") + "' and not is_audit":                                "0",
+		"select string_agg(storage_key, ',' order by storage_key) from files where storage_key in ('fdele', 'fopen', 'fpriv')":       "fpriv",
+		"select count(*) from projects where workspace_id = " + one:                                                                  "5",
+		"select count(*) from tasks where workspace_id = " + one:                                                                     "9",
 	} {
 		if got := text(sql); got != want {
 			t.Errorf("%s: got %s, want %s", sql, got, want)
@@ -153,15 +160,17 @@ func TestWorkspaceIsPurged(t *testing.T) {
 	others := count("<>")
 	exec("update workspaces set deleted_at = now() where id = " + one)
 	for i, days := range []int{29, 30, 30} {
-		if err := c.clean(t.Context(), time.Now().AddDate(0, 0, days).Add(time.Minute)); err != nil {
+		working := c.contents
+		if i == 1 { // the workspace waits for its files, and these wait for the storage
+			c.contents = broken{working}
+		}
+		if err := c.clean(t.Context(), time.Now().AddDate(0, 0, days).Add(time.Minute)); (err != nil) != (i == 1) {
 			t.Fatal(err)
 		}
+		c.contents = working
 		left := text("select concat_ws(' ', count(*), (select count(*) > 0 from tasks where workspace_id = " + one + "), (select count(*) > 0 from files where workspace_id = " + one + ")) from workspaces where id = " + one)
 		if want := []string{"1 t t", "1 f t", "0 f f"}[i]; left != want {
 			t.Errorf("after %d days (%d): workspace, tasks, files: %s, want %s", days, i, left, want)
-		}
-		if i == 1 { // files leave the disk and then the table; this part of the job comes with the uploads
-			exec("delete from files where workspace_id = " + one)
 		}
 	}
 	for table, n := range count("=") {
@@ -170,7 +179,7 @@ func TestWorkspaceIsPurged(t *testing.T) {
 		}
 	}
 	for table, n := range count("<>") {
-		if n != others[table] && table != "public.webhook_deliveries" { // these are 30 days old too
+		if n != others[table] && table != "public.webhook_deliveries" && table != "public.files" { // of these some are 30 days old too
 			t.Errorf("%s has %s rows of the other workspaces, before it were %s", table, n, others[table])
 		}
 	}
@@ -323,3 +332,70 @@ func TestEveryNight(t *testing.T) {
 		t.Errorf("River ends the job after %s", n)
 	}
 }
+
+// Contents and rows together: what nobody knows any more goes from the storage, and nothing else does.
+func TestContentsAreForgotten(t *testing.T) {
+	folder := t.TempDir()
+	c, exec, text, _ := cleaned(t, "clean_contents")
+	c.contents = storage.NewFolder(folder)
+	now := time.Now()
+	put := func(key string, age time.Duration) {
+		t.Helper()
+		if err := files.Store(t.Context(), c.contents, key, []byte(key)); err != nil {
+			t.Fatal(err)
+		}
+		path, err := storage.Place(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(folder, path), now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const day = 24 * time.Hour
+	for _, key := range []string{"fopen", "fpriv", "avatar of owner"} {
+		put(key, 100*day)
+		put(files.ThumbnailKey(key), 100*day)
+	}
+	put("nobody's", 8*day)
+	put(files.ThumbnailKey("nobody's"), 8*day)
+	put("nobody's yet", 6*day)
+	exec("update files set deleted_at = now() where storage_key = 'fpriv'")
+	exec("update auth.users set avatar_key = 'avatar of owner', avatar_sha256 = sha256('x') where id = '" + dbtest.ID("owner") + "'")
+	left := func() string {
+		var keys []string
+		if err := c.contents.List(t.Context(), func(i storage.Info) error { keys = append(keys, i.Key); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(keys)
+		return strings.Join(keys, ",")
+	}
+	if err := c.clean(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview,fpriv,fpriv-preview,nobody's yet" {
+		t.Errorf("after the first night: %s", got)
+	}
+	if err := c.clean(t.Context(), now.Add(7*day+time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != "avatar of owner,avatar of owner-preview,fopen,fopen-preview" {
+		t.Errorf("a week later: %s", got)
+	}
+	if got := text("select count(*) from files where storage_key = 'fpriv'"); got != "0" {
+		t.Error("the row of the removed file is still there")
+	}
+	// If the storage does not answer, the row stays, so that the next night can try again.
+	exec("update files set deleted_at = now() where storage_key = 'fopen'")
+	c.contents = broken{c.contents}
+	if err := c.clean(t.Context(), now.Add(7*day+time.Minute)); err == nil || !strings.Contains(err.Error(), "removed files") {
+		t.Errorf("a storage that is out of order: %v", err)
+	}
+	if got := text("select count(*) from files where storage_key = 'fopen'"); got != "1" {
+		t.Error("the row went although its content is still there")
+	}
+}
+
+type broken struct{ storage.Store }
+
+func (broken) Delete(context.Context, string) error { return errors.New("out of order") }

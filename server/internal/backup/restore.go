@@ -18,6 +18,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Try loads a backup into an empty database beside the real one, compares it with its manifest, and removes it again.
@@ -259,7 +260,7 @@ func (p Place) restoreFiles(ctx context.Context, root *os.Root, b Backup, key *c
 		if !ok { // the server had lost it, see Missing
 			continue
 		}
-		to, err := place(file.StorageKey)
+		to, err := storage.Place(file.StorageKey)
 		if err != nil {
 			return err
 		}

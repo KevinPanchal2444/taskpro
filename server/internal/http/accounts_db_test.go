@@ -39,6 +39,10 @@ func (b *browser) send(method, path, body string) *httptest.ResponseRecorder {
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
+	if strings.Contains(path, "/files?") || strings.HasSuffix(path, "/avatar") && method == "PUT" {
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("Content-Disposition", `attachment; filename="x"`)
+	}
 	if b.cookie != "" {
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: b.cookie})
 	}

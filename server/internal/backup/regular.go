@@ -38,7 +38,11 @@ func (p Place) Run(ctx context.Context, now time.Time, days, months int) error {
 			err = fmt.Errorf("the backup %s was tried out and cannot be restored. The last one that could be stays: %w", b.name, err)
 		} else if err = p.Owner.Inside(ctx, p.Owner.Name(), func(q *gen.Queries) error { return q.NoteTrial(ctx, now) }); err == nil {
 			last = &now
-			p.Log.Info("the backup was tried out", "name", b.name)
+			how := "opened"
+			if b.Key != "" { // only the owner of the private key can
+				how = "not opened, because they are encrypted: only compared with their checksums"
+			}
+			p.Log.Info("the backup was tried out", "name", b.name, "files", how)
 		}
 	}
 	if fault := p.removeOld(now, last, days, months); fault != nil {
@@ -80,7 +84,10 @@ func (p Place) MakeAndNote(ctx context.Context, now time.Time) (Backup, error) {
 		if err := q.AddInstallation(ctx); err != nil { // the server may not have made the row yet
 			return err
 		}
-		return q.NoteBackup(ctx, gen.NoteBackupParams{MadeAt: b.at, Bytes: b.bytes()})
+		if err := q.NoteBackup(ctx, gen.NoteBackupParams{MadeAt: b.at, Bytes: b.bytes()}); err != nil || b.Schema < 8 {
+			return err
+		}
+		return q.NoteMissing(ctx, int32(len(b.Missing))) // #nosec G115 -- far fewer than 2 billion files
 	})
 }
 

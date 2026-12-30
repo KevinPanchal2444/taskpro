@@ -24,6 +24,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // certificateFiles makes a certificate that signs itself, for 127.0.0.1 or for names, and adds it to authorities.
@@ -183,7 +184,7 @@ func TestDoctor(t *testing.T) {
 	run("update auth.instance_settings set setup_completed_at = now(), last_backup_at = now() - interval '7 hours 1 minute', last_backup_bytes = 412000000, last_trial_at = now() - interval '3 days'")
 	out, _ := doctor("", env)
 	files := `ok    Files           \d+ [GM]B free of \d+ [GM]B\n`
-	if _, _, err := space(filesFolder); err != nil { // not on Linux
+	if _, _, err := storage.Space(filesFolder); err != nil { // not on Linux
 		files = `FAIL  Files           .*\n +→ .*\n`
 	}
 	if want := `^ok    Database        PostgreSQL 18\.\d+, schema \d{4}, answers in \d+\.\d ms
@@ -237,7 +238,10 @@ $`; !regexp.MustCompile(want).MatchString(out) {
 		{"old trial", "backup", func() {
 			run("update auth.instance_settings set last_backup_at = now(), last_trial_at = now() - interval '10 days'")
 		}, env, "warn  Backup          Last one 0 hours ago, 412 MB; tried out 10 days ago\n"},
-		{"no trial yet", "backup", func() { run("update auth.instance_settings set last_trial_at = null") }, env, "ok    Backup          Last one 0 hours ago, 412 MB; never tried out."},
+		{"files are missing", "backup", func() {
+			run("update auth.instance_settings set last_backup_missing = 2, last_trial_at = now()")
+		}, env, "warn  Backup          Last one 0 hours ago, 412 MB; tried out 0 hours ago. It is without 2 files that the server has lost or cannot read\n"},
+		{"no trial yet", "backup", func() { run("update auth.instance_settings set last_trial_at = null, last_backup_missing = 0") }, env, "ok    Backup          Last one 0 hours ago, 412 MB; never tried out."},
 		{"never a trial", "backup", func() {
 			run("update auth.instance_settings set setup_completed_at = now() - interval '10 days', last_trial_at = '2100-01-02'")
 		}, env, "warn  Backup          Last one 0 hours ago, 412 MB; never tried out\n"},

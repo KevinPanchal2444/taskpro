@@ -3,14 +3,22 @@
 -- name: NoteBackup :exec
 update auth.instance_settings set last_backup_at = @made_at::pg_catalog.timestamptz, last_backup_bytes = @bytes::bigint;
 
+-- The column is new in 0008, and a backup is also made before an older database is changed.
+-- name: NoteMissing :exec
+update auth.instance_settings set last_backup_missing = @missing;
+
 -- name: LastTrial :one
 select last_trial_at from auth.instance_settings;
 
 -- name: NoteTrial :exec
 update auth.instance_settings set last_trial_at = @tried_at::pg_catalog.timestamptz;
 
+-- A backup also reads databases from before 0008, in which avatar_sha256 is missing and nobody has a picture.
 -- name: StoredFiles :many
-select storage_key, sha256, (deleted_at is not null)::bool as deleted from files order by storage_key;
+select storage_key::text as storage_key, sha256::bytea as sha256, deleted::bool as deleted from (
+  select f.storage_key, f.sha256, f.deleted_at is not null as deleted from files f
+  union all select u.avatar_key, decode(substr(to_jsonb(u) ->> 'avatar_sha256', 3), 'hex'), false from auth.users u where u.avatar_key is not null
+) contents order by storage_key;
 
 -- What follows runs after a restore, before anybody can use the database. Somebody may have ended a session after the
 -- backup, and all that was waiting has long been sent.

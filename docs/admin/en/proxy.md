@@ -29,4 +29,6 @@ If nginx, Caddy or Traefik already does the encryption on this machine, Taskpro 
    | Caddy | 2.11.9 | [Caddyfile](proxies/Caddyfile) |
    | Traefik | 3.8.3 | [traefik.yaml](proxies/traefik/traefik.yaml), [taskpro.yaml](proxies/traefik/taskpro.yaml) |
 
+If you change `TASKPRO_MAX_FILE_MB` in `taskpro.env`, the size of the largest upload (50, if nothing is set), change `client_max_body_size` in nginx too, to a little more.
+
 Another proxy must pass requests of 60 MB, must not collect the answers of the live stream before it passes them on, and must set `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`. If `Host` is another name than the one in `TASKPRO_URL`, the server answers only with status 421.

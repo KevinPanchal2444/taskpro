@@ -17,7 +17,7 @@ import (
 
 func (s *Server) commentEndpoints() {
 	read(s, "/tasks/{id}/comments", access.ProjectRead, commentsOfTask)
-	create(s, "/tasks/{id}/comments", access.CommentsWrite, []access.Permission{access.CommentsWrite}, s.addComment)
+	create(s, "/tasks/{id}/comments", access.CommentsWrite, []access.Permission{access.CommentsWrite, access.FilesWrite}, s.addComment)
 	changeIf(s, "PATCH", "/comments/{id}", []access.Permission{access.CommentsWrite}, s.changeComment)
 	changeIf(s, "DELETE", "/comments/{id}", []access.Permission{access.CommentsWrite, access.CommentsModerate}, func(ctx context.Context, tx *db.Tx, in *struct {
 		ID uuid.UUID `path:"id"`
@@ -83,10 +83,11 @@ func commentsOfTask(ctx context.Context, tx *db.Tx, in *struct {
 func (s *Server) addComment(ctx context.Context, tx *db.Tx, in *struct {
 	ID   uuid.UUID `path:"id"`
 	Body struct {
-		Body string `json:"body" doc:"Markdown, 50,000 characters at most"`
+		Body    string      `json:"body" doc:"Markdown, 50,000 characters at most"`
+		FileIDs []uuid.UUID `json:"file_ids,omitempty" maxItems:"100" doc:"Uploads that belong to this comment"`
 	}
 }) (*comment, error) {
-	c, err := tasks.AddComment(ctx, tx, s.sentFrom(ctx), in.ID, in.Body.Body)
+	c, err := tasks.AddComment(ctx, tx, s.sentFrom(ctx), in.ID, in.Body.Body, in.Body.FileIDs)
 	if err != nil {
 		return nil, err
 	}

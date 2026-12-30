@@ -64,6 +64,16 @@ func (q *Queries) NoteBackup(ctx context.Context, arg NoteBackupParams) error {
 	return err
 }
 
+const noteMissing = `-- name: NoteMissing :exec
+update auth.instance_settings set last_backup_missing = $1
+`
+
+// The column is new in 0008, and a backup is also made before an older database is changed.
+func (q *Queries) NoteMissing(ctx context.Context, missing int32) error {
+	_, err := q.db.Exec(ctx, noteMissing, missing)
+	return err
+}
+
 const noteRestore = `-- name: NoteRestore :exec
 insert into auth.security_events (kind, user_agent, data) values ('restored', 'command line', jsonb_build_object('backup', $1::text))
 `
@@ -105,7 +115,10 @@ func (q *Queries) SilenceNotifications(ctx context.Context) error {
 }
 
 const storedFiles = `-- name: StoredFiles :many
-select storage_key, sha256, (deleted_at is not null)::bool as deleted from files order by storage_key
+select storage_key::text as storage_key, sha256::bytea as sha256, deleted::bool as deleted from (
+  select f.storage_key, f.sha256, f.deleted_at is not null as deleted from files f
+  union all select u.avatar_key, decode(substr(to_jsonb(u) ->> 'avatar_sha256', 3), 'hex'), false from auth.users u where u.avatar_key is not null
+) contents order by storage_key
 `
 
 type StoredFilesRow struct {
@@ -114,6 +127,7 @@ type StoredFilesRow struct {
 	Deleted    bool
 }
 
+// A backup also reads databases from before 0008, in which avatar_sha256 is missing and nobody has a picture.
 func (q *Queries) StoredFiles(ctx context.Context) ([]StoredFilesRow, error) {
 	rows, err := q.db.Query(ctx, storedFiles)
 	if err != nil {

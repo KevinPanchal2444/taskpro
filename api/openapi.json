@@ -4,6 +4,11 @@
       "AboutBody": {
         "additionalProperties": false,
         "properties": {
+          "max_file_bytes": {
+            "description": "The largest upload",
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "description": "What the administrator calls this server",
             "type": "string"
@@ -31,7 +36,8 @@
           "name",
           "version",
           "oldest_app",
-          "sign_in"
+          "sign_in",
+          "max_file_bytes"
         ],
         "type": "object"
       },
@@ -667,6 +673,74 @@
         ],
         "type": "object"
       },
+      "FileItem": {
+        "additionalProperties": false,
+        "properties": {
+          "comment_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_type": {
+            "description": "What the server has found in the content. Only image/png, image/jpeg, image/gif and image/webp are shown",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "has_thumbnail": {
+            "description": "It comes a moment after the upload, and for some pictures never",
+            "type": "boolean"
+          },
+          "height": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Smaller than what was sent if a picture held data of a camera",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploaded_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "width": {
+            "description": "Of a picture as it is shown",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "content_type",
+          "size_bytes",
+          "width",
+          "height",
+          "has_thumbnail",
+          "uploaded_by",
+          "comment_id",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "InvitationItem": {
         "additionalProperties": false,
         "properties": {
@@ -1164,6 +1238,13 @@
       "MemberItem": {
         "additionalProperties": false,
         "properties": {
+          "avatar": {
+            "description": "null: no picture. Another value whenever it changes, for ?v= in its address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": "string"
           },
@@ -1191,6 +1272,7 @@
         "required": [
           "id",
           "name",
+          "avatar",
           "email",
           "role",
           "joined_at"
@@ -1424,6 +1506,13 @@
             "description": "False: this person has left, but old tasks still name them",
             "type": "boolean"
           },
+          "avatar": {
+            "description": "null: no picture. Another value whenever it changes, for ?v= in its address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "description": "null if this person has left, or if the person who asks may not see addresses",
             "type": [
@@ -1442,6 +1531,7 @@
         "required": [
           "id",
           "name",
+          "avatar",
           "email",
           "active"
         ],
@@ -1648,10 +1738,38 @@
           "body": {
             "description": "Markdown, 50,000 characters at most",
             "type": "string"
+          },
+          "file_ids": {
+            "description": "Uploads that belong to this comment",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
           }
         },
         "required": [
           "body"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-tasks-by-id-filesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "file_ids": {
+            "description": "Files that this person has uploaded within the last 24 hours and not attached yet. All or none",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_ids"
         ],
         "type": "object"
       },
@@ -1835,6 +1953,13 @@
       "ProfileBody": {
         "additionalProperties": false,
         "properties": {
+          "avatar": {
+            "description": "null: no picture. Another value whenever it changes, for ?v= in its address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "can_create_workspaces": {
             "type": "boolean"
           },
@@ -1870,6 +1995,7 @@
           "name",
           "locale",
           "timezone",
+          "avatar",
           "is_instance_admin",
           "can_create_workspaces",
           "workspaces"
@@ -2089,6 +2215,13 @@
       "ProjectPersonItem": {
         "additionalProperties": false,
         "properties": {
+          "avatar": {
+            "description": "null: no picture. Another value whenever it changes, for ?v= in its address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -2123,6 +2256,7 @@
         "required": [
           "id",
           "name",
+          "avatar",
           "role",
           "own_role"
         ],
@@ -2503,6 +2637,13 @@
               "null"
             ]
           },
+          "files": {
+            "description": "The first 500, those of its comments too, in the order of uploading",
+            "items": {
+              "$ref": "#/components/schemas/FileItem"
+            },
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -2585,6 +2726,7 @@
         "required": [
           "description",
           "subtasks",
+          "files",
           "seq",
           "id",
           "key",
@@ -3403,6 +3545,67 @@
         ]
       }
     },
+    "/api/v1/me/avatar": {
+      "delete": {
+        "operationId": "delete-api-v1-me-avatar",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "put-api-v1-me-avatar",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "A picture of at most 20 MB. The middle of it is kept, 256 pixels wide",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/confirm": {
       "post": {
         "operationId": "post-api-v1-me-confirm",
@@ -4060,6 +4263,234 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommentItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/files": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the file is meant for",
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "attachment; filename*=UTF-8''… with the name of the file",
+            "in": "header",
+            "name": "Content-Disposition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The file as it is",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/files/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-files-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/files/{id}/content": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-files-by-id-content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/files/{id}/thumbnail": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-files-by-id-thumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },
@@ -4827,6 +5258,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListPersonItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/people/{user_id}/avatar": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-people-by-user-id-avatar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },
@@ -6407,6 +6892,61 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/files": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-by-id-files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasks-by-id-filesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {

@@ -28,6 +28,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 var secretKey = []byte("0123456789abcdef0123456789abcdef")
@@ -42,7 +43,7 @@ func TestMain(m *testing.M) {
 	}
 	database, err := db.Open(context.Background(), os.Getenv(childDB), secretKey)
 	if err == nil {
-		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), secretKey, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), storage.NewFolder(os.TempDir()), secretKey, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	}
 	if err != nil {
 		fmt.Println(err)
@@ -156,6 +157,7 @@ func (p *post) talk(conn net.Conn) {
 
 // world is a database with people, and a mail server.
 type world struct {
+	contents storage.Store
 	t        *testing.T
 	database *db.DB
 	address  string // for the server
@@ -202,7 +204,7 @@ func newWorld(t *testing.T, name string) *world {
 		t.Fatal(err)
 	}
 	u.User = nil
-	w := &world{t: t, address: u.String(), conn: dbtest.Connect(t, admin), post: newPost(t), log: &safeBuffer{}}
+	w := &world{t: t, address: u.String(), conn: dbtest.Connect(t, admin), post: newPost(t), log: &safeBuffer{}, contents: storage.NewFolder(t.TempDir())}
 	if w.database, err = db.Open(t.Context(), w.address, secretKey); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +242,7 @@ func (w *world) queue(kind mail.Kind, id string) {
 
 func (w *world) start(sender *mail.Sender) (stop func()) {
 	w.t.Helper()
-	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, secretKey, slog.New(slog.NewJSONHandler(w.log, nil)))
+	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, w.contents, secretKey, slog.New(slog.NewJSONHandler(w.log, nil)))
 	if err != nil {
 		w.t.Fatal(err)
 	}

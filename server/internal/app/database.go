@@ -11,6 +11,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // After a restart of the machine Docker starts the containers in any order. Tests shorten it.
@@ -26,7 +27,7 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	sender, err := newSender(settings, log)
 	if err == nil && settings.Role != "web" {
 		var stop func()
-		if stop, err = jobs.Start(ctx, database, sender, []byte(settings.SecretKey.Reveal()), log); err == nil {
+		if stop, err = jobs.Start(ctx, database, sender, storage.NewFolder(filesFolder), []byte(settings.SecretKey.Reveal()), log); err == nil {
 			parts.Close = func() { stop(); database.Close() }
 		}
 	}

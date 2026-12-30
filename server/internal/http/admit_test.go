@@ -73,10 +73,16 @@ func post(path, body string, change func(*http.Request)) *http.Request {
 }
 
 func send(s http.Handler, r *http.Request) *httptest.ResponseRecorder {
-	w := httptest.NewRecorder()
+	w := patient{httptest.NewRecorder()}
 	s.ServeHTTP(w, r)
-	return w
+	return w.ResponseRecorder
 }
+
+// patient is a recorder that takes deadlines, as a connection does.
+type patient struct{ *httptest.ResponseRecorder }
+
+func (patient) SetReadDeadline(time.Time) error  { return nil }
+func (patient) SetWriteDeadline(time.Time) error { return nil }
 
 func header(name, value string) func(*http.Request) {
 	return func(r *http.Request) { r.Header.Set(name, value) }

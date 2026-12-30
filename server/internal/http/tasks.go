@@ -95,6 +95,7 @@ type taskBody struct {
 	TaskItem
 	Description string     `json:"description" doc:"Markdown"`
 	Subtasks    []TaskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
+	Files       []fileItem `json:"files" doc:"The first 500, those of its comments too, in the order of uploading"`
 	Seq         int64      `json:"seq" doc:"Number of the newest event"`
 }
 
@@ -120,6 +121,14 @@ func showTask(ctx context.Context, tx *db.Tx, id uuid.UUID) (*task, error) {
 	}
 	if out.Body.Subtasks, err = taskItems(ctx, tx, below); err != nil {
 		return nil, err
+	}
+	attached, err := tx.FilesOfTask(ctx, &id)
+	if err != nil {
+		return nil, err
+	}
+	out.Body.Files = make([]fileItem, len(attached))
+	for i, f := range attached {
+		out.Body.Files[i] = fileOf(gen.ShowFileRow(f))
 	}
 	out.Body.Seq, err = tx.NewestNumber(ctx)
 	return &out, err

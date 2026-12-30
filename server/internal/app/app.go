@@ -14,6 +14,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Parts is what the server needs besides HTTP.
@@ -62,7 +63,8 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	if err != nil {
 		return err
 	}
-	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), Mails: settings.SMTPURL.Reveal() != "", URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), Mails: settings.SMTPURL.Reveal() != "",
+		Files: storage.NewFolder(filesFolder), MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}
@@ -71,6 +73,14 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// leastRoom stays free on the disk, because the database may lie there too.
+const leastRoom = 1e9
+
+func hasRoom(bytes int64) bool {
+	free, _, err := storage.Space(filesFolder)
+	return err != nil || free >= leastRoom+uint64(bytes) // #nosec G115 -- a size is never negative
 }
 
 func newLog(out io.Writer, settings Settings, warnings []string) *slog.Logger {

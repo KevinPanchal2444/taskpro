@@ -25,6 +25,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Place is an installation and the folder with its backups:
@@ -223,7 +224,7 @@ func (p Place) copyFiles(ctx context.Context, root *os.Root, b *Backup, files []
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		from, err := place(file.StorageKey)
+		from, err := storage.Place(file.StorageKey)
 		if err != nil {
 			return err
 		}
@@ -288,14 +289,6 @@ func (b Backup) read(root *os.Root, file stored, key *crypto.BackupKey) (io.Read
 		io.Reader
 		io.Closer
 	}{out, in}, nil
-}
-
-// place is where the content of a file lies, below the folder of the files.
-func place(key string) (string, error) {
-	if len(key) < 5 || strings.ContainsAny(key, `/\.`) {
-		return "", fmt.Errorf("%q cannot be the name of a stored file", key)
-	}
-	return path.Join(key[:2], key[2:4], key), nil
 }
 
 var errOther = errors.New("its content is not the one that was uploaded")

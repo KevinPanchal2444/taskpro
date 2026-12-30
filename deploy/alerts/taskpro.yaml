@@ -49,6 +49,9 @@ groups:
         expr: time() - taskpro_backup_last_trial_timestamp > 8 * 86400 or up{job="taskpro"} == 1 unless on (job, instance) taskpro_backup_last_trial_timestamp
         for: 26h
         annotations: { summary: "For 9 days no backup could be restored for trial. docker compose logs backup says why" }
+      - alert: TaskproBackupLacksFiles
+        expr: taskpro_backup_missing_files > 0
+        annotations: { summary: "The last backup is without files that the server has lost or cannot read. docker compose logs backup names them" }
       - alert: TaskproCertificateEnds
         expr: taskpro_certificate_expires_timestamp - time() < 14 * 86400
         annotations: { summary: "The certificate ends in less than 14 days" }

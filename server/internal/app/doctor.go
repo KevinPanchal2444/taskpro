@@ -17,6 +17,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Tests replace them.
@@ -277,7 +278,7 @@ func checkMail(ctx context.Context, i installation) finding {
 }
 
 func checkFiles(context.Context, installation) finding {
-	free, size, err := space(filesFolder)
+	free, size, err := storage.Space(filesFolder)
 	if err != nil {
 		return finding{wrong, "The server cannot write into " + filesFolder + ": " + err.Error(), "The folder must be there and belong to user number 10001"}
 	}
@@ -288,7 +289,7 @@ func judgeSpace(free, size uint64) finding {
 	text := fmt.Sprintf("%s free of %s", inWords(free), inWords(size))
 	const advice = "Make room on this machine, or give it a larger disk"
 	switch {
-	case free < 1e9: // the server then takes no more files
+	case free < leastRoom: // the server then takes no more files
 		return finding{wrong, text, advice}
 	case float64(free) < 0.15*float64(size): // the same limit as in deploy/alerts
 		return finding{warning, text, advice}
@@ -368,6 +369,10 @@ func checkBackup(ctx context.Context, i installation) finding {
 	}
 	if !tried.IsZero() && time.Since(tried) > oldTrial {
 		return finding{warning, text, "Every week one is restored for trial, and that has not succeeded. Perhaps the backups cannot be restored: docker compose logs backup says why"}
+	}
+	if last.missing > 0 {
+		return finding{warning, fmt.Sprintf("%s. It is without %d files that the server has lost or cannot read", text, last.missing),
+			"docker compose logs backup names them. Put them back from an older backup: it stays as long as they are missing"}
 	}
 	return finding{well, text + ". Copy it to another machine every day, too", ""}
 }

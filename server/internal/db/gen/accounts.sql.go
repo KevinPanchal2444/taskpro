@@ -358,13 +358,14 @@ func (q *Queries) PersonOfLink(ctx context.Context, arg PersonOfLinkParams) (Per
 }
 
 const profileOf = `-- name: ProfileOf :one
-select id, email, name, locale, timezone, is_instance_admin from auth.users where id = $1
+select id, email, name, avatar_key, locale, timezone, is_instance_admin from auth.users where id = $1
 `
 
 type ProfileOfRow struct {
 	ID              uuid.UUID
 	Email           string
 	Name            string
+	AvatarKey       *string
 	Locale          string
 	Timezone        string
 	IsInstanceAdmin bool
@@ -377,6 +378,7 @@ func (q *Queries) ProfileOf(ctx context.Context, id uuid.UUID) (ProfileOfRow, er
 		&i.ID,
 		&i.Email,
 		&i.Name,
+		&i.AvatarKey,
 		&i.Locale,
 		&i.Timezone,
 		&i.IsInstanceAdmin,
@@ -573,6 +575,27 @@ func (q *Queries) SessionsOf(ctx context.Context, arg SessionsOfParams) ([]Sessi
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAvatar = `-- name: SetAvatar :exec
+update auth.users set avatar_key = $1, avatar_sha256 = $2, updated_at = $3 where id = $4
+`
+
+type SetAvatarParams struct {
+	Key    *string
+	Sha256 []byte
+	Now    time.Time
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetAvatar(ctx context.Context, arg SetAvatarParams) error {
+	_, err := q.db.Exec(ctx, setAvatar,
+		arg.Key,
+		arg.Sha256,
+		arg.Now,
+		arg.ID,
+	)
+	return err
 }
 
 const setPassword = `-- name: SetPassword :exec

@@ -92,6 +92,37 @@ func TestFailedUpdate(t *testing.T) {
 	}
 }
 
+// The backup before an update reads a database that is older than this program. 6 is what the first testers have.
+func TestUpdateFromTheFirstVersion(t *testing.T) {
+	dbtest.Tools(t)
+	defer func(before string) { backupFolder = before }(backupFolder)
+	backupFolder = t.TempDir()
+	defer func(before string) { filesFolder = before }(filesFolder)
+	filesFolder = t.TempDir()
+	env, owner, admin := emptyDatabase(t, "app_first_version")
+	env = append(env, owner)
+	first := with(t, nil).(fstest.MapFS)
+	for name := range first {
+		if name > "0007" {
+			delete(first, name)
+		}
+	}
+	if err := migrate(t.Context(), env, io.Discard, first); err != nil {
+		t.Fatal(err)
+	}
+	dbtest.Fill(t, admin)
+	if err := Migrate(t.Context(), env, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	made, err := filepath.Glob(filepath.Join(backupFolder, "*", "manifest.json"))
+	if err != nil || len(made) != 1 {
+		t.Fatalf("backups: %v %v", made, err)
+	}
+	if text, err := os.ReadFile(made[0]); err != nil || !strings.Contains(string(text), `"schema": 6,`) || !strings.Contains(string(text), `"fopen"`) {
+		t.Errorf("not the backup of the first version, or without its lost files: %v %s", err, text)
+	}
+}
+
 func TestCommandsOfTheOwner(t *testing.T) {
 	env := needed("TASKPRO_DB_OWNER=postgres://taskpro_owner:MARKED@127.0.0.1:1/taskpro")
 	if err := Backup(t.Context(), env, "5h", io.Discard); err == nil || !strings.Contains(err.Error(), "--every: wrong value") {

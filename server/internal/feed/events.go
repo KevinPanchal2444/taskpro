@@ -347,3 +347,16 @@ type CommentDeleted struct{ Project, Task, Comment uuid.UUID }
 func (e CommentDeleted) row() row {
 	return row{Kind: "comment.deleted", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
 }
+
+// FileAdded and FileRemoved carry no name, as with comments.
+type FileAdded struct{ Project, Task, File uuid.UUID }
+
+func (e FileAdded) row() row {
+	return row{Kind: "file.added", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.File}
+}
+
+type FileRemoved struct{ Project, Task, File uuid.UUID }
+
+func (e FileRemoved) row() row {
+	return row{Kind: "file.removed", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.File}
+}

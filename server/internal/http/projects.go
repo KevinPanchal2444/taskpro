@@ -241,6 +241,7 @@ type projectPeopleList struct {
 type projectPersonItem struct {
 	ID      uuid.UUID `json:"id"`
 	Name    string    `json:"name"`
+	Avatar  *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 	Role    string    `json:"role" enum:"manager,contributor,commenter,viewer" doc:"What this person may do here"`
 	OwnRole *string   `json:"own_role" enum:"manager,contributor,commenter,viewer" doc:"Given to them in this project; null: they are here only because it is open"`
 }
@@ -273,7 +274,7 @@ func projectPeople(ctx context.Context, tx *db.Tx, in *struct {
 		if r.OwnRole != nil && slices.Index(ranking, *r.OwnRole) < slices.Index(ranking, role) {
 			role = *r.OwnRole
 		}
-		out.Body.Items = append(out.Body.Items, projectPersonItem{r.ID, r.Name, role, r.OwnRole})
+		out.Body.Items = append(out.Body.Items, projectPersonItem{r.ID, r.Name, r.AvatarKey, role, r.OwnRole})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)

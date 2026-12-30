@@ -40,11 +40,14 @@ select last_seq from workspace_counters where workspace_id = app.workspace_id();
 -- The view shows guests only the people of their projects, and addresses only to those who may see them. Whoever has left
 -- is in it too, without an address, because old tasks still name them.
 -- name: PeopleAfter :many
-select id, name, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
+select id, name, avatar_key, coalesce(email, '') as email, (removed_at is null and deactivated_at is null)::bool as active from people
 where id > @after order by id limit @most;
 
+-- name: AvatarOf :one
+select avatar_key::text from people where id = @id and avatar_key is not null;
+
 -- name: MembersAfter :many
-select p.id, p.name, p.email, m.role, m.joined_at from people p
+select p.id, p.name, p.avatar_key, p.email, m.role, m.joined_at from people p
 join workspace_members m on m.workspace_id = app.workspace_id() and m.user_id = p.id and m.removed_at is null
 where p.id > @after order by p.id limit @most;
 

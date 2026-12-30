@@ -129,3 +129,14 @@ with settings as (delete from notification_settings where workspace_id = any(@wo
   sources as (delete from imports where workspace_id = any(@workspaces::uuid[])),
   people as (delete from workspace_members where workspace_id = any(@workspaces::uuid[]))
 delete from workspaces w where w.id = any(@workspaces::uuid[]);
+
+-- The delay keeps running backups complete. The lock keeps two servers from deleting the same content.
+-- name: FilesToForget :many
+select id, storage_key from files where deleted_at < sqlc.arg(now)::pg_catalog.timestamptz - interval '7 days' limit 100 for update skip locked;
+
+-- name: ForgetFiles :exec
+delete from files where id = any(@ids::uuid[]);
+
+-- name: KeysInUse :many
+select storage_key from files where storage_key = any(@keys::text[])
+union all select avatar_key::text from auth.users where avatar_key = any(@keys::text[]);

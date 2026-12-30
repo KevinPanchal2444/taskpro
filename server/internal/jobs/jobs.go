@@ -1,4 +1,4 @@
-// Package jobs runs what the server does in the background: sending mails, and removing every night what is old.
+// Package jobs runs what the server does in the background: sending mails, making previews, and removing every night what is old.
 package jobs
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 const (
@@ -36,13 +37,14 @@ var mailsFailed = promauto.NewCounter(prometheus.CounterOpts{Name: "taskpro_emai
 
 // Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
 // Without a sender, mails fail with a reason instead of waiting for a mail server.
-func Start(ctx context.Context, database *db.DB, sender *mail.Sender, secretKey []byte, log *slog.Logger) (stop func(), err error) {
+func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents storage.Store, secretKey []byte, log *slog.Logger) (stop func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
-	river.AddWorker(workers, &cleaner{database: database, log: log, limit: cleanTime})
+	river.AddWorker(workers, &cleaner{database: database, contents: contents, log: log, limit: cleanTime})
 	river.AddWorker(workers, &purger{database: database})
+	river.AddWorker(workers, &thumbnails{database: database, contents: contents})
 	client, err := database.Worker(&river.Config{
-		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 4}, "slow": {MaxWorkers: 2}},
+		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 3}, "slow": {MaxWorkers: 2}, "pictures": {MaxWorkers: 1}},
 		Workers: workers,
 		// Another try repeats only what is left. After three the next night comes soon enough.
 		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(nightly{},

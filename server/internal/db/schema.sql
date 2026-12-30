@@ -177,11 +177,13 @@ CREATE FUNCTION app.deletion_time() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
+  declare
+    days constant int := case tg_table_name when 'files' then 7 else 30 end;
   begin
     if new.deleted_at is not null then
       new.deleted_at := coalesce(old.deleted_at, now());
-    elsif tg_table_name <> 'files' and old.deleted_at < clock_timestamp() - interval '30 days' then
-      raise exception 'this was deleted more than 30 days ago and cannot be restored' using errcode = '42501';
+    elsif old.deleted_at < clock_timestamp() - make_interval(days => days) then
+      raise exception 'this was deleted more than % days ago and cannot be restored', days using errcode = '42501';
     end if;
     if tg_table_name = 'tasks' then
       new.deleted_by := case when new.deleted_at is null then null when old.deleted_at is null then app.user_id() else old.deleted_by end;
@@ -1036,6 +1038,7 @@ CREATE TABLE auth.instance_settings (
     last_backup_bytes bigint,
     last_trial_at timestamp with time zone,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_backup_missing integer DEFAULT 0 NOT NULL,
     CONSTRAINT instance_settings_min_password_length_check CHECK (((min_password_length >= 8) AND (min_password_length <= 64))),
     CONSTRAINT instance_settings_only_row_check CHECK (only_row),
     CONSTRAINT instance_settings_security_log_days_check CHECK (((security_log_days >= 30) AND (security_log_days <= 3650))),
@@ -1177,6 +1180,9 @@ CREATE TABLE auth.users (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deactivated_at timestamp with time zone,
     deleted_at timestamp with time zone,
+    avatar_sha256 bytea,
+    CONSTRAINT users_avatar_sha256_check CHECK ((octet_length(avatar_sha256) = 32)),
+    CONSTRAINT users_check CHECK (((avatar_key IS NULL) = (avatar_sha256 IS NULL))),
     CONSTRAINT users_email_check CHECK (((email = lower(email)) AND ((length(email) >= 3) AND (length(email) <= 254)))),
     CONSTRAINT users_name_check CHECK (((length(name) >= 1) AND (length(name) <= 100)))
 );
@@ -1298,11 +1304,13 @@ CREATE TABLE public.files (
     has_thumbnail boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    turning smallint DEFAULT 1 NOT NULL,
     CONSTRAINT files_check CHECK (((project_id IS NULL) = (task_id IS NULL))),
     CONSTRAINT files_check1 CHECK (((comment_id IS NULL) OR (task_id IS NOT NULL))),
     CONSTRAINT files_name_check CHECK (((length(name) >= 1) AND (length(name) <= 255))),
     CONSTRAINT files_sha256_check CHECK ((octet_length(sha256) = 32)),
-    CONSTRAINT files_size_bytes_check CHECK ((size_bytes >= 0))
+    CONSTRAINT files_size_bytes_check CHECK ((size_bytes >= 0)),
+    CONSTRAINT files_turning_check CHECK (((turning >= 1) AND (turning <= 8)))
 );
 
 
@@ -5276,6 +5284,13 @@ GRANT SELECT(timezone) ON TABLE auth.users TO taskpro_worker;
 
 
 --
+-- Name: COLUMN users.avatar_key; Type: ACL; Schema: auth; Owner: taskpro_owner
+--
+
+GRANT SELECT(avatar_key) ON TABLE auth.users TO taskpro_worker;
+
+
+--
 -- Name: COLUMN users.is_instance_admin; Type: ACL; Schema: auth; Owner: taskpro_owner
 --
 
@@ -5615,6 +5630,13 @@ GRANT INSERT(height) ON TABLE public.files TO taskpro_app;
 --
 
 GRANT UPDATE(deleted_at) ON TABLE public.files TO taskpro_app;
+
+
+--
+-- Name: COLUMN files.turning; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(turning) ON TABLE public.files TO taskpro_app;
 
 
 --

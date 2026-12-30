@@ -178,7 +178,7 @@ func TestAccepting(t *testing.T) {
 	bob.want("POST", accept, body(mailed, "new", newAccount), 200, joined)
 	bob.want("GET", "/api/v1/me", "", 200, isAdmin)
 	bob.want("GET", "/api/v1/me/security-events", "", 200, `"kind":"account_created"`)
-	bob.want("GET", inside+dbtest.One+"/members", "", 200, `"name":"Bob","email":"bob@example.com","role":"admin"`)
+	bob.want("GET", inside+dbtest.One+"/members", "", 200, `"name":"Bob","avatar":null,"email":"bob@example.com","role":"admin"`)
 
 	// An existing account, signed out. Ann was a member before.
 	phone := open()
