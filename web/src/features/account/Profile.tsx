@@ -1,22 +1,25 @@
 import '../../i18n/account'
+import '../../i18n/search'
 import '../../i18n/work'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useFields, useSettings } from '../../api/Form'
 import { queries } from '../../api/queries'
+import { Reason } from '../../api/Reason'
+import { RequestFault } from '../../api/request'
 import { useChange } from '../../api/useChange'
 import { useDialog } from '../../api/useDialog'
 import type { ProfileWorkspace } from '../../api/gen/types'
 import { Button, buttonLooks } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
-import { TextField } from '../../ui/fields'
+import { TextField, Wrong } from '../../ui/fields'
 import { say } from '../../ui/messages'
-import { formClass, MarginPart } from '../../ui/small'
+import { Face, formClass, MarginPart } from '../../ui/small'
 import { SingleKeysSwitch } from '../commands'
-import { Head } from './Frame'
+import { Head, pictureOf } from './Frame'
 
 const zones = Intl.supportedValuesOf('timeZone')
 
@@ -27,6 +30,9 @@ export function Profile() {
       <Head title={formatMessage({ id: 'account.profile' })} />
       <MarginPart margin={<FormattedMessage id="profile.about" />} as="div">
         <About />
+      </MarginPart>
+      <MarginPart margin={<FormattedMessage id="profile.picture" />} as="div">
+        <Picture />
       </MarginPart>
       <MarginPart margin={<FormattedMessage id="field.address" />} as="div">
         <Address />
@@ -64,6 +70,66 @@ function About() {
           {...fieldOf(form, 'timezone', formatMessage({ id: 'field.timezone.missing' }))}
         />
       </Form>
+    </div>
+  )
+}
+
+const largestPicture = 20e6 // as the server has it
+
+function Picture() {
+  const { formatMessage } = useIntl()
+  const client = useQueryClient()
+  const { data: me } = useSuspenseQuery(queries.me)
+  const input = useRef<HTMLInputElement>(null)
+  const choose = useRef<HTMLButtonElement>(null)
+  const change = useChange({
+    mutationFn: async (file?: File) => {
+      if (file && file.size > largestPicture) throw new RequestFault('too_large')
+      return file ? ask('PUT /me/avatar', { body: file }) : ask('DELETE /me/avatar')
+    },
+    onSuccess: async (_, file) => {
+      await client.invalidateQueries({ queryKey: queries.me.queryKey, exact: true })
+      void client.invalidateQueries({ queryKey: ['workspace'], predicate: q => ['people', 'members'].includes(q.queryKey[2] as string) })
+      say(<FormattedMessage id={file ? 'profile.picture.saved' : 'profile.picture.removed'} />)
+    },
+  })
+  const isTooLarge = change.error instanceof RequestFault && change.error.code === 'too_large'
+  return (
+    <div className={formClass}>
+      <div className="flex flex-wrap items-center gap-3 pt-3">
+        <Face isLarge name={me.name} picture={pictureOf(me)} />
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          hidden
+          aria-label={formatMessage({ id: 'profile.picture' })}
+          onChange={e => {
+            const [file] = e.target.files!
+            if (file) change.mutate(file)
+            e.target.value = '' // so that the same one can be chosen again
+          }}
+        />
+        <Button ref={choose} working={change.isPending} onClick={() => input.current!.click()}>
+          <FormattedMessage id="profile.picture.choose" />
+        </Button>
+        {me.avatar && !change.isPending && (
+          <Button
+            onClick={() => {
+              change.mutate(undefined)
+              choose.current!.focus() // this button goes with the picture
+            }}
+          >
+            <FormattedMessage id="profile.picture.remove" />
+          </Button>
+        )}
+      </div>
+      <p className="pt-2 text-small text-muted">
+        <FormattedMessage id="profile.picture.help" />
+      </p>
+      <div role="alert" className="*:px-0 *:pt-2 *:pb-0">
+        {change.error && <Wrong>{isTooLarge ? <FormattedMessage id="profile.picture.too_large" /> : <Reason fault={change.error} changing />}</Wrong>}
+      </div>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { Reader } from './Reader'
 import { isTooMuch } from './read'
 
-const read = (text: string) => renderToStaticMarkup(<Reader text={text} nameOf={() => undefined} taskLink={() => null} />)
+const read = (text: string) => renderToStaticMarkup(<Reader text={text} nameOf={() => undefined} taskLink={() => null} picture={() => null} fileLink={() => null} />)
 
 // Whoever may write a comment could otherwise stop the browser of everybody who opens the task.
 test.each([

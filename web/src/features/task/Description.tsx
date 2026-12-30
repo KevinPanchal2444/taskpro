@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
+import { previewOf } from '../../api/files'
 import type { TaskBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { Reason } from '../../api/Reason'
@@ -12,6 +13,7 @@ import { Button } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
 import { announce, complain, say } from '../../ui/messages'
 import { currentOf, useOwn, whoChanged } from '../tasks'
+import { ChooseFiles, Uploads, useTextUploads } from './files/Uploads'
 import { Part, useAround, type Open } from './parts'
 import { Saved } from './Saved'
 import { useDraft } from './useDraft'
@@ -23,7 +25,7 @@ const loadConflict = () => import('./Conflict').then(m => m.Conflict)
 export type Theirs = { task: TaskBody; who?: string; at?: string }
 
 /** The text of a task. Unlike the short fields it has "Save", because half a sentence should not go out to everybody. */
-export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
+export function Description({ mayEdit, mayAttach, ...open }: Open & { mayEdit: boolean; mayAttach: boolean }) {
   const { workspace, task, words, isPage } = open
   const { formatMessage } = useIntl()
   const client = useQueryClient()
@@ -31,6 +33,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
   const around = useAround(open)
   const people = useProjectPeople(workspace.id, task.project_id)
   const writer = useRef<WriterHandle>(null)
+  const uploading = useTextUploads(open, writer, true)
   const save = useRef<HTMLButtonElement>(null)
   const edit = useRef<HTMLButtonElement>(null)
   const draft = useDraft(`task:${task.id}`, () => writer.current?.read() ?? '')
@@ -39,6 +42,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
   const now = { version: task.version, text: task.description }
 
   const close = (sent?: string) => {
+    uploading.stop()
     draft.end(sent)
     setState({})
     requestAnimationFrame(() => document.activeElement === document.body && edit.current?.focus())
@@ -50,6 +54,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
   }
   const send = async (base = draft.open!.base) => {
     const text = writer.current!.read()
+    if (uploading.lines.length) return setState(old => ({ ...old, fault: <FormattedMessage id="file.wait" /> }))
     if (text === base.text) return close()
     setState(old => ({ ...old, isSaving: true, fault: undefined }))
     try {
@@ -110,11 +115,14 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
             start={draft.open.text}
             people={people}
             nameOf={around.nameOf}
+            onFiles={mayAttach ? uploading.add : undefined}
+            previewOf={file => previewOf(workspace.id, file)}
             onChange={draft.note}
             isSent={state.isSaving}
             onSend={() => void send()}
             onLeave={() => save.current?.focus()}
           />
+          <Uploads {...uploading} />
           {theirs && !state.isAsking && (
             <section className="rounded-card bg-hover px-3 py-2" aria-label={formatMessage({ id: 'conflict.theirs.plain' })}>
               <p className="pb-1 text-small text-muted">
@@ -126,7 +134,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
           <div role="alert" className="*:items-start *:p-0">
             {state.fault && <Wrong>{state.fault}</Wrong>}
           </div>
-          <div className="flex gap-2 *:min-h-[2.25rem] max-medium:*:min-h-[2.75rem]">
+          <div className="flex flex-wrap gap-2 *:min-h-[2.25rem] max-medium:*:min-h-[2.75rem]">
             <Button ref={save} kind="main" working={state.isSaving} onClick={() => void send()}>
               <FormattedMessage id="action.save" />
             </Button>
@@ -138,6 +146,7 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
             >
               <FormattedMessage id="action.cancel" />
             </Button>
+            {mayAttach && <ChooseFiles {...uploading} />}
           </div>
           {/* Below the buttons: it can come while somebody presses one, and must not push it away from the hand. */}
           {task.description !== draft.open.base.text && !theirs && !state.isSaving && (

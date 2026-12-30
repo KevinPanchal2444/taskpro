@@ -32,7 +32,7 @@ export function valueOf(field: MenuField, { task, project, words }: Of, isLine?:
       const name = person?.name ?? '?'
       return (
         <>
-          <Face name={name} />
+          <Face name={name} picture={person?.picture} />
           <span className="truncate">{name}</span>
           {!person?.active && (
             <span className="shrink-0 text-small text-muted">

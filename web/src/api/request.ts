@@ -23,19 +23,26 @@ export class RequestFault extends Error {
 export const isGone = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_found'
 
 /** `person`: the id of the one whose page asks. If somebody else is signed in by now, the server says "not signed in". */
-type Options = { body?: unknown; idempotencyKey?: string; person?: string; signal?: AbortSignal }
+type Options = { body?: unknown; idempotencyKey?: string; person?: string; signal?: AbortSignal; onProgress?: (part: number) => void }
 
 /** Asks the API. Who creates something makes one `idempotencyKey` for it and sends the same one when trying again. */
-export async function request(method: string, path: string, { body, idempotencyKey, person, signal }: Options = {}): Promise<unknown> {
+export async function request(method: string, path: string, { body, idempotencyKey, person, signal, onProgress }: Options = {}): Promise<unknown> {
   const headers = new Headers({ Accept: 'application/json' })
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const file = body instanceof Blob ? body : undefined
+  if (file) {
+    headers.set('Content-Type', 'application/octet-stream')
+    // As RFC 8187 wants it, which leaves fewer signs as they are than encodeURIComponent.
+    const name = encodeURIComponent((file instanceof File && file.name) || 'file').replace(/['()*]/g, sign => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)
+    headers.set('Content-Disposition', `attachment; filename*=UTF-8''${name}`)
+  } else if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   if (person) headers.set('Taskpro-Person', person)
   // Without a key nobody knows whether a change was made before the server gave up, so it is not sent twice.
-  const repeats = method === 'GET' || idempotencyKey || /\/tasks\/(query|board|read)$/.test(path) ? 3 : 0
+  // A file that arrives twice belongs to nothing, and the server forgets it.
+  const repeats = method === 'GET' || idempotencyKey || file || /\/tasks\/(query|board|read)$/.test(path) ? 3 : 0
   for (let repeated = 0; ; repeated++) {
     try {
-      return await once(path, { method, headers, body: JSON.stringify(body), signal })
+      return await once(path, { method, headers, body: file ?? JSON.stringify(body), signal }, file && (onProgress ?? (() => {})))
     } catch (e) {
       if (!(e instanceof RequestFault) || e.code !== 'busy' || repeated === repeats) throw e
       await pause((Math.max(e.retryAfter, 2 ** repeated) + Math.random()) * 1000, signal)
@@ -43,10 +50,11 @@ export async function request(method: string, path: string, { body, idempotencyK
   }
 }
 
-async function once(path: string, init: RequestInit) {
+async function once(path: string, init: RequestInit, onProgress?: (part: number) => void) {
   let answer, text
   try {
-    answer = await fetch(path.startsWith('/.well-known/') ? path : `/api/v1${path}`, init)
+    const address = path.startsWith('/.well-known/') ? path : `/api/v1${path}`
+    answer = await (onProgress ? sendFile(address, init, onProgress) : fetch(address, init))
     text = await answer.text()
   } catch (e) {
     if (init.signal?.aborted) throw e
@@ -70,6 +78,24 @@ async function once(path: string, init: RequestInit) {
   if (!isFault || typeof told?.code !== 'string') throw new RequestFault('internal', answer.status, id, [], retryAfter)
   throw new RequestFault(told.code, answer.status, id, told.errors, retryAfter, told.current)
 }
+
+/** Like `fetch`, which does not say how much of a file is on its way. */
+const sendFile = (address: string, { method, headers, body, signal }: RequestInit, onProgress: (part: number) => void) =>
+  new Promise<Response>((done, stop) => {
+    const way = new XMLHttpRequest()
+    way.open(method!, address)
+    for (const [name, value] of headers as Headers) way.setRequestHeader(name, value)
+    way.upload.onprogress = e => onProgress(e.loaded / e.total)
+    way.onload = () => {
+      const told = way.getAllResponseHeaders().trim().split(/[\r\n]+/).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)] as [string, string])
+      done(new Response(way.responseText || null, { status: way.status, headers: told }))
+    }
+    way.onerror = () => stop(new TypeError('the file did not arrive'))
+    way.onabort = () => stop(signal?.reason)
+    if (signal?.aborted) return stop(signal.reason)
+    signal?.addEventListener('abort', () => way.abort())
+    way.send(body as Blob)
+  })
 
 function unanswered(): never {
   onlineManager.setOnline(false)

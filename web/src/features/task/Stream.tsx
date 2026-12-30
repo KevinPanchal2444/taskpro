@@ -9,6 +9,7 @@ import { Text } from '../../editor/Text'
 import type { Writer } from '../../editor/Writer'
 import { Button, IconButton } from '../../ui/Button'
 import { Moment } from '../../ui/Moment'
+import { Face } from '../../ui/small'
 import { say } from '../../ui/messages'
 import { opens } from '../../ui/opens'
 import { createStore } from '../../ui/store'
@@ -23,10 +24,10 @@ const loadDelete = () => import('./DeleteComment').then(m => m.DeleteComment)
 /** For every task, until the page is loaded again. */
 const onlyComments = createStore(false)
 
-type Rights = { mayWrite: boolean; mayModerate: boolean }
+type Rights = { mayWrite: boolean; mayModerate: boolean; mayAttach: boolean }
 
 /** What was said and what has happened, in one line of time, the newest at the end. */
-export function Stream({ mayWrite, mayModerate, ...open }: Open & Rights) {
+export function Stream({ mayWrite, mayModerate, mayAttach, ...open }: Open & Rights) {
   const { workspace, task } = open
   const [{ data: comments }, { data: history }] = useSuspenseQueries({ queries: [queries.comments(workspace.id, task.id), queries.history(workspace.id, task.id)] })
   const { id: me } = useSuspenseQuery(queries.me).data
@@ -43,7 +44,7 @@ export function Stream({ mayWrite, mayModerate, ...open }: Open & Rights) {
       <ol className="mt-2 grid gap-1">
         {all.map(one => (
           <li key={one.id} className="grid grid-cols-[minmax(0,1fr)] py-[0.375rem]" data-comment={'comment' in one ? one.id : undefined}>
-            {'comment' in one ? <Comment {...open} comment={one.comment} isMine={one.comment.author_id === me && mayWrite} {...{ mayModerate }} /> : <Happened {...open} entry={one.entry} />}
+            {'comment' in one ? <Comment {...open} comment={one.comment} isMine={one.comment.author_id === me && mayWrite} {...{ mayModerate, mayAttach }} /> : <Happened {...open} entry={one.entry} />}
           </li>
         ))}
       </ol>
@@ -56,7 +57,7 @@ export function Stream({ mayWrite, mayModerate, ...open }: Open & Rights) {
   )
 }
 
-function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: CommentItem; isMine: boolean; mayModerate: boolean }) {
+function Comment({ comment, isMine, mayModerate, mayAttach, ...open }: Open & { comment: CommentItem; isMine: boolean; mayModerate: boolean; mayAttach: boolean }) {
   const { workspace, task, words, isPage } = open
   const { id, author_id, external_author, body, created_at, edited_at } = comment
   const { formatMessage } = useIntl()
@@ -86,6 +87,7 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
   return (
     <>
       <div className="flex min-h-[1.75rem] items-center gap-2">
+        <Face name={name} picture={external_author ? undefined : words.people.get(author_id)?.picture} />
         <strong className="min-w-0 truncate">{name}</strong>
         <span className="text-small text-muted">
           <Moment at={created_at} />
@@ -112,7 +114,8 @@ function Comment({ comment, isMine, mayModerate, ...open }: Open & { comment: Co
       </div>
       {draft.open ? (
         <CommentField
-          {...{ workspace, task, words, isPage, draft, writer }}
+          {...{ workspace, task, words, isPage, draft, writer, mayAttach }}
+          isOld
           label={formatMessage({ id: 'comment.name' })}
           action={<FormattedMessage id="action.save" />}
           onSend={send}

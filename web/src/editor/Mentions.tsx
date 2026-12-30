@@ -77,7 +77,7 @@ export function Mentions({ ref, id, editor, mention: { from, to, typed }, people
           onPointerDown={e => e.preventDefault()}
           onClick={() => pick(p)}
         >
-          <Face name={p.name} />
+          <Face name={p.name} picture={p.picture} />
           <span className="truncate">{p.name}</span>
         </li>
       ))}

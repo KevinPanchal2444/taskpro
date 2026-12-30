@@ -60,5 +60,5 @@ export function Assignee({ task, words }: { task: TaskItem; words: Words }) {
   if (!task.assignee_id) return null
   const person = words.people.get(task.assignee_id)
   const name = person?.name ?? '?'
-  return <Face name={name} label={formatMessage({ id: person?.active ? 'task.assigned' : 'task.assigned.gone' }, { name })} />
+  return <Face name={name} picture={person?.picture} label={formatMessage({ id: person?.active ? 'task.assigned' : 'task.assigned.gone' }, { name })} />
 }

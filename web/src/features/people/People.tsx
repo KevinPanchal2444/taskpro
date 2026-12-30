@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
+import { faceOf } from '../../api/files'
 import { queries } from '../../api/queries'
 import { useDialog } from '../../api/useDialog'
 import type { InvitationItem, MemberItem, WorkspaceBody } from '../../api/gen/types'
@@ -99,6 +100,7 @@ function Members({ workspace }: { workspace: WorkspaceBody }) {
                   <Member
                     key={m.id}
                     person={m}
+                    picture={faceOf(workspace.id, m)}
                     isMe={m.id === me.id}
                     rights={rightsOver(m, me.id, workspace)}
                     onRole={role => change({ person: m, role })}
@@ -113,14 +115,14 @@ function Members({ workspace }: { workspace: WorkspaceBody }) {
   )
 }
 
-type MemberProps = { person: MemberItem; isMe: boolean; rights: ReturnType<typeof rightsOver>; onRole: (role: Role) => void; onRemove: () => void }
+type MemberProps = { person: MemberItem; picture?: string; isMe: boolean; rights: ReturnType<typeof rightsOver>; onRole: (role: Role) => void; onRemove: () => void }
 
-function Member({ person, isMe, rights, onRole, onRemove }: MemberProps) {
+function Member({ person, picture, isMe, rights, onRole, onRemove }: MemberProps) {
   const { formatMessage, formatDate } = useIntl()
   const date = formatDate(person.joined_at, { month: 'long', year: 'numeric' })
   return (
     <li className={personClass} data-person-row data-glide={person.id}>
-      <Face name={person.name} />
+      <Face name={person.name} picture={picture} />
       <span className="truncate" title={person.name}>
         {isMe ? <FormattedMessage id="people.me" values={{ name: person.name }} /> : person.name}
       </span>

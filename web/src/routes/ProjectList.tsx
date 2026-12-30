@@ -1,3 +1,4 @@
+import '../i18n/lists'
 import { useSearch } from '@tanstack/react-router'
 import { askList } from '../features/list/columns'
 import { List } from '../features/list/List'

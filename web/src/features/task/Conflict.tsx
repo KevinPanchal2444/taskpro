@@ -10,7 +10,7 @@ type Props = {
   open: boolean
   mine: string
   theirs: Theirs
-  around: Pick<ComponentProps<typeof Text>, 'nameOf' | 'taskLink'>
+  around: Omit<ComponentProps<typeof Text>, 'text'>
   onMine: () => void
   onTheirs: () => void
   /** Go on writing, with theirs in front of one. This is also what Esc does, because it loses nothing. */

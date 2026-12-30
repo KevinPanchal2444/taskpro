@@ -1,9 +1,13 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useCallback, type ReactNode } from 'react'
-import type { ProjectBody, TaskBody, WorkspaceBody } from '../../api/gen/types'
+import { useIntl } from 'react-intl'
+import { contentOf, previewOf } from '../../api/files'
+import type { FileItem, ProjectBody, TaskBody, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
+import { Picture } from '../../ui/Picture'
 import type { Words } from '../tasks'
+import { view } from './files/viewing'
 
 /** The open task with everything around it. `isPage`: it has a page of its own and does not stand beside another one. */
 export type Open = { workspace: WorkspaceBody; project: ProjectBody; task: TaskBody; words: Words; isPage: boolean }
@@ -36,8 +40,18 @@ export function TaskLink({ workspace, isPage, to, className, children }: Pick<Op
   )
 }
 
-/** For the texts of a task: the names of people, and links for the keys of tasks in projects that one can see. */
-export function useAround({ workspace, isPage, words }: Pick<Open, 'workspace' | 'isPage' | 'words'>) {
+const largest = [480, 320] as const // pixels; the server makes them twice as wide as a column of text is on most screens
+
+/** The size of a picture in a text, so that nothing jumps when it comes. */
+function sizeOf({ width, height }: FileItem) {
+  if (!width || !height) return {}
+  const scale = Math.min(1, largest[0] / width, largest[1] / height)
+  return { width: Math.round(width * scale), height: Math.round(height * scale) }
+}
+
+/** For the texts of a task: names of people, links for the keys of tasks in projects that one can see, and the files. */
+export function useAround({ workspace, isPage, words, task: { id: task, files } }: Pick<Open, 'workspace' | 'isPage' | 'words' | 'task'>) {
+  const { formatMessage } = useIntl()
   const { data: projects } = useSuspenseQuery(queries.projects(workspace.id))
   const nameOf = useCallback((person: string) => words.people.get(person)?.name, [words])
   const taskLink = useCallback(
@@ -49,5 +63,24 @@ export function useAround({ workspace, isPage, words }: Pick<Open, 'workspace' |
       ),
     [projects, workspace, isPage],
   )
-  return { nameOf, taskLink }
+  const picture = useCallback(
+    (id: string, name: string) => {
+      const file = files.find(f => f.id === id)
+      return (
+        <button type="button" data-picture="" aria-label={formatMessage({ id: 'file.open' }, { name })} onClick={() => view(task, { id, name })}>
+          <Picture address={previewOf(workspace.id, id)} alt={name} {...(file && sizeOf(file))} />
+        </button>
+      )
+    },
+    [files, workspace, task, formatMessage],
+  )
+  const fileLink = useCallback(
+    (id: string, text: ReactNode) => (
+      <a href={contentOf(workspace.id, id)} download={files.find(f => f.id === id)?.name ?? ''}>
+        {text}
+      </a>
+    ),
+    [files, workspace],
+  )
+  return { nameOf, taskLink, picture, fileLink }
 }

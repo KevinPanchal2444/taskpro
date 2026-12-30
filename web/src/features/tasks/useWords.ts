@@ -1,5 +1,6 @@
 import { useQuery, useSuspenseQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { faceOf } from '../../api/files'
 import { queries } from '../../api/queries'
 
 const byId = <T extends { id: string }>(all: T[]) => new Map(all.map(one => [one.id, one]))
@@ -14,10 +15,10 @@ export function useWords(workspace: string, project?: string) {
   return useMemo(() => {
     const may = here && new Set(here.map(p => p.id))
     return {
-      people: byId(people.data.map(p => ({ ...p, active: p.active && (!may || may.has(p.id)) }))),
+      people: byId(people.data.map(p => ({ ...p, picture: faceOf(workspace, p), active: p.active && (!may || may.has(p.id)) }))),
       labels: byId(labels.data),
       types: byId(types.data),
     }
-  }, [people.data, here, labels.data, types.data])
+  }, [workspace, people.data, here, labels.data, types.data])
 }
 export type Words = ReturnType<typeof useWords>

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactElement } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, TaskItem } from '../../api/gen/types'
+import { faceOf } from '../../api/files'
 import { queries } from '../../api/queries'
 import { useDialog } from '../../api/useDialog'
 import { ChoiceMenu, Menu, MenuTick, type Choice } from '../../ui/Menu'
@@ -64,7 +65,7 @@ function AssigneeMenu({ workspace, project, task, onChange, trigger, isOpenAtFir
       typed: p.name,
       text: (
         <>
-          <Face name={p.name} />
+          <Face name={p.name} picture={faceOf(workspace, p)} />
           <span className="min-w-0 wrap-anywhere">{p.name}</span>
         </>
       ),

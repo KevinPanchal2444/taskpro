@@ -1,3 +1,4 @@
+import '../i18n/lists'
 import { Bin } from '../features/bin/Bin'
 import { ProjectTasks } from './ProjectTasks'
 

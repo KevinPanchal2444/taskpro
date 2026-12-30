@@ -11,6 +11,9 @@ import { opens } from '../../ui/opens'
 import { complain, say } from '../../ui/messages'
 import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf, whoChanged } from '../tasks'
 import { Description } from './Description'
+import { Files } from './files/Files'
+import { useTaskUploads } from './files/Uploads'
+import { useIncoming } from './files/useIncoming'
 import { nameClass, Part, TaskLink, type Open } from './parts'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
@@ -24,8 +27,18 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
   const change = useChangeTask(workspace.id, project, words)
   const open: Open = { workspace, project, task, words, isPage }
   const may = (permission: string) => !task.deleted_at && project.permissions.includes(permission)
+  const mayAttach = may('files.write')
+  const uploading = useTaskUploads(open)
+  const { isOver, places } = useIncoming(mayAttach ? uploading.add : undefined)
   return (
-    <div data-task={task.id} className={`flex min-h-0 flex-1 flex-col ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`}>
+    <div data-task={task.id} className={`relative flex min-h-0 flex-1 flex-col ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`} {...places}>
+      {isOver && (
+        <div className="pointer-events-none absolute inset-0 z-2 grid place-items-center bg-marker/34 inset-ring-2 inset-ring-marker" data-drop="">
+          <p className="rounded-float bg-float px-4 py-3 shadow-float">
+            <FormattedMessage id="file.drop" values={{ key: task.key }} />
+          </p>
+        </div>
+      )}
       <Top {...open} mayDelete={may('tasks.delete')} />
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-medium:px-4">
         {task.deleted_at && (
@@ -35,15 +48,16 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
         )}
         <Title {...open} mayEdit={may('tasks.edit')} onChange={change} />
         <Fields {...open} mayEdit={may('tasks.edit')} onChange={change} />
-        <Description {...open} mayEdit={may('tasks.edit')} />
+        <Description {...open} mayEdit={may('tasks.edit')} mayAttach={mayAttach} />
         <Subtasks {...open} mayEdit={may('tasks.edit')} mayCreate={may('tasks.create')} onChange={change} />
+        <Files {...open} {...{ mayAttach, uploading }} mayModerate={may('comments.moderate')} />
         <Part isPage={isPage} name={<FormattedMessage id="stream.name" />}>
           <Area failed={<FormattedMessage id="stream.failed" />}>
-            <Stream {...open} mayWrite={may('comments.write')} mayModerate={may('comments.moderate')} />
+            <Stream {...open} mayWrite={may('comments.write')} mayModerate={may('comments.moderate')} mayAttach={mayAttach} />
           </Area>
         </Part>
       </div>
-      {may('comments.write') && <NewComment {...open} />}
+      {may('comments.write') && <NewComment {...open} mayAttach={mayAttach} />}
     </div>
   )
 }

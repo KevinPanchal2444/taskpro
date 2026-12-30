@@ -38,7 +38,7 @@ export function startAnew(address: string) {
 const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_signed_in'
 
 /** Sends something for the person of this page, and for nobody else. Only who is signed in is not asked for somebody. */
-async function send(method: string, address: string, options: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {}) {
+async function send(method: string, address: string, options: Extra & { body?: unknown } = {}) {
   if (address === '/me') meanwhile.clear() // the answer is newer than what was said before
   const once = () => request(method, address, { ...options, person: method === 'GET' && address === '/me' ? undefined : person })
   try {
@@ -97,9 +97,10 @@ export async function signOut() {
   return leaveEverywhere('done')
 }
 
-/** `idempotencyKey`: the same one when trying again, so that nothing is created twice. */
-type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & { idempotencyKey?: string; signal?: AbortSignal }
-type AnySent = { path?: Record<string, string>; query?: Record<string, string | number>; body?: unknown; idempotencyKey?: string; signal?: AbortSignal }
+/** `idempotencyKey`: the same one when trying again, so that nothing is created twice. `onProgress`: how much of a file has gone, from 0 to 1. */
+type Extra = { idempotencyKey?: string; signal?: AbortSignal; onProgress?: (part: number) => void }
+type Sent<E extends keyof Endpoints> = Omit<Endpoints[E], 'answer'> & Extra
+type AnySent = { path?: Record<string, string>; query?: Record<string, string | number>; body?: unknown } & Extra
 
 /**
  * Asks an endpoint of the server. If the session has ended or the password is needed again, this waits for the person and

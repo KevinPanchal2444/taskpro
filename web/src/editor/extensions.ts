@@ -2,11 +2,13 @@ import { InputRule, Node, wrappingInputRule, type Extensions } from '@tiptap/cor
 import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { HardBreak } from '@tiptap/extension-hard-break'
-import { Image } from '@tiptap/extension-image'
+import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Link } from '@tiptap/extension-link'
 import { ListItem } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { StarterKit } from '@tiptap/starter-kit'
+import { fileIn } from '../api/files'
+import { showPicture } from '../ui/Picture'
 
 /** Links that may be clicked. Others keep their address in the text but are shown without a link. */
 const isAllowedLink = (url: unknown) => typeof url === 'string' && /^(https?|mailto|user|file):/i.test(url)
@@ -89,9 +91,26 @@ export const extensions: Extensions = [
   HardBreak.extend({ addAttributes: () => ({ soft: kept(false) }) }), // soft: a single new line in the stored text
   // Any item can be a task, also in a numbered list, and an item can begin with any block.
   Item,
-  Image.extend({
-    // Pictures from other servers would tell those servers who reads the text. Those of a task come with its files.
-    renderHTML: ({ node }) => ['span', node.attrs.alt || node.attrs.src || ''],
+  Image.extend<ImageOptions & { addressOf: (file: string) => string }>({
+    addOptions() {
+      return { ...this.parent!(), addressOf: () => '' }
+    },
+    addAttributes() {
+      return { ...this.parent?.(), src: { default: null, parseHTML: element => (element.dataset.file ? `file:${element.dataset.file}` : element.getAttribute('src')) } }
+    },
+    // Pictures from other servers would tell those servers who reads the text. Only those of the task are shown.
+    renderHTML({ node }) {
+      const file = fileIn(node.attrs.src)
+      return file ? ['img', { src: this.options.addressOf(file), 'data-file': file, alt: node.attrs.alt }] : ['span', node.attrs.alt || node.attrs.src || '']
+    },
+    addNodeView() {
+      return ({ node }) => {
+        const file = fileIn(node.attrs.src)
+        if (!file) return { dom: Object.assign(document.createElement('span'), { textContent: node.attrs.alt || node.attrs.src || '' }) }
+        const dom = Object.assign(document.createElement('img'), { alt: node.attrs.alt })
+        return { dom, destroy: showPicture(dom, this.options.addressOf(file)) }
+      }
+    },
   }).configure({ inline: true }),
   Mention,
   Table,

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { swatch, type Swatch } from './StatusBox'
 
-/** Two letters for a person. With `label` screen readers hear it; without, the name must stand beside it. */
-export function Face({ name, label }: { name: string; label?: string }) {
+/** The picture of a person, or two letters. With `label` screen readers hear it; without, the name must stand beside it. */
+export function Face({ name, label, picture, isLarge }: { name: string; label?: string; picture?: string; isLarge?: boolean }) {
+  const [missing, setMissing] = useState<string>()
   const letters = name
     .split(' ')
     .map(word => [...word][0])
@@ -12,11 +13,15 @@ export function Face({ name, label }: { name: string; label?: string }) {
     .toUpperCase()
   return (
     <span
-      className="inline-grid size-[1.5rem] shrink-0 place-items-center rounded-full bg-selected text-[0.6875rem] leading-[1] font-[620] tracking-[0] text-ink"
+      className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-selected leading-[1] font-[620] tracking-[0] text-ink ${isLarge ? 'size-[4rem] text-heading' : 'size-[1.5rem] text-[0.6875rem]'}`}
       title={label}
     >
       {/* A picture and no text, because the name of a button around it does not contain them. */}
-      <span aria-hidden="true" data-letters={letters} className="before:content-[attr(data-letters)]" />
+      {picture && picture !== missing ? (
+        <img src={picture} alt="" className="size-full object-cover" draggable={false} decoding="async" onError={() => setMissing(picture)} />
+      ) : (
+        <span aria-hidden="true" data-letters={letters} className="before:content-[attr(data-letters)]" />
+      )}
       {label && <span className="sr-only">{label}</span>}
     </span>
   )

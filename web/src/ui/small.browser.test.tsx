@@ -8,3 +8,9 @@ test('the two letters for a person are whole signs', async () => {
     await expect.poll(() => document.querySelector('[data-letters]')?.getAttribute('data-letters')).toBe(letters)
   }
 })
+
+test('a picture that does not come leaves the two letters', async () => {
+  show(<Face name="Ann Lee" picture="data:image/png;base64,broken" />)
+  await expect.poll(() => document.querySelector('[data-letters]')?.getAttribute('data-letters')).toBe('AL')
+  expect(document.querySelector('img')).toBeNull()
+})

@@ -45,7 +45,7 @@ export const loadPanel = () => import('./Panel').then(m => m.Panel)
 export const Panel = opens(loadPanel)
 
 /** Title, the person and the appearance on narrow screens, and the page's main button. `links` are the places of the person. */
-export function PageHead({ title, person, links, children }: { title: string; person: string; links?: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, person, picture, links, children }: { title: string; person: string; picture?: string; links?: ReactNode; children?: ReactNode }) {
   const { formatMessage } = useIntl()
   usePageTitle(title)
   const name = formatMessage({ id: 'navigation.account' })
@@ -60,12 +60,12 @@ export function PageHead({ title, person, links, children }: { title: string; pe
             className={`${plainClass} medium:hidden max-medium:ms-auto max-medium:size-[2.75rem] max-medium:*:size-[2rem] max-medium:*:text-[0.8125rem]`}
             aria-label={name}
           >
-            <Face name={person} />
+            <Face name={person} picture={picture} />
           </button>
         }
       >
         <div className="flex items-center gap-3 px-2 pt-2 pb-3">
-          <Face name={person} />
+          <Face name={person} picture={picture} />
           <strong className="min-w-0">{person}</strong>
         </div>
         {links}

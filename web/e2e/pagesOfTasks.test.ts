@@ -42,6 +42,12 @@ test('a board, a list, a task and what one does with it, My work and the bin', {
   await server.ask(count(`update tasks set description = convert_from(decode('${Buffer.from(everything).toString('base64')}', 'base64'), 'UTF8') where number = 1`))
   await server.ask(count(`update tasks set parent_id = (select t.id ${first}) where number = 2`))
   await server.ask(count(`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.workspace_id, t.project_id, t.id, t.created_by, 'See LONGPLACE1-2 and ${longWord}' ${first}`))
+  await server.ask(
+    count(
+      `insert into files (workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key)
+        select t.workspace_id, t.project_id, t.id, t.created_by, f.name, f.type, 123456789, sha256('x'), f.name ${first.replace('tasks t', `tasks t, (values ('${longWord}.pdf', 'application/pdf'), ('${longWord}.png', 'image/png')) f (name, type)`)}`.replace(/\s+/g, ' '),
+    ),
+  )
   for (const [path, name] of [['p/LONGPLACE1?task=LONGPLACE1-1', 'a task beside the board'], ['t/LONGPLACE1-1', 'a task']] as const) {
     await server.lookAt(page, `/w/blue-door/${path}`, name)
     await page.getByRole('link', { name: 'LONGPLACE1-2' }).first().waitFor()

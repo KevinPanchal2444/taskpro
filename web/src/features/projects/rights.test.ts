@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { mayArchive, maySettle, rightsOverPerson } from './rights'
 
 const project = (permissions: string[], role: 'manager' | 'contributor' = 'contributor', archived_at: string | null = null) => ({ permissions, role, archived_at })
-const person = (id: string, own_role: 'manager' | 'viewer' | null) => ({ id, name: id, role: own_role ?? ('contributor' as const), own_role })
+const person = (id: string, own_role: 'manager' | 'viewer' | null) => ({ id, name: id, avatar: null, role: own_role ?? ('contributor' as const), own_role })
 const manager = project(['project.manage', 'project.members', 'project.delete'], 'manager')
 
 test('only the managers of an archived project may bring it back', () => {

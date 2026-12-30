@@ -1,3 +1,5 @@
+import '../i18n/lists'
+import '../i18n/search'
 import '../i18n/work'
 import { useIntl } from 'react-intl'
 import { Head } from '../features/account'

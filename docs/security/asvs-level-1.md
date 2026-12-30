@@ -54,9 +54,9 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
-| V5.2.1 | Size of files | Not applicable because nobody can upload one. Begins with P3-01 (files) | – | – |
-| V5.2.2 | Kind of files | Not applicable because nobody can upload one. Begins with P3-01 (files) | – | – |
-| V5.3.1 | Uploads are not run | Not applicable because nobody can upload one. Begins with P3-01 (files) | – | – |
+| V5.2.1 | Size of files | Met by a limit that the operator sets, looked at before and while a file is read, by three contents at once for each person, and by room that stays free on the disk | `server/internal/http/files.go`, `server/internal/http/transfers.go` | `server/internal/http: TestUploadsThatAreRefused`, `server/internal/http: TestTransfersWaitForAPlace` |
+| V5.2.2 | Kind of files | Met by looking into the content instead of trusting its name or the browser. Four kinds of pictures are shown, everything else can only be downloaded | `server/internal/files/content.go` | `server/internal/files: TestTypeComesFromTheContent` |
+| V5.3.1 | Uploads are not run | Met by keeping them outside the web app under names that the server makes, and by a policy with every answer that lets nothing run | `server/internal/http/files.go`, `server/internal/storage/storage.go` | `server/internal/http: TestPreparedUploads` |
 | V5.3.2 | Paths from input | Met by looking for pages only among the files inside the program, and for time zones only by names that lead nowhere else | `server/internal/http/webapp.go`, `server/internal/identity/accounts.go` | `server/internal/identity: TestProfile`. For pages none: the files inside a program have no way out |
 
 ## V6 Signing in

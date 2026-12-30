@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import { queries } from '../../api/queries'
-import { RequestFault } from '../../api/request'
+import { isGone, RequestFault } from '../../api/request'
 import type { Writer } from '../../editor/Writer'
 import { announce, say } from '../../ui/messages'
 import { CommentField } from './CommentField'
@@ -14,7 +14,7 @@ import { useDraft } from './useDraft'
 const nothing = { version: 0, text: '' }
 
 /** Always at the lower end. It is one line until somebody writes. */
-export function NewComment({ workspace, task, words, isPage }: Open) {
+export function NewComment({ workspace, task, words, isPage, mayAttach }: Open & { mayAttach: boolean }) {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const writer = useRef<Writer>(null)
@@ -30,13 +30,18 @@ export function NewComment({ workspace, task, words, isPage }: Open) {
   }
   const send = async (body: string) => {
     const options = queries.comments(workspace.id, task.id)
-    const comment = await ask('POST /workspaces/{workspace_id}/tasks/{id}/comments', { path: { workspace_id: workspace.id, id: task.id }, body: { body }, idempotencyKey: draft.open!.key }).catch((e: unknown) => {
+    // The files in the text that are not a part of the task yet.
+    const inText = new Set([...body.matchAll(/\(file:([0-9a-f-]{36})\)/g)].map(([, id]) => id!))
+    const file_ids = [...inText].filter(id => !task.files.some(f => f.id === id))
+    const sent = { body, ...(file_ids.length && { file_ids }) }
+    const comment = await ask('POST /workspaces/{workspace_id}/tasks/{id}/comments', { path: { workspace_id: workspace.id, id: task.id }, body: sent, idempotencyKey: draft.open!.key }).catch((e: unknown) => {
       // The first version did arrive, only its answer did not. It must be seen, and this one can be sent as another comment.
       if (e instanceof RequestFault && e.code === 'idempotency_mismatch') {
         void client.invalidateQueries({ queryKey: options.queryKey })
         draft.renew(body)
       }
-      throw e
+      // Copied from another task, or uploaded more than a day ago.
+      throw isGone(e) && file_ids.length ? new RequestFault('files_gone') : e
     })
     client.setQueryData(options.queryKey, old => old && [...old.filter(c => c.id !== comment.id), comment])
     announce(formatMessage({ id: 'comment.sent' }))
@@ -47,7 +52,7 @@ export function NewComment({ workspace, task, words, isPage }: Open) {
       {draft.saved && <Saved draft={draft.saved} onContinue={() => draft.begin(draft.saved!)} onDiscard={() => discard(draft.saved!.text)} />}
       {draft.open ? (
         <CommentField
-          {...{ workspace, task, words, isPage, draft, writer }}
+          {...{ workspace, task, words, isPage, draft, writer, mayAttach }}
           label={formatMessage({ id: 'comment.name' })}
           action={<FormattedMessage id="comment.send" />}
           onSend={send}

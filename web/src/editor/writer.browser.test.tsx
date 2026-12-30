@@ -9,13 +9,14 @@ const people = [
   { id: 'b0b', name: 'Bob Ray' },
   { id: 'bea', name: 'Béa Ruiz' },
 ]
+const dot = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 const keys = (text: string) => userEvent.keyboard(text)
-const [onSend, onLeave, onChange] = [vi.fn(), vi.fn(), vi.fn()]
+const [onSend, onLeave, onChange, onFiles] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
 let writer = createRef<Handle>()
 
 async function write(start = '') {
   writer = createRef()
-  show(<Writer ref={writer} label="Text" start={start} people={people} nameOf={id => people.find(p => p.id === id)?.name} {...{ onSend, onLeave, onChange }} />)
+  show(<Writer ref={writer} label="Text" start={start} people={people} nameOf={id => people.find(p => p.id === id)?.name} previewOf={() => dot} {...{ onSend, onLeave, onChange, onFiles }} />)
   await expect.element(page.getByRole('toolbar')).toBeVisible()
   await expect.element(page.getByRole('textbox')).toHaveFocus()
   // Just after it got the focus, the editor puts the caret back to where it was.
@@ -164,4 +165,34 @@ test('Ctrl and Enter send, Esc leaves, and an untouched text stays letter for le
   await keys('!')
   await reads('- one\n- **two!**')
   expect(onChange).toHaveBeenCalled()
+})
+
+const id = '0198f3c1-7a52-7d10-9c1e-5b1f3d7a2f10'
+/** What somebody has copied. */
+const pasted = (texts: Record<string, string>, ...files: File[]) => {
+  const clipboardData = new DataTransfer()
+  for (const [type, text] of Object.entries(texts)) clipboardData.setData(type, text)
+  for (const file of files) clipboardData.items.add(file)
+  page.getByRole('textbox').element().dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+}
+
+test('files that are pasted go to the caller, and come into the text when they have arrived', async () => {
+  await write('One')
+  const file = new File(['x'], 'lamp.png', { type: 'image/png' })
+  pasted({}, file)
+  expect(onFiles).toHaveBeenCalledExactlyOnceWith([file])
+  writer.current!.insert({ id, name: 'la[m]p.png', isPicture: true })
+  await reads(`One![la\\[m\\]p.png](file:${id})`)
+  await expect.poll(() => document.querySelector<HTMLImageElement>('[data-text] img')?.src).toBe(dot)
+  await keys('and')
+  writer.current!.insert({ id, name: 'plan.pdf', isPicture: false })
+  await reads(`One![la\\[m\\]p.png](file:${id}) and[plan.pdf](file:${id})`)
+  expect(onChange).toHaveBeenCalled()
+})
+
+test('a text from Word is a text, although a picture of it comes along', async () => {
+  await write()
+  pasted({ 'text/plain': 'Lamps', 'text/html': '<b>Lamps</b>' }, new File(['x'], 'image.png', { type: 'image/png' }))
+  await reads('**Lamps**')
+  expect(onFiles).not.toHaveBeenCalled()
 })

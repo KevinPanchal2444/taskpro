@@ -34,7 +34,7 @@ export function useWording(workspace: string, project: ProjectBody, words: Words
       case 'people':
         return [
           { value: 'me', name: formatMessage({ id: 'filter.me' }) },
-          ...[...words.people.values()].toSorted((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map(p => ({ value: p.id, name: p.name, look: <Face name={p.name} /> })),
+          ...[...words.people.values()].toSorted((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map(p => ({ value: p.id, name: p.name, look: <Face name={p.name} picture={p.picture} /> })),
         ]
       case 'task':
         return tasks.map(t => ({ value: t.id, name: `${t.key} ${t.title}` }))

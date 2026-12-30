@@ -96,6 +96,25 @@
     & th {
       font-weight: 620;
     }
+    & [data-picture] {
+      display: inline-block;
+      max-width: 100%;
+      vertical-align: bottom;
+      cursor: zoom-in;
+    }
+    & img:not(.ProseMirror-separator) {
+      display: inline-block;
+      max-width: min(100%, 30rem);
+      height: auto;
+      vertical-align: bottom;
+      border-radius: var(--corner-control);
+      outline: 1px solid var(--line);
+      outline-offset: -1px;
+    }
+    & .ProseMirror-selectednode {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
     & [data-mention] {
       font-weight: 500;
       color: var(--link);

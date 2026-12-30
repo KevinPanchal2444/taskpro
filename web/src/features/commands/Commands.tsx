@@ -1,3 +1,4 @@
+import '../../i18n/search'
 import '../../i18n/work'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'

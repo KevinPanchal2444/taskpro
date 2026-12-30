@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { FormattedMessage } from 'react-intl'
+import { filesFrom, hasFiles } from '../ui/transfer'
 import type { EditorProps } from './Editor'
 
-export type Writer = { read: () => string; focus: () => void }
-export type Person = { id: string; name: string }
+/** A file that has arrived on the server and comes into the text. */
+export type Arrived = { id: string; name: string; isPicture: boolean }
+export type Writer = { read: () => string; focus: () => void; insert: (file: Arrived) => void }
+export type Person = { id: string; name: string; picture?: string }
 type Props = {
   ref: Ref<Writer>
   label: string
@@ -14,6 +17,10 @@ type Props = {
   people: Person[]
   /** The name of somebody who is mentioned already and may be gone. */
   nameOf: (person: string) => string | undefined
+  /** Where the small picture of a file is. */
+  previewOf: (file: string) => string
+  /** For files that somebody pastes or drops. Without it they are not taken. */
+  onFiles?: (files: File[]) => void
   onChange: () => void
   /** On its way to the server. Nothing can be typed then, because it would be lost if the field closes. */
   isSent?: boolean
@@ -27,7 +34,7 @@ type Props = {
  * The field for a text. The editor is large and comes only now, so at first there is a plain field: whoever types at once
  * loses nothing, and whoever gets no editor writes Markdown.
  */
-export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }: Props) {
+export function Writer({ ref, start, isSent = false, onFiles, onSend, onLeave, ...rest }: Props) {
   const plain = useRef<HTMLTextAreaElement>(null)
   const editor = useRef<Writer>(null)
   const [now, setNow] = useState<{ Editor: ComponentType<EditorProps>; text: string; isFocused: boolean }>()
@@ -35,6 +42,13 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
   useImperativeHandle(ref, () => ({
     read: () => editor.current?.read() ?? plain.current?.value ?? start,
     focus: () => (editor.current ?? plain.current)?.focus(),
+    insert(file) {
+      const field = plain.current
+      if (editor.current || !field) return editor.current?.insert(file)
+      const name = file.name.replace(/[\\[\]*_`<&~!]/g, '\\$&')
+      field.setRangeText(`${file.isPicture ? '!' : ''}[${name}](file:${file.id}) `, field.selectionEnd, field.selectionEnd, 'end')
+      rest.onChange()
+    },
   }))
   useEffect(() => {
     const field = plain.current!
@@ -64,10 +78,18 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
     },
     [onLeave, onSend],
   )
+  const take = useCallback(
+    (transfer: DataTransfer | null) => {
+      const files = onFiles ? filesFrom(transfer) : []
+      if (files.length) onFiles!(files)
+      return files.length > 0
+    },
+    [onFiles],
+  )
   return (
-    <div inert={isSent} data-sending={isSent || undefined} className="overflow-clip rounded-card bg-sheet inset-ring inset-ring-line-strong focus-within:inset-ring-2 focus-within:inset-ring-focus forced-colors:border">
+    <div data-writer="" inert={isSent} data-sending={isSent || undefined} className="overflow-clip rounded-card bg-sheet inset-ring inset-ring-line-strong focus-within:inset-ring-2 focus-within:inset-ring-focus forced-colors:border">
       {now ? (
-        <now.Editor ref={editor} start={now.text} isFocused={now.isFocused} onKeyDown={onKeyDown} {...rest} />
+        <now.Editor ref={editor} start={now.text} isFocused={now.isFocused} onKeyDown={onKeyDown} onFiles={take} {...rest} />
       ) : (
         <>
           <textarea
@@ -76,6 +98,9 @@ export function Writer({ ref, start, isSent = false, onSend, onLeave, ...rest }:
             defaultValue={start}
             onChange={rest.onChange}
             onKeyDown={onKeyDown}
+            onPaste={e => take(e.clipboardData) && e.preventDefault()}
+            onDragOver={e => onFiles && hasFiles(e.dataTransfer) && e.preventDefault()}
+            onDrop={e => take(e.dataTransfer) && e.preventDefault()}
             className="block min-h-[8rem] w-full resize-none border-0 bg-transparent px-3 py-2 text-reading outline-0"
           />
           {isMissing && (

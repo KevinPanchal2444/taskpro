@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
+import { faceOf } from '../../api/files'
 import type { ProjectBody, ProjectPersonItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { useDialog } from '../../api/useDialog'
@@ -111,7 +112,7 @@ function People({ workspace, project }: Props) {
             {sorted
               .filter(p => p.role === role)
               .map(p => (
-                <Person key={p.id} person={p} isMe={p.id === me.id} rights={rightsOverPerson(p, me.id, project)} onRole={role => change.mutate({ person: p, role })} />
+                <Person key={p.id} person={p} picture={faceOf(workspace.id, p)} isMe={p.id === me.id} rights={rightsOverPerson(p, me.id, project)} onRole={role => change.mutate({ person: p, role })} />
               ))}
           </MarginPart>
         ))}
@@ -119,13 +120,13 @@ function People({ workspace, project }: Props) {
   )
 }
 
-type PersonProps = { person: ProjectPersonItem; isMe: boolean; rights: ReturnType<typeof rightsOverPerson>; onRole: (role: ProjectRole | null) => void }
+type PersonProps = { person: ProjectPersonItem; picture?: string; isMe: boolean; rights: ReturnType<typeof rightsOverPerson>; onRole: (role: ProjectRole | null) => void }
 
-function Person({ person: { id, name, own_role }, isMe, rights, onRole }: PersonProps) {
+function Person({ person: { id, name, own_role }, picture, isMe, rights, onRole }: PersonProps) {
   const { formatMessage } = useIntl()
   return (
     <li className={rowClass} data-person-row data-glide={id}>
-      <Face name={name} />
+      <Face name={name} picture={picture} />
       <span className={wordsClass}>
         <span className={nameClass} title={name}>
           {isMe ? <FormattedMessage id="people.me" values={{ name }} /> : name}

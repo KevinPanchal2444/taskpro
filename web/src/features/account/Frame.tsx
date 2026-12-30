@@ -3,6 +3,8 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { signOut } from '../../api/ask'
+import type { ProfileBody } from '../../api/gen/types'
+import { faceOf } from '../../api/files'
 import { queries } from '../../api/queries'
 import { Icon } from '../../ui/Icon'
 import { itemClass } from '../../ui/menuLooks'
@@ -49,9 +51,12 @@ function PersonLinks() {
   )
 }
 
+/** One's own picture. It comes through any of one's workspaces, so without one there is none. */
+export const pictureOf = (me: ProfileBody) => faceOf(me.workspaces[0]?.id, me)
+
 /** The head of every page of somebody who is signed in. */
 export function Head({ title, children }: { title: string; children?: ReactNode }) {
-  const { name } = useSuspenseQuery(queries.me).data
+  const me = useSuspenseQuery(queries.me).data
   const links = (
     <>
       <WorkspaceLinks />
@@ -59,7 +64,7 @@ export function Head({ title, children }: { title: string; children?: ReactNode 
     </>
   )
   return (
-    <PageHead title={title} person={name} links={links}>
+    <PageHead title={title} person={me.name} picture={pictureOf(me)} links={links}>
       {children}
     </PageHead>
   )
@@ -88,14 +93,15 @@ export function PlaceButton({ name }: { name: string }) {
 
 /** At the lower end of the navigation. */
 export function PersonButton() {
-  const { name } = useSuspenseQuery(queries.me).data
+  const me = useSuspenseQuery(queries.me).data
+  const { name } = me
   const title = useIntl().formatMessage({ id: 'account.open' }, { name })
   return (
     <Panel
       name={title}
       trigger={
         <button type="button" className={spineButtonClass} aria-label={title}>
-          <Face name={name} />
+          <Face name={name} picture={pictureOf(me)} />
           <span className="min-w-0 truncate max-wide:hidden">{name}</span>
         </button>
       }
