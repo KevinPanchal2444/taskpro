@@ -218,6 +218,20 @@ test('a change by somebody else that nobody has seen is not overwritten in silen
   expect(await server.ask(`select u.name from tasks t join auth.users u on u.id = t.assignee_id where number = 4`)).toBe('Bob Ray')
 })
 
+test('"Save" stays below the hand when somebody else changes the text in this moment', { timeout: 60_000 }, async () => {
+  const { page } = ann
+  await page.goto('/w/blue-door/t/OPS-29')
+  await page.getByRole('button', { name: 'Add a description' }).click()
+  await editor('Description')
+  await page.keyboard.type('From Ann')
+  await page.getByRole('button', { name: 'Save', exact: true }).hover()
+  await page.mouse.down()
+  await edit(29, { description: 'From Bob' })
+  await page.getByText('Somebody else has changed this text meanwhile.').waitFor()
+  await page.mouse.up()
+  await page.getByRole('dialog', { name: 'Bob Ray has changed this text too' }).waitFor()
+})
+
 test('"Undo" of my label leaves the label of somebody else', { timeout: 60_000 }, async () => {
   const { page } = ann
   const labels = (await api<{ items: { id: string; name: string }[] }>(bob, 'GET', `${w}/labels`)).items

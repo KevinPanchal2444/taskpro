@@ -123,11 +123,6 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
               <Text text={theirs.task.description} {...around} />
             </section>
           )}
-          {task.description !== draft.open.base.text && !theirs && !state.isSaving && (
-            <p role="status" className="text-small text-muted">
-              <FormattedMessage id="description.changed" />
-            </p>
-          )}
           <div role="alert" className="*:items-start *:p-0">
             {state.fault && <Wrong>{state.fault}</Wrong>}
           </div>
@@ -144,6 +139,12 @@ export function Description({ mayEdit, ...open }: Open & { mayEdit: boolean }) {
               <FormattedMessage id="action.cancel" />
             </Button>
           </div>
+          {/* Below the buttons: it can come while somebody presses one, and must not push it away from the hand. */}
+          {task.description !== draft.open.base.text && !theirs && !state.isSaving && (
+            <p role="status" className="text-small text-muted">
+              <FormattedMessage id="description.changed" />
+            </p>
+          )}
         </div>
       )}
       {theirs &&
