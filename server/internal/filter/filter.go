@@ -359,3 +359,15 @@ func (q *query) contains(c Condition) (string, *Invalid) {
 	}
 	return "(" + strings.Join(all, " and ") + ")", nil
 }
+
+// Check says what is wrong with a filter and a sort that are only stored. of is the one project that it must name, if any.
+func Check(filter []Condition, sort []Sort, of *uuid.UUID) error {
+	if _, err := compile(filter, Reader{Now: time.Now()}); err != nil {
+		return err
+	}
+	if one, _ := project(filter); of != nil && one != of.String() {
+		return Invalid{"filter", "needs_project", "The filter must name the project of the view, and only this one"}
+	}
+	_, _, err := order(sort, filter)
+	return err
+}

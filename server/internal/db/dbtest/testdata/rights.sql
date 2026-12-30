@@ -24,8 +24,8 @@ insert into project_fields (workspace_id, project_id, field_id, position) select
 insert into task_links (workspace_id, from_project_id, from_task_id, to_project_id, to_task_id, kind, created_by)
   select workspace_id, id, t.id('t' || name), id, t.id('u' || name), 'blocks', by from t.p
   union all select workspace_id, id, t.id('topen'), t.id('priv'), t.id('tpriv'), 'relates', by from t.p where name = 'open';   -- between two projects
-insert into views (workspace_id, project_id, owner_id, name, layout, query, shared) select workspace_id, id, by, 'v', 'list', '{}', true from t.p;
-insert into views (workspace_id, project_id, owner_id, name, layout, query) select workspace_id, id, by, 'private', 'list', '{}' from t.p;
+insert into views (id, workspace_id, project_id, owner_id, name, layout, query, shared) select t.id('shared ' || name), workspace_id, id, by, 'v', 'list', jsonb_build_object('filter', jsonb_build_array(jsonb_build_object('field', 'project', 'op', 'in', 'values', jsonb_build_array(id)))), true from t.p;
+insert into views (id, workspace_id, project_id, owner_id, name, layout, query) select t.id('private ' || name), workspace_id, id, by, 'private', 'list', jsonb_build_object('filter', jsonb_build_array(jsonb_build_object('field', 'project', 'op', 'in', 'values', jsonb_build_array(id)))) from t.p;
 insert into webhooks (id, workspace_id, project_id, url, secret_sealed, event_kinds, created_by) select t.id('h' || name), workspace_id, id, 'https://x.test', 'old', array['a'], by from t.p;
 insert into webhook_deliveries (workspace_id, webhook_id, event_seq, state) select workspace_id, t.id('h' || name), 1, 'failed' from t.p;
 insert into notifications (id, workspace_id, user_id, kind, project_id, task_id, dedupe_key) select t.id('n' || name), workspace_id, by, 'assigned', id, t.id('t' || name), 'n' || name from t.p;

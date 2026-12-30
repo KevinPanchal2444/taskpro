@@ -292,6 +292,9 @@ export type ListSessionItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type MadeBody = {
+  id: string
+}
 export type Mark = {
   /** Where it has ended, counted in the same way */
   end: number
@@ -352,6 +355,12 @@ export type PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest = {
   /** The version that the person had before them */
   base_version: number
   changes: ChangesStruct
+}
+export type PatchApiV1WorkspacesByWorkspaceIdViewsByIdRequest = {
+  layout?: 'list' | 'board' | 'calendar'
+  name?: string
+  query?: ViewQuery
+  shared?: boolean
 }
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
@@ -440,6 +449,13 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
   ids: Array<string>
+}
+export type PostApiV1WorkspacesByWorkspaceIdViewsRequest = {
+  layout: 'list' | 'board' | 'calendar'
+  name: string
+  project_id?: string
+  query: ViewQuery
+  shared?: boolean
 }
 export type PostApiV1WorkspacesRequest = {
   name: string
@@ -763,6 +779,33 @@ export type TaskTypeListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type ViewItem = {
+  id: string
+  layout: 'list' | 'board' | 'calendar'
+  name: string
+  /** Only this person changes it */
+  owner_id: string
+  /** null: it goes across projects */
+  project_id: string | null
+  query: ViewQuery
+  /** With everybody who can see the project, or without one with all members except guests */
+  shared: boolean
+}
+export type ViewListBody = {
+  /** One's own and those that others share, by name */
+  items: Array<ViewItem>
+  /** Number of the newest event */
+  seq: number
+}
+export type ViewQuery = {
+  /** Of the list. Empty: the usual ones */
+  columns: Array<'key' | 'title' | 'status' | 'priority' | 'assignee' | 'labels' | 'type' | 'start_date' | 'due_date' | 'created_at' | 'updated_at'>
+  /** As for /tasks/query. It is stored as it is: me and today mean the person who looks and the day on which they look. It can name things that others cannot see or that were deleted since; these match nothing */
+  filter: Array<Condition>
+  /** On a board: also what was finished long ago */
+  finished?: boolean
+  sort: Array<Sort>
+}
 export type WorkspaceBody = {
   id: string
   members_create_projects: boolean
@@ -865,4 +908,8 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks/{id}/restore': { path: { workspace_id: string; id: string }; answer: TaskBody }
+  'GET /workspaces/{workspace_id}/views': { path: { workspace_id: string }; answer: ViewListBody }
+  'POST /workspaces/{workspace_id}/views': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdViewsRequest; answer: MadeBody }
+  'DELETE /workspaces/{workspace_id}/views/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/views/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdViewsByIdRequest; answer: undefined }
 }

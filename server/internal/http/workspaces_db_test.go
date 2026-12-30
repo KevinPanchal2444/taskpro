@@ -334,6 +334,7 @@ const (
 	undoStatuses = `insert into statuses table was_statuses on conflict do nothing;
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
+	undoViews    = "delete from views where id in (select id from was_views); insert into views table was_views"
 	undoFiles    = "delete from files where id in (select id from loose_files); insert into files table loose_files"
 	undoMembers  = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
 		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
@@ -389,6 +390,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /files":                             {path: "/files?project_id=PROJECT", body: "x", status: 200},
 		"POST /tasks/{id}/files":                  {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
 		"GET /files/{id}/content":                 {path: "/content", status: 200},
+		"GET /views":                              {path: "/views", status: 200},
+		"POST /views":                             {path: "/views", body: `{"name":"New","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, status: 200, undo: "delete from views where name = 'New'"},
+		"PATCH /views/{id}":                       {path: "/views/VIEW", body: `{"layout":"calendar"}`, status: 204, undo: undoViews},
+		"DELETE /views/{id}":                      {path: "/views/VIEW", status: 204, undo: undoViews},
 		"GET /files/{id}/thumbnail":               {path: "/thumbnail", status: 200},
 		"DELETE /files/{id}":                      {status: 204, undo: "update files set deleted_at = null where deleted_at is not null"},
 		"GET /tasks/{id}/history":                 {path: "/history", status: 200},
@@ -417,6 +422,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			from projects p, workspace_members m join auth.users u on u.id = m.user_id where p.workspace_id = '%[2]s' and m.workspace_id = p.workspace_id;
 				insert into files (id, workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('loose file ' || u.name), m.workspace_id, u.id, 'x', 'text/plain', 1, sha256('x'), 'loose file ' || u.name
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
+				insert into views (id, workspace_id, owner_id, name, layout, query) select t.id('view ' || u.name), m.workspace_id, u.id, 'x', 'list', '{}'
+			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s'; create table was_views as select * from views where name = 'x';
 				update auth.users set avatar_key = 'picture', avatar_sha256 = sha256('x');
 				update files set has_thumbnail = true; create table loose_files as select * from files where storage_key like 'loose file %%';
 		create table was_projects as table projects; create table was_members as table project_members;
@@ -500,7 +507,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							}
 							// Everybody has a comment of their own in each project. The second permission is for those of others.
 							whose := project + " " + map[bool]string{true: who, false: "extra2"}[i == 0]
-							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who))
+							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "VIEW", dbtest.ID("view "+who))
 							if a := as(who).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
 							}

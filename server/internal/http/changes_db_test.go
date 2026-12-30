@@ -126,6 +126,9 @@ var changing = map[string]changer{
 	"DELETE " + inWorkspace + "/comments/{id}":                   {"pman", "/comments/" + dbtest.ID("cpriv"), "", "", "comment.deleted"},
 	"DELETE " + inWorkspace + "/tasks/{id}":                      {"pcon", "/tasks/" + dbtest.ID("tpriv"), "", "", "task.deleted"},
 	"POST " + inWorkspace + "/tasks/{id}/restore":                {"pcon", "/tasks/" + dbtest.ID("tpriv") + "/restore", "", "", "task.restored"},
+	"POST " + inWorkspace + "/views":                             {"guest", "/views", `{"name":"Mine","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, "guest", "view.changed"},
+	"PATCH " + inWorkspace + "/views/{id}":                       {"owner", "/views/" + dbtest.ID("private open"), `{"name":"New"}`, "owner", "view.changed"},
+	"DELETE " + inWorkspace + "/views/{id}":                      {"owner", "/views/" + dbtest.ID("private open"), "", "owner", "view.changed"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 

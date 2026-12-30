@@ -360,3 +360,20 @@ type FileRemoved struct{ Project, Task, File uuid.UUID }
 func (e FileRemoved) row() row {
 	return row{Kind: "file.removed", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.File}
 }
+
+// ViewChanged means that a saved view was made, changed or deleted. Only its owner hears of a private one.
+type ViewChanged struct {
+	View, Owner uuid.UUID
+	Project     *uuid.UUID
+	Shared      bool // now or before
+}
+
+func (e ViewChanged) row() row {
+	switch {
+	case !e.Shared:
+		return row{Kind: "view.changed", Audience: "person", PersonID: &e.Owner, SubjectID: &e.View}
+	case e.Project == nil:
+		return row{Kind: "view.changed", Audience: "members", SubjectID: &e.View}
+	}
+	return row{Kind: "view.changed", Audience: "project", ProjectID: e.Project, SubjectID: &e.View}
+}
