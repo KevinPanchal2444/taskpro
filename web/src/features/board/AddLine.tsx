@@ -24,6 +24,7 @@ export function AddLine({ workspace, project, status, onClose }: { workspace: st
     field.current?.focus()
   }, [])
   const add = useChange({
+    scope: { id: `new in ${status.id}` }, // one after another, or the server orders them as they happen to arrive
     mutationFn: (title: string) => {
       const body = { project_id: project.id, status_id: status.id, title }
       return withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace }, body, idempotencyKey }))

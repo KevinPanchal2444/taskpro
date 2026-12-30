@@ -60,6 +60,8 @@ test('a board fills by typing, and somebody else sees it', { timeout: 60_000 }, 
   bob = await signIn('bob@example.com')
 
   await ann.page.setViewportSize({ width: 1280, height: 720 })
+  // The first one is slow on its way. The others must not overtake it.
+  await ann.page.route('**/tasks', async route => { await new Promise(done => setTimeout(done, 1500)); await route.continue() }, { times: 1 })
   await ann.button('New task in To do')
   for (const title of ['a', 'b', 'c', 'd']) {
     await ann.page.keyboard.type(title)

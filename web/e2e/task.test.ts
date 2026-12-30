@@ -60,11 +60,14 @@ test('beside the list, with the keyboard alone: title, fields, subtasks, a comme
   await expect.poll(() => field.innerText()).toContain('Bob Ray')
 
   await ann.button('Add a subtask')
+  // The first one is slow on its way. The second one must not overtake it.
+  await page.route('**/tasks', async route => { await new Promise(done => setTimeout(done, 1000)); await route.continue() }, { times: 1 })
   for (const title of ['Buy oil', 'Clean the glass']) {
     await page.keyboard.type(title)
     await ann.press('Enter')
-    await page.locator('aside').getByRole('link', { name: title }).waitFor()
   }
+  for (const title of ['Buy oil', 'Clean the glass']) await page.locator('aside').getByRole('link', { name: title }).waitFor()
+  expect(await server.ask(`select string_agg(title, ', ' order by number) from tasks where parent_id is not null`)).toBe('Buy oil, Clean the glass')
   await ann.press('Escape')
   await ann.to(page.getByRole('checkbox', { name: 'Done: Buy oil' }))
   await ann.press('Space')

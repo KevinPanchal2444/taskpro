@@ -88,6 +88,7 @@ function Add({ workspace, task, onClose }: Open & { onClose: () => void }) {
   const withKey = useKeys()
   const box = useRef<HTMLFormElement>(null)
   const add = useChange({
+    scope: { id: `new in ${task.id}` }, // one after another, or the server orders them as they happen to arrive
     mutationFn: (title: string) => {
       const body = { project_id: task.project_id, parent_id: task.id, title }
       return withKey(body, idempotencyKey => ask('POST /workspaces/{workspace_id}/tasks', { path: { workspace_id: workspace.id }, body, idempotencyKey }))
