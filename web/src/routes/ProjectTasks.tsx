@@ -26,6 +26,9 @@ export function ProjectTasks({ isBin, asked, children }: { isBin?: boolean; /** 
           <View to={here} params={params} search={old => ({ ...old, layout: 'list' })}>
             <FormattedMessage id="project.list" />
           </View>
+          <View to={here} params={params} search={old => ({ ...old, layout: 'calendar' })}>
+            <FormattedMessage id="project.calendar" />
+          </View>
           <View to="/w/$slug/p/$key/bin" params={params}>
             <FormattedMessage id="bin.name" />
           </View>

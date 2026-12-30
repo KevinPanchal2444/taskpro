@@ -1,8 +1,12 @@
 import type { Condition, Sort } from '../../api/gen/types'
+import { isDay } from './dates'
 
 /** What the address of a project says about its tasks, so that a link shows a colleague the same thing. */
 export type Shown = {
-  layout?: 'list'
+  layout?: 'list' | 'calendar'
+  /** In the calendar: the month or the week with this day. Without it the present one. A saved view does not keep these two. */
+  day?: string
+  span?: 'week'
   /** Key of the open task. */
   task?: string
   /** On the board: also what was finished long ago. */
@@ -21,7 +25,9 @@ const readFilter = (filter: unknown): Condition[] => (Array.isArray(filter) ? fi
 
 /** Leaves out what makes no sense, but not in a filter. */
 export const readShown = (search: Record<string, unknown>): Shown => ({
-  layout: search.layout === 'list' ? 'list' : undefined,
+  layout: search.layout === 'list' || search.layout === 'calendar' ? search.layout : undefined,
+  day: isDay(search.day) ? search.day : undefined,
+  span: search.span === 'week' ? 'week' : undefined,
   task: text(search.task),
   finished: search.finished === 'all' ? 'all' : undefined,
   filter: search.filter === undefined || (Array.isArray(search.filter) && !search.filter.length) ? undefined : readFilter(search.filter),
@@ -30,7 +36,7 @@ export const readShown = (search: Record<string, unknown>): Shown => ({
 })
 
 /** What a view keeps, and the address of its page only says where it differs. */
-export type Kept = Omit<Shown, 'task'>
+export type Kept = Omit<Shown, 'task' | 'day' | 'span'>
 const keptParts = ['layout', 'finished', 'filter', 'sort', 'columns'] as const
 const isEmpty = (value: unknown) => value === '' || (Array.isArray(value) && !value.length)
 
@@ -39,7 +45,7 @@ export const readChanged = (search: Record<string, unknown>): Shown => ({ ...rea
 
 /** What the page shows: the view, and the address over it. */
 export function withChanges(view: Kept, address: Shown): Shown {
-  const all: Shown = { ...view, task: address.task }
+  const all: Shown = { ...view, task: address.task, day: address.day, span: address.span }
   for (const part of keptParts) if (address[part] !== undefined) Object.assign(all, { [part]: isEmpty(address[part]) ? undefined : address[part] })
   return all
 }

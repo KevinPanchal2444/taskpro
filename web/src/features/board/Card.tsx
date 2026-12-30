@@ -6,11 +6,11 @@ import { Icon } from '../../ui/Icon'
 import { PriorityMark } from '../../ui/Priority'
 import { SwatchLabel } from '../../ui/small'
 import { Assignee, Due, isFinished, Labels, type Words } from '../tasks'
+import { heldClass } from './held'
 
-// In the hand it is a copy that follows the pointer. The place where it will land carries the highlighter.
 // Cards out of sight cost nothing, also while the page changes its width beside an opening task.
 const cardClass =
-  'group/card relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-card bg-raised p-3 [contain-intrinsic-size:auto_6rem] [content-visibility:auto] select-none [transition:box-shadow_var(--time-quick),background_var(--time-quick)] [-webkit-touch-callout:none] data-held:pointer-events-none data-held:fixed data-held:z-20 data-held:m-0 data-held:cursor-grabbing data-held:list-none data-held:shadow-held data-held:[content-visibility:visible] data-held:[will-change:transform] data-landing:bg-marker/34 data-landing:shadow-none data-landing:inset-ring-2 data-landing:inset-ring-marker data-landing:*:invisible data-slot:bg-marker/34 data-slot:shadow-none data-slot:inset-ring-2 data-slot:inset-ring-marker data-slot:*:invisible'
+  'group/card relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-card bg-raised p-3 [contain-intrinsic-size:auto_6rem] [content-visibility:auto] select-none [transition:box-shadow_var(--time-quick),background_var(--time-quick)] [-webkit-touch-callout:none]'
 const moveClass = `${plainClass} absolute top-1 end-1 bg-raised medium:not-group-hover/card:not-group-focus-within/card:not-focus-visible:opacity-0 max-medium:size-[2.75rem]`
 
 type Props = {
@@ -36,7 +36,7 @@ export const Card = memo(function Card({ task, status, words, isOpen, isHeld, is
   ]
   return (
     <li
-      className={`${cardClass} ${mayMove ? 'cursor-grab' : 'cursor-pointer'} ${isOpen ? 'ring-2 ring-action' : 'shadow-card hover:shadow-lift'}`}
+      className={`${cardClass} ${heldClass} ${mayMove ? 'cursor-grab' : 'cursor-pointer'} ${isOpen ? 'ring-2 ring-action' : 'shadow-card hover:shadow-lift'}`}
       data-slot={isHeld ? '' : undefined}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go from card to card, see keys.ts
       tabIndex={isStop ? 0 : -1}

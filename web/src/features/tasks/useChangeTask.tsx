@@ -13,8 +13,10 @@ import type { Words } from './useWords'
 export type Field = 'status_id' | 'priority' | 'assignee_id' | 'label_ids' | 'type_id' | 'start_date' | 'due_date' | 'parent_id' | 'title'
 export type Change = <F extends Field>(task: TaskItem, field: F, value: TaskItem[F]) => Promise<TaskItem | undefined>
 
+type Statuses = Pick<ProjectBody, 'statuses'>
+
 /** The value of a field in words, for messages and the history. */
-export function useValueText(project: ProjectBody, words: Words) {
+export function useValueText(project: Statuses, words: Words) {
   const { formatMessage, formatDate, formatList } = useIntl()
   return (field: Field, value: unknown): string => {
     const none = formatMessage({ id: 'task.field.none' })
@@ -46,7 +48,7 @@ export function useValueText(project: ProjectBody, words: Words) {
  * Changes one field: at once on the screen, with "Undo", and back again with the reason if the server refuses. Gives back the
  * task after that, or nothing if it was refused or changed again meanwhile.
  */
-export function useChangeTask(workspace: string, project: ProjectBody, words: Words): Change {
+export function useChangeTask(workspace: string, project: Statuses, words: Words): Change {
   const own = useOwn(workspace)
   const { formatMessage } = useIntl()
   const textOf = useValueText(project, words)

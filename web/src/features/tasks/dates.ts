@@ -7,6 +7,9 @@ export function toDay(date: Date) {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
 }
 
+/** Whether this is a day that exists. */
+export const isDay = (day: unknown): day is string => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && toDay(noon(day)) === day
+
 export const today = () => toDay(new Date())
 
 export function addDays(day: string, count: number) {

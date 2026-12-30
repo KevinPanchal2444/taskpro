@@ -1,7 +1,8 @@
 import type { Condition, StatusItem, TaskItem } from '../../api/gen/types'
 import type { Asked, Tasks } from '../../api/live/lists'
 
-export type Column = { status: StatusItem; items: TaskItem[]; total: number; next: string | null }
+/** In a calendar the status is a day. */
+export type Column<Status extends { id: string } = StatusItem> = { status: Status; items: TaskItem[]; total: number; next: string | null }
 /** Where a task would land: in this column, above that task or at its end. */
 export type Place = { id: string; status: string; before?: string }
 
@@ -21,7 +22,7 @@ export const columnsOf = (statuses: StatusItem[], { sections }: Tasks): Column[]
   })
 
 /** The same columns with the task that is in the hand where it would land. */
-export function withPlace(columns: Column[], place: Place | null): Column[] {
+export function withPlace<Status extends { id: string }>(columns: Column<Status>[], place: Place | null): Column<Status>[] {
   const held = place && columns.flatMap(c => c.items).find(t => t.id === place.id)
   if (!held) return columns
   return columns.map(c => {

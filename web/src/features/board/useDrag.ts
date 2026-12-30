@@ -10,7 +10,7 @@ type Hand = { id: string; pointer: number; startX: number; startY: number; x: nu
  * Dragging: a copy of the card follows the hand, the card itself marks the place where it would land.
  * A mouse lifts it after 5 px. A finger has to rest on it for 250 ms, so that scrolling still works.
  */
-export function useDrag(columns: Column[], onMove: ((place: Place) => void) | undefined) {
+export function useDrag(columns: Column<{ id: string }>[], onMove: ((place: Place) => void) | undefined) {
   const [place, setPlace] = useState<Place | null>(null)
   const hand = useRef<Hand | null>(null)
   const dropped = useRef(false)
@@ -58,7 +58,7 @@ export function useDrag(columns: Column[], onMove: ((place: Place) => void) | un
     const list = document.querySelector('[data-slot]')?.closest('ol')?.parentElement
     const [b, l] = [board.getBoundingClientRect(), list?.getBoundingClientRect()]
     h.copy.style.translate = `${h.x - h.startX}px ${h.y - h.startY}px`
-    board.scrollBy(pull(h.x, b.left, b.right), 0)
+    board.scrollBy(pull(h.x, b.left, b.right), pull(h.y, b.top, b.bottom)) // down only in a calendar
     if (l) list!.scrollBy(0, pull(h.y, l.top, l.bottom))
     requestAnimationFrame(follow)
   }

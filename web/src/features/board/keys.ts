@@ -7,7 +7,7 @@ export const cardOf = (id = '') => document.querySelector<HTMLElement>(`[data-ca
 type Acts = { onOpen: (id: string) => void; onMove?: (place: Place) => void; onAsk?: (id: string) => void }
 
 /** Arrow keys go from card to card, with Ctrl+Shift they move the card. Enter opens it, M asks where to. */
-export function boardKeys(e: KeyboardEvent<HTMLElement>, columns: Column[], { onOpen, onMove, onAsk }: Acts) {
+export function boardKeys(e: KeyboardEvent<HTMLElement>, columns: Column<{ id: string }>[], { onOpen, onMove, onAsk }: Acts) {
   const id = (e.target as HTMLElement).dataset.card
   const columnAt = columns.findIndex(c => c.items.some(t => t.id === id))
   if (!id || columnAt < 0) return

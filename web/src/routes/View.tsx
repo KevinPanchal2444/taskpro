@@ -19,6 +19,7 @@ import { later } from './later'
 import { useWorkspace } from './useWorkspace'
 
 const ViewBoard = later(() => import('./ViewBoard'), 'ViewBoard')
+const ViewCalendar = later(() => import('./ViewCalendar'), 'ViewCalendar')
 const ViewList = later(() => import('./ViewList'), 'ViewList')
 
 /** What a new one begins with: a list of everything that is to be done, from every project. */
@@ -60,20 +61,23 @@ function Page({ workspace, project, view }: { workspace: WorkspaceBody; project?
       </FilterBar>
     </Area>
   )
-  const Content = shown.layout || !project ? ViewList : ViewBoard
+  const Content = shown.layout === 'calendar' ? ViewCalendar : shown.layout || !project ? ViewList : ViewBoard
   return (
     <>
       <Head title={name}>
-        {project && (
-          <Views name={formatMessage({ id: 'view.layout' })}>
+        <Views name={formatMessage({ id: 'view.layout' })}>
+          {project && (
             <View to="." search={to({ layout: undefined })}>
               <FormattedMessage id="project.board" />
             </View>
-            <View to="." search={to({ layout: 'list' })}>
-              <FormattedMessage id="project.list" />
-            </View>
-          </Views>
-        )}
+          )}
+          <View to="." search={to({ layout: 'list' })}>
+            <FormattedMessage id="project.list" />
+          </View>
+          <View to="." search={to({ layout: 'calendar' })}>
+            <FormattedMessage id="project.calendar" />
+          </View>
+        </Views>
         {view && <ViewActions workspace={workspace} view={view} onDeleted={leave} />}
       </Head>
       <Area failed={<FormattedMessage id="tasks.failed" />}>

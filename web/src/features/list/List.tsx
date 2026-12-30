@@ -1,8 +1,7 @@
-import { useQueries, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type KeyboardEvent } from 'react'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type KeyboardEvent } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, Sort, TaskItem, WorkspaceBody } from '../../api/gen/types'
-import { liveOf } from '../../api/live/live'
 import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
@@ -11,7 +10,7 @@ import { Loading } from '../../ui/Loading'
 import { opens } from '../../ui/opens'
 import { singleKeys } from '../../ui/singleKeys'
 import { useNarrow } from '../navigation'
-import { readSort, sortBy, useChangeTask, useShown, useWords, type Change } from '../tasks'
+import { readSort, sortBy, useChangeTask, useMore, useProjectsOf, useShown, useWords, type Change } from '../tasks'
 import { askList, factsOf, readColumns, type Column } from './columns'
 import { Row } from './Row'
 import { useRows } from './useRows'
@@ -31,12 +30,13 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
   const { items, next, total = 0 } = data.sections[0]!
   const words = useWords(workspace, project?.id)
-  const projects = useProjects(workspace, project, items)
+  const projects = useProjectsOf(workspace, project, items)
   const isNarrow = useNarrow()
   const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText)), [isNarrow, columnText])
   const template = shown.map(c => factsOf(c).width).join(' ')
   const { box, height, reach, page, from, to } = useRows(items.length, isNarrow ? 4 : 2.5)
 
+  // The next hundred comes before one has scrolled to the end.
   const more = useMore(workspace, asked, !!next && to > items.length - ahead)
   const cell = useCell(items, shown, box, reach, page)
 
@@ -106,13 +106,6 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   )
 }
 
-/** The projects of the tasks, with their statuses and what one may do there. */
-function useProjects(workspace: string, project: ProjectBody | undefined, items: TaskItem[]) {
-  const ids = useMemo(() => (project ? [] : [...new Set(items.map(t => t.project_id))]), [project, items])
-  const loaded = useQueries({ queries: ids.map(id => queries.project(workspace, id)), combine: all => all.flatMap(({ data }) => data ?? []) })
-  return useMemo(() => new Map((project ? [project] : loaded).map(p => [p.id, p])), [project, loaded])
-}
-
 function RowOf(props: Omit<ComponentProps<typeof Row>, 'mayEdit' | 'onChange'>) {
   const change = useChangeTask(props.workspace, props.project, props.words)
   // The same function every time, although it is made anew with every drawing, so that the row can stay as it is.
@@ -120,24 +113,6 @@ function RowOf(props: Omit<ComponentProps<typeof Row>, 'mayEdit' | 'onChange'>) 
   useLayoutEffect(() => void (latest.current = change))
   const onChange = useCallback<Change>((...args) => latest.current(...args), [])
   return <Row {...props} mayEdit={props.project.permissions.includes('tasks.edit')} onChange={onChange} />
-}
-
-/** The next hundred comes before one has scrolled to the end. */
-function useMore(workspace: string, asked: ReturnType<typeof askList>, isNear: boolean) {
-  const client = useQueryClient()
-  const [state, setState] = useState<'' | 'loading' | 'failed'>('')
-  useEffect(() => {
-    if (!isNear || state) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- it says that the question is on its way
-    setState('loading')
-    liveOf(client, workspace)
-      .more(asked)
-      .then(
-        () => setState(''),
-        () => setState('failed'),
-      )
-  }, [isNear, state, client, workspace, asked])
-  return { isFailed: state === 'failed', again: () => setState('') }
 }
 
 /** The cell that the tab key comes to. Row -1 is the head. */

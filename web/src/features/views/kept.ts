@@ -9,7 +9,7 @@ export function keptOf({ layout, project_id, query }: ViewItem): Kept {
   const own = project_id ? query.filter.findIndex(c => c.field === 'project' && c.op === 'in' && c.values?.length === 1 && c.values[0] === project_id) : -1
   const filter = own < 0 ? query.filter : query.filter.toSpliced(own, 1)
   return {
-    layout: layout === 'list' ? 'list' : undefined,
+    layout: layout === 'board' ? undefined : layout,
     finished: query.finished ? 'all' : undefined,
     filter: filter.length ? filter : undefined,
     sort: writeSort(query.sort),

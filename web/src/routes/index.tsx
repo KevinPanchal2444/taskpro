@@ -13,8 +13,10 @@ import {
 import type { ReactNode } from 'react'
 import { queries } from '../api/queries'
 import { askBoard } from '../features/board/columns'
+import { askCalendar } from '../features/calendar/days'
 import { askList } from '../features/list/columns'
 import { readChanged, readShown, type Shown } from '../features/tasks/address'
+import { today } from '../features/tasks/dates'
 import { readSought } from '../features/search/sought'
 import { askMyWork } from '../features/work/asked'
 import { RequestFault } from '../api/request'
@@ -178,21 +180,26 @@ const project = createRoute({
 })
 const ProjectBoard = later(() => import('./ProjectBoard'), 'ProjectBoard')
 const ProjectList = later(() => import('./ProjectList'), 'ProjectList')
-const BoardOrList = () => (useSearch({ from: '/w/$slug/p/$key/' }).layout ? <ProjectList /> : <ProjectBoard />)
+const ProjectCalendar = later(() => import('./ProjectCalendar'), 'ProjectCalendar')
+function InLayout() {
+  const { layout } = useSearch({ from: '/w/$slug/p/$key/' })
+  return layout === 'calendar' ? <ProjectCalendar /> : layout ? <ProjectList /> : <ProjectBoard />
+}
 const projectPages = [
   createRoute({
     getParentRoute: () => project,
     path: '/',
     validateSearch: readShown,
-    loaderDeps: ({ search: { layout, finished, filter, sort } }) => ({ layout, finished, filter, sort }),
+    loaderDeps: ({ search: { layout, finished, filter, sort, day, span } }) => ({ layout, finished, filter, sort, day, span }),
     // All at once, and while the script of the page is on its way. The page waits for it, and says what fails.
     loader: ({ context: { client, workspaceId, projectId }, deps }) => {
-      const asked = deps.layout ? askList(projectId, deps) : askBoard(projectId, deps.finished === 'all', deps.filter)
-      void client.prefetchQuery(queries.tasks(workspaceId, asked))
+      const asked =
+        deps.layout === 'calendar' ? Object.values(askCalendar(projectId, deps, today())) : [deps.layout ? askList(projectId, deps) : askBoard(projectId, deps.finished === 'all', deps.filter)]
+      for (const one of asked) void client.prefetchQuery(queries.tasks(workspaceId, one))
       loadWords(client, workspaceId)
       void client.prefetchQuery(queries.projectPeople(workspaceId, projectId)) // for the menus, in which somebody may type at once
     },
-    component: BoardOrList,
+    component: InLayout,
   }),
   createRoute({
     getParentRoute: () => project,

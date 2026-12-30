@@ -1,6 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, WorkspaceBody } from '../../api/gen/types'
 import { liveOf } from '../../api/live/live'
@@ -16,8 +16,9 @@ import { isFinished, loadMoveTask, useMove, useShown, useWords } from '../tasks'
 import { AddLine } from './AddLine'
 import { Card } from './Card'
 import { askBoard, columnsOf, recentDays, withPlace, type Column, type Place } from './columns'
-import { boardKeys, cardOf, targetOf } from './keys'
+import { boardKeys, targetOf } from './keys'
 import { useDrag } from './useDrag'
+import { useFocused } from './useFocused'
 
 /** The tasks of a project, one column for each status. */
 export function Board({ workspace: { id: workspace }, project }: { workspace: WorkspaceBody; project: ProjectBody }) {
@@ -39,12 +40,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
   const dialog = useDialog(loadMoveTask)
   const [mayEdit, mayCreate] = [project.permissions.includes('tasks.edit'), project.permissions.includes('tasks.create')]
 
-  /** The card that a key has moved is drawn somewhere else, and gets the focus there. */
-  const focused = useRef<string>(undefined)
-  useLayoutEffect(() => {
-    const card = focused.current && cardOf(focused.current)
-    if (card && document.activeElement !== card) card.focus()
-  })
+  const keepFocus = useFocused()
   /** As it is at this moment. The next key can come before the last one has been drawn. */
   const now = () => columnsOf(project.statuses, client.getQueryData(queries.tasks(workspace, asked).queryKey) ?? data)
   const taskOf = (id: string) => columns.flatMap(c => c.items).find(t => t.id === id)
@@ -53,8 +49,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
     if (task) void move(task, targetOf(now(), place))
   }
   const moveWithKey = (place: Place) => {
-    focused.current = place.id
-    setTimeout(() => (focused.current = undefined), 300)
+    keepFocus(place.id)
     if (isNarrow) setTab(place.status)
     withoutGliding(() => go(place))
   }
