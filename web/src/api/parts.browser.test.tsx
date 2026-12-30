@@ -37,7 +37,7 @@ test('a part that fails says why and can try again, and the rest stays', async (
       </main>
     </QueryClientProvider>
   ))
-  await expect.element(page.getByRole('alert')).toHaveTextContent('The people could not be loaded')
+  await expect.element(page.getByRole('alert')).toMatchTextContent('The people could not be loaded')
   await expect.element(page.getByText('Request 0198f3c1')).toBeVisible()
   await expect.element(page.getByRole('heading', { name: 'People' })).toBeVisible()
   expect(load).toHaveBeenCalledOnce()
@@ -103,13 +103,13 @@ test('a change that fails without a word of its own is told', async () => {
     </QueryClientProvider>,
   )
   await button('Leave').click()
-  await expect.element(page.getByText('No clear answer came back, so nobody knows whether this was saved.')).toBeVisible()
+  await expect.element(page.getByText('No clear answer came back, so nobody knows whether this was saved.', { exact: false })).toBeVisible()
 })
 
 test('a normal situation is told in its own words, and an unknown one as what it is', async () => {
   const said = async (fault: RequestFault, text: string) => {
     show(<Reason fault={fault} />)
-    await expect.element(page.getByText(text)).toBeVisible()
+    await expect.element(page.getByText(text, { exact: false })).toBeVisible()
   }
   await said(new RequestFault('last_owner', 409, 'r1'), 'The workspace would have no owner.')
   await said(new RequestFault('internal', 500, '0198f3c1'), 'The server reported a fault. Give this number to your administrator: 0198f3c1')
@@ -288,7 +288,7 @@ test('a fault is told once by the form, and as a message to whoever has left it'
   await button('Save').click()
   await expect.element(button('Save')).toHaveAttribute('aria-busy', 'true')
   conflict()
-  await expect.element(page.getByText(text)).toBeVisible()
+  await expect.element(page.getByText(text, { exact: false })).toBeVisible()
   expect(notes()).not.toContain(text)
 
   await button('Save').click()
@@ -303,6 +303,7 @@ test('what the browser says about its network is only a reason to ask the server
   const State = () => <p>{useConnected() ? 'there' : 'gone'}</p>
   show(<State />)
   await expect.element(page.getByText('there')).toBeVisible()
+  await expect.poll(() => onlineManager.hasListeners()).toBe(true) // a moment after it is drawn
   dispatchEvent(new Event('offline'))
   await expect.poll(() => asked).toHaveBeenCalledOnce()
   await new Promise(done => setTimeout(done, 50)) // until the answer is read

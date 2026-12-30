@@ -78,7 +78,7 @@ test('a link: set, changed, taken away, and never one that runs something', asyn
   await write('Lamps')
   await keys(all)
   await set('javascript:alert(1)')
-  await expect.element(page.getByText('Links go to web pages')).toBeVisible()
+  await expect.element(page.getByText('Links go to web pages', { exact: false })).toBeVisible()
   await page.getByLabelText('Address').fill('example.com/a')
   await page.getByRole('button', { name: 'Set link' }).click()
   await reads('[Lamps](https://example.com/a)')

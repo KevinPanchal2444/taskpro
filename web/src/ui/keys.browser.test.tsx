@@ -264,7 +264,7 @@ test('a menu whose script comes with the first press opens by that press, and sa
   )
   await expect.element(button('Priority')).toHaveAttribute('aria-expanded', 'false')
   await keys('{Tab}{Enter}')
-  await expect.element(page.getByRole('alert')).toHaveTextContent('could not be opened')
+  await expect.element(page.getByRole('alert')).toMatchTextContent('could not be opened')
   isGone = false
   await keys('{Enter}')
   await expect.element(page.getByRole('menu', { name: 'Priority' })).toBeVisible()

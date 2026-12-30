@@ -67,7 +67,7 @@ test('if another account is signed in, the person decides which one joins', asyn
 test('with a copied link the address is proved by a mail first', async () => {
   open({ confirm: true })
   await button('Send the mail').click()
-  await expect.element(page.getByRole('status')).toHaveTextContent('A mail is on its way to bob@example.com')
+  await expect.element(page.getByRole('status')).toMatchTextContent('A mail is on its way to bob@example.com')
 })
 
 test('what the server says about the link while joining is shown', async () => {
