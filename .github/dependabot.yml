@@ -1,0 +1,41 @@
+# Suggests newer versions of what we use from others, once a week. It changes nothing by itself: a suggestion that is
+# wanted becomes a commit of our own, so the check "authors" is red on its pull requests.
+# New versions wait 7 days, unless they close a hole.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/", "/tools/checks", "/tools/sqlc"]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: # the small ones together, each large one alone
+      go: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      web: { update-types: [minor, patch] }
+  - package-ecosystem: pub
+    directory: /app
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      app: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker-compose
+    directory: /server/internal/app
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: taskpro # our own
+      - dependency-name: postgres # another major version needs its data moved
+        update-types: ["version-update:semver-major"]
