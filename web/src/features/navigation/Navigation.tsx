@@ -85,7 +85,7 @@ export function Navigation({ place, person, inert, children }: { place: ReactNod
     }
   }, [])
   return (
-    <nav className={spineClass} aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
+    <nav data-spine="" className={spineClass} aria-label={formatMessage({ id: 'navigation.main' })} ref={nav} inert={inert}>
       <span className={thumbClass} />
       {typeof place !== 'string' ? (
         place

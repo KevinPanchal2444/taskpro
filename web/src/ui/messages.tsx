@@ -71,7 +71,7 @@ export function Messages() {
   return (
     <>
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-6 z-14 grid *:grid *:place-items-center max-medium:inset-x-3 max-medium:bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-medium:[[data-task-open]~&]:bottom-[5.5rem] medium:[:root:has([data-comment-line])_&]:bottom-[6rem] [:root:has([data-comment-line=writing])_&]:top-3 [:root:has([data-comment-line=writing])_&]:bottom-auto!"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-14 grid print:hidden *:grid *:place-items-center max-medium:inset-x-3 max-medium:bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-medium:[[data-task-open]~&]:bottom-[5.5rem] medium:[:root:has([data-comment-line])_&]:bottom-[6rem] [:root:has([data-comment-line=writing])_&]:top-3 [:root:has([data-comment-line=writing])_&]:bottom-auto!"
         data-messages
         onFocus={e => {
           if (!e.currentTarget.contains(e.relatedTarget)) before = e.relatedTarget

@@ -131,4 +131,83 @@
       animation-duration: 1.4s !important;
     }
   }
+
+  /*
+   * On paper: ink on white, one below the other, without what can only be pressed. A task that is open beside a page is
+   * printed instead of the page. A list becomes a real table, whose columns find their widths and whose head stands on
+   * every sheet.
+   */
+  @media print {
+    html,
+    body,
+    body :has(main, aside, [role="grid"], [data-task]),
+    main,
+    aside,
+    [role="grid"],
+    [data-task] {
+      display: block !important;
+      position: static !important;
+      width: auto !important;
+      max-width: none !important;
+      height: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    body,
+    body :not(.sr-only) {
+      overflow: visible !important;
+      box-shadow: none !important;
+    }
+    body {
+      background: none;
+    }
+    nav[data-spine],
+    aside[inert],
+    [data-task-open] main,
+    [data-filter-bar] > :not(:has([data-condition]), p),
+    [data-task] section:not(:has(li, p, [data-text])) {
+      display: none !important;
+    }
+    main > *,
+    main > * > *,
+    [data-task] > *,
+    [data-task] :is(h1, h2),
+    [data-task] :is(h1, h2) > *,
+    [data-condition] {
+      padding-inline: 0 !important;
+      margin-inline: 0 !important;
+    }
+    .truncate {
+      white-space: normal !important;
+    }
+    [role="grid"] {
+      display: table !important;
+      width: 100% !important;
+      border-collapse: collapse;
+    }
+    [role="grid"] [role="rowgroup"] {
+      display: table-row-group !important;
+    }
+    [role="grid"] [data-head] {
+      display: table-header-group !important;
+      position: static !important; /* a head that sticks is not repeated */
+      break-inside: avoid;
+    }
+    [role="grid"] [role="row"] {
+      display: table-row !important;
+      position: static !important;
+      translate: none !important;
+      break-inside: avoid;
+    }
+    [role="grid"] :is([role="gridcell"], [role="columnheader"]) {
+      display: table-cell !important;
+      height: auto !important;
+      padding: 4px 8px 4px 0 !important;
+      border-block-end: 1px solid var(--line);
+      vertical-align: top;
+    }
+    [role="grid"] [data-cell] {
+      padding: 0 !important;
+    }
+  }
 }

@@ -398,6 +398,7 @@
   "list.empty": "This project has no tasks yet. On the board, + adds one to a column.",
   "list.more.failed": "The next tasks could not be loaded.",
   "list.no_match": "No task matches.",
+  "list.print.part": "Only the first {count, number} tasks are printed. Scroll to the end of the list before printing to have all of them.",
   "list.sort.help": "Sort. With Shift as a second level.",
   "loading": "Loading",
   "missing.text": "Ask the person who sent you the link.",

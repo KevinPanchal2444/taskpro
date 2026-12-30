@@ -48,7 +48,7 @@ export function NewComment({ workspace, task, words, isPage, mayAttach }: Open &
     requestAnimationFrame(() => document.querySelector(`[data-comment="${comment.id}"]`)?.scrollIntoView({ block: 'nearest' }))
   }
   return (
-    <div className="border-bs border-line px-6 py-3 max-medium:px-4" data-comment-line={draft.open ? 'writing' : ''}>
+    <div className="border-bs border-line px-6 py-3 max-medium:px-4 print:hidden" data-comment-line={draft.open ? 'writing' : ''}>
       {draft.saved && <Saved draft={draft.saved} onContinue={() => draft.begin(draft.saved!)} onDiscard={() => discard(draft.saved!.text)} />}
       {draft.open ? (
         <CommentField

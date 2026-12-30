@@ -94,7 +94,7 @@ export function Description({ mayEdit, mayAttach, ...open }: Open & { mayEdit: b
               ref={edit}
               type="button"
               data-edit-description=""
-              className="-ms-2 inline-flex min-h-control-list items-center rounded-control px-2 text-muted hover:bg-hover hover:text-ink max-medium:min-h-[2.75rem]"
+              className="-ms-2 inline-flex min-h-control-list items-center rounded-control px-2 text-muted print:hidden hover:bg-hover hover:text-ink max-medium:min-h-[2.75rem]"
               onClick={() => draft.begin({ text: task.description, base: now })}
             >
               <FormattedMessage id={task.description ? 'description.edit' : 'description.add'} />

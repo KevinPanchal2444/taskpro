@@ -1,9 +1,11 @@
+import { useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { buttonLooks } from '../../ui/Button'
 import { Navigation } from './Navigation'
 
-const narrow = matchMedia('(max-width: 767px)')
+// Not paper: the browser has counted the sheets already, and what is drawn anew would fall off the last one.
+const narrow = matchMedia('screen and (max-width: 767px)')
 const watchNarrow = (watcher: () => void) => {
   narrow.addEventListener('change', watcher)
   return () => narrow.removeEventListener('change', watcher)
@@ -74,7 +76,20 @@ export function Frame({ place, entries, person, task, onGround, children }: Prop
           </aside>
         )}
       </div>
+      <Origin />
     </>
+  )
+}
+
+/** Below what is printed: where it is from and of which day. */
+function Origin() {
+  const address = useLocation({ select: l => l.href })
+  const { formatDate } = useIntl()
+  return (
+    <p className="mt-4 hidden border-bs border-line-strong pt-2 text-small wrap-anywhere text-muted print:block">
+      {location.origin}
+      {address} · {formatDate(new Date(), { dateStyle: 'long' })}
+    </p>
   )
 }
 

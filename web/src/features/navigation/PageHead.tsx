@@ -23,7 +23,7 @@ export const HeadButton = ({ icon, working, children, ...rest }: ComponentProps<
 
 /** Pages that belong together, such as the settings of a project. On narrow screens they have a line of their own. */
 export const Views = ({ name, children }: { name: string; children: ReactNode }) => (
-  <nav aria-label={name} className="ms-auto flex max-w-full flex-wrap gap-[2px] [&+button]:ms-0 max-medium:order-last max-medium:-mx-3 max-medium:basis-full">
+  <nav aria-label={name} className="ms-auto flex max-w-full flex-wrap gap-[2px] print:hidden [&+button]:ms-0 max-medium:order-last max-medium:-mx-3 max-medium:basis-full">
     {children}
   </nav>
 )

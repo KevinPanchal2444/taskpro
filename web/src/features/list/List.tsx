@@ -34,10 +34,10 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   const isNarrow = useNarrow()
   const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText)), [isNarrow, columnText])
   const template = shown.map(c => factsOf(c).width).join(' ')
-  const { box, height, reach, page, from, to } = useRows(items.length, isNarrow ? 4 : 2.5)
+  const { box, height, reach, page, from, to, isPrinting } = useRows(items.length, isNarrow ? 4 : 2.5)
 
   // The next hundred comes before one has scrolled to the end.
-  const more = useMore(workspace, asked, !!next && to > items.length - ahead)
+  const more = useMore(workspace, asked, !!next && !isPrinting && to > items.length - ahead)
   const cell = useCell(items, shown, box, reach, page)
 
   if (!items.length && !next) return <Nothing isFiltered={!!filter} />
@@ -94,6 +94,11 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
           })}
         </div>
       </div>
+      {next && (
+        <p className="hidden pt-2 print:block">
+          <FormattedMessage id="list.print.part" values={{ count: items.length }} />
+        </p>
+      )}
       {more.isFailed && (
         <div role="alert" className="flex items-center gap-3 px-2 pt-2">
           <FormattedMessage id="list.more.failed" />

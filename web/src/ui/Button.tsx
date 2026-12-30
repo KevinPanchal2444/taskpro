@@ -5,17 +5,17 @@ import { Tooltip } from './Tooltip'
 const buttonClass =
   "relative inline-flex min-h-control-list items-center justify-center gap-[0.4375rem] max-w-full rounded-control px-3 py-1 text-center wrap-anywhere no-underline [transition:background_var(--time-quick),box-shadow_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] active:scale-97 disabled:scale-none disabled:cursor-default disabled:bg-transparent disabled:text-muted aria-busy:after:size-[0.875rem] aria-busy:after:animate-working aria-busy:after:rounded-full aria-busy:after:border-2 aria-busy:after:border-line-strong aria-busy:after:border-bs-transparent aria-busy:after:content-[''] max-medium:in-[[role=dialog]]:min-h-[2.75rem] forced-colors:border"
 
-/** Also for a link that looks like a button. `set` is a filter that is chosen. */
+/** Also for a link that looks like a button. `set` is a filter that is chosen, and the only one that stands on paper too. */
 export const buttonLooks = {
-  normal: `${buttonClass} bg-ink/7 font-[500] text-inherit hover:bg-ink/12`,
-  main: `${buttonClass} bg-action font-[600] text-on-action hover:bg-action-hover`,
-  delete: `${buttonClass} bg-danger font-[600] text-on-danger`,
+  normal: `${buttonClass} print:hidden bg-ink/7 font-[500] text-inherit hover:bg-ink/12`,
+  main: `${buttonClass} print:hidden bg-action font-[600] text-on-action hover:bg-action-hover`,
+  delete: `${buttonClass} print:hidden bg-danger font-[600] text-on-danger`,
   set: `${buttonClass} bg-selected font-[500] text-inherit inset-ring inset-ring-action`,
 }
 
 /** A button that is only a symbol. */
 export const plainClass =
-  'inline-grid size-control-list place-items-center rounded-control text-muted [transition:background_var(--time-quick),color_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] hover:bg-hover hover:text-ink active:scale-97'
+  'inline-grid size-control-list place-items-center rounded-control text-muted print:hidden [transition:background_var(--time-quick),color_var(--time-quick),scale_var(--time-press)_var(--curve-arrive)] hover:bg-hover hover:text-ink active:scale-97'
 
 /** The buttons at the end of a form or a dialog. */
 export const endsClass =

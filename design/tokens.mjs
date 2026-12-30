@@ -54,11 +54,14 @@ ${Object.entries(t.times).map(([k, v]) => `  --time-${k}: ${v}ms;`).join('\n')}
 ${Object.entries(t.curves).map(([k, v]) => `  --curve-${k}: cubic-bezier(${v.join(', ')});`).join('\n')}
 ${Object.entries(t.fonts).map(([k, v]) => `  --${k}: ${v.web};`).join('\n')}
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-${cssColours('dark')}
+/* Not on paper, which is white. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+${cssColours('dark').replace(/^/gm, '  ')}
+  }
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
 ${cssColours('dark').replace(/^/gm, '  ')}

@@ -216,7 +216,7 @@ function Fields({ workspace, project, task, words, mayEdit, onChange }: Open & {
         if (!value && !mayEdit) return null
         const name = <FormattedMessage id={`task.short.${field as 'status_id'}`} />
         return (
-          <div key={field} className="col-span-2 grid grid-cols-subgrid">
+          <div key={field} className={`col-span-2 grid grid-cols-subgrid ${value ? '' : 'print:hidden'}`}>
             <dt className={nameClass}>{name}</dt>
             <dd className="m-0 flex min-h-control-list min-w-0 items-center gap-2 max-medium:min-h-[2.75rem]">
               {mayEdit ? (
