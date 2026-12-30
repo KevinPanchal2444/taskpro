@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { Condition } from '../src/api/gen/types'
-import { allFields, opsOf, type FieldName } from '../src/features/filter/fields'
+import { fieldsFor, opsOf, type FieldName } from '../src/features/filter/fields'
 import { filled, type Filled, type Somebody } from './filled'
 
 let server: Filled
@@ -22,7 +22,7 @@ const conditions = ({ page }: Somebody) => page.locator('[data-condition]').allI
 const count = ({ page }: Somebody) => page.getByRole('row').count().then(n => n - 1)
 
 /** For each kind of value the keys that set one, and how the condition reads then. */
-const settings: Record<FieldName, { name: string; keys?: string[]; says?: RegExp }> = {
+const settings: Record<Exclude<FieldName, 'project'>, { name: string; keys?: string[]; says?: RegExp }> = {
   status: { name: 'Status', keys: ['Tab', 'Space'], says: /To do/ },
   status_category: { name: 'Progress', keys: ['Tab', 'Space'], says: /Backlog/ },
   assignee: { name: 'Assignee', keys: ['Tab', 'Space', 'Tab', 'Space'], says: /me or Ann Lee/ },
@@ -42,8 +42,8 @@ const settings: Record<FieldName, { name: string; keys?: string[]; says?: RegExp
 test('each field and each condition with the keyboard', { timeout: 180_000 }, async () => {
   const { page } = ann
   await page.getByRole('grid').waitFor()
-  for (const field of allFields) {
-    const { name, keys = [], says } = settings[field]
+  for (const field of fieldsFor(true)) {
+    const { name, keys = [], says } = settings[field as 'status']
     await add(name)
     const how = page.getByRole('dialog').getByLabel('Condition')
     await expect.poll(() => how.evaluate(e => e === document.activeElement)).toBe(true)

@@ -1,10 +1,9 @@
-import { RadioGroup } from 'radix-ui'
+import { useId, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { useIntl } from 'react-intl'
 import { isCalm } from './Glide'
 import { Icon } from './Icon'
 import { createStore } from './store'
-import type { CSSProperties } from 'react'
 
 const choices = [
   { id: 'system', icon: 'desktop', name: 'appearance.system' },
@@ -72,25 +71,28 @@ const switchClass =
 export function AppearanceSwitch() {
   const now = chosen.use()
   const { formatMessage } = useIntl()
+  const name = useId() // the navigation and the account each have a switch
   return (
-    <RadioGroup.Root
-      className={switchClass}
-      aria-label={formatMessage({ id: 'appearance.name' })}
-      value={now}
-      onValueChange={value => chooseAppearance(known(value))}
-      style={{ '--at': choices.findIndex(c => c.id === now) } as CSSProperties}
-    >
+    <div role="radiogroup" className={switchClass} aria-label={formatMessage({ id: 'appearance.name' })} style={{ '--at': choices.findIndex(c => c.id === now) } as CSSProperties}>
       {choices.map(c => (
-        <RadioGroup.Item
+        <label
           key={c.id}
-          value={c.id}
-          className="relative grid min-h-[1.75rem] place-items-center rounded-[7px] text-muted [transition:color_var(--time-quick),scale_var(--time-press)] active:scale-97 aria-checked:text-ink max-medium:in-[[role=dialog]]:min-h-[2.75rem]"
-          aria-label={formatMessage({ id: c.name })}
+          className="relative grid min-h-[1.75rem] place-items-center rounded-[7px] text-muted [transition:color_var(--time-quick),scale_var(--time-press)] active:scale-97 has-checked:text-ink max-medium:in-[[role=dialog]]:min-h-[2.75rem]"
           title={formatMessage({ id: c.name })}
         >
+          {/* It lies over the symbol, so that its frame shows where the focus is. */}
+          <input
+            type="radio"
+            name={name}
+            value={c.id}
+            checked={now === c.id}
+            onChange={() => chooseAppearance(c.id)}
+            aria-label={formatMessage({ id: c.name })}
+            className="absolute inset-0 m-0 size-full appearance-none rounded-[7px]"
+          />
           <Icon name={now === c.id ? `${c.icon}-fill` : c.icon} />
-        </RadioGroup.Item>
+        </label>
       ))}
-    </RadioGroup.Root>
+    </div>
   )
 }

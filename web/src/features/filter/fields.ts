@@ -1,13 +1,14 @@
 import type { Condition } from '../../api/gen/types'
 
 /** How one says what a field must be: by choosing, with days, by the key of a task, or with words. */
-type Kind = 'people' | 'labels' | 'status' | 'category' | 'type' | 'priority' | 'day' | 'moment' | 'task' | 'text'
+type Kind = 'people' | 'labels' | 'project' | 'status' | 'category' | 'type' | 'priority' | 'day' | 'moment' | 'task' | 'text'
 
 /**
  * The fields that a filter knows, in the order in which they are offered, as in server/internal/filter. A new one needs a line
- * here and its name `filter.field.…`. Without `project`, because the page has chosen that already.
+ * here and its name `filter.field.…`.
  */
 export const fields = {
+  project: { kind: 'project' },
   status: { kind: 'status' },
   status_category: { kind: 'category' },
   assignee: { kind: 'people', mayBeEmpty: true },
@@ -25,6 +26,8 @@ export const fields = {
 } satisfies Record<string, { kind: Kind; mayBeEmpty?: boolean }>
 export type FieldName = keyof typeof fields
 export const allFields = Object.keys(fields) as FieldName[]
+/** The page of a project has chosen that already, and across projects there are no common statuses. */
+export const fieldsFor = (hasProject: boolean) => allFields.filter(f => f !== (hasProject ? 'project' : 'status'))
 export const isField = (name: string): name is FieldName => Object.hasOwn(fields, name)
 
 const empty = ['empty', 'not_empty'] as const

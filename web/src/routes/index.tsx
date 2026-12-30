@@ -3,7 +3,6 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   notFound,
   Outlet,
   redirect,
@@ -15,7 +14,7 @@ import type { ReactNode } from 'react'
 import { queries } from '../api/queries'
 import { askBoard } from '../features/board/columns'
 import { askList } from '../features/list/columns'
-import { readShown, type Shown } from '../features/tasks/address'
+import { readChanged, readShown, type Shown } from '../features/tasks/address'
 import { readSought } from '../features/search/sought'
 import { askMyWork } from '../features/work/asked'
 import { RequestFault } from '../api/request'
@@ -23,19 +22,9 @@ import { Loading } from '../ui/Loading'
 import { Missing } from '../ui/Missing'
 import { PageFault } from './PageFault'
 import { loadPanel } from '../features/navigation'
+import { later } from './later'
 import { loadAgain, Root } from './Root'
 import { safeTarget } from './target'
-
-const notLoaded = (): never => {
-  throw new RequestFault('not_loaded')
-}
-
-/**
- * A page that is loaded when it is opened. If that fails, the router would load the whole page again by itself, and what is
- * typed would be lost. With a fault of our own it does not, and the person decides.
- */
-const later = <Page extends Record<string, unknown>, Name extends keyof Page & string>(load: () => Promise<Page>, name: Name) =>
-  lazyRouteComponent(() => load().catch(notLoaded), name)
 
 /** The router waits 300 ms with it, so it must not wait once more. */
 const Pending = () => (
@@ -135,8 +124,8 @@ const workspace = createRoute({
     // Somebody may have been invited, or the address part changed, since the profile was loaded.
     const found = (await signedIn(moment)).workspaces.find(isThis) ?? (await client.fetchQuery(queries.me)).workspaces.find(isThis)
     if (!found) throw notFound()
-    // The projects stand in the navigation, and must not push the entries below them down later. Without them it is there too.
-    await Promise.all([client.ensureQueryData(queries.workspace(found.id)), client.prefetchQuery(queries.projects(found.id))])
+    // The projects and views stand in the navigation, and must not push the entries below them down later. Without them it is there too.
+    await Promise.all([client.ensureQueryData(queries.workspace(found.id)), client.prefetchQuery(queries.projects(found.id)), client.prefetchQuery(queries.views(found.id))])
     return { workspaceId: found.id }
   },
   component: later(() => import('./Workspace'), 'Workspace'),
@@ -154,6 +143,18 @@ const workspacePages = [
   }),
   createRoute({ getParentRoute: () => workspace, path: '/search', validateSearch: readSought, component: later(() => import('./Search'), 'Search') }),
   createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
+  createRoute({
+    getParentRoute: () => workspace,
+    path: '/views/$id',
+    validateSearch: readChanged,
+    loader: async ({ context: { client, workspaceId }, params: { id } }) => {
+      loadWords(client, workspaceId)
+      // Somebody may have shared it a moment ago.
+      const views = queries.views(workspaceId)
+      if (id !== 'new' && !client.getQueryData(views.queryKey)?.some(v => v.id === id)) await client.fetchQuery({ ...views, staleTime: 0 })
+    },
+    component: later(() => import('./View'), 'SavedView'),
+  }),
   createRoute({ getParentRoute: () => workspace, path: '/t/$key', component: later(() => import('./TaskPage'), 'TaskPage') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),

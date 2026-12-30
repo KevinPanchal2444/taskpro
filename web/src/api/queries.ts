@@ -50,6 +50,13 @@ export const queries = {
       queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/labels', { signal, path: { workspace_id: id } })).items,
       ...kept,
     }),
+  /** Saved filters: one's own, and those that others share. */
+  views: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'views'],
+      queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/views', { signal, path: { workspace_id: id } })).items,
+      ...kept,
+    }),
   taskTypes: (id: string) =>
     queryOptions({
       queryKey: ['workspace', id, 'types'],

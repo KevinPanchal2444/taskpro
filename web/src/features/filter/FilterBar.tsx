@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { FormattedMessage } from 'react-intl'
 import type { Condition, ProjectBody, WorkspaceBody } from '../../api/gen/types'
 import type { Asked } from '../../api/live/lists'
@@ -11,18 +10,26 @@ import { Button, buttonLooks } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
 import { Icon } from '../../ui/Icon'
 import { opens } from '../../ui/opens'
-import { useWords } from '../tasks'
-import { isComplete, newCondition } from './fields'
+import { useShown, useWords } from '../tasks'
+import { fieldsFor, isComplete, newCondition } from './fields'
 import { useWording } from './useWording'
 
 const FieldsMenu = opens(() => import('./FieldsMenu').then(m => m.FieldsMenu))
 const none: Condition[] = []
 
-type Props = { workspace: WorkspaceBody; project: ProjectBody; /** What the page asks the server, with the conditions of the address first. */ asked: Asked }
+type Props = {
+  workspace: WorkspaceBody
+  /** Without one the tasks come from every project. */
+  project?: ProjectBody
+  /** What the page asks the server, with the conditions of the address first. */
+  asked: Asked
+  /** At the end of the line. */
+  children?: ReactNode
+}
 
 /** The conditions that the address holds, each as a button that opens what one can choose. All of them must be true of a task. */
-export function FilterBar({ workspace: { id: workspace }, project, asked }: Props) {
-  const { filter = none } = useSearch({ from: '/w/$slug/p/$key/' })
+export function FilterBar({ workspace: { id: workspace }, project, asked, children }: Props) {
+  const { filter = none } = useShown().shown
   const words = useWords(workspace)
   const { all, change, tidy } = useConditions(filter)
   const wording = useWording(workspace, project, words, all)
@@ -43,6 +50,7 @@ export function FilterBar({ workspace: { id: workspace }, project, asked }: Prop
     <div className="flex flex-wrap items-center gap-2 px-4 pb-2" data-filter-bar>
       {all.map((c, at) => {
         const fault = wrong.get(filter.indexOf(c))
+        const isBroken = !fault && wording.isBroken(c)
         const text = wording.textOf(c)
         return (
           <span key={at} className="relative flex max-w-full min-w-0">
@@ -51,12 +59,12 @@ export function FilterBar({ workspace: { id: workspace }, project, asked }: Prop
               className={`${buttonLooks.set} aria-invalid:text-danger aria-invalid:inset-ring-danger`}
               aria-haspopup="dialog"
               aria-expanded={open === at}
-              aria-describedby={fault && `${id}-${at}`}
+              aria-describedby={fault ? `${id}-${at}` : isBroken ? `${id}-broken` : undefined}
               data-condition={at}
-              data-wrong={fault ? '' : undefined}
+              data-wrong={fault || isBroken ? '' : undefined}
               onClick={() => (open === at ? close() : show(at))}
             >
-              {fault && <Icon name="warning" className="text-[1rem] text-danger" />}
+              {(fault || isBroken) && <Icon name="warning" className="text-[1rem] text-danger" />}
               <span className="max-w-[20rem] min-w-0 truncate" title={text}>
                 {text}
               </span>
@@ -78,6 +86,7 @@ export function FilterBar({ workspace: { id: workspace }, project, asked }: Prop
         )
       })}
       <FieldsMenu
+        fields={fieldsFor(!!project)}
         nameOf={wording.nameOf}
         onPick={field => {
           change([...all, newCondition(field)])
@@ -94,6 +103,12 @@ export function FilterBar({ workspace: { id: workspace }, project, asked }: Prop
           <FormattedMessage id="filter.clear" />
         </Button>
       )}
+      {children}
+      {all.some(wording.isBroken) && (
+        <p id={`${id}-broken`} className="basis-full text-muted">
+          <FormattedMessage id="filter.broken" />
+        </p>
+      )}
       {[...wrong].map(([at, message]) => (
         <div key={at} id={`${id}-${all.indexOf(filter[at]!)}`} className="basis-full *:p-0">
           <Wrong>
@@ -107,7 +122,7 @@ export function FilterBar({ workspace: { id: workspace }, project, asked }: Prop
 
 /** Those of the address, and here also one that has no value yet. */
 function useConditions(filter: Condition[]) {
-  const navigate = useNavigate()
+  const { show } = useShown()
   const [{ from, all }, set] = useState({ from: filter, all: filter })
   // The address changed: by this bar, or because somebody went back or followed a link.
   if (from !== filter) {
@@ -117,7 +132,7 @@ function useConditions(filter: Condition[]) {
   const change = (now: Condition[]) => {
     set({ from, all: now })
     const complete = now.filter(isComplete)
-    void navigate({ to: '.', search: old => ({ ...old, filter: complete.length ? complete : undefined }), replace: true })
+    show({ filter: complete.length ? complete : undefined })
   }
   const tidy = () => {
     const now = all.filter(isComplete)

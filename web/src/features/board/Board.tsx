@@ -1,5 +1,5 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, WorkspaceBody } from '../../api/gen/types'
@@ -12,7 +12,7 @@ import { Glide, withoutGliding } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { StatusBox } from '../../ui/StatusBox'
 import { useNarrow } from '../navigation'
-import { isFinished, loadMoveTask, useMove, useWords } from '../tasks'
+import { isFinished, loadMoveTask, useMove, useShown, useWords } from '../tasks'
 import { AddLine } from './AddLine'
 import { Card } from './Card'
 import { askBoard, columnsOf, recentDays, withPlace, type Column, type Place } from './columns'
@@ -21,8 +21,10 @@ import { useDrag } from './useDrag'
 
 /** The tasks of a project, one column for each status. */
 export function Board({ workspace: { id: workspace }, project }: { workspace: WorkspaceBody; project: ProjectBody }) {
-  const { finished, filter, task: open } = useSearch({ from: '/w/$slug/p/$key/' })
-  const navigate = useNavigate()
+  const {
+    shown: { finished, filter, task: open },
+    show: showInPage,
+  } = useShown()
   const client = useQueryClient()
   const isNarrow = useNarrow()
   const asked = useMemo(() => askBoard(project.id, finished === 'all', filter), [project.id, finished, filter])
@@ -57,7 +59,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
     withoutGliding(() => go(place))
   }
   const { place, onPointerDown, onClickCapture } = useDrag(columns, mayEdit ? go : undefined)
-  const show = (id: string) => void navigate({ to: '.', search: old => ({ ...old, task: taskOf(id)?.key }) })
+  const show = (id: string) => showInPage({ task: taskOf(id)?.key }, false)
   const askWhere = (id: string) => {
     setAsking({ id, open: true })
     void dialog.load()
@@ -214,6 +216,7 @@ function ColumnPart({ column: { status, total }, isAlone, onAdd, below, children
 /** What a column does not show yet: the next cards, and what was finished longer ago. */
 function Below({ column: { status, items, total, next }, isAll, onMore }: { column: Column; isAll: boolean; onMore: () => Promise<void> }) {
   const [isLoading, setLoading] = useState(false)
+  const { to } = useShown()
   const more = () => {
     setLoading(true)
     void onMore()
@@ -230,7 +233,7 @@ function Below({ column: { status, items, total, next }, isAll, onMore }: { colu
       {isFinished(status.category) && (
         <p className="px-2 text-small text-muted">
           {!isAll && <FormattedMessage id="board.recent" values={{ days: recentDays }} />}{' '}
-          <Link to="." search={old => ({ ...old, finished: isAll ? undefined : 'all' })} className="text-link">
+          <Link to="." search={to({ finished: isAll ? undefined : 'all' })} className="text-link">
             <FormattedMessage id={isAll ? 'board.finished.recent' : 'board.finished.all'} values={{ days: recentDays }} />
           </Link>
         </p>

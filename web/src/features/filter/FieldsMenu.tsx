@@ -1,11 +1,11 @@
 import { useRef, type ReactElement } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Menu, MenuAction } from '../../ui/Menu'
-import { allFields, type FieldName } from './fields'
+import type { FieldName } from './fields'
 
-type Props = { nameOf: (field: string) => string; onPick: (field: FieldName) => void; trigger: ReactElement; isOpenAtFirst?: boolean }
+type Props = { fields: FieldName[]; nameOf: (field: string) => string; onPick: (field: FieldName) => void; trigger: ReactElement; isOpenAtFirst?: boolean }
 
-export function FieldsMenu({ nameOf, onPick, ...menu }: Props) {
+export function FieldsMenu({ fields, nameOf, onPick, ...menu }: Props) {
   const { formatMessage } = useIntl()
   const picked = useRef<FieldName>(undefined)
   return (
@@ -18,7 +18,7 @@ export function FieldsMenu({ nameOf, onPick, ...menu }: Props) {
       }}
       {...menu}
     >
-      {allFields.map(field => (
+      {fields.map(field => (
         <MenuAction key={field} onPick={() => void (picked.current = field)}>
           <FormattedMessage id={`filter.field.${field}`} defaultMessage={nameOf(field)} />
         </MenuAction>

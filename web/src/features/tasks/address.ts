@@ -29,6 +29,28 @@ export const readShown = (search: Record<string, unknown>): Shown => ({
   columns: text(search.columns),
 })
 
+/** What a view keeps, and the address of its page only says where it differs. */
+export type Kept = Omit<Shown, 'task'>
+const keptParts = ['layout', 'finished', 'filter', 'sort', 'columns'] as const
+const isEmpty = (value: unknown) => value === '' || (Array.isArray(value) && !value.length)
+
+/** The address of a view. What is empty there takes away what the view has, so it stays. */
+export const readChanged = (search: Record<string, unknown>): Shown => ({ ...readShown(search), ...Object.fromEntries(keptParts.filter(part => isEmpty(search[part])).map(part => [part, search[part]])) })
+
+/** What the page shows: the view, and the address over it. */
+export function withChanges(view: Kept, address: Shown): Shown {
+  const all: Shown = { ...view, task: address.task }
+  for (const part of keptParts) if (address[part] !== undefined) Object.assign(all, { [part]: isEmpty(address[part]) ? undefined : address[part] })
+  return all
+}
+
+/** What the address must say so that the page shows this. */
+export function changesOf(view: Kept, shown: Partial<Shown>): Partial<Shown> {
+  const isSame = (part: (typeof keptParts)[number]) => JSON.stringify(shown[part]) === JSON.stringify(view[part])
+  const written = (part: (typeof keptParts)[number]) => (isSame(part) ? undefined : (shown[part] ?? (part === 'filter' ? [] : '')))
+  return { ...shown, ...Object.fromEntries(keptParts.filter(part => part in shown).map(part => [part, written(part)])) }
+}
+
 export type SortField = 'key' | 'priority' | 'start_date' | 'due_date' | 'created_at' | 'updated_at'
 /** What one wants to see first after one press. */
 const firstWay: Record<SortField, Sort['direction']> = { key: 'asc', priority: 'desc', start_date: 'asc', due_date: 'asc', created_at: 'desc', updated_at: 'desc' }
@@ -43,13 +65,13 @@ export const readSort = (sort = ''): Sort[] =>
     .filter(({ field }, i, all) => isSortField(field) && all.findIndex(other => other.field === field) === i)
     .slice(0, mostLevels) as Sort[]
 
-const written = (sort: Sort[]) => sort.map(s => (s.direction === 'desc' ? `-${s.field}` : s.field)).join(',') || undefined
+export const writeSort = (sort: Sort[]) => sort.map(s => (s.direction === 'desc' ? `-${s.field}` : s.field)).join(',') || undefined
 
 /** After a press on the head of a column: this way, then the other way, then not any more. `isNext` adds a second level. */
 export function sortBy(field: SortField, sort: Sort[], isNext: boolean) {
   const first = firstWay[field]
   const old = sort.find(s => s.field === field)
   const now: Sort[] = !old ? [{ field, direction: first }] : old.direction === first ? [{ field, direction: first === 'asc' ? 'desc' : 'asc' }] : []
-  if (!isNext) return written(now)
-  return written(old ? sort.flatMap(s => (s === old ? now : [s])) : [...sort.slice(0, mostLevels - 1), ...now])
+  if (!isNext) return writeSort(now)
+  return writeSort(old ? sort.flatMap(s => (s === old ? now : [s])) : [...sort.slice(0, mostLevels - 1), ...now])
 }

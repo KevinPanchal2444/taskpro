@@ -1,7 +1,7 @@
 // What other features may use.
 import { opens } from '../../ui/opens'
 
-export { readShown, readSort, sortBy, type Shown, type SortField } from './address'
+export { readShown, readSort, sortBy, writeSort, type Kept, type Shown, type SortField } from './address'
 export { addDays, daysBetween, toDay, today } from './dates'
 export { Assignee, Due, isFinished, Labels, statusAfterBox, statusOf } from './facts'
 export { entriesOf, whoChanged, type Entry } from './history'
@@ -11,6 +11,7 @@ export { useMove, type Move, type Target } from './useMove'
 export { currentOf, useOwn } from './useOwn'
 export { useRestore } from './useRestore'
 export { itemOf, keepTask, useTask } from './useTask'
+export { ShownFrom, useShown } from './useShown'
 export { useToday } from './useToday'
 export { useWords, type Words } from './useWords'
 export { valueOf } from './Value'

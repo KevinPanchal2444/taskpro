@@ -493,6 +493,7 @@ export class Live {
       if (area === 'member') for (const list of ['members', 'people', 'invitations']) stale(list)
       if (area === 'invitation') stale('invitations')
       if (area === 'label') stale('labels')
+      if (area === 'view') stale('views')
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each
       if (area === 'project' && what !== 'reordered') {

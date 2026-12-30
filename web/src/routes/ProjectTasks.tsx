@@ -7,6 +7,7 @@ import { NewTaskButton } from '../features/commands'
 import { FilterBar } from '../features/filter'
 import { View, Views } from '../features/navigation'
 import { maySettle } from '../features/projects/rights'
+import { SaveAs } from '../features/views'
 import { useProject } from './useProject'
 
 /** The head of a project, and below it its tasks as a board or as a list, or its bin. */
@@ -36,7 +37,9 @@ export function ProjectTasks({ isBin, asked, children }: { isBin?: boolean; /** 
       </Head>
       {asked && (
         <Area failed={<FormattedMessage id="tasks.failed" />} loading={null}>
-          <FilterBar key={project.id} workspace={workspace} project={project} asked={asked(project.id)} />
+          <FilterBar key={project.id} workspace={workspace} project={project} asked={asked(project.id)}>
+            <SaveAs workspace={workspace} project={project} />
+          </FilterBar>
         </Area>
       )}
       <Area failed={<FormattedMessage id="tasks.failed" />}>{children({ workspace, project })}</Area>

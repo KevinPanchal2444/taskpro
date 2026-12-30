@@ -7,7 +7,7 @@ export const groups = {
   // A page with one task does without these three. An invitation and the words for who sees a project are also a part of
   // pages without projects.
   projects: /^project\.(?!invite|seen)/,
-  lists: /^(board|filter|list)\./,
+  lists: /^(board|filter|list|view)\./,
   search: /^(commands|keys|search)\./,
   account: /^(address|forgot|invitation|profile|reset|security|sessions|setup)\./,
 }

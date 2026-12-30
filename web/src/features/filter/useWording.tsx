@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useIntl } from 'react-intl'
 import type { Condition, ProjectBody } from '../../api/gen/types'
@@ -10,19 +10,30 @@ import type { Words } from '../tasks'
 import { fields, isField, isOp, type FieldName } from './fields'
 
 export type Choice = { value: string | number; name: string; look?: ReactNode }
+const byName = <T extends { name: string }>(all: T[]) => all.toSorted((a, b) => a.name.localeCompare(b.name))
 export const categories = ['backlog', 'todo', 'in_progress', 'done', 'cancelled'] as const
 
 /** What stands for the values of conditions, in words. */
-export function useWording(workspace: string, project: ProjectBody, words: Words, filter: Condition[]) {
+export function useWording(workspace: string, project: ProjectBody | undefined, words: Words, filter: Condition[]) {
   const { formatMessage, formatDate, formatList } = useIntl()
   const parents = [...new Set(filter.flatMap(c => (c.field === 'parent' ? ((c.values ?? []) as string[]) : [])))]
-  const tasks = useQueries({ queries: parents.map(id => queries.task(workspace, id)) }).flatMap(({ data }) => data ?? [])
+  const parentTasks = useQueries({ queries: parents.map(id => queries.task(workspace, id)) })
+  const tasks = parentTasks.flatMap(({ data }) => data ?? [])
+  const chosen = filter.flatMap(c => (c.field === 'project' ? ((c.values ?? []) as string[]) : []))
+  const active = useQuery({ ...queries.projects(workspace), enabled: chosen.length > 0 || !project })
+  // One that is archived has a name too, but is not offered.
+  const isAnyAway = !!active.data && chosen.some(id => !active.data.some(p => p.id === id))
+  const archived = useQuery({ ...queries.projectsPutAway(workspace, 'archived'), enabled: isAnyAway })
+  const projects = [...(active.data ?? []), ...(archived.data ?? []).filter(p => chosen.includes(p.id))]
+  const isLoading = active.isLoading || archived.isLoading || parentTasks.some(t => t.isLoading)
 
   /** What one can choose; nothing where one writes. */
   function choicesOf(field: FieldName): Choice[] {
     switch (fields[field].kind) {
+      case 'project':
+        return byName(projects).map(p => ({ value: p.id, name: p.name }))
       case 'status':
-        return project.statuses.map(s => ({ value: s.id, name: s.name, look: <StatusBox category={s.category} colour={s.color} /> }))
+        return (project?.statuses ?? []).map(s => ({ value: s.id, name: s.name, look: <StatusBox category={s.category} colour={s.color} /> }))
       case 'category':
         return categories.map(value => ({ value, name: formatMessage({ id: `category.${value}` }) }))
       case 'type':
@@ -66,6 +77,9 @@ export function useWording(workspace: string, project: ProjectBody, words: Words
     const all = values.map(v => choices.find(c => c.value === v)?.name ?? '?')
     return formatMessage({ id: `filter.says.${op}` }, { field: name, values: formatList(all, { type: op === 'all_of' ? 'conjunction' : 'disjunction' }) })
   }
-  return { choicesOf, dayOf, nameOf, textOf }
+  /** Whether it names something that was deleted, or that this person cannot see. */
+  const isBroken = ({ field, values = [] }: Condition) =>
+    !isLoading && isField(field) && !/^(day|moment|text)$/.test(fields[field].kind) && values.some(v => !choicesOf(field).some(c => c.value === v))
+  return { choicesOf, dayOf, isBroken, nameOf, textOf }
 }
 export type Wording = ReturnType<typeof useWording>

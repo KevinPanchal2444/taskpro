@@ -9,7 +9,7 @@ type ColumnFacts = { width: string; sort?: SortField; field?: MenuField }
 /** In the order in which they stand. The title takes what is left. */
 export const columns = {
   key: { width: '6.5rem', sort: 'key' },
-  title: { width: 'minmax(16rem, 1fr)' },
+  title: { width: 'minmax(14rem, 1fr)' }, // so that the usual columns fit into a window of 1280 px,
   status: { width: '10rem', field: 'status_id' },
   priority: { width: '7rem', field: 'priority', sort: 'priority' },
   assignee: { width: '11rem', field: 'assignee_id' },
@@ -36,9 +36,9 @@ export function writeColumns(chosen: Column[]) {
   return text === standard ? undefined : text
 }
 
-/** The conditions of the address come first, so that the server and the address count them alike. */
-export const askList = (project: string, { filter = [], sort }: { filter?: Condition[]; sort?: string }): Asked => ({
-  filter: [...filter, { field: 'project', op: 'in', values: [project] }],
+/** The conditions of the address come first, so that the server and the address count them alike. Without a project it goes across all. */
+export const askList = (project: string | undefined, { filter = [], sort }: { filter?: Condition[]; sort?: string }): Asked => ({
+  filter: project ? [...filter, { field: 'project', op: 'in', values: [project] }] : filter,
   sort: readSort(sort),
   counts: true,
 })

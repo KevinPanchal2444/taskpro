@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readShown, readSort, sortBy } from './address'
+import { changesOf, readChanged, readShown, readSort, sortBy, withChanges } from './address'
 
 test('an address with nonsense shows what is left of it', () => {
   expect(readShown({ layout: 'circle', task: 7, filter: [], sort: '', finished: 'some' })).toEqual({})
@@ -26,4 +26,15 @@ test('a head sorts one way, then the other way, then not any more', () => {
   expect(press('-priority,due_date', 'priority', true)).toBe('priority,due_date')
   expect(press('priority,due_date', 'priority', true)).toBe('due_date')
   expect(press('-priority,due_date,key', 'created_at', true)).toBe('-priority,due_date,-created_at')
+})
+
+test('the address of a view says only where it differs, also that something is gone', () => {
+  const due = { field: 'due_date', op: 'before', values: ['today+7'] }
+  const base = { layout: 'list' as const, filter: [due], sort: 'due_date' }
+  expect(changesOf(base, { sort: 'due_date', filter: [due] })).toEqual({ sort: undefined, filter: undefined })
+  const gone = changesOf(base, { sort: undefined, filter: undefined, layout: undefined, task: 'OPS-1' })
+  expect(gone).toEqual({ sort: '', filter: [], layout: '', task: 'OPS-1' })
+  expect(withChanges(base, readChanged(gone))).toEqual({ task: 'OPS-1' })
+  expect(withChanges(base, { sort: '-priority' })).toEqual({ ...base, sort: '-priority', task: undefined })
+  expect(changesOf({}, { sort: undefined })).toEqual({ sort: undefined })
 })
