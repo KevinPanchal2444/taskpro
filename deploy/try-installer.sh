@@ -50,7 +50,12 @@ link=$(grep -o 'http://localhost/setup#[A-Za-z0-9._-]*' <<< "$said") || fail "no
 grep -qF "copy TASKPRO_SECRET_KEY" <<< "$said" || fail "nobody is told to keep the key: $said"
 [ "$(curl -sS --max-time 5 http://localhost/readyz)" = ok ] || fail "the server is not ready"
 [ "$(docker port "$(docker compose --project-directory taskpro ps -q server)")" = "8080/tcp -> 127.0.0.1:80" ] || fail "other computers can reach what is not encrypted"
-docker compose --project-directory taskpro exec -T backup taskpro backup || fail "it cannot write a backup"
+# The first backup is made at the start. By hand it could fall into the same second, and would be refused.
+for _ in $(seq 30); do
+  ! docker compose --project-directory taskpro exec -T backup sh -c 'ls /backup/*/manifest.json' > /dev/null 2>&1 || break
+  sleep 1
+done
+docker compose --project-directory taskpro exec -T backup sh -c 'ls /backup/*/manifest.json' || fail "it cannot write a backup"
 setup="{\"token\":\"${link#*#}\",\"name\":\"Ann\",\"email\":\"ann@example.com\",\"password\":\"seven quiet harbours\",\"workspace\":{\"name\":\"Example\",\"slug\":\"example\"}}"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$setup" http://localhost/api/v1/setup)" = 204 ] || fail "the set-up does not work"
 

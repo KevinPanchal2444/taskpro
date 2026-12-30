@@ -175,9 +175,18 @@ test('what somebody typed is there again after closing the tab, without a connec
   // Closed at once, before the pause after which it is kept.
   const other = await ann.page.context().newPage()
   await Promise.all([ann.page.waitForEvent('close'), ann.page.close({ runBeforeUnload: true })]) // Firefox takes a moment
-  await other.goto('/w/blue-door/t/OPS-4')
   ann = { ...ann, page: other, press: key => other.keyboard.press(key) }
-  await other.getByText('You have an unsaved text').waitFor()
+  // A closed tab of Firefox hands over what it kept a moment later, and the page looks for it only once.
+  await expect
+    .poll(
+      async () => {
+        await other.goto('/w/blue-door/t/OPS-4')
+        await other.getByRole('button', { name: 'Write a comment' }).waitFor()
+        return other.getByText('You have an unsaved text').count()
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(1)
   await other.getByRole('button', { name: 'Continue' }).click()
   await expect.poll(async () => (await editor(ann)).innerText()).toBe('Half a sent')
   await (await editor(ann)).press('End')

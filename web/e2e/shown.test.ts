@@ -49,6 +49,7 @@ test('the field of the search stays where it is, and the search says that it kno
   await page.keyboard.press('ControlOrMeta+k')
   const field = page.getByRole('combobox')
   await field.waitFor()
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))) // the dialog comes from a little below
   const before = (await field.boundingBox())!.y
   const says = page.getByText('Only tasks that are loaded already')
   expect(await says.count()).toBe(0)
