@@ -61,7 +61,7 @@
     "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.1.2",
     "@vitejs/plugin-react": "6.4.0",
-    "@vitest/browser-playwright": "4.1.12",
+    "@vitest/browser-playwright": "5.1.2",
     "axe-core": "4.14.1",
     "commonmark-spec": "0.31.2",
     "eslint": "10.17.0",
