@@ -12,7 +12,7 @@ import { useSize } from './useSize'
 export const Lines = ({ lines, button }: { lines: Upload[]; button: RefObject<HTMLButtonElement | null> }) => (
   <ul className="mb-2">
     {lines.map(u => (
-      <Line key={u.id} upload={u} onGone={() => requestAnimationFrame(() => document.activeElement === document.body && button.current?.focus())} />
+      <Line key={u.id} upload={u} onGone={() => queueMicrotask(() => document.activeElement === document.body && button.current?.focus())} />
     ))}
   </ul>
 )

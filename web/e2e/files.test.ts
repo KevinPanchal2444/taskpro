@@ -82,7 +82,11 @@ test('a picture in a new comment belongs to it, and somebody else sees it at onc
   const field = page.getByRole('textbox', { name: 'Comment', exact: true })
   await expect.poll(() => field.getAttribute('contenteditable')).toBe('true')
   const clipboardData = await hold(page, [{ name: 'pump.png', colour: 'green' }])
-  await field.evaluate((e, clipboardData) => void e.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })), clipboardData)
+  await field.evaluate((e, clipboardData) => {
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: clipboardData }) // Firefox may leave out what the constructor gets
+    e.dispatchEvent(paste)
+  }, clipboardData)
   await isDrawn(page, '[data-writer] img:not(.ProseMirror-separator)')
   expect(await attached(2), 'it is not a part of the task before the comment is').toBe('')
   await page.keyboard.type('The pump')

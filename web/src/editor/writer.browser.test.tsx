@@ -173,7 +173,9 @@ const pasted = (texts: Record<string, string>, ...files: File[]) => {
   const clipboardData = new DataTransfer()
   for (const [type, text] of Object.entries(texts)) clipboardData.setData(type, text)
   for (const file of files) clipboardData.items.add(file)
-  page.getByRole('textbox').element().dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(paste, 'clipboardData', { value: clipboardData }) // Firefox may leave out what the constructor gets
+  page.getByRole('textbox').element().dispatchEvent(paste)
 }
 
 test('files that are pasted go to the caller, and come into the text when they have arrived', async () => {
