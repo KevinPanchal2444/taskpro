@@ -208,6 +208,7 @@ test('a change by somebody else that nobody has seen is not overwritten in silen
   await page.locator('[data-field=priority]').waitFor()
   await page.route(/\/(stream|changes)/, r => r.abort())
   await edit(4, { assignee_id: (await api<ProfileBody>(bob, 'GET', '/me')).id }) // Ann has not heard of it
+  await page.getByText('No connection. Changes are not saved.').waitFor() // it moves the page, so not while something is pressed
   // The first change of Ann is slow. Meanwhile she makes the second one.
   await page.route('**/tasks/*', async r => { if (r.request().method() === 'PATCH') await new Promise(d => setTimeout(d, 2500)); await r.continue().catch(() => {}) })
   await page.locator('[data-field=priority]').click()
@@ -239,6 +240,7 @@ test('"Undo" of my label leaves the label of somebody else', { timeout: 60_000 }
   await page.locator('[data-field=label_ids]').waitFor()
   await page.route(/\/(stream|changes)/, r => r.abort())
   await edit(5, { labels_add: [labels.find(l => l.name === 'Water')!.id] })
+  await page.getByText('No connection. Changes are not saved.').waitFor() // it moves the page, so not while something is pressed
   await page.locator('[data-field=label_ids]').click()
   await page.getByRole('menuitemcheckbox', { name: 'Roof' }).click()
   await page.keyboard.press('Escape')
