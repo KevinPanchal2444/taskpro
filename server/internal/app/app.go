@@ -21,6 +21,7 @@ import (
 type Parts struct {
 	Checks []http.Check // all must pass before /readyz says yes
 	DB     *db.DB
+	Files  storage.Store
 	Close  func() // called after the last request
 }
 
@@ -64,7 +65,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 		return err
 	}
 	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), Mails: settings.SMTPURL.Reveal() != "",
-		Files: storage.NewFolder(filesFolder), MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+		Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}

@@ -133,6 +133,9 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 	if b.Schema > known {
 		return fmt.Errorf("the backup %s was made by Taskpro %s, whose database has version %d. This is Taskpro %s, which knows only %d: use that version or a newer one", b.name, b.Version, b.Schema, p.Version, known)
 	}
+	if p.Files == "" && len(b.Files) > 0 {
+		return fmt.Errorf("the backup %s contains files, and this server keeps them in an S3 storage, so nothing was changed. Take TASKPRO_FILES=s3 out of taskpro.env, restore, and then copy the files into the bucket as the guide says", b.name)
+	}
 	var filled bool
 	if err := p.Owner.Look(ctx, p.Owner.Name(), func(m db.Moment) error { filled = len(m.Rows) > 0; return nil }); err != nil {
 		return err
@@ -182,6 +185,9 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 	}
 
 	_, _ = fmt.Fprintf(out, "Restored: %s, made by Taskpro %s, with %d files.\nEverybody has to sign in again. Mails and jobs that were waiting are dropped.\n", b.name, b.Version, len(b.Files))
+	if b.InS3 && p.Files != "" {
+		_, _ = fmt.Fprintln(out, "The files are not in this backup, because they were in an S3 storage. Set TASKPRO_FILES=s3 again, or copy them out of the bucket as the guide says.")
+	}
 	for _, lost := range b.Missing {
 		_, _ = fmt.Fprintf(out, "The file %s could not be read on the server already when the backup was made.\n", lost)
 	}

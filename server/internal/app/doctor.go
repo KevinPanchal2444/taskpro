@@ -277,12 +277,31 @@ func checkMail(ctx context.Context, i installation) finding {
 	return finding{well, text, ""}
 }
 
-func checkFiles(context.Context, installation) finding {
+// checkFiles looks at the folder even with S3, because every upload lies there first.
+func checkFiles(ctx context.Context, i installation) finding {
 	free, size, err := storage.Space(filesFolder)
+	found := judgeSpace(free, size)
 	if err != nil {
-		return finding{wrong, "The server cannot write into " + filesFolder + ": " + err.Error(), "The folder must be there and belong to user number 10001"}
+		found = finding{wrong, "The server cannot write into " + filesFolder + ": " + err.Error(), "The folder must be there and belong to user number 10001"}
 	}
-	return judgeSpace(free, size)
+	if !withS3(i.settings) {
+		return found
+	}
+	var keeps bool
+	s3, err := bucket(i.settings)
+	if err == nil {
+		keeps, err = s3.Try(ctx)
+	}
+	where := i.settings.S3Bucket + " at " + i.settings.S3Endpoint.Host
+	switch {
+	case err != nil:
+		return finding{wrong, "The bucket " + where + " cannot be used: " + oneLine(err), "Compare the settings TASKPRO_S3_… with those of the storage. The bucket must be there, and the key must read, write, list and delete"}
+	case found.state != well:
+		return found
+	case !keeps:
+		return finding{warning, "The bucket " + where + " works, but keeps nothing that is deleted, or does not say so", "Switch versioning on in the storage. Backups do not contain the files, so an older one would miss those that were deleted since"}
+	}
+	return finding{well, "The bucket " + where + " works and keeps older versions", ""}
 }
 
 func judgeSpace(free, size uint64) finding {

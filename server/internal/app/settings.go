@@ -41,6 +41,12 @@ type Settings struct {
 	BackupDays     int
 	BackupMonths   int
 	BackupKey      string
+	Files          string // folder or s3
+	S3Endpoint     *url.URL
+	S3Bucket       string
+	S3Region       string
+	S3AccessKey    Secret
+	S3SecretKey    Secret
 	MaxFile        int64  // bytes
 	MetricsAddr    string // empty: no measurements
 	LogLevel       slog.Level
@@ -66,6 +72,7 @@ type setting struct {
 
 func always(Settings) bool      { return true }
 func withFiles(s Settings) bool { return s.TLS == "files" }
+func withS3(s Settings) bool    { return s.Files == "s3" }
 
 var known = []setting{
 	{name: "TASKPRO_URL", required: always, set: setURL,
@@ -115,6 +122,25 @@ var known = []setting{
 		expected: "how many daily and monthly backups to keep, such as 14d,6m, with at least one daily"},
 	{name: "TASKPRO_BACKUP_KEY", expected: "a public key of age that begins with age1pq1, without typing mistakes. age-keygen 1.4 or newer makes it",
 		set: func(s *Settings, v string) bool { s.BackupKey = v; return crypto.IsPublicBackupKey(v) }},
+	{name: "TASKPRO_FILES", standard: "folder", expected: "folder or s3",
+		set: func(s *Settings, v string) bool { return oneOf(&s.Files, v, "folder", "s3") }},
+	{name: "TASKPRO_S3_ENDPOINT", required: withS3, expected: "the address of the storage, such as https://s3.example.com, without a bucket, a name or a password, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool {
+			u, err := url.Parse(strings.TrimSuffix(v, "/"))
+			if err != nil || u.Hostname() == "" || u.Port() != "" && !isPort(u.Port()) || u.String() != u.Scheme+"://"+u.Host {
+				return false
+			}
+			s.S3Endpoint = u
+			return u.Scheme == "https" || u.Scheme == "http"
+		}},
+	{name: "TASKPRO_S3_BUCKET", required: withS3, expected: "the name of a bucket, from 3 to 63 small letters, digits, dots and hyphens, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool { s.S3Bucket = v; return bucketName.MatchString(v) }},
+	{name: "TASKPRO_S3_REGION", standard: "us-east-1", expected: "the region of the storage, such as eu-central-1",
+		set: func(s *Settings, v string) bool { s.S3Region = v; return hostName.MatchString(v) }},
+	{name: "TASKPRO_S3_ACCESS_KEY", secret: true, required: withS3, expected: "the name of a key that may read, write, list and delete in the bucket, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool { s.S3AccessKey = Secret{v}; return true }},
+	{name: "TASKPRO_S3_SECRET_KEY", secret: true, required: withS3, expected: "the secret part of the key, for TASKPRO_FILES=s3",
+		set: func(s *Settings, v string) bool { s.S3SecretKey = Secret{v}; return true }},
 	{name: "TASKPRO_MAX_FILE_MB", standard: "50", expected: "the size of the largest upload in megabytes, from 1 to 5000",
 		set: func(s *Settings, v string) bool {
 			megabytes, err := strconv.ParseInt(v, 10, 64)
@@ -149,6 +175,7 @@ func LoadForOwner(env []string) (settings Settings, warnings []string, err error
 		*find("TASKPRO_BACKUP_AT"),
 		*find("TASKPRO_BACKUP_KEEP"),
 		*find("TASKPRO_BACKUP_KEY"),
+		*find("TASKPRO_FILES"),
 		*find("TASKPRO_LOG_LEVEL"),
 	})
 }
@@ -336,6 +363,7 @@ var (
 	settingName = regexp.MustCompile(`^TASKPRO_[A-Z0-9_]*`)
 	// Names with other letters have a second form (xn--…), which is the one that browsers send.
 	hostName   = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
+	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	backupKeep = regexp.MustCompile(`^([1-9]\d{0,3})d,(\d{1,3})m$`)
 )
 

@@ -37,7 +37,7 @@ import (
 type Place struct {
 	Owner     *db.Owner
 	Folder    string
-	Files     string // the folder of the server's files
+	Files     string // the folder of the server's files; empty: they are in an S3 storage, which keeps them itself
 	PublicKey string // of age; empty: the backups are not encrypted
 	Version   string // of this program
 	Log       *slog.Logger
@@ -57,8 +57,9 @@ type manifest struct {
 	Key     string            `json:"key,omitempty"` // the public key for which it is encrypted
 	Rows    map[string]int64  `json:"rows"`
 	Dump    stored            `json:"database"`
-	Files   map[string]stored `json:"files"`             // by files.storage_key
-	Missing []string          `json:"missing,omitempty"` // files that the server itself could not read any more
+	Files   map[string]stored `json:"files"`                 // by files.storage_key
+	Missing []string          `json:"missing,omitempty"`     // files that the server itself could not read any more
+	InS3    bool              `json:"files_in_s3,omitempty"` // so none of them is in the backup
 }
 
 // stored is a file in the folder of the backups. The checksum is that of the file as it lies there.
@@ -150,7 +151,7 @@ func (p Place) Make(ctx context.Context, now time.Time) (b Backup, err error) {
 		return b, err
 	}
 	at := now.UTC().Truncate(time.Second)
-	b = Backup{name: at.Format(form), at: at, manifest: manifest{Version: p.Version, At: at, Key: p.PublicKey, Files: map[string]stored{}}}
+	b = Backup{name: at.Format(form), at: at, manifest: manifest{Version: p.Version, At: at, Key: p.PublicKey, Files: map[string]stored{}, InS3: p.Files == ""}}
 	if err := root.Mkdir(b.name, 0o700); errors.Is(err, fs.ErrPermission) { // Docker makes a missing folder for root
 		return b, fmt.Errorf(folderFault, err)
 	} else if err != nil {
@@ -202,7 +203,7 @@ func (p Place) Make(ctx context.Context, now time.Time) (b Backup, err error) {
 
 // copyFiles copies what no complete backup has yet. Contents never change.
 func (p Place) copyFiles(ctx context.Context, root *os.Root, b *Backup, files []gen.StoredFilesRow, before []Backup) error {
-	if len(files) == 0 {
+	if len(files) == 0 || b.InS3 {
 		return nil
 	}
 	server, err := os.OpenRoot(p.Files)

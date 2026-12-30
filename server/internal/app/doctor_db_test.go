@@ -197,6 +197,10 @@ ok    Mail            127\.0\.0\.1:\d+ accepts the password
 $`; !regexp.MustCompile(want).MatchString(out) {
 		t.Errorf("a healthy installation:\n%s", out)
 	}
+	s3 := append(env, "TASKPRO_FILES=s3", "TASKPRO_S3_ENDPOINT=http://127.0.0.1:1", "TASKPRO_S3_BUCKET=tasks", "TASKPRO_S3_ACCESS_KEY=tasks", "TASKPRO_S3_SECRET_KEY="+password)
+	if out, err := doctor("files", s3); err == nil || !strings.HasPrefix(out, "FAIL  Files           The bucket tasks at 127.0.0.1:1 cannot be used: ") {
+		t.Errorf("a storage that does not answer: %v\n%s", err, out)
+	}
 	if _, err := doctor("nonsense", env); err == nil || !strings.Contains(err.Error(), "Expected one of: database, rights,") {
 		t.Errorf("a check that does not exist: %v", err)
 	}

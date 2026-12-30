@@ -60,7 +60,8 @@ func TestRightValues(t *testing.T) {
 		"TASKPRO_TLS=files", "TASKPRO_TLS_CERT=" + path, "TASKPRO_TLS_KEY=" + path, "TASKPRO_ACME_EMAIL=admin@example.com",
 		"TASKPRO_TRUSTED_PROXIES=10.1.2.3/8, fd00::/8, fd00::1", "TASKPRO_SMTP_URL=smtps://name:p%40ss@mail.example.com:465",
 		"TASKPRO_MAIL_FROM=Tasks <tasks@example.com>", "TASKPRO_BACKUP_AT=23:59", "TASKPRO_BACKUP_KEEP=7d,0m",
-		"TASKPRO_BACKUP_KEY=" + publicKey, "TASKPRO_MAX_FILE_MB=200", "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
+		"TASKPRO_BACKUP_KEY=" + publicKey, "TASKPRO_MAX_FILE_MB=200", "TASKPRO_FILES=s3", "TASKPRO_S3_ENDPOINT=https://s3.example.com:9000/",
+		"TASKPRO_S3_BUCKET=tasks.files", "TASKPRO_S3_REGION=eu-central-1", "TASKPRO_S3_ACCESS_KEY=name", "TASKPRO_S3_SECRET_KEY=word", "TASKPRO_METRICS_ADDR=:9464", "TASKPRO_LOG_LEVEL=debug", "TASKPRO_ROLE=worker",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +69,8 @@ func TestRightValues(t *testing.T) {
 	if s.URL != "http://localhost:8080" || fmt.Sprint(s.TrustedProxies) != "[10.0.0.0/8 fd00::/8 fd00::1/128]" || s.TLSCert != path || s.TLSKey != path ||
 		s.DB != "postgres://db/taskpro?sslmode=disable" || s.ACMEEmail != "admin@example.com" || s.MailFrom != "Tasks <tasks@example.com>" ||
 		s.BackupKey != publicKey || s.BackupMonths != 0 || s.BackupAt != 23*time.Hour+59*time.Minute || s.TLS != "files" ||
-		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.MaxFile != 200e6 || s.LogLevel != -4 {
+		s.BackupDays != 7 || s.Role != "worker" || s.MetricsAddr != ":9464" || s.MaxFile != 200e6 || s.Files != "s3" ||
+		s.S3Endpoint.String() != "https://s3.example.com:9000" || s.S3Bucket != "tasks.files" || s.S3Region != "eu-central-1" || s.S3AccessKey.Reveal() != "name" || s.S3SecretKey.Reveal() != "word" || s.LogLevel != -4 {
 		t.Errorf("%+v", s)
 	}
 }
@@ -121,6 +123,10 @@ func TestWrong(t *testing.T) {
 		"TASKPRO_BACKUP_AT":    {"24:00", "2:30", "02:60", "MARKED"},
 		"TASKPRO_BACKUP_KEEP":  {"14", "0d,6m", "6m,14d", "MARKED"},
 		"TASKPRO_BACKUP_KEY":   {"AGE-SECRET-KEY-1MARKED", "age1MARKED", mistyped, "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"},
+		"TASKPRO_FILES":        {"S3", "/data/files", "MARKED"},
+		"TASKPRO_S3_ENDPOINT":  {"s3.example.com", "https://MARKED:MARKED@s3.example.com", "https://s3.example.com/MARKED", "https://s3.example.com?MARKED", "ftp://MARKED", "https://"},
+		"TASKPRO_S3_BUCKET":    {"ab", "MARKED", "a/b", "-abc"},
+		"TASKPRO_S3_REGION":    {"MARKED/x"},
 		"TASKPRO_MAX_FILE_MB":  {"0", "5001", "50 MB", "MARKED"},
 		"TASKPRO_METRICS_ADDR": {"9464", ":0", ":65536", "MARKED:x"},
 		"TASKPRO_LOG_LEVEL":    {"INFO", "MARKED"},

@@ -563,3 +563,30 @@ func TestTryFindsDamage(t *testing.T) {
 		}
 	}
 }
+
+// With an S3 storage a backup has only the database, and says so.
+func TestFilesInS3(t *testing.T) {
+	dbtest.Tools(t)
+	p, conn := installation(t, dbtest.Empty(t, "in_s3"))
+	folder := p.Files
+	if _, err := p.Make(t.Context(), noon); err != nil {
+		t.Fatal(err)
+	}
+	p.Files = ""
+	b, err := p.Make(t.Context(), noon.Add(time.Hour))
+	if err != nil || !b.InS3 || len(b.Files)+len(b.Missing) > 0 {
+		t.Fatalf("%v, %+v", err, b.manifest)
+	}
+	_ = conn.Close(t.Context())
+	var out strings.Builder
+	if err := p.Restore(t.Context(), noon.Add(2*time.Hour), noon.Format(form), true, nil, &out); err == nil || !strings.Contains(err.Error(), "nothing was changed. Take TASKPRO_FILES=s3 out") {
+		t.Errorf("a backup with files, into S3: %v", err)
+	}
+	if err := p.Restore(t.Context(), noon.Add(2*time.Hour), "latest", true, nil, &out); err != nil || strings.Contains(out.String(), "S3") {
+		t.Errorf("from S3 to S3: %v %s", err, &out)
+	}
+	p.Files = folder
+	if err := p.Restore(t.Context(), noon.Add(3*time.Hour), "latest", true, nil, &out); err != nil || !strings.Contains(out.String(), "Set TASKPRO_FILES=s3 again") {
+		t.Errorf("from S3 to a folder: %v %s", err, &out)
+	}
+}

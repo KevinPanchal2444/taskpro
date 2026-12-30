@@ -19,7 +19,7 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 | V1.2.5 | Commands of the system | Met by starting only the programs of PostgreSQL for backups, without a shell. Nothing from a request gets there | `server/internal/backup/backup.go` | None of our own: gosec refuses every other start of a program with a changing name or argument (G204), in `tools/dev/check.go` |
 | V1.3.1 | Cleaning HTML from editors | Not applicable because no page has an editor. Begins with P2-13 (text editor) | – | – |
 | V1.3.2 | Running text as code | Met by having none, and by a policy with which the browser refuses it | `server/internal/http/requests.go` | `server/internal/http: TestHeadersOnEveryAnswer` |
-| V1.5.1 | XML | Not applicable because the program reads no XML. Begins with P3-01 (files in S3 storage) | – | – |
+| V1.5.1 | XML | Met by reading XML only in the answers of the S3 storage that the operator names, with Go's reader, which loads nothing from outside and knows no entities of its own | `server/internal/storage/s3.go` | `server/internal/storage: TestBucket` |
 
 ## V2 Input and order of steps
 

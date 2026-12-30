@@ -28,6 +28,8 @@ One right now: `docker compose exec backup taskpro backup`
 
 **Not in the backup:** `taskpro.env`, `owner.env`, `db.env` and certificates. Keep `taskpro.env` in another place: without its secret key links in mails stop working, among other things.
 
+If the [uploaded files are in an S3 storage](files.md), they are not in the backup either.
+
 If minutes matter to you and not hours, run your own PostgreSQL with continuous archiving, for example with pgBackRest or WAL-G.
 
 ### A second place

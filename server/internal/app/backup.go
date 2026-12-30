@@ -6,14 +6,29 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/backup"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Where the image has them. Tests use others.
 var backupFolder, filesFolder = "/backup", "/data/files"
+
+// store is where the server keeps the contents of files.
+func store(s Settings) (storage.Store, error) {
+	if !withS3(s) {
+		return storage.NewFolder(filesFolder), nil
+	}
+	return bucket(s)
+}
+
+func bucket(s Settings) (*storage.Bucket, error) {
+	return storage.NewBucket(storage.S3{Endpoint: s.S3Endpoint, Bucket: s.S3Bucket, Region: s.S3Region, AccessKey: s.S3AccessKey.Reveal(), SecretKey: s.S3SecretKey.Reveal()},
+		filepath.Join(filesFolder, "incoming"))
+}
 
 // asOwner is for the commands that work with the rights of the owner of the tables. Only one of them runs at a time.
 func asOwner(ctx context.Context, settings Settings, log *slog.Logger, do func(backup.Place) error) error {
@@ -24,7 +39,11 @@ func asOwner(ctx context.Context, settings Settings, log *slog.Logger, do func(b
 		return err
 	}
 	defer owner.Close()
-	return do(backup.Place{Owner: owner, Folder: backupFolder, Files: filesFolder, PublicKey: settings.BackupKey, Version: Version(), Log: log})
+	files := filesFolder
+	if withS3(settings) {
+		files = ""
+	}
+	return do(backup.Place{Owner: owner, Folder: backupFolder, Files: files, PublicKey: settings.BackupKey, Version: Version(), Log: log})
 }
 
 // Backup makes one backup, or one at a time regularly until ctx ends if every is not empty.
