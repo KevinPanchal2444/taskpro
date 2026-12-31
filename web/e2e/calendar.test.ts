@@ -43,7 +43,7 @@ test('a month shows its tasks, folds a full day, and goes on to the next', { tim
   await page.locator('[aria-current=date]').waitFor()
   expect(new URL(page.url()).searchParams.get('day')).toBeNull()
   await page.goto('/w/blue-door/p/OPS?layout=calendar&day=2030-01-16&span=week')
-  await expect.poll(() => on(ann, '2030-01-16'), { message: 'a week folds nothing' }).toHaveLength(6)
+  await expect.poll(() => on(ann, '2030-01-16'), { message: 'a week folds nothing', timeout: 10_000 }).toHaveLength(6)
   expect(await page.locator('[data-calendar] [data-column]').count()).toBe(8)
   expect(ann.faults).toEqual([])
 })

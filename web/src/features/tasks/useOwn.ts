@@ -7,8 +7,11 @@ import { itemOf, keepTask, underWay } from './useTask'
 /** What the server has of a task whose fields somebody else has changed meanwhile. */
 export const currentOf = (fault: unknown) => (fault instanceof RequestFault && fault.code === 'conflict' ? (fault.current as TaskBody | undefined) : undefined)
 
-/** The last change of each task that is on its way, so that they arrive in their order. */
-const onTheirWay = new Map<string, Promise<TaskBody>>()
+/**
+ * The last change of each task, so that they arrive in their order. It stays after its answer, because the next one can come
+ * before that is drawn. Beginning from the version on the screen, it would lose against this person's own change.
+ */
+const last = new Map<string, Promise<TaskBody>>()
 
 /**
  * The answer to the change before can hold what others did, which this person has not seen. With its version the server would
@@ -30,17 +33,17 @@ export function useOwn(workspace: string) {
     const fields = Object.keys(changes)
     live.show({ ...task, ...changes }, fields)
     underWay.set(all => new Map(all).set(id, { ...all.get(id), ...changes }))
-    const earlier = onTheirWay.get(id)
-    const sent = Promise.resolve(earlier?.catch(() => undefined)).then(before => send(before && isAsSeen(before, task, changes) ? before.version : task.version))
-    onTheirWay.set(id, sent)
+    const earlier = last.get(id)
+    const sent = Promise.resolve(earlier?.catch(() => undefined)).then(before => send(before && before.version > task.version && isAsSeen(before, task, changes) ? before.version : task.version))
+    last.set(id, sent)
     try {
       const now = await sent
-      if (onTheirWay.get(id) !== sent) return undefined
+      if (last.get(id) !== sent) return undefined
       live.show(itemOf(now), fields, now.seq)
       keepTask(client, workspace, now)
       return now
     } catch (fault) {
-      if (onTheirWay.get(id) === sent) {
+      if (last.get(id) === sent) {
         const current = currentOf(fault)
         live.show(task, fields)
         if (current) {
@@ -52,10 +55,7 @@ export function useOwn(workspace: string) {
       for (const kind of ['tasks', 'task']) void client.invalidateQueries({ queryKey: ['workspace', workspace, kind] })
       throw fault
     } finally {
-      if (onTheirWay.get(id) === sent) {
-        onTheirWay.delete(id)
-        underWay.set(all => new Map([...all].filter(([other]) => other !== id)))
-      }
+      if (last.get(id) === sent) underWay.set(all => new Map([...all].filter(([other]) => other !== id)))
     }
   }
 }
