@@ -82,6 +82,13 @@ export const queries = {
       queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/imports/{id}', { signal, path: { workspace_id: id, id: one } }),
       refetchInterval: ({ state: { data } }) => (data?.state === 'running' ? 1_000 : false),
     }),
+  /** One's own exports. While one is being written, they are asked every two seconds, because its steps are no events. */
+  exports: (id: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'exports'],
+      queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/exports', { signal, path: { workspace_id: id } })).items,
+      refetchInterval: ({ state: { data } }) => (data?.some(e => e.state === 'waiting' || e.state === 'running') ? 2_000 : false),
+    }),
   /** What did not come over in the run that ended then. */
   importProblems: (id: string, one: string, ended: string | null) =>
     infiniteQueryOptions({

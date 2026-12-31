@@ -16,6 +16,8 @@ export async function pretendJira() {
       const [, project] = /^project\/(\w+)\/statuses$/.exec(path) ?? []
       const [, commented] = /^issue\/(\d+)\/comment$/.exec(path) ?? []
       let answer: unknown = project ? answers.statuses[project] : answers[path]
+      const [, one] = /^project\/(\w+)$/.exec(path) ?? []
+      if (one) answer = (answers.project as { key: string }[]).find(p => p.key === one)
       if (commented) answer = { total: answers.comments[commented]!.length, comments: answers.comments[commented]!.slice(1) }
       if (path === 'search') {
         const { jql, startAt } = JSON.parse(body) as { jql: string; startAt: number }

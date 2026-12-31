@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { pretendJira, token } from './jira'
 import { button, longPerson, longWord, looking, type Looking } from './look'
@@ -50,6 +51,21 @@ test('an import, from the empty page to its end', { timeout: 150_000 }, async ()
   await page.locator('[data-problems]').waitFor()
   await server.look(page, 'an import from Jira after the check')
   jira.stop()
+
+  await server.lookAt(page, '/w/blue-door/settings/export', 'exports, none yet')
+  await button(page, 'Export everything').click()
+  await page.locator('[data-export=finished]').waitFor()
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download “Everything”' }).click()])
+  await button(page, 'Export the audit log').click()
+  await expect.poll(() => page.locator('[data-export=finished]').count(), { timeout: 30_000 }).toBe(2)
+  await server.ask(`with changed as (update exports set state = 'failed', problem = 'storage_full' where kind = 'audit' returning 1) select count(*)::text from changed`)
+  await page.reload()
+  await page.locator('[data-export=failed]').waitFor()
+  await server.look(page, 'exports')
+  await page.goto('/w/blue-door/settings/import')
+  await page.locator('input[type=file]').setInputFiles({ name: `${longWord}.zip`, mimeType: 'application/zip', buffer: await readFile(await file.path()) })
+  await page.getByText('Projects in the export').waitFor()
+  await server.look(page, 'an import of an export')
   expect(faults).toEqual([])
-  server.nothingWrong(8)
+  server.nothingWrong(11)
 })

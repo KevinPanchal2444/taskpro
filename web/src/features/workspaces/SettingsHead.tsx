@@ -31,6 +31,11 @@ export function SettingsHead({ workspace: { slug, permissions }, children }: { w
             <FormattedMessage id="import.title" />
           </View>
         )}
+        {(permissions.includes('workspace.export') || permissions.includes('audit.read')) && (
+          <View to="/w/$slug/settings/export" params={{ slug }}>
+            <FormattedMessage id="export.title" />
+          </View>
+        )}
       </Views>
       {children}
     </Head>

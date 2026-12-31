@@ -1046,7 +1046,7 @@
             "type": "array"
           },
           "projects": {
-            "description": "All that the token can read in Jira",
+            "description": "All that the token can read in Jira, or that an export holds",
             "items": {
               "$ref": "#/components/schemas/FoundProject"
             },
@@ -1080,6 +1080,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "private": {
+            "description": "In an export: only its members could see it. A new project becomes private too",
+            "type": "boolean"
           },
           "tasks": {
             "format": "int64",
@@ -2489,7 +2493,7 @@
             "type": "array"
           },
           "projects": {
-            "description": "Keys of the projects in Jira that come over",
+            "description": "Keys of the projects of Jira or of an export that come over",
             "items": {
               "type": "string"
             },

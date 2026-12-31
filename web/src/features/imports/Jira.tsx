@@ -80,14 +80,16 @@ export function ChooseProjects({ workspace, data }: Props) {
     onSettled: () => client.invalidateQueries({ queryKey: queries.imports(workspace).queryKey }),
   })
   if (!data.found.projects?.length) return null
+  const isJira = data.source === 'jira'
   return (
-    <MarginPart margin={<FormattedMessage id="import.jira.projects" />} as="div">
+    <MarginPart margin={<FormattedMessage id={isJira ? 'import.jira.projects' : 'import.export.projects'} />} as="div">
       <div className={formClass}>
         {data.found.projects.map(p => (
           <TickBox
             key={p.key}
             label={`${p.name} (${p.key})`}
             checked={chosen.includes(p.key)}
+            disabled={!isJira && chosen.length === 1 && chosen[0] === p.key} // of an export at least one comes over
             onChange={e => {
               const isOn = e.target.checked
               settle(now => ({ options: { ...now.options, projects: [...(now.options.projects ?? []).filter(k => k !== p.key), ...(isOn ? [p.key] : [])] } }))
@@ -134,6 +136,15 @@ export function IntoFields({ workspace, data: { id, options } }: Props) {
     </MarginPart>
   )
 }
+
+/** What of an export does not come over. */
+export const NotInExport = () => (
+  <MarginPart margin={<FormattedMessage id="import.not_taken" />} as="div">
+    <p className="max-w-[40rem] px-2 pt-3 pb-3 max-medium:px-4">
+      <FormattedMessage id="import.export.not_taken" />
+    </p>
+  </MarginPart>
+)
 
 /** What of Jira has no place here. It is said before anything starts. */
 export function NotTaken({ data }: { data: ImportAnswerBody }) {

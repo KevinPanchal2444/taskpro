@@ -73,6 +73,12 @@ update exports set beat_at = now() where id = @id and state = 'running' and trie
 update exports set state = @state, problem = sqlc.narg(problem), storage_key = sqlc.narg(storage_key), size_bytes = sqlc.narg(size_bytes), expires_at = now() + interval '7 days'
 where id = @id and state = 'running' and tries = @tries;
 
+-- A newer export takes the place of the older ones like it, so that nobody fills the disk with them.
+-- name: DropOlderExports :many
+delete from exports e using exports n
+where n.id = @id and e.workspace_id = n.workspace_id and e.user_id = n.user_id and e.kind = n.kind and e.project_id is not distinct from n.project_id and e.id < n.id and e.state in ('finished', 'failed')
+returning coalesce(e.storage_key, '')::text as storage_key;
+
 -- An export whose server was killed begins anew, and waits for its turn as long as it must. After five tries it is given up, because it may be what brings the server down.
 -- name: StalledExports :many
 update exports set beat_at = null, state = case when tries >= 5 then 'failed' else state end, problem = case when tries >= 5 then 'stopped_often' end where id in (

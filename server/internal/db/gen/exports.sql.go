@@ -47,6 +47,33 @@ func (q *Queries) BeatExport(ctx context.Context, arg BeatExportParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const dropOlderExports = `-- name: DropOlderExports :many
+delete from exports e using exports n
+where n.id = $1 and e.workspace_id = n.workspace_id and e.user_id = n.user_id and e.kind = n.kind and e.project_id is not distinct from n.project_id and e.id < n.id and e.state in ('finished', 'failed')
+returning coalesce(e.storage_key, '')::text as storage_key
+`
+
+// A newer export takes the place of the older ones like it, so that nobody fills the disk with them.
+func (q *Queries) DropOlderExports(ctx context.Context, id uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, dropOlderExports, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var storage_key string
+		if err := rows.Scan(&storage_key); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endExport = `-- name: EndExport :execrows
 update exports set state = $1, problem = $2, storage_key = $3, size_bytes = $4, expires_at = now() + interval '7 days'
 where id = $5 and state = 'running' and tries = $6

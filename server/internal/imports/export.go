@@ -37,7 +37,13 @@ const (
 	longestLine     = 8 << 20
 	mostExported    = 200_000 // tasks
 	projectsAtOnce  = 200
-	leastAhead      = 64 << 10 // bytes, after a jump; the more is read in a row, the more is read ahead
+	mostProjects    = 5000
+	mostParts       = 500_000 // of workspace.json, see partsOf
+	mostPartsOfTask = 50_000
+	sizeOfPart      = 200       // bytes in memory, at most
+	mostLinks       = 1_000_000 // of all tasks
+	mostOldKeys     = 100       // of a task
+	leastAhead      = 64 << 10  // bytes, after a jump; the more is read in a row, the more is read ahead
 	mostAhead       = 1 << 20
 	noExport        = Failure("no_export")
 	exportTooLarge  = Failure("export_too_large")
@@ -54,6 +60,8 @@ type exported struct {
 	options  Options
 	mapping  Mapping
 	names    map[uuid.UUID]string // of types, statuses and labels
+	choices  map[uuid.UUID][]workspaces.Option
+	chosen   map[uuid.UUID]map[string]string // the names of these options by their ids
 	people   map[string]IntoPerson
 	begin    func() (*storage.Upload, error)
 	hasRoom  func(int64) bool
@@ -61,6 +69,7 @@ type exported struct {
 	tasks    *storage.Upload
 	comments *storage.Upload
 	at, said map[string]span
+	sizes    map[string]int64  // of a task in memory, beside its texts
 	back     map[string][]Link // to a task, from others. Of two linked tasks the later one brings the link
 }
 
@@ -80,7 +89,7 @@ func (s *Service) openExport(ctx context.Context, id uuid.UUID, key *string, o O
 		return nil, Found{}, err
 	}
 	e := &exported{content: &remote{ctx: ctx, store: s.Files, key: *key, size: info.Bytes, left: largestList}, files: map[string]*zip.File{}, parts: map[string]*zip.File{},
-		names: map[uuid.UUID]string{}, people: map[string]IntoPerson{}, begin: s.Files.Begin, hasRoom: s.HasRoom, seed: id}
+		names: map[uuid.UUID]string{}, choices: map[uuid.UUID][]workspaces.Option{}, chosen: map[uuid.UUID]map[string]string{}, people: map[string]IntoPerson{}, begin: s.Files.Begin, hasRoom: s.HasRoom, seed: id}
 	if err := e.look(); err != nil {
 		return nil, Found{}, err
 	}
@@ -143,13 +152,76 @@ func (e *exported) look() error {
 	if err != nil {
 		return e.unreadable()
 	}
+	if partsOf(text) > mostParts {
+		return exportTooLarge
+	}
 	if json.Unmarshal(withoutNUL(text), &e.about) != nil || e.about.Format != exports.Format {
 		return noExport
 	}
 	if e.about.Version > exports.Version {
 		return exportIsNewer
 	}
+	if len(e.about.Projects) > mostProjects {
+		return exportTooLarge
+	}
+	e.tidy()
 	return nil
+}
+
+// partsOf counts the values in a JSON text. Three bytes of it, such as "{},", can become hundreds in memory.
+func partsOf(text []byte) (count int) {
+	isText := false
+	for n := 0; n < len(text); n++ {
+		switch c := text[n]; {
+		case isText && c == '\\':
+			n++
+		case c == '"':
+			isText = !isText
+		case !isText && (c == ',' || c == '{' || c == '['):
+			count++
+		}
+	}
+	return count
+}
+
+var (
+	kinds = []string{"text", "number", "date", "select", "multi_select", "checkbox", "url", "person"}
+	icons = strings.Fields("bug lightbulb flag wrench rocket target file-text book-open question shield-check phone truck shopping-cart paint-brush flask check star chat-circle warning lock-simple gear users-three envelope-simple calendar-blank") // as in http/labels.go
+)
+
+// tidy leaves out the colours, icons and kinds that do not exist here, and reads the options of the fields.
+func (e *exported) tidy() {
+	known := func(what *string, all []string) {
+		if !slices.Contains(all, *what) {
+			*what = ""
+		}
+	}
+	for n := range e.about.Types {
+		known(&e.about.Types[n].Color, colours)
+		known(&e.about.Types[n].Icon, icons)
+	}
+	for n := range e.about.Labels {
+		known(&e.about.Labels[n].Color, colours)
+	}
+	for _, p := range e.about.Projects {
+		for n := range p.Statuses {
+			known(&p.Statuses[n].Color, colours)
+		}
+	}
+	e.about.Fields = slices.DeleteFunc(e.about.Fields, func(f exports.Field) bool { return !slices.Contains(kinds, f.Kind) })
+	for _, f := range e.about.Fields {
+		var all []workspaces.Option
+		if json.Unmarshal(f.Options, &all) != nil {
+			continue
+		}
+		all = all[:min(len(all), mostChoices)]
+		names := make(map[string]string, len(all))
+		for n := range all {
+			known(&all[n].Color, colours)
+			names[all[n].ID] = all[n].Name
+		}
+		e.choices[f.ID], e.chosen[f.ID] = all, names
+	}
 }
 
 // unreadable tells a storage that does not answer from an archive that is broken.
@@ -163,11 +235,13 @@ func (e *exported) unreadable() error {
 func (e *exported) configure(o Options, m Mapping, h here, statuses map[string][]gen.StatusesOfRow, isTaken func(string) (bool, error)) (Found, error) {
 	found := Found{NotTaken: []NotTaken{{What: "history"}, {What: "permissions"}}}
 	var chosen []string
+	seen := map[string]bool{}
 	for _, p := range e.about.Projects {
-		if len(p.Key) > 10 || slices.ContainsFunc(found.Projects, func(f FoundProject) bool { return f.Key == p.Key }) {
+		if len(p.Key) > 10 || seen[p.Key] {
 			return found, noExport
 		}
-		found.Projects = append(found.Projects, FoundProject{Key: p.Key, Name: cut(p.Name, 200), Tasks: p.Tasks})
+		seen[p.Key] = true
+		found.Projects = append(found.Projects, FoundProject{Key: p.Key, Name: cut(p.Name, 200), Tasks: p.Tasks, Private: p.Visibility != "workspace"})
 		if (len(o.Chosen) == 0 || slices.Contains(o.Chosen, p.Key)) && len(chosen) < projectsAtOnce {
 			chosen = append(chosen, p.Key)
 			found.Tasks += p.Tasks
@@ -221,19 +295,22 @@ func (e *exported) configure(o Options, m Mapping, h here, statuses map[string][
 
 // freeKey gives a new project the key of the source, or one that is like it.
 func freeKey(from string, others []IntoProject, isTaken func(string) (bool, error)) (string, error) {
+	if from == "" || from[0] < 'A' || from[0] > 'Z' {
+		return "", nil // somebody has to choose one
+	}
 	plain := strings.ReplaceAll(from, "_", "")
 	key := plain[:min(len(plain), 10)]
 	for n := 2; ; n++ {
-		taken, err := isTaken(key)
-		if err != nil {
-			return "", err
-		}
-		if !taken && !slices.ContainsFunc(others, func(is IntoProject) bool { return is.Key == key }) && (projects.New{Key: key, Name: "x"}).Check() == nil {
-			return key, nil
+		if !slices.ContainsFunc(others, func(is IntoProject) bool { return is.Key == key }) && (projects.New{Key: key, Name: "x"}).Check() == nil {
+			if taken, err := isTaken(key); err != nil {
+				return "", err
+			} else if !taken {
+				return key, nil
+			}
 		}
 		number := strconv.Itoa(n)
 		if n > 9999 {
-			return "", nil // somebody has to choose one
+			return "", nil
 		}
 		key = from[:min(len(from), 10-len(number), max(1, strings.IndexByte(from+"_", '_')))] + number
 	}
@@ -271,20 +348,13 @@ func (e *exported) fields() []Field {
 		if f.Archived || field.Projects == nil {
 			continue
 		}
-		for _, o := range e.choices(f) {
+		for _, o := range e.choices[f.ID] {
 			field.Options = append(field.Options, o.Name)
 			field.Colours[o.Name] = o.Color
 		}
 		all = append(all, field)
 	}
 	return all
-}
-
-func (e *exported) choices(f exports.Field) (all []workspaces.Option) {
-	if json.Unmarshal(f.Options, &all) != nil {
-		return nil
-	}
-	return all[:min(len(all), mostChoices)]
 }
 
 // unpack puts a part where any place in it can be read, and gives each line with where it stands.
@@ -365,7 +435,8 @@ func (e *exported) outline(ctx context.Context) ([]Outline, error) {
 		return nil, err
 	}
 	var all []Outline
-	ranks := map[string]string{}
+	ranks, links := map[string]string{}, 0
+	e.sizes = map[string]int64{}
 	e.tasks, err = e.unpack(ctx, exports.TasksPart, func(line []byte, at span) error {
 		var t struct {
 			ID      uuid.UUID      `json:"id"`
@@ -374,6 +445,10 @@ func (e *exported) outline(ctx context.Context) ([]Outline, error) {
 			Rank    string         `json:"rank"`
 			Parent  *uuid.UUID     `json:"parent"`
 			Links   []exports.Link `json:"links"`
+		}
+		parts := partsOf(line)
+		if parts > mostPartsOfTask {
+			return exportTooLarge
 		}
 		if json.Unmarshal(line, &t) != nil {
 			return noExport
@@ -388,7 +463,10 @@ func (e *exported) outline(ctx context.Context) ([]Outline, error) {
 		if len(all) >= mostExported {
 			return exportTooLarge
 		}
-		e.at[id], ranks[id] = at, t.Rank
+		if links += len(t.Links); links > mostLinks {
+			return exportTooLarge
+		}
+		e.at[id], ranks[id], e.sizes[id] = at, t.Rank, int64(parts)*sizeOfPart
 		stamp := sha256.Sum256(slices.Concat(seed, line, stamps[id]))
 		o := Outline{ID: id, Project: t.Project, Number: t.Number, Name: t.Project + "-" + strconv.Itoa(int(t.Number)), Stamp: hex.EncodeToString(stamp[:16])}
 		if t.Parent != nil {
@@ -430,7 +508,7 @@ func (e *exported) items(ctx context.Context, ids []string) ([]Item, error) {
 			continue
 		}
 		said := e.said[id]
-		size := at.to - at.from + said.to - said.from
+		size := at.to - at.from + said.to - said.from + e.sizes[id]
 		if held += size; held > largestBatch && len(all) > 0 { // the next import, which has less to do, takes it
 			held -= size
 			continue
@@ -484,7 +562,7 @@ func piece(part io.ReaderAt, at span) ([]byte, error) {
 }
 
 func (e *exported) item(t exports.Task) Item {
-	i := Item{Outline: Outline{ID: t.ID.String()}, Key: t.Project + "-" + strconv.Itoa(int(t.Number)), OldKeys: t.OldKeys, Rank: t.Rank, Title: t.Title, Description: e.text(t.Description, t.Files),
+	i := Item{Outline: Outline{ID: t.ID.String()}, Key: t.Project + "-" + strconv.Itoa(int(t.Number)), OldKeys: t.OldKeys[:min(len(t.OldKeys), mostOldKeys)], Rank: t.Rank, Title: t.Title, Description: e.text(t.Description, t.Files),
 		Status: e.names[t.Status], Type: e.names[t.Type], Author: cmp.Or(t.ExternalAuthor, t.Author.String()), Created: &t.Created, Updated: &t.Updated, Completed: t.Completed,
 		Start: readTime(t.Start), Due: readTime(t.Due), Custom: map[string]any{}}
 	if t.Priority > 0 {
@@ -527,10 +605,8 @@ func isLink(l exports.Link) bool {
 
 func (e *exported) value(f exports.Field, value any) any {
 	name := func(id string) string {
-		for _, o := range e.choices(f) {
-			if o.ID == id {
-				return o.Name
-			}
+		if is, ok := e.chosen[f.ID][id]; ok {
+			return is
 		}
 		return id
 	}

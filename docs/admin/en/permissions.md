@@ -18,7 +18,7 @@
 | `roles.manage` | Make and change own roles, never with more than one has oneself | yes | yes | no | no |
 | `projects.manage_open` | Is manager in every open project | yes | yes | no | no |
 | `projects.join` | Join a private project, with an audit entry | yes | yes | no | no |
-| `imports.run` | Import from CSV or Jira | yes | yes | no | no |
+| `imports.run` | Import from a table, an export or Jira | yes | yes | no | no |
 | `workspace.export` | Export everything one can see | yes | yes | no | no |
 | `webhooks.manage` | Webhooks for all open projects | yes | yes | no | no |
 | `audit.read` | Read and export the audit log | yes | yes | no | no |

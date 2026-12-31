@@ -210,6 +210,12 @@ func (r *run) makeStatuses(ctx context.Context, tx *db.Tx, p IntoProject) error 
 			all = append(all, made)
 			at = len(all) - 1
 		}
+		if colour := colours[s.From]; colour != "" && colour != all[at].Color {
+			if err := projects.ChangeStatus(ctx, tx, r.actor(), all[at].ID, projects.StatusChange{Color: &colour}); err != nil {
+				return err
+			}
+			all[at].Color = colour
+		}
 		s.To = new(all[at].ID)
 		kept[all[at].ID] = true
 	}
@@ -430,6 +436,15 @@ func date(at *time.Time) (*time.Time, *string) {
 	return &day, new(day.Format(time.DateOnly))
 }
 
+// known leaves out a time that no task can have: PostgreSQL refuses the year 0, and JSON the year 10000.
+func (i *Item) known(field string, at *time.Time) *time.Time {
+	if at != nil && (at.UTC().Year() < 1900 || at.UTC().Year() > 9000) {
+		i.tell(field, "no_date", at.UTC().Format(time.DateOnly))
+		return nil
+	}
+	return at
+}
+
 // clean leaves out the signs that PostgreSQL cannot store.
 func clean(text string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(text, "�"), "\x00", "")
@@ -437,7 +452,7 @@ func clean(text string) string {
 
 // fit makes a task out of an item. What does not fit is cut or left out, and the item tells it.
 func (r *run) fit(i *Item, p *place) (t row) {
-	t = row{Project: p.id, Type: r.types[""], Status: p.first, Custom: json.RawMessage("{}"), Created: i.Created, Updated: i.Updated}
+	t = row{Project: p.id, Type: r.types[""], Status: p.first, Custom: json.RawMessage("{}"), Created: i.known("created", i.Created), Updated: i.known("updated", i.Updated)}
 	i.Title = strings.Join(strings.Fields(clean(i.Title)), " ")
 	if t.Title = cut(i.Title, longestTitle); t.Title != i.Title {
 		i.tell("title", "cut", i.Title)
@@ -460,7 +475,7 @@ func (r *run) fit(i *Item, p *place) (t row) {
 		t.Status = p.done
 	}
 	if p.finished[t.Status] {
-		t.Completed = i.Completed
+		t.Completed = i.known("completed", i.Completed)
 	}
 	for _, into := range r.mapping.Priorities {
 		if into.From == i.Priority {
@@ -476,8 +491,8 @@ func (r *run) fit(i *Item, p *place) (t row) {
 		i.tell("assignee", "no_account", *name)
 	}
 	t.Author, t.ExternalAuthor = r.externally(i.Author)
-	t.start, t.Start = date(i.Start)
-	t.due, t.Due = date(i.Due)
+	t.start, t.Start = date(i.known("start", i.Start))
+	t.due, t.Due = date(i.known("due", i.Due))
 	if t.start != nil && t.due != nil && t.due.Before(*t.start) {
 		i.tell("start", "after_due", *t.Start)
 		t.start, t.Start = nil, nil
@@ -889,16 +904,43 @@ func (r *run) number(ctx context.Context, tx *db.Tx, p *place, items []Item, row
 	return nil
 }
 
-// keepKeys lets a task be found under the key that it had in the source.
+// keepKeys lets a task be found under the key that it had in the source, unless the key belongs to a project that was here
+// before. Its task may be moved one day, and must be found under it then.
 func (r *run) keepKeys(ctx context.Context, tx *db.Tx, items []Item, rows []row, created []int) error {
+	named := map[string]bool{}
+	keysOf := func(n int) (keys []string) {
+		for _, key := range append([]string{items[n].Key}, items[n].OldKeys...) {
+			if key = strings.ToUpper(key); oldKey.MatchString(key) {
+				keys = append(keys, key)
+			}
+		}
+		return keys
+	}
+	for _, n := range created {
+		for _, key := range keysOf(n) {
+			named[projectOf(key)] = true
+		}
+	}
+	here, err := tx.KeysThere(ctx, slices.Sorted(maps.Keys(named)))
+	if err != nil {
+		return err
+	}
+	foreign := map[string]bool{}
+	for _, key := range here {
+		p := r.places[key]
+		foreign[key] = p == nil || !p.made || p.key != key
+	}
+	seen := map[string]bool{}
 	for _, p := range r.places {
 		var keys []string
 		var ids []uuid.UUID
 		for _, n := range created {
-			for _, key := range append([]string{items[n].Key}, items[n].OldKeys...) {
-				key = strings.ToUpper(key)
-				if rows[n].Project == p.id && oldKey.MatchString(key) && key != p.key+"-"+strconv.Itoa(int(rows[n].Number)) && !slices.Contains(keys, key) {
-					keys, ids = append(keys, key), append(ids, rows[n].ID)
+			if rows[n].Project != p.id {
+				continue
+			}
+			for _, key := range keysOf(n) {
+				if key != p.key+"-"+strconv.Itoa(int(rows[n].Number)) && !foreign[projectOf(key)] && !seen[key] {
+					keys, ids, seen[key] = append(keys, key), append(ids, rows[n].ID), true
 				}
 			}
 		}
@@ -910,6 +952,9 @@ func (r *run) keepKeys(ctx context.Context, tx *db.Tx, items []Item, rows []row,
 	}
 	return nil
 }
+
+// projectOf takes the number away from the key of a task.
+func projectOf(key string) string { return key[:strings.LastIndexByte(key, '-')] }
 
 type commentRow struct {
 	ID             uuid.UUID  `json:"id"`
@@ -959,7 +1004,7 @@ func (r *run) comment(ctx context.Context, tx *db.Tx, items []Item, written map[
 				body = cut(body, longestComment)
 				i.tell("comments", "cut", "")
 			}
-			t := commentRow{ID: id, Task: task, Body: body, Created: c.Created, Edited: c.Edited}
+			t := commentRow{ID: id, Task: task, Body: body, Created: i.known("comments", c.Created), Edited: i.known("comments", c.Edited)}
 			t.Author, t.ExternalAuthor = r.externally(c.Author)
 			add = append(add, t)
 			notes = append(notes, note{Kind: "comment", Source: c.ID, Target: &id, Stamp: new("")})

@@ -17,7 +17,7 @@ import (
 
 // file brings one file into the storage and then to its task. If it is interrupted in between, the nightly cleaning finds
 // the content. A problem is a file that does not come over.
-func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string, err error) {
+func (r *run) file(ctx context.Context, i *Item, f File, task uuid.UUID) (problem string, err error) {
 	if f.Bytes > r.MaxFile {
 		return "too_large", nil
 	}
@@ -68,7 +68,7 @@ func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string,
 		id = f.as
 	}
 	add := gen.AddImportedFileParams{ID: id, StorageKey: key, Task: task, Name: files.Name(f.Name), ContentType: content.Type, SizeBytes: content.Bytes, Sha256: content.SHA256[:],
-		Turning: int16(content.Turning), CreatedAt: f.Created} // #nosec G115 -- 1 to 8
+		Turning: int16(content.Turning), CreatedAt: i.known("files", f.Created)} // #nosec G115 -- 1 to 8
 	if content.Width > 0 {
 		add.Width, add.Height = new(int32(content.Width)), new(int32(content.Height)) // #nosec G115 -- all formats have at most 31 bits
 	}

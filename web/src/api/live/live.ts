@@ -519,6 +519,7 @@ export class Live {
       if (area === 'notification') stale('inbox')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
       if (area === 'import') stale('imports')
+      if (area === 'export') stale('exports')
       if (area === 'tasks') stale('task') // many were imported, without an event for each
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each

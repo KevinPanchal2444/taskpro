@@ -138,14 +138,32 @@ func (s *Service) Fail(ctx context.Context, id uuid.UUID, why string) error {
 
 func (r *run) end(ctx context.Context, end gen.EndExportParams) error {
 	end.ID, end.Tries = r.id, r.tries
-	return r.DB.Work(ctx, func(tx *db.Tx) error {
+	var older []string
+	err := r.DB.Work(ctx, func(tx *db.Tx) error {
 		if n, err := tx.EndExport(ctx, end); err != nil {
 			return err
 		} else if n == 0 {
 			return ErrOver
 		}
-		return nil
+		if end.State != "finished" {
+			return nil
+		}
+		var err error
+		older, err = tx.DropOlderExports(ctx, r.id)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	for _, key := range older {
+		if key == "" {
+			continue
+		}
+		if err := r.Files.Delete(ctx, key); err != nil { // the nightly cleaning finds it, because no row names it any more
+			r.Log.WarnContext(ctx, "an older export stays until the cleaning", "error", err)
+		}
+	}
+	return nil
 }
 
 // alive tells every minute that somebody is at work, and ends the work if another try has begun.

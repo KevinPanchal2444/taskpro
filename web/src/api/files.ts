@@ -3,6 +3,7 @@ import type { FileItem } from './gen/types'
 const inWorkspace = (workspace: string) => `/api/v1/workspaces/${workspace}`
 
 export const contentOf = (workspace: string, file: string) => `${inWorkspace(workspace)}/files/${file}/content`
+export const exportOf = (workspace: string, id: string) => `${inWorkspace(workspace)}/exports/${id}/content`
 export const previewOf = (workspace: string, file: string) => `${inWorkspace(workspace)}/files/${file}/thumbnail`
 
 /** The picture of a person, if there is one. The server shows it only to those who share the workspace. */

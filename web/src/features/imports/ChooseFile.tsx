@@ -4,8 +4,11 @@ import { Reason } from '../../api/Reason'
 import { Button } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
 
+export const tables = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain'
+export const archives = '.zip,application/zip'
+
 /** The button that takes a file, how much of it has gone, and why it did not arrive. */
-export function ChooseFile({ onChoose, part, isNewer }: { onChoose: (file: File) => Promise<unknown>; part?: number; isNewer?: boolean }) {
+export function ChooseFile({ onChoose, part, isNewer, accept }: { onChoose: (file: File) => Promise<unknown>; part?: number; isNewer?: boolean; accept: string }) {
   const { formatMessage, formatNumber } = useIntl()
   const input = useRef<HTMLInputElement>(null)
   const [isSending, setSending] = useState(false)
@@ -27,7 +30,7 @@ export function ChooseFile({ onChoose, part, isNewer }: { onChoose: (file: File)
       <input
         ref={input}
         type="file"
-        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+        accept={accept}
         hidden
         aria-label={name}
         onChange={e => {

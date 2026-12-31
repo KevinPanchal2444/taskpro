@@ -10,6 +10,10 @@ A CSV file with at most 50,000 lines and 50 MB, for example an export of Trello,
 
 A newer file can follow later. Tasks with the same id are changed and not doubled, so choose the column that holds it. What somebody has changed in Taskpro since then stays as it is there, and is listed.
 
+## From an export
+
+Choose the ZIP file as it was downloaded. [Taking everything out](export.md) says what comes over and what does not.
+
 ## From Jira Data Center
 
 1. If your Jira stands in an internal network, name its address in `taskpro.env` and restart the server. Without this line the server refuses every internal address, because otherwise an administrator of a workspace could look around in your network.

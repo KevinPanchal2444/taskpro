@@ -154,18 +154,19 @@ export function Columns({ workspace, data: { id, options, found } }: Props) {
   )
 }
 
-/** Where the tasks go. `from` is the project in Jira; a table has none. */
-export function ProjectPart({ workspace, data: { id, mapping }, from = '' }: Props & { from?: string }) {
+/** Where the tasks go. `from` is the project in Jira or in an export; a table has none. */
+export function ProjectPart({ workspace, data: { id, mapping, found }, from = '' }: Props & { from?: string }) {
   const { formatMessage } = useIntl()
   const settle = useSettle(workspace, id)
   const { data: projects } = useSuspenseQuery(queries.projects(workspace))
   const project: IntoProject = mapping.projects?.find(p => p.from === from) ?? { from }
+  const isPrivate = found.projects?.find(p => p.key === from)?.private
   const places = projects.filter(p => /manager|contributor/.test(p.role) && !p.archived_at && !p.deleted_at)
   const change = (part: Partial<IntoProject>) => settle(now => ({ mapping: { ...now.mapping, projects: [...(now.mapping.projects ?? []).filter(p => p.from !== from), { ...project, ...part }] } }))
   return (
     <MarginPart margin={<FormattedMessage id={from ? 'import.project.from' : 'import.project'} values={{ key: from }} />} as="div">
       <div className={formClass}>
-        <SelectField label={formatMessage({ id: 'import.project.into' })} help={!project.id && formatMessage({ id: 'import.project.seen' })} value={project.id ?? ''} onChange={e => change({ id: e.target.value || null })}>
+        <SelectField label={formatMessage({ id: 'import.project.into' })} help={!project.id && formatMessage({ id: isPrivate ? 'import.project.private' : 'import.project.seen' })} value={project.id ?? ''} onChange={e => change({ id: e.target.value || null })}>
           <option value="">{formatMessage({ id: 'import.project.new' })}</option>
           {places.map(p => (
             <option key={p.id} value={p.id}>
@@ -240,7 +241,7 @@ function Statuses({ workspace, data: { id, mapping }, from: project, there }: Pr
   ))
 }
 
-export function IntoPeople({ workspace, data: { id, mapping } }: Props) {
+export function IntoPeople({ workspace, data: { id, mapping, source } }: Props) {
   const { formatMessage } = useIntl()
   const settle = useSettle(workspace, id)
   const [{ data: people }] = useSuspenseQueries({ queries: [queries.people(workspace)] })
@@ -250,8 +251,8 @@ export function IntoPeople({ workspace, data: { id, mapping } }: Props) {
       {mapping.people.map(({ from, name, user_id }) => (
         <Into
           key={from}
-          name={from}
-          note={name}
+          name={source === 'taskpro' ? name : from} // there they are ids
+          note={source === 'taskpro' ? undefined : name}
           value={user_id ?? ''}
           onChange={to => settle(now => ({ mapping: { ...now.mapping, people: now.mapping.people?.map(p => (p.from === from ? { ...p, user_id: to || null } : p)) } }))}
         >

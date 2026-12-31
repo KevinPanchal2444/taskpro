@@ -52,7 +52,7 @@ select id, workspace_id, source, state, run, is_trial, options, mapping, found, 
 
 -- A run that was stopped goes on. The first one that comes here after five minutes of silence takes it. Until its job begins it may wait as long as it must.
 -- name: StalledImports :many
-update imports set beat_at = null, stalls = stalls + 1 where id in (
+update imports set beat_at = case when stalls >= 5 then beat_at end, stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
 returning id, run, stalls;
 
@@ -100,6 +100,9 @@ from tasks t where t.workspace_id = app.workspace_id() and t.id = any(@ids::uuid
 -- Also of a project that the person cannot see, as with the rule that keeps keys apart.
 -- name: KeyTaken :one
 select exists (select from projects where workspace_id = app.workspace_id() and key = @key);
+
+-- name: KeysThere :many
+select key from projects where workspace_id = app.workspace_id() and key = any(@keys::text[]);
 
 -- name: NumbersTaken :many
 select number from tasks where project_id = @project and number = any(@numbers::int[]);

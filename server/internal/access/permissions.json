@@ -13,7 +13,7 @@
     {"name": "roles.manage", "scope": "workspace", "allows": "Make and change own roles, never with more than one has oneself"},
     {"name": "projects.manage_open", "scope": "workspace", "allows": "Is manager in every open project"},
     {"name": "projects.join", "scope": "workspace", "allows": "Join a private project, with an audit entry"},
-    {"name": "imports.run", "scope": "workspace", "allows": "Import from CSV or Jira"},
+    {"name": "imports.run", "scope": "workspace", "allows": "Import from a table, an export or Jira"},
     {"name": "workspace.export", "scope": "workspace", "allows": "Export everything one can see"},
     {"name": "webhooks.manage", "scope": "workspace", "allows": "Webhooks for all open projects"},
     {"name": "audit.read", "scope": "workspace", "allows": "Read and export the audit log"},

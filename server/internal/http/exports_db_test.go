@@ -21,6 +21,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/files"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 type exporting struct {
@@ -195,6 +196,14 @@ func TestExport(t *testing.T) {
 	at := slices.IndexFunc(rows, func(r []string) bool { return strings.HasPrefix(r[1], "'=HYPERLINK") })
 	if at < 0 || !slices.Contains(rows[at], "'+1") {
 		t.Errorf("no harmless cell for the formulas: %v", rows[:2])
+	}
+
+	// A newer one takes the place of the older, so that nobody fills the disk with them.
+	was := value[string](t, conn, "select storage_key from exports")
+	id = owner.begin(`{"kind":"workspace"}`)
+	owner.open(id)
+	if _, err := owner.b.s.Files.Head(t.Context(), was); !errors.Is(err, storage.ErrMissing) || len(owner.list()) != 1 {
+		t.Errorf("%v, %d exports", err, len(owner.list()))
 	}
 
 	// It is only for the person, and only as long as they may make such a one.

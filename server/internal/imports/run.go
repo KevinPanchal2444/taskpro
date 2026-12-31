@@ -29,8 +29,9 @@ import (
 )
 
 const (
-	batchSize  = 200
-	mostLabels = 500 // of a workspace, as in the package workspaces
+	batchSize     = 200
+	mostLabels    = 500 // of a workspace, as in the package workspaces
+	highestNumber = 1_000_000_000
 )
 
 // Service runs the imports of all workspaces.
@@ -174,7 +175,11 @@ func (r *run) work(ctx context.Context) error {
 	r.fields = r.source.fields()
 	r.exists = make(map[string]bool, len(all))
 	numbers := map[string]int32{}
-	for _, o := range all {
+	for n := range all {
+		o := &all[n]
+		if o.Number > highestNumber {
+			o.Number = 0 // it gets another one, so that there are enough for the next tasks
+		}
 		r.exists[o.ID] = o.ID != ""
 		numbers[o.Project] = max(numbers[o.Project], o.Number)
 	}
@@ -476,7 +481,7 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 		}
 		if r.trial || !isFinished {
 			n.Stamp = nil
-		} else if slices.ContainsFunc(problems, func(p ImportProblem) bool { return p.Code == "not_now" }) {
+		} else if slices.ContainsFunc(problems, func(p ImportProblem) bool { return p.Code == "not_now" || p.Code == "no_access" }) {
 			n.Stamp = new("") // the task is finished, and still the next import looks at it again
 		}
 		var err error
@@ -712,7 +717,7 @@ func (r *run) attach(ctx context.Context, i *Item, task uuid.UUID, counts bool) 
 		if known[f.ID].TargetID != nil {
 			continue
 		}
-		problem, err := r.file(ctx, f, task)
+		problem, err := r.file(ctx, i, f, task)
 		if err != nil {
 			return err
 		}

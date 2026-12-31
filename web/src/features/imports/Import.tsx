@@ -1,6 +1,4 @@
 import '../../i18n/import'
-import '../../i18n/lists'
-import '../../i18n/settings'
 import '../../i18n/work'
 import { useIsMutating, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -15,8 +13,8 @@ import { Button, buttonLooks } from '../../ui/Button'
 import { Wrong } from '../../ui/fields'
 import { MarginPart } from '../../ui/small'
 import { SettingsHead } from '../workspaces'
-import { ChooseFile } from './ChooseFile'
-import { ChooseProjects, Connection, IntoFields, isLookedAt, NotTaken } from './Jira'
+import { archives, ChooseFile, tables } from './ChooseFile'
+import { ChooseProjects, Connection, IntoFields, isLookedAt, NotInExport, NotTaken } from './Jira'
 import { Problems } from './Problems'
 import { Columns, FormatPart, IntoPeople, IntoPriorities, IntoStatuses, ProjectPart } from './Settings'
 import { useFile } from './useFile'
@@ -86,6 +84,8 @@ function FromJira({ workspace, data }: Props) {
 function FromFile({ workspace, data }: Props) {
   const send = useFile(workspace.id)
   const props = { workspace: workspace.id, data }
+  const isExport = data.source === 'taskpro'
+  const from = (data.options.projects ?? []).toSorted()
   const isRunning = data.state === 'running'
   const run = <RunPart workspace={workspace} data={data} />
   const has = (name: string) => data.options.columns?.includes(name)
@@ -99,18 +99,31 @@ function FromFile({ workspace, data }: Props) {
             {data.file_name && (
               <>
                 {' · '}
-                <FormattedMessage id="import.file.tasks" values={{ count: data.found.tasks }} />
+                <FormattedMessage id={isExport ? 'import.export.tasks' : 'import.file.tasks'} values={{ count: data.found.tasks }} />
               </>
             )}
           </p>
-          {!isRunning && <ChooseFile isNewer={!!data.file_name} part={send.part} onChoose={file => send.mutateAsync({ id: data.id, file })} />}
+          {!isRunning && <ChooseFile accept={isExport ? archives : tables} isNewer={!!data.file_name} part={send.part} onChoose={file => send.mutateAsync({ id: data.id, file })} />}
         </div>
       </MarginPart>
       {data.file_name && (
         <>
           {isTold(data) && run}
           {/* While it runs, nobody can change what it does. */}
-          {!isRunning && (
+          {!isRunning && isExport && (
+            <>
+              <ChooseProjects {...props} />
+              {from.map(key => (
+                <Fragment key={key}>
+                  <ProjectPart {...props} from={key} />
+                  <IntoStatuses {...props} from={key} />
+                </Fragment>
+              ))}
+              <IntoPeople {...props} />
+              <NotInExport />
+            </>
+          )}
+          {!isRunning && !isExport && (
             <>
               <FormatPart {...props} />
               <Columns {...props} />
@@ -127,7 +140,7 @@ function FromFile({ workspace, data }: Props) {
   )
 }
 
-const reasons = ['content_missing', 'jira_address', 'jira_blocked', 'jira_certificate', 'jira_cloud', 'jira_token', 'jira_too_much', 'jira_unreachable', 'key_taken', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'stopped_often', 'storage_full', 'too_long', 'too_many_columns', 'too_many_rows'] as const
+const reasons = ['content_missing', 'export_newer', 'export_too_large', 'jira_address', 'jira_blocked', 'jira_certificate', 'jira_cloud', 'jira_token', 'jira_too_much', 'jira_unreachable', 'key_taken', 'no_export', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'stopped_often', 'storage_full', 'too_long', 'too_many_columns', 'too_many_rows'] as const
 
 function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: WorkspaceBody; data: ImportAnswerBody }) {
   const { formatMessage } = useIntl()

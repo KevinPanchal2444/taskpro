@@ -326,6 +326,21 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 		t.Errorf("%+v\n%s", seen, i.problems())
 	}
 	made := seen.Mapping.Projects[0].ID
+	// Later somebody lets them in, and the next import assigns the task.
+	if _, err := conn.Exec(t.Context(), "insert into project_members (workspace_id, project_id, user_id, role) values (t.id('one'), $1, t.id('pman'), 'manager')", seen.Mapping.Projects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	i.run("check")
+	if seen = i.run("start"); seen.Result.Changed != 1 || strings.Contains(i.problems(), "no_access") {
+		t.Errorf("%+v\n%s", seen.Result, i.problems())
+	}
+	// PRF-1 is the key of a task that is here, and stays its own.
+	if n := value[int](t, conn, "select count(*) from task_aliases where alias like 'PRF-%'"); n != 0 {
+		t.Errorf("%d keys of another project", n)
+	}
+	if _, err := conn.Exec(t.Context(), "delete from project_members where project_id = $1 and user_id = t.id('pman')", seen.Mapping.Projects[0].ID); err != nil {
+		t.Fatal(err)
+	}
 	if got := value[string](t, conn, "select concat_ws(' ', p.visibility, (select count(*) from project_members m where m.project_id = p.id)) from projects p where id = $1", made); got != "private 1" {
 		t.Error("the project is", got)
 	}
@@ -399,6 +414,8 @@ func TestPreparedArchives(t *testing.T) {
 		"unpacks to 1 TB":        {pack(tasks, comments, about, entry{"files/" + dbtest.ID("a") + "/x", "x", 1 << 40}), "export_too_large"},
 		"a number that turns":    {pack(tasks, comments, about, entry{"files/" + dbtest.ID("a") + "/x", "x", 1<<64 - 10}), "export_too_large"},
 		"200 times its size":     {pack(tasks, comments, about, entry{name: "files/" + dbtest.ID("a") + "/x", text: strings.Repeat("0", 150e6)}), "export_too_large"},
+		"millions of projects":   {pack(tasks, comments, entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"projects":[` + strings.Repeat("{},", 5e6) + "{}]}"}), "export_too_large"},
+		"6,000 projects":         {pack(tasks, comments, entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"projects":[` + strings.Join(numbered(6000, `{"key":"K%d"}`), ",") + "]}"}), "export_too_large"},
 		"too many entries":       {pack(append(many, tasks, comments, about)...), "export_too_large"},
 		"a long list of entries": {long.String(), "export_too_large"},
 	} {
@@ -418,10 +435,16 @@ func TestPreparedArchives(t *testing.T) {
 		"an endless line":         pack(entry{name: exports.TasksPart, text: strings.Repeat("x", 9<<20)}, comments, about),
 		"a task twice":            pack(entry{name: exports.TasksPart, text: line("a", "") + line("a", "")}, comments, about),
 		"comments here and there": pack(tasks, entry{name: exports.CommentsPart, text: `{"task":"` + dbtest.ID("a") + "\"}\n{\"task\":\"" + dbtest.ID("b") + "\"}\n{\"task\":\"" + dbtest.ID("a") + "\"}\n"}, about),
+		"too large: links":        pack(entry{name: exports.TasksPart, text: line("a", `,"links":[`+strings.Repeat("{},", 1e6)+"{}]")}, comments, about),
+		"too large: files":        pack(entry{name: exports.TasksPart, text: line("a", `,"files":[`+strings.Repeat("{},", 1e6)+"{}]")}, comments, about),
 	} {
 		i := newImport(t, b, conn, "taskpro")
 		i.ask("PUT", "/content", archive, 204)
-		if seen := i.run("check"); seen.Problem == nil || *seen.Problem != "no_export" {
+		code := "no_export"
+		if strings.HasPrefix(name, "too large") {
+			code = "export_too_large"
+		}
+		if seen := i.run("check"); seen.Problem == nil || *seen.Problem != code {
 			t.Errorf("%s: %+v", name, seen)
 		}
 	}
@@ -436,4 +459,45 @@ func TestPreparedArchives(t *testing.T) {
 	if got := value[string](t, conn, "select visibility || ' ' || default_role from projects where key = 'NEW'"); got != "private viewer" {
 		t.Error(got)
 	}
+
+	// Words, days and numbers that no export has do not stop an import, and break nothing here.
+	strange := newImport(t, b, conn, "taskpro")
+	id := func(name string) string { return `"` + dbtest.ID(name) + `"` }
+	strange.ask("PUT", "/content", pack(
+		entry{name: exports.TasksPart, text: `{"id":` + id("a") + `,"project":"NEXT","number":2147483646,"title":"Strange","type":` + id("y") + `,"status":` + id("s") + `,"labels":[` + id("l") + `],"start":"0000-01-02","due":"0000-01-03",` +
+			`"created":"0000-01-01T00:00:00Z","updated":"9999-12-31T23:00:00-14:00","completed":"9999-12-31T23:00:00-14:00","old_keys":["` + strings.Join(numbered(9000, "OLD-%d"), `","`) + `"]}`},
+		entry{name: exports.CommentsPart, text: `{"id":` + id("c") + `,"task":` + id("a") + `,"body":"Said","created":"0000-01-01T00:00:00Z","edited":"9999-12-31T23:00:00-14:00"}`},
+		entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"task_types":[{"id":` + id("y") + `,"name":"Odd","color":"beige","icon":"<b>"}],"labels":[{"id":` + id("l") + `,"name":"Odd","color":"beige"}],
+			"fields":[{"id":` + id("f") + `,"name":"Odd","kind":"odd"},{"id":` + id("g") + `,"name":"Choice","kind":"select","options":[{"id":"a","name":"A","color":"beige"}]}],
+			"projects":[{"key":"1","name":"One"},{"key":"NEXT","name":"Next","visibility":"workspace","default_role":"contributor","fields":[` + id("f") + "," + id("g") + `],"statuses":[{"id":` + id("s") + `,"name":"Odd","category":"done","color":"beige"}]}]}`}), 204)
+	seen := strange.see()
+	for _, p := range seen.Mapping.Projects {
+		if (p.From == "1") != (p.Key == "") {
+			t.Errorf("%+v", p)
+		}
+	}
+	seen.Options.Chosen = []string{"NEXT"}
+	strange.set(seen.Options, seen.Mapping)
+	if seen = strange.run("check"); seen.State != "ready" {
+		t.Fatalf("%+v", seen)
+	}
+	if seen = strange.run("start"); seen.State != "finished" || seen.Result.Created != 1 || seen.Result.Comments != 1 || seen.Result.LeftOut != 0 {
+		t.Errorf("%+v\n%s", seen, strange.problems())
+	}
+	if problems := strange.problems(); strings.Count(problems, " no_date ") < 4 {
+		t.Error(problems)
+	}
+	if got := value[string](t, conn, `select concat_ws(' ', y.icon, y.color <> 'beige', t.created_at > now() - interval '1 hour', t.updated_at < now() + interval '1 hour', t.completed_at < now() + interval '1 hour', t.number,
+		(select count(*) from custom_fields where name = 'Choice')) from tasks t join task_types y on y.id = t.type_id where t.title = 'Strange'`); got != "flag t t t t 1 1" {
+		t.Error(got)
+	}
+	b.want("POST", inside+dbtest.One+"/tasks", `{"project_id":"`+seen.Mapping.Projects[0].ID.String()+`","title":"The next one"}`, 200, `-2"`)
+}
+
+func numbered(count int, form string) []string {
+	all := make([]string, count)
+	for n := range all {
+		all[n] = fmt.Sprintf(form, n+1)
+	}
+	return all
 }

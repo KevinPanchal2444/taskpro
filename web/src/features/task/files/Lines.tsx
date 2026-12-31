@@ -6,7 +6,7 @@ import { Button } from '../../../ui/Button'
 import { Wrong } from '../../../ui/fields'
 import { retry } from './sending'
 import { cancel, type Upload } from './store'
-import { useSize } from './useSize'
+import { useSize } from '../../../ui/useSize'
 
 /** Files on their way, and those that did not arrive. When a line goes that has the focus, `button` gets it. */
 export const Lines = ({ lines, button }: { lines: Upload[]; button: RefObject<HTMLButtonElement | null> }) => (

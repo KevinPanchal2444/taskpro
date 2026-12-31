@@ -255,6 +255,19 @@ func TestTokenIsForgotten(t *testing.T) {
 	// A run that brings the server down again and again is given up, also if it always comes as far as before.
 	i.token()
 	i.ask("POST", "/check", "", 204)
+	// If the server dies before it could write that down, the next look finds the import again.
+	age("stalls = 5, beat_at = now() - interval '6 minutes' where state = 'running'")
+	for range 2 {
+		if err := b.s.DB.Work(t.Context(), func(tx *db.Tx) error {
+			if all, err := tx.StalledImports(t.Context()); err != nil || len(all) != 1 {
+				t.Errorf("%v, %v", all, err)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	age("stalls = 0")
 	age("done = 5")
 	for range 10 {
 		age("beat_at = now() - interval '6 minutes' where state = 'running'")

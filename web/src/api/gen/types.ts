@@ -244,7 +244,7 @@ export type Found = {
   dates_unsure?: boolean
   /** What of the source has no place here */
   not_taken?: Array<NotTaken>
-  /** All that the token can read in Jira */
+  /** All that the token can read in Jira, or that an export holds */
   projects?: Array<FoundProject>
   /** The first ten, each cell with 200 characters at most */
   rows?: Array<Array<string>>
@@ -253,6 +253,8 @@ export type Found = {
 export type FoundProject = {
   key: string
   name: string
+  /** In an export: only its members could see it. A new project becomes private too */
+  private?: boolean
   tasks: number
 }
 export type ImportAnswerBody = {
@@ -583,7 +585,7 @@ export type Options = {
   dates?: 'ymd' | 'dmy' | 'mdy'
   /** Extra fields of Jira */
   fields?: Array<SourceField>
-  /** Keys of the projects in Jira that come over */
+  /** Keys of the projects of Jira or of an export that come over */
   projects?: Array<string>
   separator?: 'comma' | 'semicolon' | 'tab' | 'pipe'
 }

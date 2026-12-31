@@ -14,7 +14,7 @@ type Options struct {
 	Format
 	Columns []string      `json:"columns,omitempty" maxItems:"200" doc:"What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing"`
 	Address string        `json:"address,omitempty" maxLength:"500" doc:"Of Jira, without anything behind it"`
-	Chosen  []string      `json:"projects,omitempty" maxItems:"200" doc:"Keys of the projects in Jira that come over"`
+	Chosen  []string      `json:"projects,omitempty" maxItems:"200" doc:"Keys of the projects of Jira or of an export that come over"`
 	Fields  []SourceField `json:"fields,omitempty" maxItems:"500" doc:"Extra fields of Jira"`
 }
 
@@ -67,14 +67,15 @@ type Found struct {
 	Rows        [][]string     `json:"rows,omitempty" doc:"The first ten, each cell with 200 characters at most"`
 	Tasks       int            `json:"tasks"`
 	DatesUnsure bool           `json:"dates_unsure,omitempty" doc:"Every date can be read as day and month or the other way round"`
-	Projects    []FoundProject `json:"projects,omitempty" doc:"All that the token can read in Jira"`
+	Projects    []FoundProject `json:"projects,omitempty" doc:"All that the token can read in Jira, or that an export holds"`
 	NotTaken    []NotTaken     `json:"not_taken,omitempty" doc:"What of the source has no place here"`
 }
 
 type FoundProject struct {
-	Key   string `json:"key"`
-	Name  string `json:"name"`
-	Tasks int    `json:"tasks"`
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	Tasks   int    `json:"tasks"`
+	Private bool   `json:"private,omitempty" doc:"In an export: only its members could see it. A new project becomes private too"`
 }
 
 type NotTaken struct {

@@ -9,7 +9,7 @@ import { IconButton } from '../../../ui/Button'
 import { Moment } from '../../../ui/Moment'
 import { Picture } from '../../../ui/Picture'
 import type { Open } from '../parts'
-import { useSize } from './useSize'
+import { useSize } from '../../../ui/useSize'
 import { view } from './viewing'
 
 type Props = Open & { mayAttach: boolean; mayModerate: boolean; returnTo: () => HTMLElement | null }

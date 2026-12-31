@@ -484,6 +484,30 @@ func (q *Queries) KeyTaken(ctx context.Context, key string) (bool, error) {
 	return exists, err
 }
 
+const keysThere = `-- name: KeysThere :many
+select key from projects where workspace_id = app.workspace_id() and key = any($1::text[])
+`
+
+func (q *Queries) KeysThere(ctx context.Context, keys []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, keysThere, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const labelImported = `-- name: LabelImported :exec
 insert into task_labels (workspace_id, project_id, task_id, label_id)
 select app.workspace_id(), t.project_id, t.id, r.label from (select unnest($1::uuid[]) as task, unnest($2::uuid[]) as label) r join tasks t on t.id = r.task and t.workspace_id = app.workspace_id()
@@ -776,7 +800,7 @@ func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, 
 }
 
 const stalledImports = `-- name: StalledImports :many
-update imports set beat_at = null, stalls = stalls + 1 where id in (
+update imports set beat_at = case when stalls >= 5 then beat_at end, stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
 returning id, run, stalls
 `

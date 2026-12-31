@@ -5,7 +5,7 @@ import { Head } from '../account'
 import { View, Views } from '../navigation'
 import { maySettle } from './rights'
 
-type Props = { workspace: WorkspaceBody; project: ProjectBody; page: 'general' | 'people' | 'statuses' | 'fields'; children?: ReactNode }
+type Props = { workspace: WorkspaceBody; project: ProjectBody; page: 'general' | 'people' | 'statuses' | 'fields' | 'export'; children?: ReactNode }
 
 /** The head of the settings of a project, with the way between them and back to the project. */
 export function SettingsHead({ workspace: { slug }, project, page, children }: Props) {
@@ -35,6 +35,11 @@ export function SettingsHead({ workspace: { slug }, project, page, children }: P
               <FormattedMessage id="project.settings.fields" />
             </View>
           </>
+        )}
+        {project.permissions.includes('project.export') && (
+          <View to="/w/$slug/p/$key/settings/export" params={params}>
+            <FormattedMessage id="export.title" />
+          </View>
         )}
       </Views>
       {children}

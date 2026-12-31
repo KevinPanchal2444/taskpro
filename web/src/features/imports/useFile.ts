@@ -14,6 +14,7 @@ export function useFile(workspace_id: string) {
       const path = { workspace_id, id }
       await ask('PUT /workspaces/{workspace_id}/imports/{id}/content', { path, body: file, onProgress: setPart })
       const now = await ask('GET /workspaces/{workspace_id}/imports/{id}', { path })
+      if (now.source === 'taskpro') return now // it knows the names of its projects
       const [into] = now.mapping.projects ?? []
       if (into?.id || into?.name) return now
       const name = file.name.replace(/\.\w+$/, '').replace(/[_\s]+/g, ' ').trim().slice(0, 120) || file.name.slice(0, 120)
