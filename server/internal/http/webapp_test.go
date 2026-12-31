@@ -123,3 +123,15 @@ func TestRandomValueForStyles(t *testing.T) {
 		t.Errorf("a file has the policy %q", a.Header().Get("Content-Security-Policy"))
 	}
 }
+
+func TestPagesOfAWorkspaceAskEarlyWhoThisIs(t *testing.T) {
+	s, _ := newServer()
+	s.mux = http.NewServeMux()
+	s.mux.HandleFunc("/", webApp(fstest.MapFS{"index.html": {Data: []byte("<html>")}, "w/a.svg": {Data: []byte("<svg/>")}}))
+	const early = "</api/v1/me>; rel=preload; as=fetch; crossorigin"
+	for path, want := range map[string]string{"/w/blue-door": early, "/w/blue-door/p/OPS": early, "/": "", "/sign-in": "", "/shared/w/x": "", "/w/a.svg": ""} {
+		if link := get(s, path).Header().Get("Link"); link != want {
+			t.Errorf("%s: %q, want %q", path, link, want)
+		}
+	}
+}

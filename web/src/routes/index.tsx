@@ -186,9 +186,10 @@ const project = createRoute({
       (await client.fetchQuery({ ...queries.projects(workspaceId), staleTime: 0 })).find(isThis) ??
       (await client.fetchQuery(queries.projectsPutAway(workspaceId, 'archived'))).find(isThis)
     if (!found) throw notFound()
-    await client.ensureQueryData(queries.project(workspaceId, found.id))
     return { projectId: found.id }
   },
+  // Beside the loader of the page, which asks for its tasks.
+  loader: async ({ context: { client, workspaceId, projectId } }) => void (await client.ensureQueryData(queries.project(workspaceId, projectId))),
 })
 const ProjectBoard = later(() => import('./ProjectBoard'), 'ProjectBoard')
 const ProjectList = later(() => import('./ProjectList'), 'ProjectList')
@@ -262,6 +263,16 @@ export const router = createRouter({
   defaultPendingComponent: Pending,
   defaultPendingMs: 300,
   defaultPendingMinMs: 0,
+})
+
+// The scripts of a page begin to load at once, while its routes still ask the server one after the other who this is and
+// where the project is. What fails here is said when the page is shown.
+router.subscribe('onBeforeNavigate', ({ toLocation }) => {
+  for (const { routeId, search } of router.matchRoutes(toLocation) as { routeId: string; search: Shown }[]) {
+    const { layout } = search
+    const page = routeId === '/w/$slug/p/$key/' ? (layout === 'calendar' ? ProjectCalendar : layout ? ProjectList : ProjectBoard) : router.routesById[routeId as '/w/$slug'].options.component
+    void (page as { preload?: () => Promise<unknown> } | undefined)?.preload?.()
+  }
 })
 
 declare module '@tanstack/react-router' {

@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -318,6 +319,7 @@ func (a adapter) Handle(op *huma.Operation, handler func(huma.Context)) {
 			ctx, cancel := context.WithTimeout(r.Context(), workTime)
 			defer cancel()
 			handler(humago.NewContext(op, r.WithContext(ctx), ready))
+			ready.pack(r)
 		}); err != nil {
 			Fail(w, r, err)
 			return
@@ -343,6 +345,39 @@ type held struct {
 
 func (h *held) WriteHeader(status int)      { h.status = status }
 func (h *held) Write(b []byte) (int, error) { return h.body.Write(b) }
+
+// Below this size an answer fits into one packet anyway.
+const worthPacking = 1400
+
+// packers are few, because each needs about a megabyte. Whoever comes later waits some milliseconds.
+var packers = make(chan *gzip.Writer, 4)
+
+func init() {
+	for range cap(packers) {
+		packers <- nil // made when it is needed
+	}
+}
+
+// pack makes a large answer smaller, if whoever asked can unpack it. A page of another website can open an address here with
+// words of its own, and its size would then tell what stands beside them. So browsers get only what our own pages ask for.
+func (h *held) pack(r *http.Request) {
+	site := r.Header.Get("Sec-Fetch-Site")
+	if h.body.Len() < worthPacking || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || site != "" && site != "same-origin" {
+		return
+	}
+	packer := <-packers
+	defer func() { packers <- packer }()
+	if packer == nil {
+		packer, _ = gzip.NewWriterLevel(nil, gzip.BestSpeed) // fails only for a wrong level
+	}
+	var small bytes.Buffer
+	packer.Reset(&small)
+	_, _ = h.body.WriteTo(packer) // memory takes everything
+	_ = packer.Close()
+	h.body = small
+	h.Header().Set("Content-Encoding", "gzip")
+	h.Header().Add("Vary", "Accept-Encoding")
+}
 
 func newAPI(s *Server) huma.API {
 	schemas := huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
