@@ -46,7 +46,8 @@ test('several tasks are chosen, changed, changed back and put into the bin', { t
   await ann.sees('2 tasks are as before. One was left out, because it was changed again since.')
   expect(await tasks('priority::text')).toBe('1 1 3 4 0')
 
-  // A label goes on all of them and off again. Who does them, and when.
+  // A label goes on all of them and off again. Who does them, and when. Only what the page knows can be taken back.
+  await page.locator('[data-row]').filter({ has: page.getByText('OPS-2', { exact: true }) }).filter({ hasText: 'Low' }).waitFor()
   await ann.to(bar.getByRole('button', { name: 'Labels', exact: true }))
   await ann.press('Enter')
   await page.getByRole('menuitemcheckbox', { name: 'Water' }).press('Enter') // the menu stays, for the next one
