@@ -88,6 +88,9 @@ test('dragging and the keys change the date in the same way, and others see it',
   // To the side and back: without a date, and with one again.
   await drag('Task 7', '')
   await expect.poll(() => dueOf(7)).toBe('none')
+  // For a moment it stands where it was let go, below the other one. A press would then meet that one.
+  const heightOf = async (name: string) => (await line(ann, name).boundingBox())!.y
+  await expect.poll(async () => (await heightOf('Task 7')) < (await heightOf('Task 13'))).toBe(true)
   await drag('Task 7', '2030-02-12')
   await expect.poll(() => dueOf(7)).toBe('2030-02-12')
   await page.getByRole('button', { name: 'Undo' }).last().click()
