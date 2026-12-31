@@ -46,7 +46,7 @@ export function valueOf(field: MenuField, { task, project, words }: Of, isLine?:
       return task.label_ids.length > 0 && <Labels ids={task.label_ids} words={words} isLine={isLine} />
     case 'type_id': {
       const type = words.types.get(task.type_id)
-      return type && <SwatchLabel name={type.name} colour={type.color} />
+      return type && <SwatchLabel name={type.name} colour={type.color} icon={type.icon} />
     }
     case 'start_date':
       return task.start_date && <Day day={task.start_date} />

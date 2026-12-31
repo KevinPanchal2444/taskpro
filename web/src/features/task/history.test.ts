@@ -46,3 +46,8 @@ test('who changed a field last', () => {
   expect(whoChanged(events, 'description')?.actor_id).toBe('bob')
   expect(whoChanged(events, 'due_date')).toBeUndefined()
 })
+
+test('a link stands between the changes, with the key of the other task', () => {
+  const entries = entriesOf([changed(1, 'ann', { priority: [0, 2] }), event(2, 'ann', 'task.linked', { kind: 'blocked_by', other_task_id: 'x', other_key: 'OPS-7' }), changed(3, 'ann', { priority: [2, 3] })])
+  expect(entries.map(e => [e.kind, e.link])).toEqual([['changed', undefined], ['linked', { kind: 'blocked_by', key: 'OPS-7' }], ['changed', undefined]])
+})

@@ -18,6 +18,7 @@ import { useTaskUploads } from './files/Uploads'
 import { useIncoming } from './files/useIncoming'
 import { factsClass, nameClass, Part, TaskLink, valueClass, type Open } from './parts'
 import { Extras } from './Extras'
+import { Links } from './Links'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
 import { NewComment } from './NewComment'
@@ -53,6 +54,7 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
         <Fields {...open} mayEdit={may('tasks.edit')} onChange={change} />
         <Description {...open} mayEdit={may('tasks.edit')} mayAttach={mayAttach} />
         <Subtasks {...open} mayEdit={may('tasks.edit')} mayCreate={may('tasks.create')} onChange={change} />
+        <Links {...open} mayEdit={may('tasks.edit')} />
         <Files {...open} {...{ mayAttach, uploading }} mayModerate={may('comments.moderate')} />
         <Part isPage={isPage} name={<FormattedMessage id="stream.name" />}>
           <Area failed={<FormattedMessage id="stream.failed" />}>

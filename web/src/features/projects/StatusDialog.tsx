@@ -6,16 +6,15 @@ import type { ProjectBody, StatusItem, WorkspaceBody } from '../../api/gen/types
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
 import { useKeys } from '../../api/useKeys'
+import { Colours } from '../../ui/Colours'
 import { Dialog } from '../../ui/Dialog'
 import { SelectField, TextField } from '../../ui/fields'
 import { say } from '../../ui/messages'
-import { SwatchLabel } from '../../ui/small'
 
 type Props = { workspace: WorkspaceBody; project: ProjectBody; status?: StatusItem; open: boolean; onClose: () => void }
 type Values = Pick<StatusItem, 'name' | 'category' | 'color'>
 
 const categories = ['backlog', 'todo', 'in_progress', 'done', 'cancelled'] as const
-const colours = ['gray', 'blue', 'cyan', 'green', 'amber', 'red', 'pink', 'violet'] as const
 
 /** For a new status, and for one that is there already. */
 export function StatusDialog({ status, open, onClose, ...rest }: Props) {
@@ -54,19 +53,7 @@ function Fields({ workspace, project, status, onClose }: Omit<Props, 'open'>) {
           </option>
         ))}
       </SelectField>
-      <fieldset className="mt-4 min-w-0 border-0 p-0">
-        <legend className="pb-[0.375rem] font-[500]">
-          <FormattedMessage id="status.colour" />
-        </legend>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]">
-          {colours.map(c => (
-            <label key={c} className="flex min-h-[2.25rem] items-center gap-2">
-              <input type="radio" value={c} {...form.register('color')} />
-              <SwatchLabel name={formatMessage({ id: `colour.${c}` })} colour={c} />
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Colours label={<FormattedMessage id="status.colour" />} {...form.register('color')} />
     </Form>
   )
 }

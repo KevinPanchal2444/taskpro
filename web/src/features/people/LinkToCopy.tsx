@@ -1,3 +1,4 @@
+import '../../i18n/people'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { IconButton } from '../../ui/Button'
 import { TextField } from '../../ui/fields'

@@ -3,7 +3,7 @@ import { opens } from '../../ui/opens'
 
 export { readShown, readSort, sortBy, writeSort, type Kept, type Shown, type SortField } from './address'
 export { addDays, daysBetween, toDay, today } from './dates'
-export { Assignee, Due, isFinished, Labels, statusAfterBox, statusOf } from './facts'
+export { Assignee, Blocked, Due, isFinished, Labels, statusAfterBox, statusOf } from './facts'
 export type { MenuField } from './FieldMenu'
 export { canSort, extraName, extraOf, extrasOf, extraValue, isExtra, neededOf, withExtra, type ExtraName } from './extra'
 export { ExtraShown } from './ExtraShown'

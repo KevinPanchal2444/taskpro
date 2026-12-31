@@ -4,7 +4,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, TaskItem } from '../../api/gen/types'
 import { Moment } from '../../ui/Moment'
 import { PriorityMark } from '../../ui/Priority'
-import { Assignee, Due, ExtraMenu, extraName, ExtraShown, extraValue, FieldMenu, isFinished, valueOf, type Change, type Words } from '../tasks'
+import { Assignee, Blocked, Due, ExtraMenu, extraName, ExtraShown, extraValue, FieldMenu, isFinished, valueOf, type Change, type Words } from '../tasks'
 import { factsOf, type Column } from './columns'
 
 const rowClass = 'absolute inset-x-0 top-0 grid items-center gap-x-2 border-be border-line px-3 hover:bg-hover'
@@ -103,8 +103,11 @@ function Title({ task, isOpen, at, children }: { task: TaskItem; isOpen: boolean
       data-open={task.key}
       {...at}
     >
-      <span className="truncate font-[500] max-medium:text-[1rem]" title={task.title}>
-        {task.title}
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate font-[500] max-medium:text-[1rem]" title={task.title}>
+          {task.title}
+        </span>
+        <Blocked task={task} />
       </span>
       {children}
     </Link>

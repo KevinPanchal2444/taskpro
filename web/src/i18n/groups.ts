@@ -4,9 +4,12 @@
  */
 export const groups = {
   // An open task has many words that lists, boards and calendars do without.
-  details: /^(comment|conflict|description|draft|editor|file|history|stream)\.|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
+  details: /^(comment|conflict|description|draft|editor|file|history|stream)\.|^links\.(add|name)$|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
+  // The linked tasks and the dialog for them, whose scripts come when there are any.
+  links: /^links\./,
+  people: /^(invite|people)\.(?!title)/,
   // What is defined for a workspace or a project.
-  settings: /^(colour|fields)\.|^status\.(?!deleted)/,
+  settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,
   work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
   // A page with one task does without these three. An invitation and the words for who sees a project are also a part of
   // pages without projects.

@@ -136,7 +136,7 @@ function Comment({ comment, isMine, mayModerate, mayAttach, ...open }: Open & { 
 }
 
 /** An entry of the history as a sentence. */
-function Happened({ entry: { who, kind, changes, isTextChanged, at }, project, words }: Open & { entry: Entry }) {
+function Happened({ entry: { who, kind, changes, isTextChanged, at, link }, project, words }: Open & { entry: Entry }) {
   const { formatMessage, formatList } = useIntl()
   const textOf = useValueText(project, words)
   const fieldName = useFieldName(project)
@@ -157,7 +157,7 @@ function Happened({ entry: { who, kind, changes, isTextChanged, at }, project, w
   })
   if (isTextChanged) parts.push(formatMessage({ id: 'history.description' }))
   const name: ReactNode = (who && words.people.get(who)?.name) ?? <FormattedMessage id="history.somebody" />
-  const what = kind === 'changed' ? formatList(parts.flat().filter(p => typeof p === 'string')) : formatMessage({ id: `history.${kind}` })
+  const what = kind === 'changed' ? formatList(parts.flat().filter(p => typeof p === 'string')) : formatMessage({ id: `history.${kind}` }, link)
   return (
     <p className="text-small text-muted">
       <FormattedMessage id="history.sentence" values={{ who: name, what }} />

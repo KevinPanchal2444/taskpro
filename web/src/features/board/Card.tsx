@@ -5,7 +5,7 @@ import { plainClass } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { PriorityMark } from '../../ui/Priority'
 import { SwatchLabel } from '../../ui/small'
-import { Assignee, Due, isFinished, Labels, type Words } from '../tasks'
+import { Assignee, Blocked, Due, isFinished, Labels, type Words } from '../tasks'
 import { heldClass } from './held'
 
 // Cards out of sight cost nothing, also while the page changes its width beside an opening task.
@@ -55,10 +55,11 @@ export const Card = memo(function Card({ task, status, words, isOpen, isHeld, is
       )}
       <Labels ids={label_ids} words={words} />
       <div className="relative flex min-h-[1.5rem] flex-wrap items-center gap-x-3 gap-y-1 pe-[2rem] text-small text-muted">
-        {type && !type.is_default && <SwatchLabel name={type.name} colour={type.color} />}
+        {type && !type.is_default && <SwatchLabel name={type.name} colour={type.color} icon={type.icon} />}
         <span className="tabular-nums font-stretch-92%">{key}</span>
         <Due day={due_date} isDone={isFinished(status.category)} />
         <PriorityMark priority={priority} />
+        <Blocked task={task} />
         {numbers.map(
           ({ icon, count, text, name }) =>
             count > 0 && (

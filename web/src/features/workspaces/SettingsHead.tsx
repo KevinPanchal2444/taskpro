@@ -16,6 +16,11 @@ export function SettingsHead({ workspace: { slug, permissions }, children }: { w
             <FormattedMessage id="workspace.general" />
           </View>
         )}
+        {permissions.includes('types.manage') && (
+          <View to="/w/$slug/settings/types" params={{ slug }}>
+            <FormattedMessage id="workspace.types" />
+          </View>
+        )}
         {permissions.includes('fields.manage') && (
           <View to="/w/$slug/settings/fields" params={{ slug }}>
             <FormattedMessage id="workspace.fields" />

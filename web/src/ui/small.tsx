@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Icon } from './Icon'
 import { swatch, type Swatch } from './StatusBox'
 
 /** The picture of a person, or two letters. With `label` screen readers hear it; without, the name must stand beside it. */
@@ -27,12 +28,14 @@ export function Face({ name, label, picture, isLarge }: { name: string; label?: 
   )
 }
 
-export function SwatchLabel({ name, colour }: { name: string; colour: Swatch }) {
+/** A name with its colour. A type of tasks has a symbol in that colour instead of the small square. */
+export function SwatchLabel({ name, colour, icon }: { name: string; colour: Swatch; icon?: string }) {
   return (
     <span
-      className="inline-flex max-w-full min-w-0 items-center gap-[0.375rem] text-small text-muted before:size-[0.5rem] before:shrink-0 before:rounded-[2.5px] before:bg-(--c) before:content-['']"
+      className={`inline-flex max-w-full min-w-0 items-center gap-[0.375rem] text-small text-muted ${icon ? '' : "before:size-[0.5rem] before:shrink-0 before:rounded-[2.5px] before:bg-(--c) before:content-['']"}`}
       style={swatch(colour)}
     >
+      {icon && <Icon name={icon} className="shrink-0 text-[1rem] text-(--c)" />}
       <span className="truncate" title={name}>
         {name}
       </span>

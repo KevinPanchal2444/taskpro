@@ -33,6 +33,15 @@ export function Due({ day, isDone }: { day: string | null; isDone?: boolean }) {
   )
 }
 
+/** Something else must be done first. That is only said and prevents nothing. */
+export const Blocked = ({ task }: { task: TaskItem }) =>
+  task.blocked &&
+  !task.completed_at && (
+    <span className="shrink-0 rounded-[5px] bg-marker/34 px-[0.375rem] text-small font-[500] whitespace-nowrap text-ink forced-colors:border">
+      <FormattedMessage id="task.blocked" />
+    </span>
+  )
+
 const mostLabels = 3
 
 /** `isLine`: in a row of a table, where nothing may stand below. */

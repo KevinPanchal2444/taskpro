@@ -5,10 +5,12 @@ export type Entry = {
   seq: number
   at: string
   who: string | null
-  kind: 'created' | 'deleted' | 'restored' | 'comment_deleted' | 'changed'
+  kind: 'created' | 'deleted' | 'restored' | 'comment_deleted' | 'changed' | 'linked' | 'unlinked'
   /** For each field what it had before and what it has now. */
   changes: Record<string, [old: unknown, now: unknown]>
   isTextChanged: boolean
+  /** What it has to do with another task, as this one sees it. */
+  link?: { kind: string; key: string }
 }
 
 const together = 5 * 60_000
@@ -18,6 +20,8 @@ const kinds: Record<string, Entry['kind']> = {
   'task.restored': 'restored',
   'task.updated': 'changed',
   'comment.deleted': 'comment_deleted',
+  'task.linked': 'linked',
+  'task.unlinked': 'unlinked',
 }
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -27,7 +31,7 @@ export function entriesOf(events: Event[]): Entry[] {
   let last: Entry | undefined
   for (const { seq, at, kind: name, actor_id: who, data } of events) {
     const kind = kinds[name]
-    const told = (data ?? {}) as { changes?: Entry['changes']; description_changed?: boolean }
+    const told = (data ?? {}) as { changes?: Entry['changes']; description_changed?: boolean; kind?: string; other_key?: string }
     // Its place on the board says nothing that one would want to read later.
     const changes = Object.entries(kind === 'changed' ? (told.changes ?? {}) : {}).filter(([field]) => field !== 'rank')
     if (kind === 'changed' && !changes.length && !told.description_changed) continue
@@ -37,7 +41,7 @@ export function entriesOf(events: Event[]): Entry[] {
       Object.assign(last, { at, seq })
       continue
     }
-    last = kind && { seq, at, who, kind, changes: Object.fromEntries(changes), isTextChanged: !!told.description_changed }
+    last = kind && { seq, at, who, kind, changes: Object.fromEntries(changes), isTextChanged: !!told.description_changed, ...(told.other_key && { link: { kind: told.kind!, key: told.other_key } }) }
     if (last) entries.push(last)
   }
   for (const entry of entries) entry.changes = Object.fromEntries(Object.entries(entry.changes).filter(([, [old, now]]) => !isSame(old, now)))

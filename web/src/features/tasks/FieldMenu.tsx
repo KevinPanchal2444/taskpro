@@ -57,7 +57,7 @@ function PlainMenu({ field, project, words, task, onChange, ...menu }: Omit<Prop
             </>
           ),
         }))
-      : [...words.types.values()].filter(t => !t.archived_at || t.id === task.type_id).map(t => ({ value: t.id, typed: t.name, text: <SwatchLabel name={t.name} colour={t.color} /> }))
+      : [...words.types.values()].filter(t => !t.archived_at || t.id === task.type_id).map(t => ({ value: t.id, typed: t.name, text: <SwatchLabel name={t.name} colour={t.color} icon={t.icon} /> }))
   return <ChoiceMenu {...{ name, trigger, isOpenAtFirst, onClosed }} choices={choices} chosen={task[field]} onPick={value => void onChange(task, field, value)} />
 }
 

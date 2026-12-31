@@ -7,7 +7,7 @@ import { Icon } from '../../ui/Icon'
 import { PriorityMark } from '../../ui/Priority'
 import { StatusBox } from '../../ui/StatusBox'
 import { useNarrow } from '../navigation'
-import { Due, FieldMenu, isFinished, loadFieldMenu, statusAfterBox, statusOf, useChangeTask, type Words } from '../tasks'
+import { Blocked, Due, FieldMenu, isFinished, loadFieldMenu, statusAfterBox, statusOf, useChangeTask, type Words } from '../tasks'
 
 type Props = {
   workspace: WorkspaceBody
@@ -74,6 +74,7 @@ export function Row({ workspace, project, words, task, isOpen, isDated, onFinish
       </Link>
       <span className={factsClass}>
         {isDayFirst && dayCell}
+        <Blocked task={task} />
         <span className={`w-[8rem] truncate text-muted ${anyWidthClass}`} title={project.name}>
           {project.name}
         </span>

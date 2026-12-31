@@ -37,7 +37,7 @@ export function useWording(workspace: string, project: ProjectBody | undefined, 
       case 'category':
         return categories.map(value => ({ value, name: formatMessage({ id: `category.${value}` }) }))
       case 'type':
-        return [...words.types.values()].map(t => ({ value: t.id, name: t.name, look: <SwatchLabel name="" colour={t.color} /> }))
+        return [...words.types.values()].map(t => ({ value: t.id, name: t.name, look: <SwatchLabel name="" colour={t.color} icon={t.icon} /> }))
       case 'priority':
         return priorities.map((p, value) => ({ value, name: formatMessage({ id: `priority.${p}` }) })).toReversed()
       case 'labels':
