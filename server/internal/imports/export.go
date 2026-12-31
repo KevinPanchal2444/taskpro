@@ -38,6 +38,7 @@ const (
 	mostExported    = 200_000 // tasks
 	projectsAtOnce  = 200
 	mostProjects    = 5000
+	mostFields      = 2000
 	mostParts       = 500_000 // of workspace.json, see partsOf
 	mostPartsOfTask = 50_000
 	sizeOfPart      = 200       // bytes in memory, at most
@@ -161,7 +162,7 @@ func (e *exported) look() error {
 	if e.about.Version > exports.Version {
 		return exportIsNewer
 	}
-	if len(e.about.Projects) > mostProjects {
+	if len(e.about.Projects) > mostProjects || len(e.about.Fields) > mostFields {
 		return exportTooLarge
 	}
 	e.tidy()
@@ -220,6 +221,15 @@ func (e *exported) tidy() {
 			known(&all[n].Color, colours)
 			names[all[n].ID] = all[n].Name
 		}
+		slices.SortStableFunc(all, func(a, b workspaces.Option) int { // there may be no room for the archived ones
+			switch {
+			case a.Archived == b.Archived:
+				return 0
+			case b.Archived:
+				return -1
+			}
+			return 1
+		})
 		e.choices[f.ID], e.chosen[f.ID] = all, names
 	}
 }
@@ -338,13 +348,16 @@ func lookOf(all []exports.Named, name string) (icon, colour string) {
 
 func (e *exported) fields() []Field {
 	var all []Field
-	for _, f := range e.about.Fields {
-		field := Field{Key: f.ID.String(), Name: f.Name, Kind: f.Kind, Colours: map[string]string{}}
-		for _, p := range e.about.Projects {
-			if slices.Contains(e.options.Chosen, p.Key) && slices.Contains(p.Fields, f.ID) {
-				field.Projects = append(field.Projects, p.Key)
+	used := map[uuid.UUID][]string{}
+	for _, p := range e.about.Projects {
+		if slices.Contains(e.options.Chosen, p.Key) {
+			for _, f := range p.Fields {
+				used[f] = append(used[f], p.Key)
 			}
 		}
+	}
+	for _, f := range e.about.Fields {
+		field := Field{Key: f.ID.String(), Name: f.Name, Kind: f.Kind, Colours: map[string]string{}, Projects: used[f.ID]}
 		if f.Archived || field.Projects == nil {
 			continue
 		}
@@ -592,7 +605,10 @@ func (e *exported) item(t exports.Task) Item {
 	custom := map[string]any{}
 	_ = json.Unmarshal(t.Custom, &custom) // without extra fields there is nothing to read
 	for _, f := range e.about.Fields {
-		if value, ok := custom[f.ID.String()]; ok {
+		value, ok := custom[f.ID.String()]
+		if ok && f.Archived {
+			i.tell(f.Name, "no_field", said(e.value(f, value)))
+		} else if ok {
 			i.Custom[f.ID.String()] = e.value(f, value)
 		}
 	}

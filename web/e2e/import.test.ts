@@ -58,8 +58,13 @@ test('a table comes in, a newer one changes it, and who looks on sees it at once
   await page.locator('input[type=file]').setInputFiles(table('1;Something;;;;;'))
   await page.waitForURL('**/settings/import/*')
   await ann.sees('Something')
+  // The button is pressed while the key is still on its way, and waits for it.
+  await page.route('**/imports/*', async route => {
+    if (route.request().method() === 'PATCH') await new Promise(done => setTimeout(done, 1000))
+    await route.continue()
+  })
   await ann.field('Key', 'HAR')
-  await ann.button('Check first')
+  await page.getByRole('button', { name: 'Check first' }).click()
   await ann.sees('Another project has this key already. Choose another one.')
   expect(await page.locator('[data-import]').evaluate(e => e.getBoundingClientRect().top < innerHeight)).toBe(true)
   expect(ann.faults).toEqual([])

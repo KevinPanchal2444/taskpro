@@ -86,10 +86,11 @@ type run struct {
 	kind    string
 	project *uuid.UUID
 	who     db.Who
+	named   map[uuid.UUID]bool // people, types, labels and fields that the tasks of a project name
 }
 
 func (s *Service) start(ctx context.Context, id uuid.UUID) (*run, error) {
-	r := &run{Service: s, id: id}
+	r := &run{Service: s, id: id, named: map[uuid.UUID]bool{}}
 	err := s.DB.Work(ctx, func(tx *db.Tx) error {
 		row, err := tx.StartExport(ctx, id)
 		r.tries, r.kind, r.project, r.who = row.Tries, row.Kind, row.ProjectID, db.Who{User: row.UserID, Workspace: row.WorkspaceID}

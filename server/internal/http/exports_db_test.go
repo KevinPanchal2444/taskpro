@@ -224,6 +224,11 @@ func TestExport(t *testing.T) {
 
 func TestExportOfAProject(t *testing.T) {
 	as, conn := world(t, "http_export_project")
+	if _, err := conn.Exec(t.Context(), `insert into labels (id, workspace_id, name, color) values (t.id('l1'), t.id('one'), 'Of others', 'violet');
+		insert into custom_fields (id, workspace_id, name, kind, options) values (t.id('f1'), t.id('one'), 'Of others', 'text', '[]'), (t.id('f2'), t.id('one'), 'Buyer', 'person', '[]');
+		update tasks set custom = jsonb_build_object(t.id('f2'), t.id('member2')), description = 'Ask [@](user:' || t.id('admin') || ')' where id = t.id('tpriv')`); err != nil {
+		t.Fatal(err)
+	}
 	manager := exportsOf(t, as("pman"), conn)
 	parts := manager.open(manager.begin(`{"kind":"project","project_id":"` + dbtest.ID("priv") + `"}`))
 	var about exports.About
@@ -237,6 +242,22 @@ func TestExportOfAProject(t *testing.T) {
 		if task.Project != about.Projects[0].Key {
 			t.Errorf("%+v", task)
 		}
+	}
+	// Somebody may pass the file on, so it names nobody and nothing that the project does not name.
+	said, named := parts[exports.TasksPart]+parts[exports.CommentsPart], map[string]bool{}
+	for _, p := range about.People {
+		named[p.ID.String()] = true
+		if !strings.Contains(said, p.ID.String()) {
+			t.Errorf("%s has nothing to do with the project", p.Name)
+		}
+	}
+	for _, task := range linesOf[exports.Task](t, parts[exports.TasksPart]) {
+		if !named[task.Author.String()] || task.Assignee != nil && !named[task.Assignee.String()] || !slices.ContainsFunc(about.Types, func(n exports.Named) bool { return n.ID == task.Type }) {
+			t.Errorf("not known: %+v", task)
+		}
+	}
+	if !named[dbtest.ID("member2")] || !named[dbtest.ID("admin")] || slices.ContainsFunc(about.Labels, func(n exports.Named) bool { return n.Name == "Of others" }) || !slices.ContainsFunc(about.Fields, func(f exports.Field) bool { return f.Name == "Buyer" }) || slices.ContainsFunc(about.Fields, func(f exports.Field) bool { return f.Name == "Of others" }) || strings.Contains(parts[exports.TablePart], "Of others") {
+		t.Errorf("%+v", about)
 	}
 	for _, body := range []string{`{"kind":"project"}`, `{"kind":"workspace","project_id":"` + dbtest.ID("open") + `"}`, `{"kind":"personal"}`} {
 		if a := as("owner").send("POST", inside+dbtest.One+"/exports", body); a.Code != 422 {

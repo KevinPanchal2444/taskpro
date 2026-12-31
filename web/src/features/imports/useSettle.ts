@@ -4,7 +4,9 @@ import type { ImportAnswerBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { useMutation } from '@tanstack/react-query'
 
-export const configuring = (id: string) => ['import', id]
+const configuring = (id: string) => ['import', id]
+/** What has the same scope goes to the server one after the other. */
+export const scopeOf = (id: string) => ({ id: `import ${id}` })
 type Settings = Pick<ImportAnswerBody, 'options' | 'mapping'>
 
 /**
@@ -16,7 +18,7 @@ export function useSettle(workspace_id: string, id: string) {
   const { queryKey } = queries.import(workspace_id, id)
   return useMutation({
     mutationKey: configuring(id),
-    scope: { id: `import ${id}` },
+    scope: scopeOf(id),
     onMutate: async (change: (now: Settings) => Partial<Settings>) => {
       await client.cancelQueries({ queryKey })
       client.setQueryData(queryKey, now => now && { ...now, state: 'draft' as const, problem: null, ...change(now) })

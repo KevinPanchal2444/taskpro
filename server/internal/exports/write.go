@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -237,12 +238,49 @@ func (r *run) everything(ctx context.Context, z *zipped) error {
 	if err := r.read(ctx, func(tx *db.Tx) error { return r.about(ctx, tx, &last) }); err != nil {
 		return err
 	}
+	r.onlyNamed(&last)
 	if w, err = z.part(AboutPart, true, z.at); err != nil {
 		return err
 	}
 	e := encoder(w)
 	e.SetIndent("", "  ")
 	return e.Encode(last)
+}
+
+// onlyNamed leaves out of the export of a project whatever has nothing to do with it. Somebody may pass that file on.
+func (r *run) onlyNamed(a *About) {
+	if r.kind != "project" {
+		return
+	}
+	other := func(n Named) bool { return !r.named[n.ID] }
+	a.People = slices.DeleteFunc(a.People, func(p Person) bool { return !r.named[p.ID] })
+	a.Types, a.Labels = slices.DeleteFunc(a.Types, other), slices.DeleteFunc(a.Labels, other)
+	a.Fields = slices.DeleteFunc(a.Fields, func(f Field) bool { return !r.named[f.ID] && !isUsed(a, f) })
+}
+
+func isUsed(a *About, f Field) bool {
+	return slices.ContainsFunc(a.Projects, func(p Project) bool { return slices.Contains(p.Fields, f.ID) })
+}
+
+var (
+	ids       = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+	mentioned = regexp.MustCompile(`\(user:[0-9a-f-]{36}\)`)
+)
+
+// name notes who and what a part of the export refers to.
+func (r *run) name(custom, text string, all ...uuid.UUID) {
+	if r.kind != "project" {
+		return
+	}
+	for _, person := range mentioned.FindAllString(text, -1) {
+		custom += person
+	}
+	for _, found := range ids.FindAllString(custom, -1) {
+		all = append(all, uuid.MustParse(found))
+	}
+	for _, id := range all {
+		r.named[id] = true
+	}
 }
 
 func (r *run) about(ctx context.Context, tx *db.Tx, a *About) error {
@@ -361,6 +399,13 @@ func (r *run) tasks(ctx context.Context, z *zipped, about *About, csvFile *stora
 			if string(t.Custom) != "{}" {
 				line.Custom = t.Custom
 			}
+			r.name(string(t.Custom), t.Description, append(t.Labels, t.TypeID, t.CreatedBy)...)
+			if t.AssigneeID != nil {
+				r.named[*t.AssigneeID] = true
+			}
+			for _, f := range line.Files {
+				r.named[f.Author] = true
+			}
 			if err := lines.Encode(line); err != nil {
 				return err
 			}
@@ -401,7 +446,7 @@ func newWords(a *About) *words {
 		}
 	}
 	for _, f := range a.Fields {
-		if f.Archived {
+		if f.Archived || a.What == "project" && !isUsed(a, f) {
 			continue
 		}
 		w.fields = append(w.fields, f)
@@ -502,6 +547,7 @@ func (r *run) comments(ctx context.Context, z *zipped, about *About) error {
 			if c.EditedAt != nil {
 				line.Edited = new(c.EditedAt.UTC())
 			}
+			r.name("", c.Body, c.AuthorID)
 			if err := lines.Encode(line); err != nil {
 				return err
 			}

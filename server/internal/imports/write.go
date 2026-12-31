@@ -258,10 +258,20 @@ func options(f Field, there gen.FieldsRow) (all []workspaces.Option, changed boo
 			return nil, false, err
 		}
 	}
+	current := 0
+	for _, o := range all {
+		if !o.Archived {
+			current++
+		}
+	}
 	for _, name := range f.Options {
+		if current >= workspaces.MostOptions || len(all) >= mostChoices {
+			break // tasks with one of the others tell it
+		}
 		name = cut(strings.Join(strings.Fields(name), " "), 60)
 		if name != "" && !slices.ContainsFunc(all, func(o workspaces.Option) bool { return same(o.Name, name) }) {
 			all, changed = append(all, workspaces.Option{Name: name, Color: cmp.Or(f.Colours[name], colourOf(name))}), true
+			current++
 		}
 	}
 	return all, changed, nil
@@ -518,7 +528,11 @@ func (r *run) fit(i *Item, p *place) (t row) {
 			continue
 		}
 		if value, ok := r.value(f, i.Custom[key], p); !ok {
-			i.tell(f.Name, "wrong_value", r.called(said(i.Custom[key])))
+			code, value := "wrong_value", said(i.Custom[key])
+			if f.Kind == "person" && r.someone(value) != nil {
+				code = "no_access"
+			}
+			i.tell(f.Name, code, r.called(value))
 		} else if value != nil {
 			custom[f.ID.String()] = value
 		}
@@ -539,6 +553,13 @@ func said(value any) string {
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return ""
+}
+
+func (r *run) someone(from string) *uuid.UUID {
+	if from = strings.TrimSpace(from); r.people[from] != nil {
+		return r.people[from]
+	}
+	return r.here.person(from)
 }
 
 // value turns the text of a source into what a field of this kind holds.
@@ -569,10 +590,7 @@ func (r *run) value(f gen.FieldsOfRow, from any, p *place) (any, bool) {
 	case "checkbox":
 		sent = !slices.Contains([]string{"false", "no", "0", "nein", "non", "falsch", "faux", "falso", "nee", "nie", "ne"}, strings.ToLower(text))
 	case "person":
-		person := r.people[text]
-		if person == nil {
-			person = r.here.person(text)
-		}
+		person := r.someone(text)
 		if person == nil || !p.sees[*person] {
 			return nil, false
 		}

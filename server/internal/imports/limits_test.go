@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -110,10 +111,11 @@ func TestJiraThatNeverEnds(t *testing.T) {
 		t.Errorf("%d comments, %v %v", len(i.Comments), i.Problems, err)
 	}
 
+	piece := strings.Repeat("x", 1e6) // once, because what the pretended Jira takes is counted too
 	large := ofPretended(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, `{"x":"`)
 		for range 300 {
-			_, _ = fmt.Fprint(w, strings.Repeat("x", 1e6))
+			_, _ = io.WriteString(w, piece)
 		}
 		_, _ = fmt.Fprint(w, `"}`)
 	})
@@ -135,7 +137,7 @@ func TestJiraThatNeverEnds(t *testing.T) {
 
 // Whatever Jira sends is counted, not only what stands in the fields.
 func TestJiraWithLargeAnswers(t *testing.T) {
-	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Minute) // the search for races makes it some 20 times slower
 	defer stop()
 	pages := 0
 	keys := ofPretended(t, func(w http.ResponseWriter, _ *http.Request) {

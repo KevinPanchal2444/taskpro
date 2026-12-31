@@ -81,6 +81,7 @@ export function ChooseProjects({ workspace, data }: Props) {
   })
   if (!data.found.projects?.length) return null
   const isJira = data.source === 'jira'
+  const most = 200 // as in the server
   return (
     <MarginPart margin={<FormattedMessage id={isJira ? 'import.jira.projects' : 'import.export.projects'} />} as="div">
       <div className={formClass}>
@@ -89,13 +90,18 @@ export function ChooseProjects({ workspace, data }: Props) {
             key={p.key}
             label={`${p.name} (${p.key})`}
             checked={chosen.includes(p.key)}
-            disabled={!isJira && chosen.length === 1 && chosen[0] === p.key} // of an export at least one comes over
+            disabled={chosen.includes(p.key) ? !isJira && chosen.length === 1 : chosen.length >= most} // of an export at least one comes over
             onChange={e => {
               const isOn = e.target.checked
               settle(now => ({ options: { ...now.options, projects: [...(now.options.projects ?? []).filter(k => k !== p.key), ...(isOn ? [p.key] : [])] } }))
             }}
           />
         ))}
+        {data.found.projects.length > most && (
+          <p className="pt-3 text-muted">
+            <FormattedMessage id="import.export.most" />
+          </p>
+        )}
         {!!chosen.length && !isLookedAt(data) && data.has_token && (
           <div className="pt-4">
             <Button kind="main" working={look.isPending} onClick={() => look.mutate()}>

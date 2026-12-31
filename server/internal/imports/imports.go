@@ -163,7 +163,7 @@ func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Opti
 var exportFaults = map[Failure]string{
 	"content_missing": "Send the file first",
 	noExport:          "This is no export of this product. Send the ZIP file as it was downloaded",
-	exportTooLarge:    "At most 20 GB, 100,000 files and 200,000 tasks come over at once. Export some projects one by one",
+	exportTooLarge:    "At most 20 GB, 100,000 files and 200,000 tasks come over at once, or a part of it is too large. Export some projects one by one",
 	exportIsNewer:     "A newer version has written this export. Update the server first",
 }
 

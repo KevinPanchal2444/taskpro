@@ -295,7 +295,10 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 	as, conn := world(t, "http_export_there")
 	b := as("owner")
 	rich(t, conn, b)
-	if _, err := conn.Exec(t.Context(), "update tasks set assignee_id = t.id('pman') where id = t.id('tpriv')"); err != nil {
+	if _, err := conn.Exec(t.Context(), `insert into custom_fields (id, workspace_id, name, kind, options, archived_at) values (t.id('f8'), t.id('one'), 'Old one', 'text', '[]', now()),
+			(t.id('f9'), t.id('one'), 'Many', 'select', (select jsonb_agg(jsonb_build_object('id', 'o' || n, 'name', 'N' || n, 'color', 'red', 'archived', n <= 60)) from generate_series(1, 120) n), null);
+		insert into project_fields (workspace_id, project_id, field_id, position) values (t.id('one'), t.id('priv'), t.id('f4'), 1), (t.id('one'), t.id('priv'), t.id('f9'), 2);
+		update tasks set assignee_id = t.id('pman'), custom = jsonb_build_object(t.id('f4'), t.id('pman'), t.id('f8'), 'kept', t.id('f9'), 'o120') where id = t.id('tpriv')`); err != nil {
 		t.Fatal(err)
 	}
 	b.s.Exports = &exports.Service{DB: b.s.DB, Files: b.s.Files, Log: slog.New(slog.DiscardHandler)}
@@ -304,6 +307,10 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 	from.open(id)
 	i := newImport(t, b, conn, "taskpro")
 	i.ask("PUT", "/content", from.b.send("GET", from.content(id), "").Body.String(), 204)
+	// The fields are made anew here, as in another workspace.
+	if _, err := conn.Exec(t.Context(), "update custom_fields set name = 'Once ' || name"); err != nil {
+		t.Fatal(err)
+	}
 	seen := i.see()
 	keys := map[string]bool{}
 	for _, p := range seen.Mapping.Projects {
@@ -322,7 +329,7 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 	if seen = i.run("check"); seen.State != "ready" {
 		t.Fatalf("%+v", seen)
 	}
-	if seen = i.run("start"); seen.State != "finished" || !strings.Contains(i.problems(), "assignee no_access pman") {
+	if seen = i.run("start"); seen.State != "finished" || !strings.Contains(i.problems(), "assignee no_access pman") || !strings.Contains(i.problems(), "Buyer no_access pman") || !strings.Contains(i.problems(), "Old one no_field kept") {
 		t.Errorf("%+v\n%s", seen, i.problems())
 	}
 	made := seen.Mapping.Projects[0].ID
@@ -333,6 +340,10 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 	i.run("check")
 	if seen = i.run("start"); seen.Result.Changed != 1 || strings.Contains(i.problems(), "no_access") {
 		t.Errorf("%+v\n%s", seen.Result, i.problems())
+	}
+	if got := value[string](t, conn, `select concat_ws(' ', t.assignee_id = t.id('pman'), (select f.name from custom_fields f where t.custom->>f.id::text = t.id('pman')::text),
+		(select count(*) from custom_fields f, jsonb_array_elements(f.options) o where f.name = 'Many' and o->>'name' = 'N120' and t.custom->>f.id::text = o->>'id')) from tasks t where project_id = $1`, made); got != "t Buyer 1" {
+		t.Error(got)
 	}
 	// PRF-1 is the key of a task that is here, and stays its own.
 	if n := value[int](t, conn, "select count(*) from task_aliases where alias like 'PRF-%'"); n != 0 {
@@ -415,6 +426,7 @@ func TestPreparedArchives(t *testing.T) {
 		"a number that turns":    {pack(tasks, comments, about, entry{"files/" + dbtest.ID("a") + "/x", "x", 1<<64 - 10}), "export_too_large"},
 		"200 times its size":     {pack(tasks, comments, about, entry{name: "files/" + dbtest.ID("a") + "/x", text: strings.Repeat("0", 150e6)}), "export_too_large"},
 		"millions of projects":   {pack(tasks, comments, entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"projects":[` + strings.Repeat("{},", 5e6) + "{}]}"}), "export_too_large"},
+		"3,000 fields":           {pack(tasks, comments, entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"fields":[` + strings.Join(numbered(3000, `{"kind":"url","name":"%d"}`), ",") + "]}"}), "export_too_large"},
 		"6,000 projects":         {pack(tasks, comments, entry{name: exports.AboutPart, text: `{"format":"taskpro-export","version":1,"projects":[` + strings.Join(numbered(6000, `{"key":"K%d"}`), ",") + "]}"}), "export_too_large"},
 		"too many entries":       {pack(append(many, tasks, comments, about)...), "export_too_large"},
 		"a long list of entries": {long.String(), "export_too_large"},

@@ -20,7 +20,7 @@ import (
 
 const (
 	mostFields     = 200 // of a workspace, without the archived ones
-	mostOptions    = 100 // of a field, without the archived ones
+	MostOptions    = 100 // of a field, without the archived ones
 	mostOptionsAll = 300
 )
 
@@ -84,8 +84,8 @@ func arrange(was, now []Option, faults *identity.Invalid) []Option {
 			all = append(all, o)
 		}
 	}
-	if chosen > mostOptions || len(all) > mostOptionsAll {
-		faults.Refuse("options", "too_many", fmt.Sprintf("A field can have %d options", mostOptions))
+	if chosen > MostOptions || len(all) > mostOptionsAll {
+		faults.Refuse("options", "too_many", fmt.Sprintf("A field can have %d options", MostOptions))
 	}
 	return all
 }

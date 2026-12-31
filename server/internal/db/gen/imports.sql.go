@@ -648,7 +648,8 @@ func (q *Queries) PeopleForImport(ctx context.Context) ([]PeopleForImportRow, er
 }
 
 const progressImport = `-- name: ProgressImport :exec
-update imports set done = $1::int, failed = $2, result = $3, beat_at = now(), stalls = case when $1::int > done then 0 else stalls end where id = $4 and state = 'running'
+update imports set done = greatest(done, $1::int), failed = case when $1::int >= done then $2 else failed end, result = case when $1::int >= done then $3 else result end,
+  beat_at = now(), stalls = case when $1::int > done then 0 else stalls end where id = $4 and state = 'running'
 `
 
 type ProgressImportParams struct {
@@ -658,7 +659,7 @@ type ProgressImportParams struct {
 	ID     uuid.UUID
 }
 
-// A run that was stopped passes first what is done already, and that is no progress.
+// A run that was stopped passes first what is done already, and that is no progress. One that is behind another run of the same import takes nothing back.
 func (q *Queries) ProgressImport(ctx context.Context, arg ProgressImportParams) error {
 	_, err := q.db.Exec(ctx, progressImport,
 		arg.Done,

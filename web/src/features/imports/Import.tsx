@@ -1,6 +1,6 @@
 import '../../i18n/import'
 import '../../i18n/work'
-import { useIsMutating, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -18,7 +18,7 @@ import { ChooseProjects, Connection, IntoFields, isLookedAt, NotInExport, NotTak
 import { Problems } from './Problems'
 import { Columns, FormatPart, IntoPeople, IntoPriorities, IntoStatuses, ProjectPart } from './Settings'
 import { useFile } from './useFile'
-import { configuring } from './useSettle'
+import { scopeOf } from './useSettle'
 
 /** One import: what is in the file, what becomes of it, a trial run, and the run itself. */
 export function Import({ workspace, id }: { workspace: WorkspaceBody; id: string }) {
@@ -147,14 +147,14 @@ function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: W
   const client = useQueryClient()
   const { id, state, is_trial, total, done, result, problem } = data
   const { data: projects } = useSuspenseQuery(queries.projects(workspace_id))
-  const isSettling = useIsMutating({ mutationKey: configuring(id) }) > 0
   const isRunning = state === 'running'
   const step = useChange({
+    scope: scopeOf(id), // after what was changed last, which may still be on its way
     mutationFn: (to: 'check' | 'start' | 'cancel') => ask(`POST /workspaces/{workspace_id}/imports/{id}/${to}`, { path: { workspace_id, id } }),
     onSettled: () => client.invalidateQueries({ queryKey: queries.imports(workspace_id).queryKey }),
   })
   const button = (to: 'check' | 'start' | 'cancel', name: Parameters<typeof FormattedMessage>[0]['id'], kind?: 'main') => (
-    <Button kind={kind} disabled={isSettling} working={step.isPending && step.variables === to} onClick={() => !step.isPending && step.mutate(to)}>
+    <Button kind={kind} working={step.isPending && step.variables === to} onClick={() => !step.isPending && step.mutate(to)}>
       <FormattedMessage id={name} values={{ count: result.created + result.changed }} />
     </Button>
   )

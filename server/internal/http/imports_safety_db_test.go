@@ -269,6 +269,15 @@ func TestTokenIsForgotten(t *testing.T) {
 	}
 	age("stalls = 0")
 	age("done = 5")
+	// A run that is behind another one of the same import does not take away what that one has counted.
+	if err := b.s.DB.Work(t.Context(), func(tx *db.Tx) error {
+		return tx.ProgressImport(t.Context(), gen.ProgressImportParams{ID: uuid.MustParse(i.id), Done: 3, Result: []byte(`{"created":3}`)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if seen := i.see(); seen.Done != 5 || seen.Result.Created == 3 {
+		t.Errorf("%+v", seen)
+	}
 	for range 10 {
 		age("beat_at = now() - interval '6 minutes' where state = 'running'")
 		if err := b.s.DB.Work(t.Context(), func(tx *db.Tx) error {

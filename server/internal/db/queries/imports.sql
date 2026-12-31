@@ -68,9 +68,10 @@ update imports set options = @options, mapping = @mapping, found = @found where 
 -- name: CountImport :exec
 update imports set total = @total where id = @id;
 
--- A run that was stopped passes first what is done already, and that is no progress.
+-- A run that was stopped passes first what is done already, and that is no progress. One that is behind another run of the same import takes nothing back.
 -- name: ProgressImport :exec
-update imports set done = @done::int, failed = @failed, result = @result, beat_at = now(), stalls = case when @done::int > done then 0 else stalls end where id = @id and state = 'running';
+update imports set done = greatest(done, @done::int), failed = case when @done::int >= done then @failed else failed end, result = case when @done::int >= done then @result else result end,
+  beat_at = now(), stalls = case when @done::int > done then 0 else stalls end where id = @id and state = 'running';
 
 -- After a trial run the token is still needed.
 -- name: EndImport :execrows
