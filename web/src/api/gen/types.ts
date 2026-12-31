@@ -358,6 +358,15 @@ export type ListSessionItem = {
 export type MadeBody = {
   id: string
 }
+export type MailSettings = {
+  added_to_project: boolean
+  assigned: boolean
+  commented: boolean
+  mentioned: boolean
+  /** What is due tomorrow or overdue */
+  reminders: boolean
+  status_changed: boolean
+}
 export type Mark = {
   /** Where it has ended, counted in the same way */
   end: number
@@ -406,6 +415,10 @@ export type Notification = {
   task?: TaskItem
   /** How many tasks somebody was given at once */
   tasks: number
+}
+export type NotificationSettingsBody = {
+  /** What comes by mail when it has been unread for ten minutes. The inbox shows everything */
+  mail: MailSettings
 }
 export type OptionToSave = {
   archived?: boolean
@@ -1064,6 +1077,8 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
   'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; body: RoleChangeBody; answer: undefined }
+  'GET /workspaces/{workspace_id}/notification-settings': { path: { workspace_id: string }; answer: NotificationSettingsBody }
+  'PUT /workspaces/{workspace_id}/notification-settings': { path: { workspace_id: string }; body: NotificationSettingsBody; answer: undefined }
   'GET /workspaces/{workspace_id}/notifications': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; unread?: boolean }; answer: ListNotification }
   'GET /workspaces/{workspace_id}/notifications/count': { path: { workspace_id: string }; answer: UnreadCountBody }
   'POST /workspaces/{workspace_id}/notifications/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdNotificationsReadRequest; answer: ReadAnswerBody }

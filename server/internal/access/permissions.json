@@ -120,6 +120,8 @@
     "DELETE /api/v1/workspaces/{workspace_id}/links/{id}": ["tasks.edit"],
     "PUT /api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}": ["project.read", "tasks.edit"],
     "DELETE /api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/me": ["project.read"],
+    "GET /api/v1/workspaces/{workspace_id}/notification-settings": ["workspace.read"],
+    "PUT /api/v1/workspaces/{workspace_id}/notification-settings": ["workspace.read"],
     "GET /api/v1/workspaces/{workspace_id}/notifications": ["workspace.read"],
     "GET /api/v1/workspaces/{workspace_id}/notifications/count": ["workspace.read"],
     "POST /api/v1/workspaces/{workspace_id}/notifications/read": ["workspace.read"],

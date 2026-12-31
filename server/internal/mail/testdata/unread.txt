@@ -1,0 +1,31 @@
+Subject: News in "Blue Door Studio"
+
+This has happened in the workspace "Blue Door Studio" and is still unread in your inbox.
+
+- Tom Weber mentioned you in OPS-12 Replace the water filter
+  “The old cartridge is a type B. @ can you look?”
+
+- Ines assigned OPS-9 Compare the quotes to you
+
+- Ines assigned 12 tasks to you
+
+- Somebody commented on OPS-9 Compare the quotes, which you watch
+  “Done”
+
+- Tom Weber changed the status of OPS-18 Renew the lift inspection, which you watch. It is now Waiting for others
+
+- OPS-9 Compare the quotes, which is assigned to you, is due tomorrow
+
+- OPS-7 Order road salt, which is assigned to you, is overdue
+
+- Ines added you to the project Website
+
+There is more in your inbox.
+
+Open the inbox:
+https://tasks.example.com/w/blue-door/inbox
+
+You get this mail because you have not read these news at tasks.example.com within ten minutes.
+
+Here you choose which news come by mail:
+https://tasks.example.com/account/notifications

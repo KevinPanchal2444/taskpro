@@ -50,6 +50,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /labels":                  "GET /labels",
 		"GET /notifications":           "GET /notifications?limit=200",
 		"GET /notifications/count":     "",
+		"GET /notification-settings":   "",
 		"GET /members":                 "GET /members?limit=200",
 		"GET /people":                  "GET /people?limit=200",
 		"GET /people/{user_id}/avatar": "",

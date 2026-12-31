@@ -1519,6 +1519,39 @@
         ],
         "type": "object"
       },
+      "MailSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "added_to_project": {
+            "type": "boolean"
+          },
+          "assigned": {
+            "type": "boolean"
+          },
+          "commented": {
+            "type": "boolean"
+          },
+          "mentioned": {
+            "type": "boolean"
+          },
+          "reminders": {
+            "description": "What is due tomorrow or overdue",
+            "type": "boolean"
+          },
+          "status_changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mentioned",
+          "assigned",
+          "commented",
+          "status_changed",
+          "reminders",
+          "added_to_project"
+        ],
+        "type": "object"
+      },
       "Mark": {
         "additionalProperties": false,
         "properties": {
@@ -1736,6 +1769,19 @@
           "quote",
           "created_at",
           "read_at"
+        ],
+        "type": "object"
+      },
+      "NotificationSettingsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/MailSettings",
+            "description": "What comes by mail when it has been unread for ten minutes. The inbox shows everything"
+          }
+        },
+        "required": [
+          "mail"
         ],
         "type": "object"
       },
@@ -6579,6 +6625,93 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RoleChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/notification-settings": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-notification-settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-notification-settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsBody"
               }
             }
           },

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -37,6 +38,7 @@ const (
 	ProjectInvitation Kind = "project_invitation"
 	PasswordStopped   Kind = "password_stopped" // after too many wrong tries
 	Test              Kind = "test"
+	Unread            Kind = "unread" // everything that somebody has not read in the inbox of a workspace
 )
 
 var pages = map[Kind]struct {
@@ -50,20 +52,21 @@ var pages = map[Kind]struct {
 	ProjectInvitation: {"/invite", true},
 	PasswordStopped:   {"/forgot-password", false},
 	Test:              {"/", false},
+	Unread:            {"/w/", false}, // and the workspace
 }
 
 // Job asks for one mail. The worker finds the recipient, the names and the link with the id when it sends.
 type Job struct {
 	Mail Kind      `json:"mail"`
-	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, or of the person for a mail without a secret link
+	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, of the newest entry of an inbox for Unread, or of the person
 }
 
 func (Job) Kind() string  { return "send_mail" }
 func (Job) Queue() string { return "now" }
 
-// Priority lets a new password overtake thousands of invitations.
+// Priority lets a new password overtake thousands of invitations and news.
 func (j Job) Priority() int {
-	if j.Mail == Invitation || j.Mail == ProjectInvitation {
+	if j.Mail == Invitation || j.Mail == ProjectInvitation || j.Mail == Unread {
 		return 2
 	}
 	return 1
@@ -78,6 +81,19 @@ type Mail struct {
 
 	// Typed by strangers. Needed only by the mails that mention them.
 	Person, Workspace, Project string
+
+	// Only for Unread.
+	Slug string // of the workspace
+	News []News
+	More bool // there is more than News says
+}
+
+// News is one entry of an inbox.
+type News struct {
+	What                                  string // the name of its sentence in texts/
+	Key                                   string // of the task, such as OPS-12
+	Count                                 int
+	Person, Title, Project, Status, Quote string // typed by strangers
 }
 
 // Link is the address behind the button of a mail. It is built from the installation's address and nothing else.
@@ -99,9 +115,13 @@ type words struct {
 }
 
 type language struct {
-	About string // for translators
-	Link  string // stands above the link that is written out
-	Mails map[Kind]words
+	About    string // for translators
+	Link     string // stands above the link that is written out
+	Choose   string // stands above the link to the page on which one chooses which news come by mail
+	Somebody string // in the place of a name that is not known
+	More     string
+	News     map[string]string
+	Mails    map[Kind]words
 }
 
 var (
@@ -152,6 +172,9 @@ func render(m Mail, installation *url.URL) (rendered, error) {
 	lang := languages[name]
 	w := lang.Mails[m.Kind]
 	link := Link(installation, m.Kind, m.Token)
+	if m.Kind == Unread {
+		link += m.Slug + "/inbox"
+	}
 
 	places := []string{"{host}", installation.Host}
 	safe := []string{"{host}", html.EscapeString(installation.Host)}
@@ -175,19 +198,70 @@ func render(m Mail, installation *url.URL) (rendered, error) {
 		Heading, Why       template.HTML
 		Text               []template.HTML
 		Button, Hint, Link string
+		News               []shownNews
+		More, Choose       string
+		Settings           string
 	}{Language: name, Title: plain.Replace(w.Subject), Heading: toHTML(w.Subject), Why: toHTML(w.Why), Button: w.Button, Hint: lang.Link, Link: link}
 	var text strings.Builder
 	for _, paragraph := range w.Text {
 		page.Text = append(page.Text, toHTML(paragraph))
 		text.WriteString(plain.Replace(paragraph) + "\n\n")
 	}
+	for _, n := range m.News {
+		shown, plain, err := lang.tell(n, Link(installation, Unread, "")+m.Slug+"/t/")
+		if err != nil {
+			return rendered{}, err
+		}
+		page.News = append(page.News, shown)
+		text.WriteString(plain + "\n")
+	}
+	if m.More {
+		page.More = lang.More
+		text.WriteString(lang.More + "\n\n")
+	}
 	text.WriteString(w.Button + ":\n" + link + "\n\n" + plain.Replace(w.Why) + "\n")
+	if m.Kind == Unread {
+		page.Choose, page.Settings = lang.Choose, (&url.URL{Scheme: installation.Scheme, Host: installation.Host, Path: "/account/notifications"}).String()
+		text.WriteString("\n" + page.Choose + "\n" + page.Settings + "\n")
+	}
 
 	var out bytes.Buffer
 	if err := layout.Execute(&out, page); err != nil {
 		return rendered{}, err
 	}
 	return rendered{page.Title, text.String(), out.String()}, nil
+}
+
+type shownNews struct {
+	Sentence template.HTML
+	Quote    string
+}
+
+// tell writes one entry of the inbox for both parts of a mail. In the HTML the task is a link; its key follows tasks.
+func (l language) tell(n News, tasks string) (shownNews, string, error) {
+	sentence, known := l.News[n.What]
+	if !known {
+		return shownNews{}, "", fmt.Errorf("%w: unknown news %q", ErrNever, n.What)
+	}
+	if n.Person == "" {
+		n.Person = l.Somebody
+	}
+	title := harmless(n.Title)
+	places := []string{"{task}", n.Key + " " + title, "{count}", strconv.Itoa(n.Count)}
+	safe := []string{"{task}", `<a class="link" href="` + html.EscapeString(tasks+url.PathEscape(n.Key)) + `" style="color: #0b5c69; text-decoration: underline;">` +
+		html.EscapeString(n.Key) + " <bdi>" + html.EscapeString(title) + "</bdi></a>", "{count}", strconv.Itoa(n.Count)}
+	for _, p := range [][2]string{{"{person}", n.Person}, {"{project}", n.Project}, {"{status}", n.Status}} {
+		value := harmless(p[1])
+		places = append(places, p[0], value)
+		safe = append(safe, p[0], "<bdi>"+html.EscapeString(value)+"</bdi>")
+	}
+	shown := shownNews{Sentence: template.HTML(strings.NewReplacer(safe...).Replace(html.EscapeString(sentence)))} // #nosec G203 -- the sentence and everything in safe are escaped
+	text := "- " + strings.NewReplacer(places...).Replace(sentence) + "\n"
+	if n.Quote != "" {
+		shown.Quote = "“" + harmless(n.Quote) + "”"
+		text += "  " + shown.Quote + "\n"
+	}
+	return shown, text, nil
 }
 
 const gap = '\u200b' // a space without width

@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,6 +34,35 @@ func (s *Server) inboxEndpoints() {
 		return &out, err
 	})
 	change(s, "POST", "/notifications/read", access.WorkspaceRead, s.readNotifications)
+	read(s, "/notification-settings", access.WorkspaceRead, func(ctx context.Context, tx *db.Tx, _ *struct{}) (*notificationSettings, error) {
+		row, err := tx.MailSettings(ctx)
+		var out notificationSettings
+		out.Body.Mail = mailSettings(row)
+		return &out, err
+	})
+	changeWithoutEvent(s, "PUT", "/notification-settings", access.WorkspaceRead, "only this person has them, on a page that reads them when it opens",
+		func(ctx context.Context, tx *db.Tx, in *notificationSettings) (*struct{}, error) {
+			mail, err := json.Marshal(in.Body.Mail)
+			if err != nil {
+				return nil, err
+			}
+			return nil, tx.SaveMailSettings(ctx, mail)
+		})
+}
+
+type notificationSettings struct {
+	Body struct {
+		Mail mailSettings `json:"mail" doc:"What comes by mail when it has been unread for ten minutes. The inbox shows everything"`
+	}
+}
+
+type mailSettings struct {
+	Mentioned      bool `json:"mentioned"`
+	Assigned       bool `json:"assigned"`
+	Commented      bool `json:"commented"`
+	StatusChanged  bool `json:"status_changed"`
+	Reminders      bool `json:"reminders" doc:"What is due tomorrow or overdue"`
+	AddedToProject bool `json:"added_to_project"`
 }
 
 func watchTask(ctx context.Context, tx *db.Tx, in *struct {

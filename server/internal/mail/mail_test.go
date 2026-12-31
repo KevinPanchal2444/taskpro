@@ -24,8 +24,22 @@ const token = "0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90.invented-signature-invented-
 var installation = &url.URL{Scheme: "https", Host: "tasks.example.com"}
 
 func sample(kind Kind) Mail {
-	return Mail{Kind: kind, ID: "0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90", To: "ann@example.com", Language: "en", Token: token,
+	m := Mail{Kind: kind, ID: "0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90", To: "ann@example.com", Language: "en", Token: token,
 		Person: "Tom Weber", Workspace: "Blue Door Studio", Project: "Website"}
+	if kind == Unread {
+		m.Slug, m.More = "blue-door", true
+		m.News = []News{
+			{What: "mentioned", Key: "OPS-12", Person: "Tom Weber", Title: "Replace the water filter", Quote: "The old cartridge is a type B. @ can you look?"},
+			{What: "assigned", Key: "OPS-9", Person: "Ines", Title: "Compare the quotes"},
+			{What: "assigned_many", Person: "Ines", Count: 12},
+			{What: "commented", Key: "OPS-9", Title: "Compare the quotes", Quote: "Done"},
+			{What: "status_changed", Key: "OPS-18", Person: "Tom Weber", Title: "Renew the lift inspection", Status: "Waiting for others"},
+			{What: "due_soon", Key: "OPS-9", Title: "Compare the quotes"},
+			{What: "overdue", Key: "OPS-7", Title: "Order road salt"},
+			{What: "added_to_project", Person: "Ines", Project: "Website"},
+		}
+	}
+	return m
 }
 
 func sender(t *testing.T) *Sender {
@@ -165,6 +179,14 @@ func TestEveryLanguageIsComplete(t *testing.T) {
 		if l.Link == "" {
 			t.Errorf("%s: no text for the link", name)
 		}
+		if l.Choose == "" || l.Somebody == "" || l.More == "" || len(l.News) != len(languages["en"].News) {
+			t.Errorf("%s: a text about news is missing", name)
+		}
+		for what, english := range languages["en"].News {
+			if got, want := placesOf(l.News[what]), placesOf(english); !slices.Equal(got, want) {
+				t.Errorf("%s: the news %s has the places %q instead of %q", name, what, got, want)
+			}
+		}
 		if len(l.Mails) != len(pages) {
 			t.Errorf("%s: %d mails instead of %d", name, len(l.Mails), len(pages))
 		}
@@ -229,32 +251,34 @@ func checkLinks(t *testing.T, r received, link string) {
 	}
 }
 
+var attacks = []string{
+	"Ann\r\nBcc: eve@example.com",
+	"Ann\nSubject: other\n\nbody",
+	"Ann\rX-Other: 1",
+	"Ann\u2028Bcc: eve@example.com\u0085X: 1\x00\x1b",
+	"=?utf-8?q?Your_bank?=",
+	"=?utf-8?b?DQpCY2M6IGV2ZUBleGFtcGxlLmNvbQ==?=",
+	"==?utf-8?q?a?= =\x01?utf-8?q?b?=",
+	`<a href="https://evil.example.com">Open</a>`,
+	`"><script>alert(1)</script><img src=https://evil.example.com/x.png>`,
+	"</bdi></h1></td></table><style>*{display:none}</style>",
+	"evil.example.com",
+	"www.evil.example.com/reset#x",
+	"https://evil.example.com/reset",
+	"http://intranet/reset",
+	"evil。example．com｡evil",
+	"evil.\u200bexample.\u2060com",
+	"eve@example.com",
+	"mailto:eve@example.com",
+	"tel:+100200300",
+	"\u202emoc.elpmaxe.live\u202c",
+	"{workspace}{host}{person}",
+	"{{.Link}}",
+	"\xff\xfe broken",
+}
+
 func TestNamesCannotAttack(t *testing.T) {
-	for _, name := range []string{
-		"Ann\r\nBcc: eve@example.com",
-		"Ann\nSubject: other\n\nbody",
-		"Ann\rX-Other: 1",
-		"Ann\u2028Bcc: eve@example.com\u0085X: 1\x00\x1b",
-		"=?utf-8?q?Your_bank?=",
-		"=?utf-8?b?DQpCY2M6IGV2ZUBleGFtcGxlLmNvbQ==?=",
-		"==?utf-8?q?a?= =\x01?utf-8?q?b?=",
-		`<a href="https://evil.example.com">Open</a>`,
-		`"><script>alert(1)</script><img src=https://evil.example.com/x.png>`,
-		"</bdi></h1></td></table><style>*{display:none}</style>",
-		"evil.example.com",
-		"www.evil.example.com/reset#x",
-		"https://evil.example.com/reset",
-		"http://intranet/reset",
-		"evil。example．com｡evil",
-		"evil.\u200bexample.\u2060com",
-		"eve@example.com",
-		"mailto:eve@example.com",
-		"tel:+100200300",
-		"\u202emoc.elpmaxe.live\u202c",
-		"{workspace}{host}{person}",
-		"{{.Link}}",
-		"\xff\xfe broken",
-	} {
+	for _, name := range attacks {
 		m := sample(ProjectInvitation)
 		m.Person, m.Workspace, m.Project = name, name, name
 		_, raw, err := sender(t).build(m)
@@ -288,6 +312,44 @@ func TestNamesCannotAttack(t *testing.T) {
 				t.Logf("name: %q", name)
 			}
 		})
+	}
+}
+
+// Titles, comments and names of statuses are typed by strangers too, and stand in the mail about news.
+func TestNewsCannotAttack(t *testing.T) {
+	const home = "https://tasks.example.com"
+	for _, name := range attacks {
+		m := sample(Unread)
+		m.Workspace = name
+		for i := range m.News {
+			n := &m.News[i]
+			n.Person, n.Title, n.Project, n.Status, n.Quote = name, name, name, name, name
+		}
+		r := built(t, m)
+		checkHeaderNames(t, r.header)
+		var links []string
+		for _, found := range href.FindAllStringSubmatch(r.html, -1) {
+			links = append(links, strings.TrimPrefix(found[1], home))
+		}
+		inbox, choose := "/w/blue-door/inbox", "/account/notifications"
+		if want := []string{"/w/blue-door/t/OPS-12", "/w/blue-door/t/OPS-9", "/w/blue-door/t/OPS-9", "/w/blue-door/t/OPS-18", "/w/blue-door/t/OPS-9", "/w/blue-door/t/OPS-7", inbox, inbox, choose}; !slices.Equal(links, want) {
+			t.Errorf("%q: links %q", name, links)
+		}
+		if strings.Count(strings.ToLower(r.html), "<a ") != len(links) || strings.Contains(r.html, "<img") || strings.Contains(r.html, "<script") || strings.Contains(r.html, "*{") && !strings.Contains(r.html, "&lt;style") {
+			t.Errorf("%q: HTML was not made harmless", name)
+		}
+		// Each entry has one line for what happened and one for the words, and an empty one follows, whatever somebody typed.
+		if _, list, _ := strings.Cut(r.text, "\n\n"); strings.Count(list[:strings.Index(list, "There is more")], "\n") != 3*len(m.News) {
+			t.Errorf("%q: somebody has added lines:\n%s", name, r.text)
+		}
+		for _, content := range []string{r.subject, strings.NewReplacer(home+inbox, "", home+choose, "", installation.Host, "").Replace(r.text)} {
+			if bad := clickable.FindString(content); bad != "" {
+				t.Errorf("%q: %q becomes a link", name, bad)
+			}
+			if strings.ContainsAny(content, "\u202a\u202b\u202c\u202d\u202e\u2028\u2029\x00\x01\x1b\r") {
+				t.Errorf("%q: invisible signs were kept", name)
+			}
+		}
 	}
 }
 

@@ -404,6 +404,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PUT /tasks/{id}/watchers/{user_id}":      {path: "/watchers/WATCHER", status: 204, undo: "truncate task_watchers"},
 		"DELETE /tasks/{id}/watchers/me":          {path: "/watchers/me", status: 204, undo: "truncate task_watchers"},
 		"GET /notifications":                      {path: "/notifications", status: 200},
+		"GET /notification-settings":              {path: "/notification-settings", status: 200},
+		"PUT /notification-settings":              {path: "/notification-settings", body: `{"mail":{"mentioned":true,"assigned":true,"commented":true,"status_changed":false,"reminders":true,"added_to_project":true}}`, status: 204},
 		"GET /notifications/count":                {path: "/notifications/count", status: 200},
 		"POST /notifications/read":                {path: "/notifications/read", body: `{"all":true}`, status: 200},
 		"GET /views":                              {path: "/views", status: 200},

@@ -428,6 +428,20 @@ CREATE FUNCTION app.leave_workspace() RETURNS void
 ALTER FUNCTION app.leave_workspace() OWNER TO taskpro_owner;
 
 --
+-- Name: mail_wanted(jsonb, text); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.mail_wanted(settings jsonb, kind text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select coalesce((settings -> 'mail' ->> case when kind in ('due_soon', 'overdue') then 'reminders' else kind end)::boolean, kind <> 'status_changed')
+$$;
+
+
+ALTER FUNCTION app.mail_wanted(settings jsonb, kind text) OWNER TO taskpro_owner;
+
+--
 -- Name: may_create_workspace(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -4931,6 +4945,15 @@ GRANT ALL ON FUNCTION app.known_people() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.leave_workspace() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.leave_workspace() TO taskpro_app;
 GRANT ALL ON FUNCTION app.leave_workspace() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION mail_wanted(settings jsonb, kind text); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) TO taskpro_app;
+GRANT ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) TO taskpro_worker;
 
 
 --

@@ -109,6 +109,14 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			row, err := tx.MailForUser(ctx, job.ID)
 			m.To, m.Language = row.Email, row.Locale
 			return needed(row.NotNeeded, err)
+		case mail.Unread:
+			row, err := tx.MailForNews(ctx, job.ID)
+			if err = needed(row.NotNeeded, err); err != nil {
+				return err
+			}
+			m.To, m.Language, m.Workspace, m.Slug = row.Email, row.Locale, row.Workspace, row.Slug
+			m.News, m.More, err = newsOf(ctx, tx, row)
+			return err
 		}
 		return fault{"unknown kind of mail", true}
 	})

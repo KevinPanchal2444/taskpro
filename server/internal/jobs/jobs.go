@@ -43,15 +43,21 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 	river.AddWorker(workers, &cleaner{database: database, contents: contents, log: log, limit: cleanTime})
 	river.AddWorker(workers, &purger{database: database})
 	river.AddWorker(workers, &teller{database: database})
+	river.AddWorker(workers, &unreadMailer{database: database, hasServer: sender != nil, now: time.Now})
+	river.AddWorker(workers, &reminder{database: database, now: time.Now})
 	river.AddWorker(workers, &thumbnails{database: database, contents: contents})
 	client, err := database.Worker(&river.Config{
 		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 3}, "slow": {MaxWorkers: 2}, "pictures": {MaxWorkers: 1}},
 		Workers: workers,
 		// Another try repeats only what is left. After three the next night comes soon enough.
-		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(nightly{},
-			func() (river.JobArgs, *river.InsertOpts) {
+		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(nightly{}, func() (river.JobArgs, *river.InsertOpts) {
 				return cleanUp{}, &river.InsertOpts{Queue: "slow", MaxAttempts: 3}
-			}, &river.PeriodicJobOpts{RunOnStart: true})}, // for a server that is always off at night
+			}, &river.PeriodicJobOpts{RunOnStart: true}), // for a server that is always off at night
+			// These two do what is left when their next time comes.
+			river.NewPeriodicJob(every(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return mailUnread{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
+			river.NewPeriodicJob(every(15*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return dueReminders{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
+		},
 		// Asking every second needs no connection of its own. Listening would hold one of the ten all the time.
 		PollOnly:                    true,
 		JobTimeout:                  jobTime,

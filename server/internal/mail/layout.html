@@ -27,11 +27,13 @@
 <tr><td align="left" style="padding: 32px 24px; font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 25px; word-wrap: break-word; overflow-wrap: anywhere;">
 <h1 class="ink" style="margin: 0 0 16px; font-size: 21px; line-height: 27px; font-weight: 600; color: #0f2226;">{{.Heading}}</h1>
 {{range .Text}}<p class="ink" style="margin: 0 0 16px; color: #0f2226;">{{.}}</p>
+{{end}}{{range .News}}<p class="ink" style="margin: 0 0 16px; color: #0f2226;">{{.Sentence}}{{if .Quote}}<br><span class="muted" style="font-size: 14px; line-height: 20px; color: #52676b;">{{.Quote}}</span>{{end}}</p>
+{{end}}{{if .More}}<p class="ink" style="margin: 0 0 16px; color: #0f2226;">{{.More}}</p>
 {{end}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 8px 0 24px;">
 <tr><td class="action" bgcolor="#0b5a64" style="background-color: #0b5a64; border-radius: 8px; mso-padding-alt: 12px 20px;"><a class="on-action" href="{{.Link}}" style="display: inline-block; padding: 12px 20px; font-weight: 600; line-height: 24px; color: #ffffff; text-decoration: none;">{{.Button}}</a></td></tr>
 </table>
 <p class="muted" style="margin: 0 0 24px; font-size: 14px; line-height: 20px; color: #52676b;">{{.Hint}}<br><a class="link" href="{{.Link}}" style="color: #0b5c69; text-decoration: underline; word-break: break-all;">{{.Link}}</a></p>
-<p class="muted" style="margin: 0; padding-top: 16px; border-top: 1px solid #dde5e5; font-size: 14px; line-height: 20px; color: #52676b;">{{.Why}}</p>
+<p class="muted" style="margin: 0; padding-top: 16px; border-top: 1px solid #dde5e5; font-size: 14px; line-height: 20px; color: #52676b;">{{.Why}}{{if .Settings}}<br><br>{{.Choose}}<br><a class="link" href="{{.Settings}}" style="color: #0b5c69; text-decoration: underline; word-break: break-all;">{{.Settings}}</a>{{end}}</p>
 </td></tr>
 </table>
 </td></tr>

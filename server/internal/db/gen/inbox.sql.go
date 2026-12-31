@@ -127,6 +127,72 @@ func (q *Queries) LockTelling(ctx context.Context, task uuid.UUID) error {
 	return err
 }
 
+const mailForNews = `-- name: MailForNews :one
+select n.workspace_id, n.user_id, n.emailed_at, u.email, u.locale, w.name as workspace, w.slug, (case
+    when u.deactivated_at is not null or u.deleted_at is not null then 'person gone'
+    when w.deleted_at is not null then 'workspace gone'
+    else '' end)::text as not_needed
+from notifications n join auth.users u on u.id = n.user_id join workspaces w on w.id = n.workspace_id
+where n.id = $1
+`
+
+type MailForNewsRow struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	EmailedAt   *time.Time
+	Email       string
+	Locale      string
+	Workspace   string
+	Slug        string
+	NotNeeded   string
+}
+
+func (q *Queries) MailForNews(ctx context.Context, id uuid.UUID) (MailForNewsRow, error) {
+	row := q.db.QueryRow(ctx, mailForNews, id)
+	var i MailForNewsRow
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.EmailedAt,
+		&i.Email,
+		&i.Locale,
+		&i.Workspace,
+		&i.Slug,
+		&i.NotNeeded,
+	)
+	return i, err
+}
+
+const mailSettings = `-- name: MailSettings :one
+select app.mail_wanted(s.settings, 'mentioned')::boolean as mentioned, app.mail_wanted(s.settings, 'assigned')::boolean as assigned,
+  app.mail_wanted(s.settings, 'commented')::boolean as commented, app.mail_wanted(s.settings, 'status_changed')::boolean as status_changed,
+  app.mail_wanted(s.settings, 'reminders')::boolean as reminders, app.mail_wanted(s.settings, 'added_to_project')::boolean as added_to_project
+from (select 1) one left join notification_settings s on s.workspace_id = app.workspace_id() and s.user_id = app.user_id()
+`
+
+type MailSettingsRow struct {
+	Mentioned      bool
+	Assigned       bool
+	Commented      bool
+	StatusChanged  bool
+	Reminders      bool
+	AddedToProject bool
+}
+
+func (q *Queries) MailSettings(ctx context.Context) (MailSettingsRow, error) {
+	row := q.db.QueryRow(ctx, mailSettings)
+	var i MailSettingsRow
+	err := row.Scan(
+		&i.Mentioned,
+		&i.Assigned,
+		&i.Commented,
+		&i.StatusChanged,
+		&i.Reminders,
+		&i.AddedToProject,
+	)
+	return i, err
+}
+
 const mayOpen = `-- name: MayOpen :one
 select ($1::uuid = any(app.projects_with('project.read', true)))::boolean
 `
@@ -137,6 +203,74 @@ func (q *Queries) MayOpen(ctx context.Context, project uuid.UUID) (bool, error) 
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const news = `-- name: News :many
+select n.kind, n.tasks, coalesce(a.name, '')::text as person, coalesce(p.key || '-' || t.number, '')::text as key, coalesce(t.title, '')::text as title,
+  p.name as project, coalesce(s.name, '')::text as status, coalesce(left(regexp_replace(c.body, '\[@\]\(user:[0-9a-f-]+\)', '@', 'g'), 300), '')::text as quote
+from notifications n join projects p on p.id = n.project_id left join auth.users a on a.id = n.actor_id
+left join tasks t on t.id = n.task_id left join statuses s on s.id = t.status_id
+left join events e on e.workspace_id = n.workspace_id and e.seq = n.event_seq and e.kind in ('comment.created', 'comment.updated')
+left join comments c on c.id = e.subject_id
+left join notification_settings o on o.workspace_id = n.workspace_id and o.user_id = n.user_id
+where n.workspace_id = $1 and n.user_id = $2 and n.emailed_at = $3 and n.read_at is null and app.mail_wanted(o.settings, n.kind)
+  and n.project_id = any (app.projects_with('project.read', true))
+  and (n.task_id is null or t.deleted_at is null and (n.kind not in ('due_soon', 'overdue') or t.completed_at is null))
+order by n.id desc limit $4
+`
+
+type NewsParams struct {
+	Workspace uuid.UUID
+	Person    uuid.UUID
+	At        *time.Time
+	Most      int32
+}
+
+type NewsRow struct {
+	Kind    string
+	Tasks   int32
+	Person  string
+	Key     string
+	Title   string
+	Project string
+	Status  string
+	Quote   string
+}
+
+// What a mail tells, as it is now: nothing that was read meanwhile, that the person may not see any more, or that they do not
+// want by mail any more. Needs ActAs.
+func (q *Queries) News(ctx context.Context, arg NewsParams) ([]NewsRow, error) {
+	rows, err := q.db.Query(ctx, news,
+		arg.Workspace,
+		arg.Person,
+		arg.At,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsRow
+	for rows.Next() {
+		var i NewsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Tasks,
+			&i.Person,
+			&i.Key,
+			&i.Title,
+			&i.Project,
+			&i.Status,
+			&i.Quote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const notifications = `-- name: Notifications :many
@@ -239,6 +373,159 @@ func (q *Queries) ReadNotifications(ctx context.Context, arg ReadNotificationsPa
 	return items, nil
 }
 
+const remind = `-- name: Remind :many
+insert into notifications (workspace_id, user_id, kind, project_id, task_id, dedupe_key, created_at)
+values ($1, $2, $3, $4, $5, $6, $7::pg_catalog.timestamptz) on conflict do nothing returning id
+`
+
+type RemindParams struct {
+	Workspace uuid.UUID
+	Person    uuid.UUID
+	Kind      string
+	Project   *uuid.UUID
+	Task      *uuid.UUID
+	Key       string
+	Now       time.Time
+}
+
+func (q *Queries) Remind(ctx context.Context, arg RemindParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, remind,
+		arg.Workspace,
+		arg.Person,
+		arg.Kind,
+		arg.Project,
+		arg.Task,
+		arg.Key,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reminders = `-- name: Reminders :many
+select r.workspace_id, r.user_id, r.project_id, r.task_id, r.kind::text as kind, r.key::text as key from (
+  select t.workspace_id, u.id as user_id, t.project_id, t.id as task_id, t.due_date,
+    case when t.due_date > d.day then 'due_soon' else 'overdue' end as kind,
+    concat_ws(' ', t.id, t.due_date, case when t.due_date < d.day then 'week ' || (d.day - t.due_date - 1) / 7 end) as key
+  from (select unnest($1::text[]) as zone, unnest($2::text[])::date as day) d
+  join auth.users u on u.timezone = d.zone and u.deactivated_at is null and u.deleted_at is null
+  join workspace_members m on m.user_id = u.id and m.removed_at is null join workspaces w on w.id = m.workspace_id and w.deleted_at is null
+  join tasks t on t.workspace_id = m.workspace_id and t.assignee_id = u.id and t.deleted_at is null and t.completed_at is null
+    and (t.due_date = d.day + 1 or t.due_date < d.day)
+  join projects p on p.id = t.project_id and p.archived_at is null and p.deleted_at is null
+) r where not exists (select from notifications n where n.user_id = r.user_id and n.dedupe_key = r.key)
+order by r.workspace_id, r.user_id, r.due_date, r.task_id
+`
+
+type RemindersParams struct {
+	Zones []string
+	Days  []string
+}
+
+type RemindersRow struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	ProjectID   uuid.UUID
+	TaskID      uuid.UUID
+	Kind        string
+	Key         string
+}
+
+// Open tasks that are due on the day after, once for each day on which a task is due, and those whose day has passed, once in
+// each week after it. A zone and the day that it is there stand at the same place of the two lists.
+func (q *Queries) Reminders(ctx context.Context, arg RemindersParams) ([]RemindersRow, error) {
+	rows, err := q.db.Query(ctx, reminders, arg.Zones, arg.Days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RemindersRow
+	for rows.Next() {
+		var i RemindersRow
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.ProjectID,
+			&i.TaskID,
+			&i.Kind,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saveMailSettings = `-- name: SaveMailSettings :exec
+insert into notification_settings (workspace_id, user_id, settings) values (app.workspace_id(), app.user_id(), jsonb_build_object('mail', $1::jsonb))
+on conflict (workspace_id, user_id) do update set settings = notification_settings.settings || excluded.settings, updated_at = now()
+`
+
+func (q *Queries) SaveMailSettings(ctx context.Context, mail []byte) error {
+	_, err := q.db.Exec(ctx, saveMailSettings, mail)
+	return err
+}
+
+const takeUnread = `-- name: TakeUnread :many
+with unread as (
+  select n.id, n.workspace_id, n.user_id, n.created_at <= $1 as is_old, app.mail_wanted(s.settings, n.kind) as wanted
+  from notifications n left join notification_settings s on s.workspace_id = n.workspace_id and s.user_id = n.user_id
+  where n.read_at is null and n.emailed_at is null
+), taken as (
+  update notifications n set emailed_at = $2::pg_catalog.timestamptz from unread u
+  where u.id = n.id and n.read_at is null and n.emailed_at is null
+    and (u.is_old or (u.workspace_id, u.user_id) in (select workspace_id, user_id from unread where is_old and wanted))
+  returning n.id, n.workspace_id, n.user_id, u.wanted
+)
+select distinct on (workspace_id, user_id) id from taken where wanted order by workspace_id, user_id, id desc
+`
+
+type TakeUnreadParams struct {
+	Before time.Time
+	Now    time.Time
+}
+
+// Marks what is about to be mailed, and answers one entry for each mail: the newest one in it. As soon as something that
+// somebody wants by mail is old enough, all their unread news in that workspace go along. What nobody wants by mail is
+// marked too when it is old, so that it is not looked at again each time.
+func (q *Queries) TakeUnread(ctx context.Context, arg TakeUnreadParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, takeUnread, arg.Before, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tell = `-- name: Tell :many
 insert into notifications (workspace_id, user_id, kind, project_id, task_id, actor_id, event_seq, dedupe_key, created_at, tasks)
 select $1, p.id, $2, $3, $4, $5, $6::bigint, ($1::uuid)::text || ' ' || $6::bigint, $7::pg_catalog.timestamptz, $8
@@ -292,6 +579,30 @@ func (q *Queries) Tell(ctx context.Context, arg TellParams) ([]TellRow, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timeZones = `-- name: TimeZones :many
+select distinct timezone from auth.users where deactivated_at is null and deleted_at is null
+`
+
+func (q *Queries) TimeZones(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, timeZones)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var timezone string
+		if err := rows.Scan(&timezone); err != nil {
+			return nil, err
+		}
+		items = append(items, timezone)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

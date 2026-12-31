@@ -1,6 +1,19 @@
 {
-  "about": "One file for each language, named like the language. Keep the places in curly brackets: {person}, {workspace} and {project} are names that people typed, {host} is the address of the installation. The subject is also the heading of the mail. \"why\" says why the person gets the mail and what to do if they did not expect it.",
+  "about": "One file for each language, named like the language. Keep the places in curly brackets: {person}, {workspace} and {project} are names that people typed, {host} is the address of the installation. In \"news\", {task} is the key and the title of a task, {count} a number of tasks from 2, and {status} the name of a status. The subject is also the heading of the mail. \"why\" says why the person gets the mail and what to do if they did not expect it.",
   "link": "If the button does not work, open this link in your browser:",
+  "choose": "Here you choose which news come by mail:",
+  "somebody": "Somebody",
+  "more": "There is more in your inbox.",
+  "news": {
+    "mentioned": "{person} mentioned you in {task}",
+    "assigned": "{person} assigned {task} to you",
+    "assigned_many": "{person} assigned {count} tasks to you",
+    "commented": "{person} commented on {task}, which you watch",
+    "status_changed": "{person} changed the status of {task}, which you watch. It is now {status}",
+    "due_soon": "{task}, which is assigned to you, is due tomorrow",
+    "overdue": "{task}, which is assigned to you, is overdue",
+    "added_to_project": "{person} added you to the project {project}"
+  },
   "mails": {
     "reset_password": {
       "note": "After \"Forgot password\". The link works for 1 hour",
@@ -66,6 +79,15 @@
       ],
       "button": "Open Taskpro",
       "why": "You get this mail because you asked for a test mail at {host}. If it was not you, somebody else may be signed in to your account. Set a new password."
+    },
+    "unread": {
+      "note": "Everything that somebody has not read in the inbox of a workspace for ten minutes. The sentences of \"news\" stand between the text and the button",
+      "subject": "News in \"{workspace}\"",
+      "text": [
+        "This has happened in the workspace \"{workspace}\" and is still unread in your inbox."
+      ],
+      "button": "Open the inbox",
+      "why": "You get this mail because you have not read these news at {host} within ten minutes."
     }
   }
 }
