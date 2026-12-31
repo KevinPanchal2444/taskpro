@@ -11,7 +11,7 @@ import (
 
 // Whoever sees only one of two linked tasks learns of the link nowhere, from neither side.
 func TestLinks(t *testing.T) {
-	as, conn := world(t, "http_links")
+	as, conn := world(t, "http_task_links")
 	path := inside + dbtest.One
 	exec := func(sql string, args ...any) {
 		t.Helper()

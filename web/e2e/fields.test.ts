@@ -136,6 +136,7 @@ test('a field is defined, used, filled, asked for, sorted by and taken away', { 
   await ann.sees('“Phase” was taken out of the project.')
   await expect.poll(() => fieldOf(bob, 'Phase').count()).toBe(0)
   await ann.button('Undo')
-  await expect.poll(() => fieldOf(bob, 'Phase').innerText()).toContain('Build')
+  // A page asks for changes once a second at most, so the second of two quick ones takes longer than a poll waits by itself.
+  await expect.poll(() => fieldOf(bob, 'Phase').innerText(), { timeout: 5_000 }).toContain('Build')
   expect([ann.faults, bob.faults]).toEqual([[], []])
 })

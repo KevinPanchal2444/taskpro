@@ -226,8 +226,9 @@ func TestHistory(t *testing.T) {
 		dbtest.One, dbtest.ID("priv"), dbtest.ID("open"), dbtest.ID("topen")); err != nil {
 		t.Fatal(err)
 	}
+	// It is also linked with a task that only pman sees.
 	task = in + "/tasks/" + dbtest.ID("topen")
-	for who, want := range map[string]int{"pman": 4, "member": 2, "owner": 2, "auditor": 2} {
+	for who, want := range map[string]int{"pman": 5, "member": 2, "owner": 2, "auditor": 2} {
 		if h, text := read(who, ""); len(h.Items) != want {
 			t.Errorf("%s sees %d entries, want %d: %s", who, len(h.Items), want, text)
 		}

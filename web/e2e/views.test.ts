@@ -31,7 +31,7 @@ test('a filter is saved under a name, shared, changed and deleted', { timeout: 1
   await page.getByRole('grid').waitFor()
   expect(await buttons(ann), 'there is nothing to save yet').toBe('Filter')
   await only(ann, 'Priority', ['Urgent', 'High'])
-  await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').click()
+  await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').press('Enter') // after a mouse, the tab key goes nowhere in WebKit here
   await expect.poll(() => rows(ann)).toBe(4)
 
   await ann.button('Save as view')
