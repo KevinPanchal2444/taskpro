@@ -43,7 +43,7 @@ export function Hits({ workspace, sought, onEverywhere }: { workspace: Workspace
       {parts.map(hits => {
         const project = projects.get(hits[0]!.project_id)!
         return (
-          <MarginPart key={hits[0]!.id} margin={<h2 className="text-interface font-[600] wrap-anywhere">{project.name}</h2>}>
+          <MarginPart key={hits[0]!.id} margin={<span className="wrap-anywhere">{project.name}</span>}>
             {hits.map(hit => (
               <Hit key={hit.id} slug={workspace.slug} project={project} hit={hit} />
             ))}

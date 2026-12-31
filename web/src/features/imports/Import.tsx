@@ -179,9 +179,9 @@ function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: W
           {state === 'ready' && <Counted result={result} isTrial />}
           {/^(finished|cancelled|failed)$/.test(state) && (
             <>
-              <p className="font-[600]">
+              <strong className="block font-[600]">
                 <FormattedMessage id={`import.state.${state}`} />
-              </p>
+              </strong>
               <Counted result={result} />
             </>
           )}

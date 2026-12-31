@@ -73,7 +73,7 @@ export function Mentions({ ref, id, editor, mention: { from, to, typed }, people
           id={`${id}-${i}`}
           role="option"
           aria-selected={i === chosen}
-          className={`${itemClass} aria-selected:bg-selected`}
+          className={`${itemClass} aria-selected:bg-selected aria-selected:outline-2 aria-selected:outline-focus`}
           onPointerDown={e => e.preventDefault()}
           onClick={() => pick(p)}
         >

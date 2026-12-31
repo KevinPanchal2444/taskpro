@@ -156,6 +156,15 @@ export async function looking() {
       return found
     })
 
+  /** What looks like a title and is none for a screen reader, which goes from title to title. */
+  const looksLikeTitle = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main *')]
+        .filter(e => e.checkVisibility() && [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()) && Number(getComputedStyle(e).fontWeight) >= 600)
+        .filter(e => !e.closest('h1, h2, h3, h4, h5, h6, a, button, label, legend, th, dt, strong, summary, [data-text], [contenteditable], [aria-hidden=true], [role=columnheader], [role=status], p:has(img), .sr-only'))
+        .map(e => `looks like a title: ${e.outerHTML.slice(0, 160)}`),
+    )
+
   /** 400% on a screen of 1280 × 1024, letters of twice the size in the settings of the browser, and the distances of WCAG 1.4.12. */
   const larger = [
     ['400%', 320, 256, ''],
@@ -196,6 +205,7 @@ export async function looking() {
         wrong.push(...found.map(f => `${name}, ${width} px, ${colorScheme}: ${f}`))
       }
     }
+    wrong.push(...(await looksLikeTitle(page)).map(e => `${name}: ${e}`))
     await page.emulateMedia({ colorScheme: 'light' })
     const size = page.viewportSize()!
     const chrome = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined // only there a test can set the letters

@@ -25,6 +25,12 @@ export async function person(browser: Browser, address: string) {
   }
   const isThere = (what: Locator) => orSay(what.toString(), what.waitFor())
 
+  /** A ring, and not only another shade behind it, which hardly differs and is not there in the high contrast of Windows. */
+  const showsFocus = async (what: Locator) => {
+    const isSeen = await what.evaluate(e => (getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 2) || e.matches('input, textarea, [contenteditable=true]'))
+    expect(isSeen, `one sees that ${what.toString()} has the focus`).toBe(true)
+  }
+
   /** Goes on with the tab key, in a menu with an arrow, until this has the focus, as somebody without a mouse has to. */
   async function to(target: Locator, key = 'Tab') {
     await isThere(target)
@@ -45,6 +51,7 @@ export async function person(browser: Browser, address: string) {
       return own.left >= around.left && own.right <= around.right && document.documentElement.scrollWidth <= innerWidth
     })
     expect(isWhole, `${target.toString()} is not cut off at the side`).toBe(true)
+    await showsFocus(target)
   }
   return {
     page,
@@ -71,6 +78,7 @@ export async function person(browser: Browser, address: string) {
       await isThere(menu.getByText(new RegExp(`^${typed}`)).first())
       await page.keyboard.type(typed, { delay: 20 })
       await isThere(menu.locator('[data-highlighted]').filter({ hasText: typed }))
+      await showsFocus(menu.locator('[data-highlighted]').filter({ hasText: typed }))
       await page.keyboard.press('Enter')
       await expect.poll(() => menu.count()).toBe(0)
     },

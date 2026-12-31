@@ -31,6 +31,7 @@ test('of somebody who is signed in', { timeout: 240_000 }, async () => {
   await server.look(page, 'the panel of the person', [320])
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1280, height: 720 })
+  expect(await button(page, `${longPlace}, choose a workspace`).getAttribute('aria-haspopup'), 'it opens a panel with links and no menu').toBe('dialog')
   await button(page, `${longPlace}, choose a workspace`).click()
   await server.look(page, 'the panel of the workspaces', [1280])
 

@@ -123,7 +123,7 @@ function Search({ workspace, projectKey, onClose }: Omit<Props, 'open'>) {
                         role="option"
                         tabIndex={-1}
                         aria-selected={place === chosen}
-                        className={`${itemClass} aria-selected:bg-selected`}
+                        className={`${itemClass} aria-selected:bg-selected aria-selected:outline-2 aria-selected:outline-focus`}
                         onPointerDown={e => e.preventDefault()}
                         onClick={() => run(entry)}
                       >

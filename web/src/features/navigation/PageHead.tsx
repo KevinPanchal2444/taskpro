@@ -42,7 +42,7 @@ export const View = ({ icon, name, children, ...to }: { icon?: string; /** If th
 )
 
 export const loadPanel = () => import('./Panel').then(m => m.Panel)
-export const Panel = opens(loadPanel)
+export const Panel = opens(loadPanel, 'dialog')
 
 /** Title, the person and the appearance on narrow screens, and the page's main button. `links` are the places of the person. */
 export function PageHead({ title, person, picture, links, children }: { title: string; person: string; picture?: string; links?: ReactNode; children?: ReactNode }) {

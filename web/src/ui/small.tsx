@@ -43,7 +43,7 @@ export function SwatchLabel({ name, colour, icon }: { name: string; colour: Swat
   )
 }
 
-/** The margin and what belongs to it. Every page except the board is built from parts. What is no list, such as fields, takes a `div`. */
+/** The margin, which is the title for screen readers, and what belongs to it. Every page except the board is built from parts. What is no list, such as fields, takes a `div`. */
 export function MarginPart({ margin, as: Content = 'ul', children }: { margin: ReactNode; as?: 'ul' | 'div'; children: ReactNode }) {
   return (
     <section
@@ -51,7 +51,7 @@ export function MarginPart({ margin, as: Content = 'ul', children }: { margin: R
       data-part
     >
       <header className="sticky top-0 self-start pt-[0.625rem] text-end font-[600] medium:group-has-data-person-row/part:pt-[0.875rem] medium:has-data-day:pt-[0.125rem] max-medium:z-2 max-medium:bg-sheet max-medium:px-4 max-medium:py-[0.375rem] max-medium:text-start">
-        {margin}
+        {margin && <h2 className="text-interface font-[600] tracking-[inherit]">{margin}</h2>}
       </header>
       <Content>{children}</Content>
     </section>
