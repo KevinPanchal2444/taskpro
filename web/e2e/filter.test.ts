@@ -19,6 +19,8 @@ const add = async (field: string) => {
   await ann.choose(field)
   await ann.page.getByRole('dialog').waitFor()
 }
+/** What only a screen reader is told: how many there are now, because the focus stays where it is. */
+const hears = ({ page }: Somebody, text: string) => expect.poll(() => page.locator('.sr-only[aria-live]').innerText()).toBe(text)
 const conditions = ({ page }: Somebody) => page.locator('[data-condition]').allInnerTexts()
 const count = ({ page }: Somebody) => page.getByRole('row').count().then(n => n - 1)
 
@@ -85,6 +87,7 @@ test('a colleague sees the same with the address, on the board and in the list',
   await ann.press('Escape') // at once, before anything was asked
   await expect.poll(() => conditions(ann)).toEqual(['Priority: Urgent', 'Text contains “Task 4”'])
   await expect.poll(() => count(ann)).toBe(1)
+  await hears(ann, '1 task')
 
   const bob = await server.signIn('bob@example.com', new URL(page.url()).pathname + new URL(page.url()).search)
   await expect.poll(() => count(bob)).toBe(1)
@@ -93,6 +96,7 @@ test('a colleague sees the same with the address, on the board and in the list',
   await expect.poll(() => bob.page.locator('[data-card]').allInnerTexts().then(all => all.map(t => /OPS-\d+/.exec(t)?.[0]))).toEqual(['OPS-4'])
   await bob.button('Clear filter')
   await expect.poll(() => bob.page.locator('[data-card]').count()).toBeGreaterThan(5)
+  await hears(bob, '12 tasks')
   await ann.button('Clear filter')
   await expect.poll(() => count(ann)).toBe(12)
   expect([...ann.faults, ...bob.faults]).toEqual([])

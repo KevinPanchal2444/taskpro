@@ -12,7 +12,7 @@ import { Glide, withoutGliding } from '../../ui/Glide'
 import { Icon } from '../../ui/Icon'
 import { StatusBox } from '../../ui/StatusBox'
 import { useNarrow } from '../navigation'
-import { isFinished, loadMoveTask, useMove, useShown, useWords } from '../tasks'
+import { isFinished, loadMoveTask, useMove, useSaidCount, useShown, useWords } from '../tasks'
 import { AddLine } from './AddLine'
 import { Card } from './Card'
 import { askBoard, columnsOf, recentDays, withPlace, type Column, type Place } from './columns'
@@ -33,6 +33,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
   const words = useWords(workspace, project.id)
   const move = useMove(workspace, project, asked)
   const columns = useMemo(() => columnsOf(project.statuses, data), [project.statuses, data])
+  useSaidCount(filter, columns.reduce((sum, c) => sum + c.total, 0))
   const [tab, setTab] = useState(project.statuses[0]!.id)
   const [stop, setStop] = useState<string>()
   const [adding, setAdding] = useState<string>()

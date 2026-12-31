@@ -11,7 +11,7 @@ import { Loading } from '../../ui/Loading'
 import { opens } from '../../ui/opens'
 import { singleKeys } from '../../ui/singleKeys'
 import { useNarrow } from '../navigation'
-import { isExtra, readSort, sortBy, useChangeTask, useMore, useProjectsOf, useShown, useWords, type Change } from '../tasks'
+import { isExtra, most, readSort, sortBy, useChangeTask, useMore, useProjectsOf, useSaidCount, useShown, useWords, type Change } from '../tasks'
 import { askList, columnsFor, factsOf, readColumns, type Column } from './columns'
 import { Row } from './Row'
 import { useRows } from './useRows'
@@ -20,7 +20,6 @@ const ColumnMenu = opens(() => import('./ColumnMenu').then(m => m.ColumnMenu))
 
 /** So many rows before the end the next ones are asked for. */
 const ahead = 60
-const most = 1000
 
 type Props = { workspace: WorkspaceBody; /** Without one the tasks come from every project. */ project?: ProjectBody; /** What the table is called. */ name: string }
 
@@ -30,6 +29,7 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   const asked = useMemo(() => askList(project?.id, { filter, sort: sortText }), [project?.id, filter, sortText])
   const { data } = useSuspenseQuery(queries.tasks(workspace, asked))
   const { items, next, total = 0 } = data.sections[0]!
+  useSaidCount(filter, total)
   const words = useWords(workspace, project?.id)
   const projects = useProjectsOf(workspace, project, items)
   const isNarrow = useNarrow()
