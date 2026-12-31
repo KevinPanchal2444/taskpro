@@ -122,7 +122,7 @@ export function useChangeTask(workspace: string, project: Of, words: Words): Cha
 const withoutChange = (now: string[], before: string[], after: string[]) => [...now.filter(l => before.includes(l) || !after.includes(l)), ...before.filter(l => !after.includes(l) && !now.includes(l))]
 
 /** Labels are put on and taken off one by one, so that two people never disturb each other. */
-function labelsChanged(before: string[], after: string[]) {
+export function labelsChanged(before: string[], after: string[]) {
   const [on, off] = [after.filter(l => !before.includes(l)), before.filter(l => !after.includes(l))]
   return { ...(on.length && { labels_add: on }), ...(off.length && { labels_remove: off }) }
 }

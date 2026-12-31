@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Component
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, Sort, TaskItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
+import { useDialog } from '../../api/useDialog'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
 import { Icon } from '../../ui/Icon'
@@ -32,7 +33,13 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   const words = useWords(workspace, project?.id)
   const projects = useProjectsOf(workspace, project, items)
   const isNarrow = useNarrow()
-  const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText).filter(c => columnsFor(project).includes(c))), [isNarrow, columnText, project])
+  const chosen = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText).filter(c => columnsFor(project).includes(c))), [isNarrow, columnText, project])
+  const [marked, setMarked] = useState<ReadonlySet<string>>() // while one chooses several
+  const many = useDialog(() => import('./Many').then(m => m.Many))
+  const mark = useMark(items, setMarked)
+  const mayMark = [...projects.values()].some(p => p.permissions.includes('tasks.edit'))
+  const isMarking = !!marked && mayMark
+  const shown = useMemo<Column[]>(() => (isMarking ? ['mark', ...chosen] : chosen), [isMarking, chosen])
   const template = shown.map(c => factsOf(c, project).width).join(' ')
   const { box, height, reach, page, from, to, isPrinting } = useRows(items.length, isNarrow ? 4 : 2.5)
 
@@ -43,25 +50,48 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   if (!items.length && !next) return <Nothing isFiltered={!!filter} />
   if (items.length && !projects.size) return <Loading />
   const drawn = items.slice(from, to).map((task, i) => ({ task, at: from + i }))
+  const tasks = isMarking ? items.filter(t => marked.has(t.id) && projects.get(t.project_id)?.permissions.includes('tasks.edit')) : []
   // The row with the focus stays, also when it is scrolled away. Otherwise the keys would begin at the top again.
   if (cell.row >= 0 && (cell.row < from || cell.row >= to)) drawn.push({ task: items[cell.row]!, at: cell.row })
   return (
     <div className="mx-3 mb-3 flex min-h-0 flex-1 flex-col max-medium:mx-0 max-medium:mb-0">
       <div className="flex min-h-control-list items-center px-2 pb-1 text-muted max-medium:px-4">
         <FormattedMessage id={total > most ? 'list.count.more' : 'list.count'} values={{ count: Math.min(total, most) }} />
-        {!isNarrow && (
-          <span className="ms-auto">
+        <span className="ms-auto flex gap-2">
+          {mayMark && (
+            <Button
+              aria-pressed={isMarking}
+              onClick={() => {
+                void many.load()
+                setMarked(marked ? undefined : new Set())
+              }}
+              data-mark-tasks
+            >
+              <FormattedMessage id="list.mark" />
+            </Button>
+          )}
+          {!isNarrow && (
             <ColumnMenu
-              {...{ shown, project }}
+              {...{ shown: chosen, project }}
               trigger={
                 <Button>
                   <FormattedMessage id="list.columns" />
                 </Button>
               }
             />
-          </span>
-        )}
+          )}
+        </span>
       </div>
+      {isMarking &&
+        many.show({
+          ...{ workspace, tasks, words, asked, total },
+          projects: [...projects.values()].filter(p => tasks.some(t => t.project_id === p.id)),
+          onChoose: ids => setMarked(new Set(ids)),
+          onEnd: () => {
+            setMarked(undefined)
+            document.querySelector<HTMLElement>('[data-mark-tasks]')?.focus()
+          },
+        })}
       <div
         ref={box}
         role="grid"
@@ -88,6 +118,8 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
                   top={at * height}
                   stop={cell.row === at ? cell.column : undefined}
                   isOpen={open === task.key}
+                  isMarked={!!marked?.has(task.id)}
+                  onMark={mark}
                 />
               )
             )
@@ -108,6 +140,23 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Marks a task, with Shift also those between it and the last one. */
+function useMark(items: TaskItem[], setMarked: (change: (old?: ReadonlySet<string>) => ReadonlySet<string>) => void) {
+  const last = useRef<string>(undefined)
+  const all = useRef(items)
+  useLayoutEffect(() => void (all.current = items))
+  // The same function every time, so that the rows can stay as they are.
+  return useCallback(
+    (id: string, isOn: boolean, isRange: boolean) => {
+      const [from, to] = [isRange ? last.current : id, id].map(one => all.current.findIndex(t => t.id === one)).sort((a, b) => a - b) as [number, number]
+      last.current = id
+      const ids = from < 0 ? [id] : all.current.slice(from, to + 1).map(t => t.id)
+      setMarked(old => new Set(isOn ? [...(old ?? []), ...ids] : [...(old ?? [])].filter(one => !ids.includes(one))))
+    },
+    [setMarked],
   )
 }
 
@@ -206,7 +255,7 @@ function Head({ project, shown, template, sort, stop, isNarrow }: { project?: Pr
                 </button>
               ) : (
                 <div className={headCellClass} {...at}>
-                  <span className="truncate">{name}</span>
+                  <span className={column === 'mark' ? 'sr-only' : 'truncate'}>{name}</span>
                 </div>
               )}
             </div>

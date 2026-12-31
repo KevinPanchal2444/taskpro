@@ -7,7 +7,7 @@ export { Assignee, Blocked, Due, isFinished, Labels, statusAfterBox, statusOf } 
 export type { MenuField } from './FieldMenu'
 export { canSort, extraName, extraOf, extrasOf, extraValue, isExtra, neededOf, withExtra, type ExtraName } from './extra'
 export { ExtraShown } from './ExtraShown'
-export { useChangeTask, useFieldName, useValueText, type AnyField, type Change, type Field } from './useChangeTask'
+export { labelsChanged, useChangeTask, useFieldName, useValueText, type AnyField, type Change, type Field } from './useChangeTask'
 export { useMore } from './useMore'
 export { useMove, type Move, type Target } from './useMove'
 export { currentOf, useOwn } from './useOwn'

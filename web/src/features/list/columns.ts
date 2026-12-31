@@ -11,7 +11,7 @@ type ColumnFacts = { width: string; sort?: SortField; field?: MenuField; extra?:
 /** In the order in which they stand. The title takes what is left. */
 export const columns = {
   key: { width: '6.5rem', sort: 'key' },
-  title: { width: 'minmax(14rem, 1fr)' }, // so that the usual columns fit into a window of 1280 px,
+  title: { width: 'minmax(11.75rem, 1fr)' }, // so that the usual columns and the boxes fit into a window of 1280 px
   status: { width: '10rem', field: 'status_id' },
   priority: { width: '7rem', field: 'priority', sort: 'priority' },
   assignee: { width: '11rem', field: 'assignee_id' },
@@ -23,8 +23,10 @@ export const columns = {
   updated_at: { width: '8.5rem', sort: 'updated_at' },
 } satisfies Record<string, ColumnFacts>
 type OwnColumn = keyof typeof columns
-export type Column = OwnColumn | ExtraName
+/** `mark` is there while one chooses several tasks. */
+export type Column = OwnColumn | ExtraName | 'mark'
 export function factsOf(column: Column, project?: ProjectBody): ColumnFacts {
+  if (column === 'mark') return { width: '1.75rem' }
   if (!isExtra(column)) return columns[column]
   const extra = extraOf(project, column)
   return { width: extra?.kind === 'text' || extra?.kind === 'url' || extra?.kind === 'multi_select' ? '14rem' : '9rem', extra, ...(extra && canSort(extra) && { sort: column }) }

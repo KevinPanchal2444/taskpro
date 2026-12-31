@@ -27,11 +27,13 @@ type Props = {
   isOpen: boolean
   isNarrow: boolean
   mayEdit: boolean
+  isMarked: boolean
+  onMark: (id: string, isOn: boolean, isRange: boolean) => void
   onChange: Change
 }
 
 // Remembered, because one of many changes while the others stay.
-export const Row = memo(function Row({ task, columns, number, top, height, template, stop, isOpen, isNarrow, mayEdit, ...rest }: Props) {
+export const Row = memo(function Row({ task, columns, number, top, height, template, stop, isOpen, isNarrow, mayEdit, isMarked, onMark, ...rest }: Props) {
   const status = rest.project.statuses.find(s => s.id === task.status_id)
   const isDone = isFinished(status?.category)
   const { words } = rest
@@ -43,6 +45,21 @@ export const Row = memo(function Row({ task, columns, number, top, height, templ
   }
   const cell = (column: Column) => {
     const at = { 'data-cell': column, tabIndex: stop === column ? 0 : -1 }
+    if (column === 'mark')
+      return (
+        mayEdit && (
+          <label className="flex h-full items-center justify-center">
+            <input
+              type="checkbox"
+              className="m-0 size-[1.125rem]"
+              aria-label={`${task.key} ${task.title}`}
+              checked={isMarked}
+              onChange={e => onMark(task.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)}
+              {...at}
+            />
+          </label>
+        )
+      )
     const { field, extra } = factsOf(column, rest.project)
     if (extra) {
       const value = extraValue(task, extraName(extra.id)) === null ? <None /> : <ExtraShown field={extra} task={task} words={words} isLine />
@@ -119,9 +136,9 @@ function Second({ task, status, isDone, words }: { task: TaskItem; status?: stri
   const { formatMessage } = useIntl()
   return (
     <span className="flex min-w-0 items-center gap-3 text-small text-muted">
-      <span className="truncate tabular-nums font-stretch-92%">{task.key}</span>
-      <span className="truncate">{status}</span>
-      <span className="shrink-0 whitespace-nowrap empty:hidden">
+      <span className="shrink-99 truncate tabular-nums font-stretch-92%">{task.key}</span>
+      <span className="shrink-99 truncate">{status}</span>
+      <span className="truncate empty:hidden">
         <Due day={task.due_date} isDone={isDone} />
       </span>
       <PriorityMark priority={task.priority} />

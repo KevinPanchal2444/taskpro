@@ -7,6 +7,8 @@ export const groups = {
   details: /^(comment|conflict|description|draft|editor|file|history|stream)\.|^links\.(add|name)$|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
   // The linked tasks and the dialog for them, whose scripts come when there are any.
   links: /^links\./,
+  // The bar that changes many tasks at once, whose script comes when somebody chooses some.
+  many: /^many\./,
   people: /^(invite|people)\.(?!title)/,
   // What is defined for a workspace or a project.
   settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,
