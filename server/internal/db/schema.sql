@@ -1500,7 +1500,9 @@ CREATE TABLE public.notifications (
     read_at timestamp with time zone,
     emailed_at timestamp with time zone,
     pushed_at timestamp with time zone,
-    CONSTRAINT notifications_kind_check CHECK ((kind = ANY (ARRAY['assigned'::text, 'mentioned'::text, 'commented'::text, 'status_changed'::text, 'due_soon'::text, 'overdue'::text, 'added_to_project'::text])))
+    tasks integer DEFAULT 1 NOT NULL,
+    CONSTRAINT notifications_kind_check CHECK ((kind = ANY (ARRAY['assigned'::text, 'mentioned'::text, 'commented'::text, 'status_changed'::text, 'due_soon'::text, 'overdue'::text, 'added_to_project'::text]))),
+    CONSTRAINT notifications_tasks_check CHECK ((tasks > 0))
 );
 
 

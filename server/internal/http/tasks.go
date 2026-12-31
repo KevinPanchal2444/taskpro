@@ -101,11 +101,12 @@ func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]TaskItem, err
 
 type taskBody struct {
 	TaskItem
-	Description string     `json:"description" doc:"Markdown"`
-	Subtasks    []TaskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
-	Links       []linkItem `json:"links" doc:"Those of which the person can see both tasks"`
-	Files       []fileItem `json:"files" doc:"The first 500, those of its comments too, in the order of uploading"`
-	Seq         int64      `json:"seq" doc:"Number of the newest event"`
+	Description string      `json:"description" doc:"Markdown"`
+	Subtasks    []TaskItem  `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
+	Links       []linkItem  `json:"links" doc:"Those of which the person can see both tasks"`
+	Files       []fileItem  `json:"files" doc:"The first 500, those of its comments too, in the order of uploading"`
+	WatcherIDs  []uuid.UUID `json:"watcher_ids" doc:"Who hears about the task"`
+	Seq         int64       `json:"seq" doc:"Number of the newest event"`
 }
 
 type task struct {
@@ -141,6 +142,9 @@ func showTask(ctx context.Context, tx *db.Tx, id uuid.UUID) (*task, error) {
 	out.Body.Files = make([]fileItem, len(attached))
 	for i, f := range attached {
 		out.Body.Files[i] = fileOf(gen.ShowFileRow(f))
+	}
+	if out.Body.WatcherIDs, err = tx.WatchersOf(ctx, id); err != nil {
+		return nil, err
 	}
 	out.Body.Seq, err = tx.NewestNumber(ctx)
 	return &out, err

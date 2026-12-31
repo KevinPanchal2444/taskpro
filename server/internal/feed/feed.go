@@ -46,6 +46,7 @@ type Origin struct {
 	Workspace uuid.UUID
 	Via       string     // web, app, token, import or system
 	IP        netip.Addr // kept only in the audit log; empty for jobs
+	Many      bool       // one request changed many tasks: nobody hears of each of them
 }
 
 // row is an event as the database takes it. Only the types in events.go make one.
@@ -61,6 +62,8 @@ type row struct {
 	Via       string      `json:"via"`
 	IP        *netip.Addr `json:"ip"`
 	Data      any         `json:"data"` // may be nil
+	Tells     bool        `json:"-"`    // somebody may have to be told, so the job fan_out looks at it
+	Mentioned []uuid.UUID `json:"-"`
 }
 
 // Changes is what a client gets when it asks for everything after a number. Seq is where it goes on. It can be higher
@@ -72,16 +75,33 @@ type Changes struct {
 	Newest int64   `json:"-"` // of the workspace, also if there are more
 }
 
+// FanOut is the job that finds out who has to be told of some events, and tells them.
+type FanOut struct {
+	Workspace uuid.UUID   `json:"workspace"`
+	First     int64       `json:"first"` // numbers of the events
+	Last      int64       `json:"last"`
+	Mentioned []uuid.UUID `json:"mentioned,omitempty"` // in the text that one of them is about
+	Many      bool        `json:"many,omitempty"`
+}
+
+func (FanOut) Kind() string  { return "fan_out" }
+func (FanOut) Queue() string { return "default" }
+func (FanOut) Priority() int { return 1 }
+
 // Add numbers events and writes them, in the name of app.user_id(). It belongs at the end of a transaction,
 // because from here to the commit every other change of the workspace waits.
 func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 	rows := make([]row, len(events))
+	job := FanOut{Workspace: from.Workspace, Many: from.Many}
+	tells := false
 	for i, event := range events {
 		rows[i] = event.row()
 		rows[i].Via = from.Via
 		if from.IP.IsValid() {
 			rows[i].IP = &from.IP
 		}
+		tells = tells || rows[i].Tells
+		job.Mentioned = append(job.Mentioned, rows[i].Mentioned...)
 	}
 	for some := range slices.Chunk(rows, maxNumbers) {
 		seq, err := add(ctx, tx, from.Workspace, some...)
@@ -90,7 +110,11 @@ func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 		}
 		tx.NewestEvent = seq
 	}
-	return nil
+	if !tells {
+		return nil
+	}
+	job.First, job.Last = tx.NewestEvent-int64(len(rows))+1, tx.NewestEvent
+	return tx.Queue(ctx, job)
 }
 
 // add answers the number of the last event.

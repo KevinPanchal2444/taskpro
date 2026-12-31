@@ -260,8 +260,16 @@ func Create(ctx context.Context, tx *db.Tx, project uuid.UUID, c Change) (uuid.U
 	if err != nil {
 		return uuid.Nil, nil, done(err)
 	}
+	if err := tx.WatchAsMyself(ctx, id); err != nil {
+		return uuid.Nil, nil, done(err)
+	}
+	if t.AssigneeID != nil {
+		if err := tx.Watch(ctx, gen.WatchParams{Task: id, Person: *t.AssigneeID}); err != nil {
+			return uuid.Nil, nil, done(err)
+		}
+	}
 	_, labels, err := c.label(ctx, tx, project, id)
-	event := feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t), Labels: labels, Custom: map[string]any{}}
+	event := feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t), Labels: labels, Custom: map[string]any{}, Mentioned: mentioned("", t.Description)}
 	for name, values := range filled {
 		event.Custom[strings.TrimPrefix(name, customName(""))] = values[1]
 	}
@@ -336,7 +344,12 @@ func edit(ctx context.Context, tx *db.Tx, id uuid.UUID, was row, base int32, c C
 	if err != nil {
 		return nil, done(err)
 	}
-	return feed.TaskUpdated{Project: project, Task: id, Version: version, Changes: changed, Description: described}, nil
+	if _, given := changed["assignee_id"]; given && t.AssigneeID != nil {
+		if err := tx.Watch(ctx, gen.WatchParams{Task: id, Person: *t.AssigneeID}); err != nil {
+			return nil, done(err)
+		}
+	}
+	return feed.TaskUpdated{Project: project, Task: id, Version: version, Changes: changed, Description: described, Mentioned: mentioned(was.Description, t.Description)}, nil
 }
 
 // conflicts looks for the fields of this edit in the edits after base.

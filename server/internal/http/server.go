@@ -91,6 +91,7 @@ func New(parts Parts) (*Server, error) {
 	s.taskEndpoints()
 	s.labelEndpoints()
 	s.linkEndpoints()
+	s.inboxEndpoints()
 	s.fieldEndpoints()
 	s.viewEndpoints()
 	s.listEndpoints()

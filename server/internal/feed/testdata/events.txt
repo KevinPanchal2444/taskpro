@@ -40,3 +40,5 @@ comment.deleted | project | no | project_id task_id subject_id | {}
 file.added | project | no | project_id task_id subject_id | {}
 file.removed | project | no | project_id task_id subject_id | {}
 view.changed | person | no | person_id subject_id | {}
+notification.created | person | no | person_id subject_id | {}
+notification.read | person | no | person_id | {"ids":["0198f3c1-0000-7000-8000-000000000001"]}

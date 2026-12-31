@@ -42,6 +42,7 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
 	river.AddWorker(workers, &cleaner{database: database, contents: contents, log: log, limit: cleanTime})
 	river.AddWorker(workers, &purger{database: database})
+	river.AddWorker(workers, &teller{database: database})
 	river.AddWorker(workers, &thumbnails{database: database, contents: contents})
 	client, err := database.Worker(&river.Config{
 		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 3}, "slow": {MaxWorkers: 2}, "pictures": {MaxWorkers: 1}},

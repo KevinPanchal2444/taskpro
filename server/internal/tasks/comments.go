@@ -45,7 +45,10 @@ func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, 
 			return c, err
 		}
 	}
-	return c, feed.Add(ctx, tx, by, feed.CommentCreated{Project: project, Task: task, Comment: c.ID})
+	if err := tx.WatchAsMyself(ctx, task); err != nil {
+		return c, done(err)
+	}
+	return c, feed.Add(ctx, tx, by, feed.CommentCreated{Project: project, Task: task, Comment: c.ID, Mentioned: mentioned("", body)})
 }
 
 // ChangeComment is only for the person who wrote it.
@@ -71,7 +74,7 @@ func ChangeComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	if err != nil {
 		return gen.ShowCommentRow{}, done(db.Found(err))
 	}
-	return gen.ShowCommentRow(c), feed.Add(ctx, tx, by, feed.CommentUpdated{Project: was.ProjectID, Task: was.TaskID, Comment: id})
+	return gen.ShowCommentRow(c), feed.Add(ctx, tx, by, feed.CommentUpdated{Project: was.ProjectID, Task: was.TaskID, Comment: id, Mentioned: mentioned(was.Body, body)})
 }
 
 // DeleteComment is for the person who wrote it, and for those who may moderate. Nothing stays of the text, and its files go.

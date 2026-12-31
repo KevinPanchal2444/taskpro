@@ -135,6 +135,7 @@ var changing = map[string]changer{
 	"PATCH " + inWorkspace + "/fields/{id}":                      {"admin", "/fields/" + dbtest.ID("field one"), `{"name":"Other"}`, "", "field.changed"},
 	"PUT " + inWorkspace + "/projects/{id}/fields/{field_id}":    {"owner", "/projects/" + dbtest.ID("open") + "/fields/" + dbtest.ID("field one"), `{"position":5,"required":true}`, "", "field.changed"},
 	"DELETE " + inWorkspace + "/projects/{id}/fields/{field_id}": {"owner", "/projects/" + dbtest.ID("open") + "/fields/" + dbtest.ID("field one"), "", "", "field.changed"},
+	"POST " + inWorkspace + "/notifications/read":                {"owner", "/notifications/read", `{"all":true}`, "owner", "notification.read"},
 	"POST " + inWorkspace + "/views":                             {"guest", "/views", `{"name":"Mine","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, "guest", "view.changed"},
 	"PATCH " + inWorkspace + "/views/{id}":                       {"owner", "/views/" + dbtest.ID("private open"), `{"name":"New"}`, "owner", "view.changed"},
 	"DELETE " + inWorkspace + "/views/{id}":                      {"owner", "/views/" + dbtest.ID("private open"), "", "owner", "view.changed"},

@@ -186,7 +186,7 @@ type ProjectMemberAdded struct {
 }
 
 func (e ProjectMemberAdded) row() row {
-	return row{Kind: "project.member_added", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: e}
+	return row{Kind: "project.member_added", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: e, Tells: true}
 }
 
 type ProjectMemberChanged struct {
@@ -280,11 +280,14 @@ type TaskCreated struct {
 	TaskFields
 	Labels []uuid.UUID    `json:"label_ids"`
 	Custom map[string]any `json:"custom,omitempty"` // values of extra fields by the id of the field
+	// Whom the description names. Only the job fan_out gets it, as in the other events with this field.
+	Mentioned []uuid.UUID `json:"-"`
 }
 
 func (e TaskCreated) row() row {
 	version := int32(1)
-	return row{Kind: "task.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &version, Data: e}
+	return row{Kind: "task.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &version, Data: e,
+		Tells: e.Assignee != nil || e.Mentioned != nil, Mentioned: e.Mentioned}
 }
 
 // TaskUpdated holds the changed fields, old and new, under the names of TaskFields, and rank and label_ids. The description is only named.
@@ -293,6 +296,7 @@ type TaskUpdated struct {
 	Version       int32
 	Changes       map[string][2]any
 	Description   bool
+	Mentioned     []uuid.UUID
 }
 
 func (e TaskUpdated) row() row {
@@ -300,7 +304,10 @@ func (e TaskUpdated) row() row {
 	if e.Description {
 		data["description_changed"] = true
 	}
-	return row{Kind: "task.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: data}
+	_, given := e.Changes["assignee_id"]
+	_, moved := e.Changes["status_id"]
+	return row{Kind: "task.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: data,
+		Tells: given || moved || e.Mentioned != nil, Mentioned: e.Mentioned}
 }
 
 // ProjectReordered says that all tasks of a project have new ranks in the same order as before. Their versions stay.
@@ -366,16 +373,22 @@ func (e FieldChanged) row() row {
 }
 
 // CommentCreated and the two after it carry no text. Clients ask for it, if somebody looks at the task.
-type CommentCreated struct{ Project, Task, Comment uuid.UUID }
-
-func (e CommentCreated) row() row {
-	return row{Kind: "comment.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
+type CommentCreated struct {
+	Project, Task, Comment uuid.UUID
+	Mentioned              []uuid.UUID
 }
 
-type CommentUpdated struct{ Project, Task, Comment uuid.UUID }
+func (e CommentCreated) row() row {
+	return row{Kind: "comment.created", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment, Tells: true, Mentioned: e.Mentioned}
+}
+
+type CommentUpdated struct {
+	Project, Task, Comment uuid.UUID
+	Mentioned              []uuid.UUID
+}
 
 func (e CommentUpdated) row() row {
-	return row{Kind: "comment.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment}
+	return row{Kind: "comment.updated", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Comment, Tells: e.Mentioned != nil, Mentioned: e.Mentioned}
 }
 
 type CommentDeleted struct{ Project, Task, Comment uuid.UUID }
@@ -412,4 +425,21 @@ func (e ViewChanged) row() row {
 		return row{Kind: "view.changed", Audience: "members", SubjectID: &e.View}
 	}
 	return row{Kind: "view.changed", Audience: "project", ProjectID: e.Project, SubjectID: &e.View}
+}
+
+// NotificationCreated tells the clients of one person that something new is in their inbox.
+type NotificationCreated struct{ Person, Notification uuid.UUID }
+
+func (e NotificationCreated) row() row {
+	return row{Kind: "notification.created", Audience: "person", PersonID: &e.Person, SubjectID: &e.Notification}
+}
+
+// NotificationRead means that a person has read some of their notifications, or marked them as unread again.
+type NotificationRead struct {
+	Person uuid.UUID   `json:"-"`
+	IDs    []uuid.UUID `json:"ids,omitempty"` // left out if they are many: everything may have changed
+}
+
+func (e NotificationRead) row() row {
+	return row{Kind: "notification.read", Audience: "person", PersonID: &e.Person, Data: e}
 }

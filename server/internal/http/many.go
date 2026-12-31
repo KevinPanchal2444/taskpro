@@ -60,7 +60,9 @@ func (s *Server) changeTasks(ctx context.Context, tx *db.Tx, in *struct {
 		}
 		return &out, feed.ErrUnchanged
 	}
-	err = feed.Add(ctx, tx, s.sentFrom(ctx), events...) // after everything has been read, as in showChanged
+	from := s.sentFrom(ctx)
+	from.Many = len(many) > 1
+	err = feed.Add(ctx, tx, from, events...) // after everything has been read, as in showChanged
 	out.Body.Seq = tx.NewestEvent
 	return &out, err
 }

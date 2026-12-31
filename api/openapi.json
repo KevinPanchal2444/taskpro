@@ -1338,6 +1338,34 @@
         ],
         "type": "object"
       },
+      "ListNotification": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ListPersonItem": {
         "additionalProperties": false,
         "properties": {
@@ -1629,6 +1657,86 @@
         },
         "required": [
           "project_id"
+        ],
+        "type": "object"
+      },
+      "Notification": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "description": "Who did it. null: nobody, such as for a reminder",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "assigned",
+              "mentioned",
+              "commented",
+              "status_changed",
+              "due_soon",
+              "overdue",
+              "added_to_project"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote": {
+            "description": "The beginning of the comment, in Markdown, with @ for each person",
+            "type": "string"
+          },
+          "read_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskItem",
+            "description": "The task as it is now. null: it is about a project, or about several tasks"
+          },
+          "tasks": {
+            "description": "How many tasks somebody was given at once",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "actor_id",
+          "project_id",
+          "task",
+          "tasks",
+          "comment_id",
+          "quote",
+          "created_at",
+          "read_at"
         ],
         "type": "object"
       },
@@ -2096,6 +2204,33 @@
           "name",
           "color"
         ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-notifications-readRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "task_id": {
+            "description": "All about this task",
+            "format": "uuid",
+            "type": "string"
+          },
+          "undo": {
+            "description": "The time in the answer of the request that is taken back",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Post-api-v1-workspaces-by-workspace-id-projects-by-id-statusesRequest": {
@@ -2925,6 +3060,23 @@
         ],
         "type": "object"
       },
+      "ReadAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "Send it as undo to take this back. null: there was nothing to mark",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
       "RoleChangeBody": {
         "additionalProperties": false,
         "properties": {
@@ -3621,6 +3773,14 @@
           "version": {
             "format": "int32",
             "type": "integer"
+          },
+          "watcher_ids": {
+            "description": "Who hears about the task",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -3628,6 +3788,7 @@
           "subtasks",
           "links",
           "files",
+          "watcher_ids",
           "seq",
           "id",
           "key",
@@ -4003,6 +4164,26 @@
         },
         "required": [
           "items",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "UnreadCountBody": {
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "1000 means that many or more",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
           "seq"
         ],
         "type": "object"
@@ -6407,6 +6588,177 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/notifications": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-notifications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what has not been read",
+            "explode": false,
+            "in": "query",
+            "name": "unread",
+            "schema": {
+              "description": "Only what has not been read",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListNotification"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/notifications/count": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-notifications-count",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/notifications/read": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-notifications-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-notifications-readRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -8918,6 +9270,107 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/me": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-tasks-by-id-watchers-me",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}": {
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-tasks-by-id-watchers-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Oneself, or with tasks.edit somebody else who can see the project",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "Oneself, or with tasks.edit somebody else who can see the project",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {

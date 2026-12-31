@@ -313,6 +313,13 @@ export type ListMemberItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type ListNotification = {
+  items: Array<Notification>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListPersonItem = {
   items: Array<PersonItem>
   /** For the next page; null: this is the last one */
@@ -383,6 +390,22 @@ export type NewTaskBody = {
   status_id?: string
   title?: string
   type_id?: string
+}
+export type Notification = {
+  /** Who did it. null: nobody, such as for a reminder */
+  actor_id: string | null
+  comment_id: string | null
+  created_at: string
+  id: string
+  kind: 'assigned' | 'mentioned' | 'commented' | 'status_changed' | 'due_soon' | 'overdue' | 'added_to_project'
+  project_id: string | null
+  /** The beginning of the comment, in Markdown, with @ for each person */
+  quote: string
+  read_at: string | null
+  /** The task as it is now. null: it is about a project, or about several tasks */
+  task: TaskItem
+  /** How many tasks somebody was given at once */
+  tasks: number
 }
 export type OptionToSave = {
   archived?: boolean
@@ -489,6 +512,14 @@ export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
 export type PostApiV1WorkspacesByWorkspaceIdLabelsRequest = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   name: string
+}
+export type PostApiV1WorkspacesByWorkspaceIdNotificationsReadRequest = {
+  all?: boolean
+  ids?: Array<string>
+  /** All about this task */
+  task_id?: string
+  /** The time in the answer of the request that is taken back */
+  undo?: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest = {
   category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
@@ -667,6 +698,10 @@ export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest = {
   /** All statuses of the project, in their new order */
   ids: Array<string>
 }
+export type ReadAnswerBody = {
+  /** Send it as undo to take this back. null: there was nothing to mark */
+  at: string | null
+}
 export type RoleChangeBody = {
   role: 'admin' | 'member' | 'guest'
 }
@@ -834,6 +869,8 @@ export type TaskBody = {
   type_id: string
   updated_at: string
   version: number
+  /** Who hears about the task */
+  watcher_ids: Array<string>
 }
 export type TaskBodyCountsStruct = {
   comments: number
@@ -912,6 +949,12 @@ export type TaskTypeListBody = {
   items: Array<TaskTypeItem>
   /** Number of the newest event */
   seq: number
+}
+export type UnreadCountBody = {
+  /** Number of the newest event */
+  seq: number
+  /** 1000 means that many or more */
+  unread: number
 }
 export type UsedField = {
   /** No task shows it any more. Its values stay stored */
@@ -1021,6 +1064,9 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
   'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; body: RoleChangeBody; answer: undefined }
+  'GET /workspaces/{workspace_id}/notifications': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; unread?: boolean }; answer: ListNotification }
+  'GET /workspaces/{workspace_id}/notifications/count': { path: { workspace_id: string }; answer: UnreadCountBody }
+  'POST /workspaces/{workspace_id}/notifications/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdNotificationsReadRequest; answer: ReadAnswerBody }
   'DELETE /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PUT /workspaces/{workspace_id}/owners/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/people': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListPersonItem }
@@ -1064,6 +1110,8 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks/{id}/restore': { path: { workspace_id: string; id: string }; answer: TaskBody }
+  'DELETE /workspaces/{workspace_id}/tasks/{id}/watchers/me': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PUT /workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/views': { path: { workspace_id: string }; answer: ViewListBody }
   'POST /workspaces/{workspace_id}/views': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdViewsRequest; answer: MadeBody }
   'DELETE /workspaces/{workspace_id}/views/{id}': { path: { workspace_id: string; id: string }; answer: undefined }

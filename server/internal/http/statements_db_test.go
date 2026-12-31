@@ -48,6 +48,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /files/{id}/thumbnail":    "",
 		"GET /invitations":             "GET /invitations?limit=200",
 		"GET /labels":                  "GET /labels",
+		"GET /notifications":           "GET /notifications?limit=200",
+		"GET /notifications/count":     "",
 		"GET /members":                 "GET /members?limit=200",
 		"GET /people":                  "GET /people?limit=200",
 		"GET /people/{user_id}/avatar": "",
@@ -110,6 +112,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`update tasks set custom = jsonb_build_object(t.id('field one'), 'x') where project_id = t.id('open')`,
 			`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.id('one'), t.id('open'), task, t.id('more ' || n), 'Text' from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
 			`insert into files (workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('one'), t.id('open'), t.id('topen'), t.id('more ' || n), 'x', 'text/plain', 1, sha256('x'), 'more ' || n from N`,
+			`insert into task_watchers (workspace_id, project_id, task_id, user_id) select t.id('one'), t.id('open'), t.id('topen'), t.id('more ' || n) from N`,
+			`insert into notifications (workspace_id, user_id, kind, project_id, task_id, actor_id, event_seq, dedupe_key) select t.id('one'), t.id('owner'), 'commented', t.id('open'), t.id('task ' || n), t.id('more ' || n), 100 + n, 'more ' || n from N`,
 			`insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via, subject_id, subject_version, data)
 				select t.id('one'), 100 + n, 'task.updated', 'project', t.id('open'), t.id('topen'), t.id('more ' || n), 'web', t.id('topen'), 2, '{"changes":{"priority":[1,2]}}' from N`,
 			`update workspace_counters set last_seq = 100 + (select max(n) from N) where workspace_id = t.id('one')`,

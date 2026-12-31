@@ -401,6 +401,11 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
 		"PUT /projects/{id}/fields/{field_id}":    {path: "/fields/" + dbtest.ID("field one"), body: `{"position":2,"required":false}`, status: 204, undo: "update project_fields set position = 1"}, // guests see only the fields of their projects
 		"DELETE /projects/{id}/fields/{field_id}": {path: "/fields/" + dbtest.ID("field one"), status: 204, undo: "insert into project_fields (workspace_id, project_id, field_id, position) select workspace_id, id, '" + dbtest.ID("field one") + "', 1 from projects where workspace_id = '" + dbtest.One + "' on conflict do nothing"},
+		"PUT /tasks/{id}/watchers/{user_id}":      {path: "/watchers/WATCHER", status: 204, undo: "truncate task_watchers"},
+		"DELETE /tasks/{id}/watchers/me":          {path: "/watchers/me", status: 204, undo: "truncate task_watchers"},
+		"GET /notifications":                      {path: "/notifications", status: 200},
+		"GET /notifications/count":                {path: "/notifications/count", status: 200},
+		"POST /notifications/read":                {path: "/notifications/read", body: `{"all":true}`, status: 200},
 		"GET /views":                              {path: "/views", status: 200},
 		"POST /views":                             {path: "/views", body: `{"name":"New","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, status: 200, undo: "delete from views where name = 'New'"},
 		"PATCH /views/{id}":                       {path: "/views/VIEW", body: `{"layout":"calendar"}`, status: 204, undo: undoViews},
@@ -512,6 +517,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" {
 								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
 							}
+							if expected == nil && strings.Contains(path, "/watchers/") && dbtest.Projects[project].Archived {
+								expected = access.ErrForbidden // nothing happens there of which one could hear
+							}
 							switch expected {
 							case access.ErrForbidden:
 								status, code = 403, `"code":"forbidden"`
@@ -520,7 +528,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							}
 							// Everybody has a comment of their own in each project. The second permission is for those of others.
 							whose := project + " " + map[bool]string{true: who, false: "extra2"}[i == 0]
-							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "VIEW", dbtest.ID("view "+who))
+							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "WATCHER", dbtest.ID(map[bool]string{true: who, false: "extra"}[i == 0]), "VIEW", dbtest.ID("view "+who))
 							if a := as(who).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
 							}
