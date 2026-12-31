@@ -46,12 +46,14 @@ export async function person(browser: Browser, address: string) {
       await goRound()
       await page.keyboard.press(key)
     }
-    const isWhole = await target.evaluate(e => {
+    const isWhole = () => target.evaluate(e => {
       const [own, around] = [e, e.closest('[role=dialog]') ?? document.documentElement].map(x => x.getBoundingClientRect()) as [DOMRect, DOMRect]
       return own.left >= around.left && own.right <= around.right && document.documentElement.scrollWidth <= innerWidth
     })
-    expect(isWhole, `${target.toString()} is not cut off at the side`).toBe(true)
-    await showsFocus(target)
+    // Again for a second, because a panel may still be coming in from the side.
+    for (let left = 20; left && !(await isWhole()); left--) await page.waitForTimeout(50)
+    expect(await isWhole(), `${target.toString()} is not cut off at the side`).toBe(true)
+    if (way.length) await showsFocus(target) // Firefox draws no ring where a script has set the focus after a press of the mouse
   }
   return {
     page,
@@ -64,7 +66,7 @@ export async function person(browser: Browser, address: string) {
       await page.keyboard.type(text)
     },
     button: async (name: string) => {
-      await to(page.getByRole('button', { name, exact: true }))
+      await to(page.getByRole('button', { name, exact: true }).and(page.locator(':not([inert] *)'))) // not in a message that is going away
       await page.keyboard.press('Enter')
     },
     /** The button of the open dialog. The page often has one of the same name, which opened it. */

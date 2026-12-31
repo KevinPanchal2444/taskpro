@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -266,12 +267,13 @@ func TestImportOfAnExport(t *testing.T) {
 		t.Errorf("%+v", seen.Result)
 	}
 
-	// Stopped at random moments, with two at work at once, it becomes the same.
+	// Stopped at random moments, with two at work at once, it becomes the same. A little later each time: a machine that has
+	// become slower meanwhile would otherwise never come to an end.
 	empty(t, conn)
 	stopped := start()
 	stops := 0
 	for job := stopped.job(); ; stops++ {
-		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(rand.Int64N(int64(took/2)))+took/20) // #nosec G404 -- no secret
+		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(float64(took)*(0.05+rand.Float64()/2)*math.Pow(1.05, float64(stops)))) // #nosec G404 -- no secret
 		second := make(chan error, 1)
 		go func() { second <- b.s.Imports.Work(ctx, job) }()
 		err := errors.Join(b.s.Imports.Work(ctx, job), <-second)

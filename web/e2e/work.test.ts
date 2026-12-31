@@ -20,7 +20,8 @@ const groups = ({ page }: Pick<Somebody, 'page'>) =>
     all.map(part => {
       const heading = part.querySelector('h2')!
       const rows = [...part.querySelectorAll<HTMLElement>('[data-task-row]')].map(r => r.dataset.taskRow)
-      return `${heading.dataset.today ? 'today ' : ''}${heading.dataset.day ?? heading.textContent}: ${rows.join(' ')}`
+      const { day, today } = heading.querySelector<HTMLElement>('[data-day]')?.dataset ?? {}
+      return `${today ? 'today ' : ''}${day ?? heading.textContent}: ${rows.join(' ')}`
     }),
   )
 const inDatabase = (key: string) =>

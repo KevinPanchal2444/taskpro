@@ -234,6 +234,7 @@ export async function looking() {
     await chrome?.detach()
     await page.evaluate(() => void (document.adoptedStyleSheets = []))
     await page.setViewportSize(size)
+    await settle(page) // or the next press comes while the page is still moving
   }
 
   async function lookAt(page: Page, path: string, name = path) {

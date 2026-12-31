@@ -110,9 +110,7 @@ test('a picture is attached, and is there for the other one too', { timeout: 60_
   await choose('Add files', { name: 'pump.png', mimeType: 'image/png', buffer: Buffer.from(picture) })
   for (const { page } of [ann, bob])
     await expect.poll(() => page.locator('[data-file] img').first().evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0)
-  expect(await server.ask(`select string_agg(concat_ws(' ', f.name, f.content_type, f.size_bytes, t.title), ', ') from files f join tasks t on t.id = f.task_id`)).toBe(
-    `pump.png image/png ${picture.length} Order oil`,
-  )
+  expect(await server.ask(`select string_agg(concat_ws(' ', f.name, f.content_type, f.width, f.height, t.title), ', ') from files f join tasks t on t.id = f.task_id`)).toBe('pump.png image/png 40 30 Order oil')
 })
 
 test('a table is imported', { timeout: 90_000 }, async () => {

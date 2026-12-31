@@ -36,7 +36,7 @@ export function Failed({ what, children, id, isPage, onRetry }: Props) {
         <FormattedMessage id="action.try_again" />
       </Button>
       {id && (
-        <p className="text-small text-muted">
+        <p className="text-small wrap-anywhere text-muted">
           <FormattedMessage id="fault.id" values={{ id }} />
         </p>
       )}
