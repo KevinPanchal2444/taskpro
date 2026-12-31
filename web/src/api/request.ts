@@ -37,12 +37,17 @@ export async function request(method: string, path: string, { body, idempotencyK
   } else if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   if (person) headers.set('Taskpro-Person', person)
+  const isQuestion = method === 'GET' || /\/tasks\/(query|board|read)$/.test(path)
   // Without a key nobody knows whether a change was made before the server gave up, so it is not sent twice.
   // A file that arrives twice belongs to nothing, and the server forgets it.
-  const repeats = method === 'GET' || idempotencyKey || file || /\/tasks\/(query|board|read)$/.test(path) ? 3 : 0
+  const repeats = isQuestion || idempotencyKey || file ? 3 : 0
+  const sent = file ?? (JSON.stringify(body) as string | undefined)
+  // A change goes on when somebody closes the page at once: the screen has shown it already. Browsers refuse more than
+  // 64 KB of this at a time, so only what is small gets it.
+  const keepalive = !isQuestion && !(sent instanceof Blob) && (sent ?? '').length < 4000
   for (let repeated = 0; ; repeated++) {
     try {
-      return await once(path, { method, headers, body: file ?? JSON.stringify(body), signal }, file && (onProgress ?? (() => {})))
+      return await once(path, { method, headers, body: sent, signal, keepalive }, file && (onProgress ?? (() => {})))
     } catch (e) {
       if (!(e instanceof RequestFault) || e.code !== 'busy' || repeated === repeats) throw e
       await pause((Math.max(e.retryAfter, 2 ** repeated) + Math.random()) * 1000, signal)

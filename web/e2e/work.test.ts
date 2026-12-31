@@ -34,7 +34,7 @@ beforeAll(async () => {
   await server.project('WEB', 3)
   ann = await server.signIn('ann@example.com', '/w/blue-door/projects')
 }, 120_000)
-afterAll(() => server.stop())
+afterAll(() => server.stop(), 60_000)
 
 test('whoever has nothing to do is shown the way to the projects', async () => {
   await ann.link('My work')

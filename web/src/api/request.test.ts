@@ -39,6 +39,19 @@ test('sends JSON and the key, and gives back what the server said', async () => 
   expect((fetched.mock.lastCall![1]!.headers as Headers).has('Content-Type')).toBe(false)
 })
 
+test('a small change goes on when the page is left, up to what browsers allow', async () => {
+  answers(() => json({}))
+  const goesOn = async (method: string, path: string, body?: unknown) => {
+    await request(method, path, { body })
+    return fetched.mock.lastCall![1]!.keepalive
+  }
+  expect(await goesOn('PATCH', '/workspaces/1/tasks/1', { changes: { priority: 1 } })).toBe(true)
+  expect(await goesOn('DELETE', '/workspaces/1/tasks/1')).toBe(true)
+  expect(await goesOn('PATCH', '/workspaces/1/tasks/1', { changes: { description: 'x'.repeat(4000) } })).toBe(false)
+  expect(await goesOn('POST', '/workspaces/1/tasks/query', {})).toBe(false)
+  expect(await goesOn('GET', '/me')).toBe(false)
+})
+
 // An answer of the server always has a number.
 const json = (body: unknown) => Response.json(body, { headers: { 'Taskpro-Request-Id': 'r3' } })
 
