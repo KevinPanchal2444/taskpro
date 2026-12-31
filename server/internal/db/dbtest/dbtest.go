@@ -109,7 +109,9 @@ func Lasting(t *testing.T) *Server {
 	address := free.Addr().String() // chosen here, because Docker would choose another one at each start
 	_ = free.Close()
 	s, err := start([]string{"-p", address + ":5432", "--cpus", "4", "--memory", "5g", "--shm-size", "1g"},
-		"-c", "shared_buffers=1GB", "-c", "effective_cache_size=3GB", "-c", "random_page_cost=1.1", "-c", "max_connections=50")
+		"-c", "shared_buffers=1GB", "-c", "effective_cache_size=3GB", "-c", "random_page_cost=1.1", "-c", "max_connections=50",
+		// Without the collector all connections write into one pipe, and long lines of two of them get mixed.
+		"-c", "logging_collector=on", "-c", "log_directory="+logs, "-c", "log_filename=postgres.log", "-c", "log_rotation_age=0", "-c", "log_rotation_size=0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,10 +183,11 @@ func Connect(t *testing.T, url string) *pgx.Conn {
 	return conn
 }
 
-// Log is what the server has written since it was made.
+const logs = "/tmp/log"
+
+// Log is what a server made by Lasting has written.
 func (s *Server) Log() (string, error) {
-	out, err := exec.Command("docker", "logs", s.container).CombinedOutput() // #nosec G204 -- a container of ours
-	return string(out), err
+	return docker("exec", s.container, "cat", logs+"/postgres.log")
 }
 
 func (s *Server) url(user, database string) string {
