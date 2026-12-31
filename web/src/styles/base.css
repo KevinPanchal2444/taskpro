@@ -74,6 +74,13 @@
     scrollbar-color: var(--line-strong) transparent;
     scrollbar-width: thin;
   }
+  /* What gets the focus comes a little further in than the edge. Firefox does not scroll at all to what begins exactly there. */
+  main,
+  [role='dialog'],
+  [data-task],
+  [data-task] > * {
+    scroll-padding-block: 1rem;
+  }
   [hidden] {
     display: none !important;
   }
