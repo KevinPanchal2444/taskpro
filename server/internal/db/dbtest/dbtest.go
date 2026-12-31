@@ -187,7 +187,8 @@ const logs = "/tmp/log"
 
 // Log is what a server made by Lasting has written.
 func (s *Server) Log() (string, error) {
-	return docker("exec", s.container, "cat", logs+"/postgres.log")
+	out, err := docker("exec", s.container, "cat", logs+"/postgres.log")
+	return out + "\n", err // docker takes the last one away, and the last entry would not be whole
 }
 
 func (s *Server) url(user, database string) string {
