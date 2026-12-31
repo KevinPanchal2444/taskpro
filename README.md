@@ -110,6 +110,8 @@ Nobody from outside has tested the security yet. Our own comparison with OWASP's
 | [`docs`](docs) | The guide for administrators, and the security standard |
 | [`tools/dev`](tools/dev) | The commands below |
 
+[How Taskpro is built](ARCHITECTURE.md) explains the parts, the way of one change through them, and the hard places.
+
 For the apps you also need [Flutter](https://docs.flutter.dev/install) 3.47.6. Switch on the check of commit messages once:
 
 ```sh
