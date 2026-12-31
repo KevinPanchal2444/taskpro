@@ -157,5 +157,6 @@ func place(all []gen.TaskTypesRow, t gen.TaskTypesRow, archived bool, place *int
 	if place == nil || archived {
 		return same
 	}
-	return append(slices.Insert(used, min(int(*place)-1, len(used)), t.ID), away...)
+	at := min(int(*place)-1, len(used))
+	return slices.Concat(used[:at], []uuid.UUID{t.ID}, used[at:], away)
 }
