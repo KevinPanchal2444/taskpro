@@ -935,6 +935,446 @@
         ],
         "type": "object"
       },
+      "Found": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "description": "Names in the first line of a table",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dates_unsure": {
+            "description": "Every date can be read as day and month or the other way round",
+            "type": "boolean"
+          },
+          "not_taken": {
+            "description": "What of the source has no place here",
+            "items": {
+              "$ref": "#/components/schemas/NotTaken"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "All that the token can read in Jira",
+            "items": {
+              "$ref": "#/components/schemas/FoundProject"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "description": "The first ten, each cell with 200 characters at most",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "tasks": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "FoundProject": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tasks": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "ImportAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "done": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "$ref": "#/components/schemas/Found"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_trial": {
+            "description": "The last run, or the one of now, writes no task",
+            "type": "boolean"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/Mapping"
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          },
+          "problem": {
+            "description": "Why it failed, as a code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "csv",
+              "jira",
+              "taskpro"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ready: a trial run has ended well, so it can start",
+            "enum": [
+              "draft",
+              "ready",
+              "running",
+              "finished",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "Tasks in the source. null: not counted yet",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "options",
+          "mapping",
+          "found",
+          "seq",
+          "id",
+          "source",
+          "state",
+          "file_name",
+          "is_trial",
+          "total",
+          "done",
+          "result",
+          "problem",
+          "created_by",
+          "created_at",
+          "finished_at"
+        ],
+        "type": "object"
+      },
+      "ImportProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "left_out": {
+            "description": "The whole task does not come over. Otherwise only this value",
+            "type": "boolean"
+          },
+          "line": {
+            "description": "In the file, if it is a table",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the source calls the task",
+            "type": "string"
+          },
+          "value": {
+            "description": "What stands in the source, at most 200 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportState": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "done": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_trial": {
+            "description": "The last run, or the one of now, writes no task",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why it failed, as a code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "source": {
+            "enum": [
+              "csv",
+              "jira",
+              "taskpro"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ready: a trial run has ended well, so it can start",
+            "enum": [
+              "draft",
+              "ready",
+              "running",
+              "finished",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "Tasks in the source. null: not counted yet",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "state",
+          "file_name",
+          "is_trial",
+          "total",
+          "done",
+          "result",
+          "problem",
+          "created_by",
+          "created_at",
+          "finished_at"
+        ],
+        "type": "object"
+      },
+      "ImportsAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The newest 50",
+            "items": {
+              "$ref": "#/components/schemas/ImportState"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "IntoPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "How the source calls them",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "user_id": {
+            "description": "null: somebody without an account",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "IntoPriority": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "to": {
+            "format": "int32",
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "IntoProject": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "made": {
+            "description": "This import has made the project",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 120,
+            "type": "string"
+          }
+        },
+        "required": [
+          "from"
+        ],
+        "type": "object"
+      },
+      "IntoStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "In a new project, which gets a status with the name in from",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "done",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "project": {
+            "description": "The from of its project",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "to": {
+            "description": "In a project that is there already",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project",
+          "from"
+        ],
+        "type": "object"
+      },
       "InvitationItem": {
         "additionalProperties": false,
         "properties": {
@@ -1570,6 +2010,40 @@
         ],
         "type": "object"
       },
+      "Mapping": {
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/IntoPerson"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "priorities": {
+            "items": {
+              "$ref": "#/components/schemas/IntoPriority"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/IntoProject"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/IntoStatus"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Mark": {
         "additionalProperties": false,
         "properties": {
@@ -1729,6 +2203,26 @@
         ],
         "type": "object"
       },
+      "NotTaken": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "what": {
+            "description": "sprints, worklogs, permissions, workflows, boards, history, or field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
       "Notification": {
         "additionalProperties": false,
         "properties": {
@@ -1855,6 +2349,63 @@
         ],
         "type": "object"
       },
+      "Options": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Of Jira",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "charset": {
+            "enum": [
+              "utf-8",
+              "utf-16le",
+              "utf-16be",
+              "windows-1250",
+              "windows-1251",
+              "windows-1252",
+              "windows-1254"
+            ],
+            "type": "string"
+          },
+          "columns": {
+            "description": "What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "dates": {
+            "description": "The order of day, month and year",
+            "enum": [
+              "ymd",
+              "dmy",
+              "mdy"
+            ],
+            "type": "string"
+          },
+          "projects": {
+            "description": "Keys of the projects in Jira that come over",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "separator": {
+            "enum": [
+              "comma",
+              "semicolon",
+              "tab",
+              "pipe"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PasswordRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -1897,6 +2448,22 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "Patch-api-v1-workspaces-by-workspace-id-imports-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mapping": {
+            "$ref": "#/components/schemas/Mapping"
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          }
+        },
+        "required": [
+          "options",
+          "mapping"
+        ],
         "type": "object"
       },
       "Patch-api-v1-workspaces-by-workspace-id-labels-by-idRequest": {
@@ -2216,6 +2783,21 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-importsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "csv"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
         ],
         "type": "object"
       },
@@ -2790,6 +3372,29 @@
         ],
         "type": "object"
       },
+      "ProblemListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For ?cursor=. null: this is the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ProfileBody": {
         "additionalProperties": false,
         "properties": {
@@ -3182,6 +3787,49 @@
         },
         "required": [
           "at"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "comments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "left_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "links": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unchanged": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "changed",
+          "unchanged",
+          "left_out",
+          "comments",
+          "files",
+          "links"
         ],
         "type": "object"
       },
@@ -6097,6 +6745,475 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-imports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportsAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-imports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-importsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-imports-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-imports-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-imports-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}/cancel": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-imports-by-id-cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}/check": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-imports-by-id-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}/content": {
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-imports-by-id-content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "attachment; filename*=UTF-8''… with the name of the file",
+            "in": "header",
+            "name": "Content-Disposition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The table as it is, with 50 MB at most. A newer one may follow; tasks with the same id are changed then and not doubled",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}/problems": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-imports-by-id-problems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 1000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports/{id}/start": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-imports-by-id-start",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {

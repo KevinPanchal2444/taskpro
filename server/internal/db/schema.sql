@@ -1405,6 +1405,8 @@ CREATE TABLE public.import_items (
     source_id text NOT NULL,
     target_id uuid,
     problem text,
+    version integer,
+    stamp text,
     CONSTRAINT import_items_kind_check CHECK ((kind = ANY (ARRAY['project'::text, 'task'::text, 'comment'::text, 'file'::text, 'link'::text])))
 );
 
@@ -1429,6 +1431,14 @@ CREATE TABLE public.imports (
     created_by uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     finished_at timestamp with time zone,
+    file_name text,
+    content_key text,
+    found jsonb DEFAULT '{}'::jsonb NOT NULL,
+    result jsonb DEFAULT '{}'::jsonb NOT NULL,
+    problem text,
+    is_trial boolean DEFAULT false NOT NULL,
+    started_by uuid,
+    beat_at timestamp with time zone,
     CONSTRAINT imports_source_check CHECK ((source = ANY (ARRAY['csv'::text, 'jira'::text, 'taskpro'::text]))),
     CONSTRAINT imports_state_check CHECK ((state = ANY (ARRAY['draft'::text, 'ready'::text, 'running'::text, 'finished'::text, 'failed'::text, 'cancelled'::text])))
 );
@@ -2717,6 +2727,13 @@ CREATE INDEX idempotency_keys_made ON public.idempotency_keys USING btree (user_
 --
 
 CREATE INDEX idempotency_keys_old ON public.idempotency_keys USING btree (created_at);
+
+
+--
+-- Name: imports_running; Type: INDEX; Schema: public; Owner: taskpro_owner
+--
+
+CREATE INDEX imports_running ON public.imports USING btree (beat_at) WHERE (state = 'running'::text);
 
 
 --
@@ -5790,21 +5807,21 @@ GRANT INSERT(credentials_sealed),UPDATE(credentials_sealed) ON TABLE public.impo
 -- Name: COLUMN imports.total; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(total) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(total),UPDATE(total) ON TABLE public.imports TO taskpro_app;
 
 
 --
 -- Name: COLUMN imports.done; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(done) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(done),UPDATE(done) ON TABLE public.imports TO taskpro_app;
 
 
 --
 -- Name: COLUMN imports.failed; Type: ACL; Schema: public; Owner: taskpro_owner
 --
 
-GRANT SELECT(failed) ON TABLE public.imports TO taskpro_app;
+GRANT SELECT(failed),UPDATE(failed) ON TABLE public.imports TO taskpro_app;
 
 
 --
@@ -5826,6 +5843,62 @@ GRANT SELECT(created_at) ON TABLE public.imports TO taskpro_app;
 --
 
 GRANT SELECT(finished_at) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.file_name; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(file_name),INSERT(file_name),UPDATE(file_name) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.content_key; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(content_key),INSERT(content_key),UPDATE(content_key) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.found; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(found),UPDATE(found) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.result; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(result),UPDATE(result) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.problem; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(problem),UPDATE(problem) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.is_trial; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(is_trial),UPDATE(is_trial) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.started_by; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(started_by),UPDATE(started_by) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.beat_at; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(beat_at),UPDATE(beat_at) ON TABLE public.imports TO taskpro_app;
 
 
 --

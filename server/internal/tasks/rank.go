@@ -28,6 +28,9 @@ func between(before, after string) string {
 	return middle(before, after)
 }
 
+// After gives a rank behind the last one, which is "" if there is none.
+func After(last string) string { return between(last, "") }
+
 func middle(before, after string) string {
 	var out strings.Builder
 	for i := 0; ; i++ {

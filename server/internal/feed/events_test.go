@@ -69,6 +69,9 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		ViewChanged{View: id, Owner: id},
 		NotificationCreated{id, id},
 		NotificationRead{id, []uuid.UUID{id}},
+		ImportStarted{id, "csv"},
+		ImportFinished{id, "finished", 40, 2, 1},
+		TasksImported{id, 200},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

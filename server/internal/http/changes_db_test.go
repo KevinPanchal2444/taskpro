@@ -114,6 +114,8 @@ var changing = map[string]changer{
 	"PATCH " + inWorkspace + "/statuses/{id}":                    {"pman", "/statuses/" + dbtest.ID("sopen"), `{"category":"done"}`, "", "status.updated"},
 	"DELETE " + inWorkspace + "/statuses/{id}":                   {"pman", "/statuses/" + dbtest.ID("sopen") + "?move_to=" + dbtest.ID("dopen"), "", "", "status.deleted"},
 	"POST " + inWorkspace + "/tasks":                             {"member", "/tasks", `{"project_id":"` + dbtest.ID("open") + `","title":"New"}`, "", "task.created"},
+	"POST " + inWorkspace + "/imports/{id}/start":                {"admin", "/imports/" + dbtest.ID("import one") + "/start", "", "", "import.started"},
+	"POST " + inWorkspace + "/imports/{id}/cancel":               {"admin", "/imports/" + dbtest.ID("import one") + "/cancel", "", "", "import.finished"},
 	"POST " + inWorkspace + "/labels":                            {"member", "/labels", `{"name":"New","color":"red"}`, "", "label.created"},
 	"PATCH " + inWorkspace + "/labels/{id}":                      {"admin", "/labels/" + dbtest.ID("unused one"), `{"name":"New"}`, "", "label.updated"},
 	"DELETE " + inWorkspace + "/labels/{id}":                     {"admin", "/labels/" + dbtest.ID("used one"), "", "", "label.deleted"},
@@ -187,6 +189,11 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 			})
 			if strings.HasSuffix(pattern, "/tasks/{id}/restore") {
 				if _, err := conn.Exec(t.Context(), "update tasks set deleted_at = now() where id = $1", dbtest.ID("tpriv")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, step, ok := strings.Cut(pattern, "/imports/{id}/"); ok {
+				if _, err := conn.Exec(t.Context(), "update imports set state = $1", map[string]string{"start": "ready", "cancel": "running"}[step]); err != nil {
 					t.Fatal(err)
 				}
 			}

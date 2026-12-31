@@ -1,0 +1,6 @@
+Card ID,Card Name,Card URL,Card Description,Labels,Members,Due Date,Attachment Count,Attachment Links,Checklist Item Total Count,Checklist Item Completed Count,Vote Count,Comment Count,Last Activity Date,List ID,List Name,Board ID,Board Name,Archived,Start Date,Due Complete
+65a1f0c2e4b0a1b2c3d4e5f6,"Replace the filter, both sides",https://trello.example/c/abc,"First line
+
+* **Second** line with ""quotes""","Bug (red),Water (blue_dark)","ann@x.test,Bob Ray",2027-03-01T22:00:00.000Z,0,,0,0,0,2,2027-01-05T10:00:00.000Z,l1,Doing,b1,Harbour,false,2027-02-20T09:00:00.000Z,false
+65a1f0c2e4b0a1b2c3d4e5f7,Order valves,https://trello.example/c/abd,,,,,0,,0,0,0,0,2027-01-05T10:00:00.000Z,l2,Done,b1,Harbour,false,,true
+65a1f0c2e4b0a1b2c3d4e5f8,Someday: paint the door,https://trello.example/c/abe,,Water (blue_dark),Zoë Unknown,,0,,0,0,0,0,2027-01-05T10:00:00.000Z,l3,Ideas,b1,Harbour,false,,false

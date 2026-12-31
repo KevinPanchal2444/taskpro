@@ -241,9 +241,9 @@ table public.idempotency_keys: taskpro_app delete, insert, select, update
 table public.idempotency_keys: taskpro_worker delete, insert, select, update
 table public.import_items: taskpro_app select
 table public.import_items: taskpro_worker delete, insert, select, update
-table public.imports: taskpro_app insert (created_by, credentials_sealed, mapping, options, source, workspace_id)
-table public.imports: taskpro_app select (created_at, created_by, done, failed, finished_at, id, mapping, options, source, state, total, workspace_id)
-table public.imports: taskpro_app update (credentials_sealed, mapping, options, state)
+table public.imports: taskpro_app insert (content_key, created_by, credentials_sealed, file_name, mapping, options, source, workspace_id)
+table public.imports: taskpro_app select (beat_at, content_key, created_at, created_by, done, failed, file_name, finished_at, found, id, is_trial, mapping, options, problem, result, source, started_by, state, total, workspace_id)
+table public.imports: taskpro_app update (beat_at, content_key, credentials_sealed, done, failed, file_name, found, is_trial, mapping, options, problem, result, started_by, state, total)
 table public.imports: taskpro_worker delete, insert, select, update
 table public.invitations: taskpro_app insert, select
 table public.invitations: taskpro_app update (cancelled_at, expires_at, last_sent_at)

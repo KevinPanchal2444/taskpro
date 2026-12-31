@@ -9,12 +9,10 @@ import (
 	"mime"
 	"net/http"
 	"os"
-	"path"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -134,7 +132,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, who db.Who) erro
 	}
 	defer done()
 	to := newSteady(w, r.Body)
-	content, id, err := s.keep(ctx, to)
+	content, id, err := s.keep(ctx, to, s.MaxFile)
 	if err != nil {
 		return err
 	}
@@ -143,7 +141,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, who db.Who) erro
 		if err := may(tx); err != nil { // the upload may have taken an hour
 			return err
 		}
-		add := gen.AddFileParams{ID: id, Name: fileName(named["filename"]), ContentType: content.Type, SizeBytes: content.Bytes, Sha256: content.SHA256[:], Turning: int16(content.Turning)} // #nosec G115 -- 1 to 8
+		add := gen.AddFileParams{ID: id, Name: files.Name(named["filename"]), ContentType: content.Type, SizeBytes: content.Bytes, Sha256: content.SHA256[:], Turning: int16(content.Turning)} // #nosec G115 -- 1 to 8
 		if content.Width > 0 {
 			width, height := int32(content.Width), int32(content.Height) // #nosec G115 -- all formats have at most 31 bits
 			add.Width, add.Height = &width, &height
@@ -194,13 +192,13 @@ func (s *Server) promise(r *http.Request, most int64) (done func(), err error) {
 }
 
 // keep reads an upload into the storage and gives it a name there.
-func (s *Server) keep(ctx context.Context, from io.Reader) (files.Content, uuid.UUID, error) {
+func (s *Server) keep(ctx context.Context, from io.Reader, most int64) (files.Content, uuid.UUID, error) {
 	temporary, err := s.Files.Begin()
 	if err != nil {
 		return files.Content{}, uuid.Nil, err
 	}
 	defer temporary.Close()
-	content, err := receive(from, temporary, s.MaxFile)
+	content, err := receive(from, temporary, most)
 	if err != nil {
 		return content, uuid.Nil, err
 	}
@@ -285,26 +283,6 @@ func (s *Server) avatar(w http.ResponseWriter, r *http.Request, who db.Who) erro
 		return err
 	}
 	return s.serve(w, r, key, "", "avatar", key)
-}
-
-const longestName = 255
-
-// fileName makes a name out of what a client sends: without folders, and without signs that hide what the file is.
-func fileName(sent string) string {
-	sent = path.Base(strings.ReplaceAll(strings.ToValidUTF8(sent, ""), `\`, "/"))
-	name := []rune(strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
-			return -1
-		}
-		return r
-	}, sent)))
-	if len(name) == 0 || strings.Trim(string(name), "./") == "" {
-		return "file"
-	}
-	if ending := []rune(path.Ext(string(name))); len(name) > longestName && len(ending) <= 20 {
-		return string(name[:longestName-len(ending)]) + string(ending)
-	}
-	return string(name[:min(len(name), longestName)])
 }
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request, who db.Who) error {

@@ -66,10 +66,14 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /tasks/{id}/comments":     "GET /tasks/TASK/comments?limit=200",
 		"GET /tasks/{id}/history":      "GET /tasks/TASK/history?limit=200",
 		"GET /fields":                  "GET /fields",
+		"GET /imports":                 "GET /imports",
+		"GET /imports/{id}":            "",
+		"GET /imports/{id}/problems":   "GET /imports/" + dbtest.ID("import one") + "/problems",
 		"GET /views":                   "GET /views",
 		"POST /tasks/board":            `POST /tasks/board {"project_id":"PROJECT"}`,
 		"POST /tasks/query":            `POST /tasks/query {"limit":200,"count":true}`,
 		"POST /tasks/read":             `POST /tasks/read {"ids":[IDS]}`,
+		"POST /tasks/transfer/preview": `POST /tasks/transfer/preview {"project_id":"` + dbtest.ID("look") + `","task_ids":[IDS]}`,
 	} {
 		method, path, _ := strings.Cut(path, " ")
 		if request != "" {
@@ -95,6 +99,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('space ' || n), t.id('owner'), 'owner' from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('one'), t.id('more ' || n), 'member' from N`,
 			`insert into invitations (workspace_id, email, role, invited_by, expires_at) select t.id('one'), 'asked' || n || '@x.test', 'member', t.id('more ' || n), now() + interval '1 day' from N`,
+			`insert into imports (workspace_id, source, created_by) select t.id('one'), 'csv', t.id('owner') from N`,
+			`insert into import_items (import_id, workspace_id, kind, source_id, problem) select t.id('import one'), t.id('one'), 'task', 'more ' || n, '[{"code":"cut"}]' from N`,
 			`insert into views (workspace_id, owner_id, name, layout, query, shared) select t.id('one'), t.id('member'), 'More ' || n, 'list', '{}', true from N`,
 			`insert into labels (id, workspace_id, name, color) select t.id('label ' || n), t.id('one'), 'More ' || n, 'red' from N`,
 			`insert into custom_fields (id, workspace_id, name, kind) select t.id('field ' || n), t.id('one'), 'More ' || n, 'text' from N`,

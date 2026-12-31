@@ -186,7 +186,7 @@ func TestPreparedUploads(t *testing.T) {
 		"  ":                                  "file",
 		"Größe 第1.txt":                        "Größe 第1.txt",
 	} {
-		if got := fileName(sent); got != want {
+		if got := files.Name(sent); got != want {
 			t.Errorf("%q becomes %q, want %q", sent, got, want)
 		}
 	}

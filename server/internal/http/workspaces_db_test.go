@@ -336,6 +336,7 @@ const (
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
 	undoViews    = "delete from views where id in (select id from was_views); insert into views table was_views"
+	undoImports  = "update imports set state = 'draft', is_trial = false, content_key = null"
 	undoFiles    = "delete from files where id in (select id from loose_files); insert into files table loose_files"
 	undoMembers  = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
 		insert into project_members as p table was_members on conflict (project_id, user_id) do update set role = excluded.role where p.role <> excluded.role`
@@ -399,6 +400,15 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /files":                             {path: "/files?project_id=PROJECT", body: "x", status: 200},
 		"POST /tasks/{id}/files":                  {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
 		"GET /files/{id}/content":                 {path: "/content", status: 200},
+		"GET /imports":                            {path: "/imports", status: 200},
+		"POST /imports":                           {path: "/imports", body: `{"source":"csv"}`, status: 200},
+		"GET /imports/{id}":                       {path: "/imports/" + dbtest.ID("import one"), status: 200},
+		"PUT /imports/{id}/content":               {path: "/imports/" + dbtest.ID("import one") + "/content", body: "Title", status: 204, undo: undoImports},
+		"PATCH /imports/{id}":                     {path: "/imports/" + dbtest.ID("import one"), body: `{"options":{},"mapping":{}}`, status: 422}, // it has no file
+		"POST /imports/{id}/check":                {path: "/imports/" + dbtest.ID("import one") + "/check", status: 204, undo: undoImports},
+		"POST /imports/{id}/start":                {path: "/imports/" + dbtest.ID("import one") + "/start", status: 422}, // it was not checked
+		"POST /imports/{id}/cancel":               {path: "/imports/" + dbtest.ID("import one") + "/cancel", status: 204},
+		"GET /imports/{id}/problems":              {path: "/imports/" + dbtest.ID("import one") + "/problems", status: 200},
 		"GET /fields":                             {path: "/fields", status: 200},
 		"POST /fields":                            {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
 		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},

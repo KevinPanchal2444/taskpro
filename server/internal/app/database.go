@@ -9,6 +9,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
+	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
@@ -27,9 +28,10 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	if err == nil {
 		parts.Files, err = store(settings)
 	}
+	parts.Imports = &imports.Service{DB: database, Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, SecretKey: []byte(settings.SecretKey.Reveal()), Log: log, Pause: 100 * time.Millisecond}
 	if err == nil && settings.Role != "web" {
 		var stop func()
-		if stop, err = jobs.Start(ctx, database, sender, parts.Files, []byte(settings.SecretKey.Reveal()), log); err == nil {
+		if stop, err = jobs.Start(ctx, database, sender, parts.Files, []byte(settings.SecretKey.Reveal()), parts.Imports, log); err == nil {
 			parts.Close = func() { stop(); database.Close() }
 		}
 	}

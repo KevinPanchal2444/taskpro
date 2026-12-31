@@ -174,6 +174,15 @@ func fieldValue(ctx context.Context, tx *db.Tx, project uuid.UUID, f gen.FieldsO
 	return text, "", "", nil
 }
 
+// CheckValue is fieldValue for what an import brings. Whether a person sees the project is a question for the import.
+func CheckValue(f gen.FieldsOfRow, sent any) (value any, ok bool) {
+	if f.Kind == "person" {
+		return sent, true
+	}
+	value, _, message, err := fieldValue(context.Background(), nil, uuid.Nil, f, sent, nil)
+	return value, message == "" && err == nil
+}
+
 func optionsOf(f gen.FieldsOfRow) (options []workspaces.Option, err error) {
 	err = json.Unmarshal(f.Options, &options)
 	return options, err

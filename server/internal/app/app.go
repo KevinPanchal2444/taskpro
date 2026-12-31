@@ -14,15 +14,17 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // Parts is what the server needs besides HTTP.
 type Parts struct {
-	Checks []http.Check // all must pass before /readyz says yes
-	DB     *db.DB
-	Files  storage.Store
-	Close  func() // called after the last request
+	Checks  []http.Check // all must pass before /readyz says yes
+	DB      *db.DB
+	Files   storage.Store
+	Imports *imports.Service
+	Close   func() // called after the last request
 }
 
 var version string // the image sets it when it is built
@@ -65,7 +67,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 		return err
 	}
 	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), Mails: settings.SMTPURL.Reveal() != "",
-		Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+		Files: parts.Files, Imports: parts.Imports, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}

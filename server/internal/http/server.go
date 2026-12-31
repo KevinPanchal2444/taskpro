@@ -20,6 +20,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/webapp"
 )
 
@@ -75,6 +76,9 @@ func New(parts Parts) (*Server, error) {
 		return nil, err
 	}
 	s.name = nameIn(address.Host)
+	if s.Imports == nil {
+		s.Imports = &imports.Service{DB: parts.DB, Files: parts.Files, MaxFile: parts.MaxFile}
+	}
 	if s.Session == nil && s.Accounts != nil {
 		s.Session = s.Accounts.Session
 	}
@@ -98,6 +102,7 @@ func New(parts Parts) (*Server, error) {
 	s.searchEndpoint()
 	s.commentEndpoints()
 	s.fileEndpoints()
+	s.importEndpoints()
 	s.handle("GET "+inWorkspace+"/stream", s.stream, access.WorkspaceRead)
 	return s, nil
 }

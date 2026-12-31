@@ -1,0 +1,243 @@
+package imports
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+
+	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
+	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
+)
+
+// ErrRunning is for a change of an import that is at work.
+var ErrRunning = errors.New("the import is running")
+
+// lock keeps an import still for a change. It answers the state.
+func lock(ctx context.Context, tx *db.Tx, id uuid.UUID) (string, error) {
+	state, err := tx.LockImport(ctx, id)
+	if err != nil {
+		return "", db.Found(err)
+	}
+	if state == "running" {
+		return state, ErrRunning
+	}
+	return state, nil
+}
+
+// SetContent gives an import its file, or a newer one. The settings stay as far as they fit.
+func (s *Service) SetContent(ctx context.Context, tx *db.Tx, id uuid.UUID, key, name string) error {
+	if _, err := lock(ctx, tx, id); err != nil {
+		return err
+	}
+	i, err := tx.ShowImport(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	if i.Source == "jira" {
+		return identity.Invalid{{Field: "source", Code: "invalid", Message: "Jira is asked at its address and sends no file"}}
+	}
+	if err := tx.SetImportContent(ctx, gen.SetImportContentParams{ID: id, Key: &key, Name: &name}); err != nil {
+		return err
+	}
+	var o Options
+	var m Mapping
+	if err := errors.Join(json.Unmarshal(i.Options, &o), json.Unmarshal(i.Mapping, &m)); err != nil {
+		return err
+	}
+	if i.ContentKey == nil { // nothing was chosen yet
+		o.Format = Format{}
+	}
+	return s.Configure(ctx, tx, id, o, m)
+}
+
+// Configure takes what somebody has chosen, completes it, and says what the source contains.
+func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Options, m Mapping) error {
+	if _, err := lock(ctx, tx, id); err != nil {
+		return err
+	}
+	i, err := tx.ShowImport(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	h, err := around(ctx, tx)
+	if err != nil {
+		return err
+	}
+	statuses, err := statusesOf(ctx, tx, m)
+	if err != nil {
+		return err
+	}
+	// Only this server says which project an import has made. Otherwise somebody could choose the numbers in any project.
+	var before Mapping
+	if err := json.Unmarshal(i.Mapping, &before); err != nil {
+		return err
+	}
+	for n := range m.Projects {
+		p := &m.Projects[n]
+		p.Made = p.ID != nil && slices.ContainsFunc(before.Projects, func(b IntoProject) bool { return b.Made && b.ID != nil && *b.ID == *p.ID })
+	}
+	var found Found
+	switch i.Source {
+	case "csv":
+		content, err := s.content(ctx, i.ContentKey)
+		if err != nil {
+			return err
+		}
+		c, all, err := openCSV(content, o, m, h, statuses[""])
+		if err != nil {
+			return identity.Invalid{{Field: "content", Code: err.Error(), Message: "This file cannot be read as a table with at most 50,000 lines and 200 columns"}}
+		}
+		o, m = c.settings()
+		found = all
+	default:
+		return identity.Invalid{{Field: "source", Code: "invalid", Message: "This source is not known"}}
+	}
+	return s.store(ctx, tx, id, o, m, found)
+}
+
+func (s *Service) store(ctx context.Context, tx *db.Tx, id uuid.UUID, o Options, m Mapping, found Found) error {
+	var texts [3][]byte
+	for n, part := range []any{o, m, found} {
+		text, err := json.Marshal(part)
+		if err != nil {
+			return err
+		}
+		texts[n] = text
+	}
+	return tx.ConfigureImport(ctx, gen.ConfigureImportParams{ID: id, Options: texts[0], Mapping: texts[1], Found: texts[2], State: "draft"})
+}
+
+// statusesOf reads the statuses of the projects that are there already, by the name of the project in the source.
+func statusesOf(ctx context.Context, tx *db.Tx, m Mapping) (map[string][]gen.StatusesOfRow, error) {
+	all := map[string][]gen.StatusesOfRow{}
+	for _, p := range m.Projects {
+		if p.ID == nil {
+			continue
+		}
+		statuses, err := tx.StatusesOf(ctx, *p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(statuses) == 0 { // the person cannot see it
+			return nil, identity.Invalid{{Field: "mapping.projects", Code: "unknown", Message: "This project does not exist, or you cannot see it"}}
+		}
+		all[p.From] = statuses
+	}
+	return all, nil
+}
+
+func (s *Service) content(ctx context.Context, key *string) ([]byte, error) {
+	if key == nil {
+		return nil, identity.Invalid{{Field: "content", Code: "required", Message: "Send the file first"}}
+	}
+	in, err := s.Files.Get(ctx, *key)
+	if errors.Is(err, storage.ErrMissing) {
+		return nil, Failure("content_missing")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	return io.ReadAll(io.LimitReader(in, LargestTable))
+}
+
+// Begin queues a run. A trial run writes no task. The other one needs a trial run that ended well before, with the same
+// settings; after that it can be repeated, and goes on where it was stopped.
+func Begin(ctx context.Context, tx *db.Tx, by workspaces.Actor, id uuid.UUID, trial bool) error {
+	state, err := lock(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	i, err := tx.ShowImport(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	if !trial && state != "ready" && (i.IsTrial || state == "draft") {
+		return identity.Invalid{{Field: "state", Code: "not_checked", Message: "Check first what the import would do"}}
+	}
+	if err := tx.BeginImport(ctx, gen.BeginImportParams{ID: id, IsTrial: trial}); err != nil {
+		return err
+	}
+	if err := tx.Queue(ctx, Run{Import: id}); err != nil || trial {
+		return err
+	}
+	return feed.Add(ctx, tx, by.Origin, feed.ImportStarted{Import: id, Source: i.Source})
+}
+
+// Cancel stops an import after the tasks that it is writing at this moment. They stay.
+func Cancel(ctx context.Context, tx *db.Tx, by workspaces.Actor, id uuid.UUID) error {
+	i, err := tx.ShowImport(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	if n, err := tx.CancelImport(ctx, id); err != nil {
+		return err
+	} else if n == 0 {
+		return feed.ErrUnchanged
+	}
+	if err := tx.ForgetImportSecret(ctx, id); err != nil {
+		return err
+	}
+	var result Result
+	if err := json.Unmarshal(i.Result, &result); err != nil {
+		return err
+	}
+	return feed.Add(ctx, tx, by.Origin, feed.ImportFinished{Import: id, State: "cancelled", Created: result.Created, Changed: result.Changed, LeftOut: result.LeftOut})
+}
+
+// Resume queues the runs that have been silent for five minutes, because the server was killed.
+func (s *Service) Resume(ctx context.Context) error {
+	return s.DB.Work(ctx, func(tx *db.Tx) error {
+		stalled, err := tx.StalledImports(ctx)
+		if err != nil {
+			return err
+		}
+		for _, id := range stalled {
+			if err := tx.Queue(ctx, Run{Import: id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, error) {
+	var statuses map[string][]gen.StatusesOfRow
+	err := r.DB.Read(ctx, r.who, func(tx *db.Tx) (err error) {
+		if err = tx.May(ctx, access.ImportsRun, uuid.Nil); err == nil {
+			statuses, err = statusesOf(ctx, tx, r.mapping)
+		}
+		return err
+	})
+	if isInvalid(err) {
+		return nil, Failure("project_gone")
+	}
+	if err != nil {
+		return nil, refused(err)
+	}
+	switch i.Source {
+	case "csv":
+		content, err := r.content(ctx, i.ContentKey)
+		if isInvalid(err) {
+			return nil, Failure("content_missing")
+		}
+		if err != nil {
+			return nil, err
+		}
+		c, _, err := openCSV(content, r.options, r.mapping, h, statuses[""])
+		if err != nil {
+			return nil, Failure(err.Error())
+		}
+		return c, nil
+	}
+	return nil, Failure("internal")
+}

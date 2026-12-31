@@ -70,6 +70,7 @@ func (c *cleaner) lines() []line {
 		{"notifications", (*db.Tx).DeleteNotifications},
 		{"webhook attempts", (*db.Tx).DeleteDeliveries},
 		{"loose uploads", (*db.Tx).MarkLooseUploads},
+		{"files of imports", (*db.Tx).ForgetImportContents},
 		{"tasks", purgeTasks},
 		{"projects", purgeProjects},
 		{"removed files", c.forgetFiles},

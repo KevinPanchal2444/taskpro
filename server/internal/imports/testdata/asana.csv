@@ -1,0 +1,4 @@
+﻿Task ID,Created At,Completed At,Last Modified,Name,Section/Column,Assignee,Assignee Email,Start Date,Due Date,Tags,Notes,Projects,Parent task,Blocked By (Dependencies),Blocking (Dependencies),Effort
+1205550000000001,2027-01-04,,2027-01-06,Prepare the launch,To do,Ann Lee,ann@x.test,2027-01-10,2027-02-01,"launch,web",Ask the printer first,Launch,,,,3
+1205550000000002,2027-01-04,2027-01-09,2027-01-09,Write the text,To do,Bob Ray,bob@x.test,,2027-01-08,,,,Prepare the launch,,,1.5
+1205550000000003,2027-01-05,,2027-01-06,Choose pictures,,,,,,,,,Write the text,,,

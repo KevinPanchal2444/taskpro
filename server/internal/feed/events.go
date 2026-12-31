@@ -469,3 +469,37 @@ type NotificationRead struct {
 func (e NotificationRead) row() row {
 	return row{Kind: "notification.read", Audience: "person", PersonID: &e.Person, Data: e}
 }
+
+// ImportStarted stands in the audit log. A trial run is none, because it writes no task.
+type ImportStarted struct {
+	Import uuid.UUID `json:"-"`
+	Source string    `json:"source"`
+}
+
+func (e ImportStarted) row() row {
+	return row{Kind: "import.started", Audience: "admins", Audit: true, SubjectID: &e.Import, Data: e}
+}
+
+// ImportFinished is also for one that failed or was cancelled.
+type ImportFinished struct {
+	Import  uuid.UUID `json:"-"`
+	State   string    `json:"state"`
+	Created int       `json:"created"`
+	Changed int       `json:"changed"`
+	LeftOut int       `json:"left_out"`
+}
+
+func (e ImportFinished) row() row {
+	return row{Kind: "import.finished", Audience: "admins", Audit: true, SubjectID: &e.Import, Data: e}
+}
+
+// TasksImported stands for up to 200 tasks of a project that an import has written. One event for each would make every open
+// page ask for each task.
+type TasksImported struct {
+	Project uuid.UUID `json:"-"`
+	Tasks   int       `json:"tasks"`
+}
+
+func (e TasksImported) row() row {
+	return row{Kind: "tasks.imported", Audience: "project", ProjectID: &e.Project, Data: e}
+}

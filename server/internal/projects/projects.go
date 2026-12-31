@@ -49,16 +49,24 @@ var keyForm = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
 // New is a project that does not exist yet.
 type New struct{ Key, Name, Visibility, DefaultRole string }
 
-// Create makes a project. The person becomes its manager.
-func Create(ctx context.Context, tx *db.Tx, by workspaces.Actor, p New) (uuid.UUID, error) {
+// Check looks at the name and the key. Whether the key is free shows only when the project is made.
+func (p New) Check() error {
 	var faults identity.Invalid
-	p.Name = strings.TrimSpace(p.Name)
-	faults.CheckName("name", p.Name, 120)
+	faults.CheckName("name", strings.TrimSpace(p.Name), 120)
 	if !keyForm.MatchString(p.Key) {
 		faults.Refuse("key", "invalid", "Use 2 to 10 capital letters and digits, and begin with a letter")
 	}
 	if faults != nil {
-		return uuid.Nil, faults
+		return faults
+	}
+	return nil
+}
+
+// Create makes a project. The person becomes its manager.
+func Create(ctx context.Context, tx *db.Tx, by workspaces.Actor, p New) (uuid.UUID, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	if err := p.Check(); err != nil {
+		return uuid.Nil, err
 	}
 	if err := lock(ctx, tx, access.ProjectsCreate, uuid.Nil); err != nil {
 		return uuid.Nil, err

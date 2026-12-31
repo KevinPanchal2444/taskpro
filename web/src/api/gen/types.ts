@@ -219,6 +219,111 @@ export type FileItem = {
   /** Of a picture as it is shown */
   width: number | null
 }
+export type Found = {
+  /** Names in the first line of a table */
+  columns?: Array<string>
+  /** Every date can be read as day and month or the other way round */
+  dates_unsure?: boolean
+  /** What of the source has no place here */
+  not_taken?: Array<NotTaken>
+  /** All that the token can read in Jira */
+  projects?: Array<FoundProject>
+  /** The first ten, each cell with 200 characters at most */
+  rows?: Array<Array<string>>
+  tasks: number
+}
+export type FoundProject = {
+  key: string
+  name: string
+  tasks: number
+}
+export type ImportAnswerBody = {
+  created_at: string
+  created_by: string
+  done: number
+  file_name: string | null
+  finished_at: string | null
+  found: Found
+  id: string
+  /** The last run, or the one of now, writes no task */
+  is_trial: boolean
+  mapping: Mapping
+  options: Options
+  /** Why it failed, as a code */
+  problem: string | null
+  result: Result
+  /** Number of the newest event */
+  seq: number
+  source: 'csv' | 'jira' | 'taskpro'
+  /** ready: a trial run has ended well, so it can start */
+  state: 'draft' | 'ready' | 'running' | 'finished' | 'failed' | 'cancelled'
+  /** Tasks in the source. null: not counted yet */
+  total: number | null
+}
+export type ImportProblem = {
+  code: string
+  field?: string
+  /** The whole task does not come over. Otherwise only this value */
+  left_out?: boolean
+  /** In the file, if it is a table */
+  line?: number
+  /** What the source calls the task */
+  name?: string
+  /** What stands in the source, at most 200 characters */
+  value?: string
+}
+export type ImportState = {
+  created_at: string
+  created_by: string
+  done: number
+  file_name: string | null
+  finished_at: string | null
+  id: string
+  /** The last run, or the one of now, writes no task */
+  is_trial: boolean
+  /** Why it failed, as a code */
+  problem: string | null
+  result: Result
+  source: 'csv' | 'jira' | 'taskpro'
+  /** ready: a trial run has ended well, so it can start */
+  state: 'draft' | 'ready' | 'running' | 'finished' | 'failed' | 'cancelled'
+  /** Tasks in the source. null: not counted yet */
+  total: number | null
+}
+export type ImportsAnswerBody = {
+  /** The newest 50 */
+  items: Array<ImportState>
+  /** Number of the newest event */
+  seq: number
+}
+export type IntoPerson = {
+  /** How the source calls them */
+  from: string
+  name?: string
+  /** null: somebody without an account */
+  user_id: string | null
+}
+export type IntoPriority = {
+  from: string
+  to: number
+}
+export type IntoProject = {
+  from: string
+  id?: string | null
+  key?: string
+  /** This import has made the project */
+  made?: boolean
+  name?: string
+}
+export type IntoStatus = {
+  /** In a new project, which gets a status with the name in from */
+  category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
+  from: string
+  /** The from of its project */
+  project: string
+  /** In a project that is there already */
+  to?: string | null
+}
 export type InvitationItem = {
   email: string
   /** Can be over; then only sending it again helps */
@@ -372,6 +477,12 @@ export type MailSettings = {
   reminders: boolean
   status_changed: boolean
 }
+export type Mapping = {
+  people?: Array<IntoPerson>
+  priorities?: Array<IntoPriority>
+  projects?: Array<IntoProject>
+  statuses?: Array<IntoStatus>
+}
 export type Mark = {
   /** Where it has ended, counted in the same way */
   end: number
@@ -409,6 +520,12 @@ export type NewTaskBody = {
   title?: string
   type_id?: string
 }
+export type NotTaken = {
+  count?: number
+  name?: string
+  /** sprints, worklogs, permissions, workflows, boards, history, or field */
+  what: string
+}
 export type Notification = {
   /** Who did it. null: nobody, such as for a reminder */
   actor_id: string | null
@@ -436,6 +553,18 @@ export type OptionToSave = {
   id?: string
   name: string
 }
+export type Options = {
+  /** Of Jira */
+  address?: string
+  charset?: 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1250' | 'windows-1251' | 'windows-1252' | 'windows-1254'
+  /** What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing */
+  columns?: Array<string>
+  /** The order of day, month and year */
+  dates?: 'ymd' | 'dmy' | 'mdy'
+  /** Keys of the projects in Jira that come over */
+  projects?: Array<string>
+  separator?: 'comma' | 'semicolon' | 'tab' | 'pipe'
+}
 export type PasswordRequestBody = {
   password: string
 }
@@ -447,6 +576,10 @@ export type PatchApiV1WorkspacesByWorkspaceIdFieldsByIdRequest = {
   name?: string
   /** All of them, in their new order. Those that are missing become archived */
   options?: Array<OptionToSave>
+}
+export type PatchApiV1WorkspacesByWorkspaceIdImportsByIdRequest = {
+  mapping: Mapping
+  options: Options
 }
 export type PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -521,6 +654,9 @@ export type PostApiV1WorkspacesByWorkspaceIdFieldsRequest = {
   kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'person'
   name: string
   options?: Array<OptionToSave>
+}
+export type PostApiV1WorkspacesByWorkspaceIdImportsRequest = {
+  source: 'csv'
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
@@ -641,6 +777,11 @@ export type Problem = {
   title: string
   type: string
 }
+export type ProblemListBody = {
+  items: Array<ImportProblem>
+  /** For ?cursor=. null: this is the end */
+  next_cursor: string | null
+}
 export type ProfileBody = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
@@ -729,6 +870,15 @@ export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest = {
 export type ReadAnswerBody = {
   /** Send it as undo to take this back. null: there was nothing to mark */
   at: string | null
+}
+export type Result = {
+  changed: number
+  comments: number
+  created: number
+  files: number
+  left_out: number
+  links: number
+  unchanged: number
 }
 export type RoleChangeBody = {
   role: 'admin' | 'member' | 'guest'
@@ -1094,6 +1244,15 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/files/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/files/{id}/content': { path: { workspace_id: string; id: string }; answer: string }
   'GET /workspaces/{workspace_id}/files/{id}/thumbnail': { path: { workspace_id: string; id: string }; answer: string }
+  'GET /workspaces/{workspace_id}/imports': { path: { workspace_id: string }; answer: ImportsAnswerBody }
+  'POST /workspaces/{workspace_id}/imports': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdImportsRequest; answer: ImportAnswerBody }
+  'GET /workspaces/{workspace_id}/imports/{id}': { path: { workspace_id: string; id: string }; answer: ImportAnswerBody }
+  'PATCH /workspaces/{workspace_id}/imports/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdImportsByIdRequest; answer: ImportAnswerBody }
+  'POST /workspaces/{workspace_id}/imports/{id}/cancel': { path: { workspace_id: string; id: string }; answer: undefined }
+  'POST /workspaces/{workspace_id}/imports/{id}/check': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PUT /workspaces/{workspace_id}/imports/{id}/content': { path: { workspace_id: string; id: string }; body: Blob; answer: undefined }
+  'GET /workspaces/{workspace_id}/imports/{id}/problems': { path: { workspace_id: string; id: string }; query?: { cursor?: string }; answer: ProblemListBody }
+  'POST /workspaces/{workspace_id}/imports/{id}/start': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListInvitationItem }
   'POST /workspaces/{workspace_id}/invitations': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdInvitationsRequest; answer: InvitedListBody }
   'DELETE /workspaces/{workspace_id}/invitations/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
