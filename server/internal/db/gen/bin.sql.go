@@ -139,7 +139,7 @@ func (q *Queries) TakeFromBin(ctx context.Context, arg TakeFromBinParams) ([]Tak
 
 const taskInBinOrNot = `-- name: TaskInBinOrNot :one
 
-select project_id, parent_id, deleted_at from tasks where id = $1 for update
+select project_id, parent_id, deleted_at from tasks where id = $1 for no key update
 `
 
 type TaskInBinOrNotRow struct {

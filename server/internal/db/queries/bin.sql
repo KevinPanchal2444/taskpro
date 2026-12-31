@@ -1,7 +1,7 @@
 -- The bin: tasks that are deleted for 30 days, together with their subtasks.
 
 -- name: TaskInBinOrNot :one
-select project_id, parent_id, deleted_at from tasks where id = @id for update;
+select project_id, parent_id, deleted_at from tasks where id = @id for no key update;
 
 -- A task and all below it that are alive, or that have gone to the bin at one moment.
 -- name: TasksTogether :many

@@ -32,6 +32,7 @@ func (s *Server) taskEndpoints() {
 	}) (*task, error) {
 		return showTask(ctx, tx, in.ID)
 	})
+	endpointAsking(s, "POST", "/tasks/bulk", "", []access.Permission{access.TasksEdit, access.TasksDelete}, s.changing(), place(s.changeTasks), s.changeTasks)
 	change(s, "PATCH", "/tasks/{id}", access.TasksEdit, s.changeTask)
 	change(s, "POST", "/tasks/{id}/move", access.TasksEdit, s.moveTask)
 	change(s, "DELETE", "/tasks/{id}", access.TasksDelete, s.deleteTask)
@@ -190,15 +191,20 @@ func readTasks(ctx context.Context, tx *db.Tx, in *struct {
 type TaskFields struct {
 	Title       sent[string]    `json:"title,omitzero"`
 	Description sent[string]    `json:"description,omitzero" doc:"Markdown"`
-	TypeID      sent[uuid.UUID] `json:"type_id,omitzero"`
-	StatusID    sent[uuid.UUID] `json:"status_id,omitzero"`
 	ParentID    sent[uuid.UUID] `json:"parent_id,omitzero" nullable:"true" doc:"Another task of the project. Four levels at most"`
-	Priority    sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4"`
-	AssigneeID  sent[uuid.UUID] `json:"assignee_id,omitzero" nullable:"true" doc:"Somebody who can see the project"`
-	StartDate   sent[string]    `json:"start_date,omitzero" format:"date" nullable:"true"`
-	DueDate     sent[string]    `json:"due_date,omitzero" format:"date" nullable:"true"`
-	LabelsAdd   []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
-	Custom      map[string]any  `json:"custom,omitempty" doc:"Extra fields by their id. Those that are not here stay as they are, and null empties one"`
+	SharedFields
+}
+
+// SharedFields are those that many tasks can get at once.
+type SharedFields struct {
+	TypeID     sent[uuid.UUID] `json:"type_id,omitzero"`
+	StatusID   sent[uuid.UUID] `json:"status_id,omitzero"`
+	Priority   sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4"`
+	AssigneeID sent[uuid.UUID] `json:"assignee_id,omitzero" nullable:"true" doc:"Somebody who can see the project"`
+	StartDate  sent[string]    `json:"start_date,omitzero" format:"date" nullable:"true"`
+	DueDate    sent[string]    `json:"due_date,omitzero" format:"date" nullable:"true"`
+	LabelsAdd  []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
+	Custom     map[string]any  `json:"custom,omitempty" doc:"Extra fields by their id. Those that are not here stay as they are, and null empties one"`
 }
 
 func (f TaskFields) change() (tasks.Change, error) {

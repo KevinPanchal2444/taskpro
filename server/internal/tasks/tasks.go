@@ -294,6 +294,12 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	if base > was.Version {
 		return nil, identity.Invalid{{Field: "base_version", Code: "unknown", Message: "This task has no such version yet"}}
 	}
+	return edit(ctx, tx, id, was, base, c)
+}
+
+// edit changes a task whose row is locked.
+func edit(ctx context.Context, tx *db.Tx, id uuid.UUID, was row, base int32, c Change) (feed.Kind, error) {
+	project := was.ProjectID
 	trim(&c)
 	t := c.apply(was)
 	changed, err := changes(was, t)

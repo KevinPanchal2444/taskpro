@@ -128,6 +128,7 @@ var changing = map[string]changer{
 	"POST " + inWorkspace + "/tasks/{id}/restore":                {"pcon", "/tasks/" + dbtest.ID("tpriv") + "/restore", "", "", "task.restored"},
 	"POST " + inWorkspace + "/task-types":                        {"admin", "/task-types", `{"name":"New","icon":"flag","color":"red"}`, "", "type.changed"},
 	"PATCH " + inWorkspace + "/task-types/{id}":                  {"admin", "/task-types/" + dbtest.ID("type one"), `{"name":"New"}`, "", "type.changed"},
+	"POST " + inWorkspace + "/tasks/bulk":                        {"pman", "/tasks/bulk", `{"tasks":[{"id":"` + dbtest.ID("topen") + `"},{"id":"` + dbtest.ID("uopen") + `"}],"changes":{"priority":4}}`, "", "task.updated task.updated"},
 	"POST " + inWorkspace + "/tasks/{id}/links":                  {"pman", "/tasks/" + dbtest.ID("topen") + "/links", `{"kind":"duplicates","task_id":"` + dbtest.ID("tpriv") + `"}`, "", "task.linked task.linked"},
 	"DELETE " + inWorkspace + "/links/{id}":                      {"pman", "/links/LINK", "", "", "task.unlinked task.unlinked"},
 	"POST " + inWorkspace + "/fields":                            {"admin", "/fields", `{"name":"New","kind":"text"}`, "", "field.changed"},

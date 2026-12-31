@@ -100,6 +100,19 @@ export type ChangesStruct = {
   assignee_id?: string | null
   /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
   custom?: Record<string, unknown>
+  due_date?: string | null
+  labels_add?: Array<string>
+  labels_remove?: Array<string>
+  priority?: number
+  start_date?: string | null
+  status_id?: string
+  type_id?: string
+}
+export type ChangesStruct1 = {
+  /** Somebody who can see the project */
+  assignee_id?: string | null
+  /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
+  custom?: Record<string, unknown>
   /** Markdown */
   description?: string
   due_date?: string | null
@@ -230,6 +243,11 @@ export type InvitedItem = {
 export type InvitedListBody = {
   /** One for each address, in the same order */
   items: Array<InvitedItem>
+}
+export type Item = {
+  id: string
+  /** With it the task is left out if it is gone or has another version by now. Without it nothing is changed if one is gone */
+  version?: number
 }
 export type LabelItem = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -418,7 +436,7 @@ export type PatchApiV1WorkspacesByWorkspaceIdTaskTypesByIdRequest = {
 export type PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest = {
   /** The version that the person had before them */
   base_version: number
-  changes: ChangesStruct
+  changes: ChangesStruct1
 }
 export type PatchApiV1WorkspacesByWorkspaceIdViewsByIdRequest = {
   layout?: 'list' | 'board' | 'calendar'
@@ -493,6 +511,13 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest = {
   /** Without one for projects, because a board shows one */
   filter?: Array<Condition>
   project_id: string
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksBulkRequest = {
+  /** The same for all of them. Either this or in_bin */
+  changes?: ChangesStruct
+  /** true puts them into the bin with everything below them, false takes them out again */
+  in_bin?: boolean
+  tasks: Array<Item>
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest = {
   /** Markdown, 50,000 characters at most */
@@ -1025,6 +1050,7 @@ export type Endpoints = {
   'PATCH /workspaces/{workspace_id}/task-types/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTaskTypesByIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: NewTaskBody; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/board': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest; answer: BoardAnswerBody }
+  'POST /workspaces/{workspace_id}/tasks/bulk': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBulkRequest; answer: TaskListBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
   'DELETE /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: DeletedTasksBody }

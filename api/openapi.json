@@ -408,6 +408,69 @@
             "description": "Extra fields by their id. Those that are not here stay as they are, and null empties one",
             "type": "object"
           },
+          "due_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels_add": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "labels_remove": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "priority": {
+            "format": "int32",
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ChangesStruct1": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_id": {
+            "description": "Somebody who can see the project",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Extra fields by their id. Those that are not here stay as they are, and null empties one",
+            "type": "object"
+          },
           "description": {
             "description": "Markdown",
             "type": "string"
@@ -989,6 +1052,25 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Item": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "description": "With it the task is left out if it is gone or has another version by now. Without it nothing is changed if one is gone",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -1791,7 +1873,7 @@
             "type": "integer"
           },
           "changes": {
-            "$ref": "#/components/schemas/ChangesStruct"
+            "$ref": "#/components/schemas/ChangesStruct1"
           }
         },
         "required": [
@@ -2161,6 +2243,31 @@
         },
         "required": [
           "project_id"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-tasks-bulkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/ChangesStruct",
+            "description": "The same for all of them. Either this or in_bin"
+          },
+          "in_bin": {
+            "description": "true puts them into the bin with everything below them, false takes them out again",
+            "type": "boolean"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
         ],
         "type": "object"
       },
@@ -7992,6 +8099,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BoardAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/bulk": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-bulk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasks-bulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListBody"
                 }
               }
             },

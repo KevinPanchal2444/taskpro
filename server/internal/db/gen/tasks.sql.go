@@ -421,7 +421,7 @@ func (q *Queries) TaskByKey(ctx context.Context, arg TaskByKeyParams) (uuid.UUID
 
 const taskToChange = `-- name: TaskToChange :one
 select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version, custom
-from tasks where id = $1 and deleted_at is null for update
+from tasks where id = $1 and deleted_at is null for no key update
 `
 
 type TaskToChangeRow struct {
@@ -440,6 +440,7 @@ type TaskToChangeRow struct {
 	Custom      []byte
 }
 
+// Without the key, because whoever links two tasks or writes a comment holds only that, and would wait for nothing.
 func (q *Queries) TaskToChange(ctx context.Context, id uuid.UUID) (TaskToChangeRow, error) {
 	row := q.db.QueryRow(ctx, taskToChange, id)
 	var i TaskToChangeRow
@@ -612,6 +613,43 @@ func (q *Queries) TasksInOrder(ctx context.Context, project uuid.UUID) ([]uuid.U
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksToChange = `-- name: TasksToChange :many
+select t.id, t.project_id, t.parent_id, (p.key || '-' || t.number)::text as key from tasks t join projects p on p.id = t.project_id where t.id = any($1::uuid[]) order by t.id
+`
+
+type TasksToChangeRow struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	ParentID  *uuid.UUID
+	Key       string
+}
+
+// What a request for many tasks must know before it locks anything.
+func (q *Queries) TasksToChange(ctx context.Context, ids []uuid.UUID) ([]TasksToChangeRow, error) {
+	rows, err := q.db.Query(ctx, tasksToChange, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TasksToChangeRow
+	for rows.Next() {
+		var i TasksToChangeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.ParentID,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

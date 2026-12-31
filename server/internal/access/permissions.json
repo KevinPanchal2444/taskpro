@@ -97,6 +97,7 @@
     "GET /api/v1/workspaces/{workspace_id}/task-keys/{key}": ["project.read"],
     "GET /api/v1/workspaces/{workspace_id}/tasks/{id}": ["project.read"],
     "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}": ["tasks.edit"],
+    "POST /api/v1/workspaces/{workspace_id}/tasks/bulk": ["tasks.edit", "tasks.delete"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/move": ["tasks.edit"],
     "GET /api/v1/workspaces/{workspace_id}/search": ["workspace.read"],
     "GET /api/v1/workspaces/{workspace_id}/labels": ["workspace.read"],

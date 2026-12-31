@@ -53,9 +53,14 @@ insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_
 values (app.workspace_id(), @project, @number, @type, @status, @parent, @title, @description, @priority, @assignee, @start_date, @due_date, @rank, @custom, app.user_id())
 returning id;
 
+-- Without the key, because whoever links two tasks or writes a comment holds only that, and would wait for nothing.
 -- name: TaskToChange :one
 select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version, custom
-from tasks where id = @id and deleted_at is null for update;
+from tasks where id = @id and deleted_at is null for no key update;
+
+-- What a request for many tasks must know before it locks anything.
+-- name: TasksToChange :many
+select t.id, t.project_id, t.parent_id, (p.key || '-' || t.number)::text as key from tasks t join projects p on p.id = t.project_id where t.id = any(@ids::uuid[]) order by t.id;
 
 -- name: ChangeTask :one
 update tasks set type_id = @type_id, status_id = @status_id, parent_id = @parent_id, title = @title, description = @description, priority = @priority,
