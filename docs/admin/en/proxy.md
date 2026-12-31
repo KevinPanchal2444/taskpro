@@ -32,3 +32,23 @@ If nginx, Caddy or Traefik already does the encryption on this machine, Taskpro 
 If you change `TASKPRO_MAX_FILE_MB` in `taskpro.env`, the size of the largest upload (50, if nothing is set), change `client_max_body_size` in nginx too, to a little more.
 
 Another proxy must pass requests of 60 MB, must not collect the answers of the live stream before it passes them on, and must set `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`. If `Host` is another name than the one in `TASKPRO_URL`, the server answers only with status 421.
+
+# A certificate of your own
+
+If the internet cannot reach the machine, Taskpro cannot fetch a certificate itself. Give it one from the authority of your organisation, which the devices of your people must trust. Without a proxy:
+
+1. Make the folder `tls` beside `compose.yaml` and put two files into it: the certificate as `tasks.crt`, with those between it and the authority behind it, and its key as `tasks.key`. On Linux, then: `sudo chown -R 10001 tls`
+
+2. In `taskpro.env`:
+
+   ```
+   TASKPRO_TLS=files
+   TASKPRO_TLS_CERT=/tls/tasks.crt
+   TASKPRO_TLS_KEY=/tls/tasks.key
+   ```
+
+3. In `compose.yaml`, at `server`: `volumes: ["files:/data/files", "tls:/data/tls", "./tls:/tls:ro"]`
+
+4. `docker compose up -d`, then `docker compose exec server taskpro doctor --only certificate`
+
+If you replace the two files later, the server notices it by itself.

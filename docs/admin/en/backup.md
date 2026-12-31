@@ -71,14 +71,19 @@ Everything is checked before anything changes. If the command refuses, the datab
 
 Afterwards everybody signs in again. Mails and jobs that were waiting are dropped, because they were sent already. The command lists the API tokens that work. Revoke those again that you had revoked after the backup.
 
-**On another machine:** install Taskpro there up to and without `docker compose up -d`. Copy `backups` and the old `taskpro.env` into the folder, then:
+### On another machine
 
-```sh
-sudo chown -R 10001 backups
-docker compose up -d --wait db
-docker compose run --rm migrate restore latest
-docker compose up -d
-```
+1. Install Taskpro there with the installer, and do not open the address that it shows at the end.
+2. In the new folder `taskpro`: `docker compose stop server backup`
+3. Copy the old `taskpro.env` and everything in the old `backups` into it. On Linux, then: `sudo chown -R 10001 backups`
+4. Restore, with the **name** of the newest of the old backups. `latest` would be wrong: the new installation has made a backup too, and that one is newer and empty.
+
+   ```sh
+   docker compose run --rm migrate restore 2027-03-01T02-30-00Z --replace
+   docker compose up -d
+   ```
+
+**Only to try the backup,** while the real server goes on: before step 4, take the line `TASKPRO_SMTP_URL` out of the copied `taskpro.env`, or both servers send reminders to everybody. If the installer was given another address than the real one, write that one behind `TASKPRO_URL=`. Afterwards, `docker compose down --volumes` in this folder removes the trial again.
 
 ## Update
 

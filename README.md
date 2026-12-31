@@ -87,6 +87,7 @@ Only `server` can be reached from outside. The guide for administrators:
 
 | Page | Answers |
 |---|---|
+| [Trying it with a team](docs/pilot/en/README.md) | The whole way of a trial, from installing to taking everything out again |
 | [Backup, restore, update](docs/admin/en/backup.md) | How to get everything back, and how backups are tested and encrypted |
 | [Moving from another tool](docs/admin/en/import.md) | How to bring tasks in from a table, from an export or from Jira Data Center |
 | [Taking everything out](docs/admin/en/export.md) | What an export holds, how its files are written, and how it comes in again |

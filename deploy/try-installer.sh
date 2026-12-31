@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs install.sh as somebody does who has only that file and taskpro.tar: a new installation, a second run, and what
-# it must refuse. Needs Linux, the image taskpro:dev and the ports 80 and 443. Removes everything it started.
+# it must refuse. Then it follows the guide for pilots. Needs Linux, the image taskpro:dev and the ports 80 and 443.
+# Removes everything it started.
 set -euo pipefail
 image=registry.example/taskpro:1
 source=$(cd "$(dirname "$0")" && pwd)
@@ -73,4 +74,63 @@ grep -qF "Open it in the browser: http://localhost" <<< "$said" || fail "after a
 # From another folder a new installation would take the data of the old one, with passwords that do not fit.
 mkdir other && cp install.sh taskpro.tar other && cd other
 refuses "installed on this machine already, in $folder/taskpro" sh install.sh http://localhost
-echo "The installer is as it should be."
+
+# The guide for pilots: its commands, word for word. A command that no longer stands there is a fault.
+guides="$source/../docs/pilot/en/README.md $source/../docs/admin/en/backup.md"
+follow() {
+  # shellcheck disable=SC2086 # two files
+  grep -qF -- "$1" $guides || fail "the guide has no such command: $1"
+  bash -euo pipefail -c "${1//2027-03-01T02-30-00Z/${name:-}}" < /dev/null || fail "$1"
+}
+newest() { docker compose exec -T backup sh -c 'ls -d /backup/2*' | tail -n 1 | xargs basename; }
+answers() {
+  for _ in $(seq 60); do
+    [ "$(curl -sS --max-time 5 http://localhost/readyz 2> /dev/null)" != ok ] || return 0
+    sleep 1
+  done
+  fail "the server is not ready"
+}
+person='{"email":"ann@example.com","password":"seven quiet harbours"}'
+enters() { curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$person" http://localhost/api/v1/auth/sign-in; }
+
+cd "$folder/taskpro"
+follow 'docker compose exec server taskpro doctor'
+follow 'docker compose exec server taskpro version'
+follow 'docker compose exec server taskpro admin password-link ann@example.com' | grep -q 'http://localhost/' || fail "no link for a new password"
+follow 'docker compose exec backup taskpro backup'
+name=$(newest)
+follow 'docker compose logs --no-log-prefix --since 24h server > log.txt'
+grep -q '"request"' log.txt || fail "the log is empty"
+! grep -qiE 'ann@|"ann' log.txt || fail "the log names people"
+
+# Back to a backup, on the same machine.
+follow 'docker compose stop server backup'
+follow 'docker compose run --rm migrate restore 2027-03-01T02-30-00Z --replace'
+follow 'docker compose up -d'
+answers
+[ "$(enters)" = 200 ] || fail "nobody can sign in after going back"
+
+# Another machine has only the backups and taskpro.env, and the new installation makes a newer, empty backup.
+mkdir "$folder/safe"
+sudo cp -a backups taskpro.env "$folder/safe"
+follow 'docker compose down --volumes'
+docker run --rm --user 0 -v "$folder:/out" --entrypoint rm taskpro:dev -rf /out/taskpro
+cd "$folder"
+sh install.sh http://localhost < /dev/null > /dev/null || fail "no second installation"
+cd taskpro
+[ "$(enters)" != 200 ] || fail "the new machine knows the person already, so this shows nothing"
+for _ in $(seq 30); do
+  [ -z "$(newest)" ] || break
+  sleep 1
+done
+[ "$(newest)" != "$name" ] || fail "the new machine has the old backup already"
+follow 'docker compose stop server backup'
+sudo cp -a "$folder/safe/." .
+follow 'sudo chown -R 10001 backups'
+follow 'docker compose run --rm migrate restore 2027-03-01T02-30-00Z --replace'
+follow 'docker compose up -d'
+answers
+[ "$(enters)" = 200 ] || fail "nobody can sign in on the other machine"
+follow 'docker compose down --volumes'
+[ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ] || fail "something stays after the end"
+echo "The installer and the guide are as they should be."
