@@ -102,7 +102,7 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
         onKeyDown={cell.onKeyDown}
         onFocus={cell.onFocus}
       >
-        <Head project={project} shown={shown} template={template} sort={readSort(sortText)} stop={cell.row < 0 ? cell.column : undefined} isNarrow={isNarrow} />
+        <Head project={project} shown={shown} template={template} sort={readSort(sortText)} stop={cell.row < 0 ? cell.column : undefined} isNarrow={isNarrow} onSort={cell.stay} />
         <div role="rowgroup" className="relative min-w-fit" style={{ height: items.length * height }}>
           {drawn.map(({ task, at }) => {
             const of = projects.get(task.project_id)
@@ -222,12 +222,14 @@ function useCell(items: TaskItem[], shown: Column[], box: React.RefObject<HTMLDi
     const id = e.target.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
     if (id !== at.id || cell !== at.column) setAt({ id, row: items.findIndex(t => t.id === id), column: cell as Column })
   }
-  return { row, column, onKeyDown, onFocus }
+  /** The list is hidden while it loads in another order, and what is hidden loses the focus. It comes back with the list. */
+  const stay = () => void (isMoving.current = true)
+  return { row, column, onKeyDown, onFocus, stay }
 }
 
 const headCellClass = 'flex h-full w-full min-w-0 items-center gap-1 rounded-control px-2 font-[500] text-muted'
 
-function Head({ project, shown, template, sort, stop, isNarrow }: { project?: ProjectBody; shown: Column[]; template: string; sort: Sort[]; stop?: Column; isNarrow: boolean }) {
+function Head({ project, shown, template, sort, stop, isNarrow, onSort }: { project?: ProjectBody; shown: Column[]; template: string; sort: Sort[]; stop?: Column; isNarrow: boolean; onSort: () => void }) {
   const { show } = useShown()
   const { formatMessage } = useIntl()
   return (
@@ -246,7 +248,10 @@ function Head({ project, shown, template, sort, stop, isNarrow }: { project?: Pr
                   type="button"
                   className={`${headCellClass} [transition:background_var(--time-quick)] hover:bg-hover ${way ? 'text-ink' : ''}`}
                   title={extra ? extra.name : formatMessage({ id: 'list.sort.help' })}
-                  onClick={e => show({ sort: sortBy(by, sort, e.shiftKey) })}
+                  onClick={e => {
+                    onSort()
+                    show({ sort: sortBy(by, sort, e.shiftKey) })
+                  }}
                   {...at}
                 >
                   <span className="truncate">{name}</span>

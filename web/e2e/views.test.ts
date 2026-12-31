@@ -31,8 +31,10 @@ test('a filter is saved under a name, shared, changed and deleted', { timeout: 1
   await page.getByRole('grid').waitFor()
   expect(await buttons(ann), 'there is nothing to save yet').toBe('Filter')
   await only(ann, 'Priority', ['Urgent', 'High'])
-  await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').press('Enter') // after a mouse, the tab key goes nowhere in WebKit here
+  await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').press('Enter')
   await expect.poll(() => rows(ann)).toBe(4)
+  // The list is hidden while it loads in the new order, and what is hidden loses the focus.
+  await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).dataset.cell), { message: 'one can go on where one has sorted' }).toBe('due_date')
 
   await ann.button('Save as view')
   const dialog = page.getByRole('dialog')
