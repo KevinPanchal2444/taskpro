@@ -132,6 +132,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing",
+            "type": "object"
+          },
           "deleted_at": {
             "description": "It is in the bin",
             "format": "date-time",
@@ -244,6 +249,7 @@
           "due_date",
           "rank",
           "label_ids",
+          "custom",
           "version",
           "created_by",
           "external_author",
@@ -383,6 +389,11 @@
               "null"
             ]
           },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Extra fields by their id. Those that are not here stay as they are, and null empties one",
+            "type": "object"
+          },
           "description": {
             "description": "Markdown",
             "type": "string"
@@ -499,11 +510,11 @@
         "additionalProperties": false,
         "properties": {
           "field": {
-            "description": "project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text",
+            "description": "project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text. With exactly one project also custom: and the id of an extra field that it uses",
             "type": "string"
           },
           "op": {
-            "description": "in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty",
+            "description": "in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty. For a number, before and after mean less and more. A tick box knows empty and not_empty",
             "type": "string"
           },
           "values": {
@@ -670,6 +681,112 @@
           "field",
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "FieldItem": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "description": "No task shows it any more. Its values stay stored",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "select",
+              "multi_select",
+              "checkbox",
+              "url",
+              "person"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "description": "Of select and multi_select, in their order",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "options",
+          "archived_at"
+        ],
+        "type": "object"
+      },
+      "FieldListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "All of them, by name. Guests get those of their projects",
+            "items": {
+              "$ref": "#/components/schemas/FieldItem"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "FieldOption": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "description": "Old tasks keep it, and nobody can choose it any more",
+            "type": "boolean"
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Tasks hold it. Only the server gives ids",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "archived"
         ],
         "type": "object"
       },
@@ -1323,6 +1440,11 @@
               "null"
             ]
           },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Extra fields by their id. Those that are not here stay as they are, and null empties one",
+            "type": "object"
+          },
           "description": {
             "description": "Markdown",
             "type": "string"
@@ -1384,6 +1506,40 @@
         ],
         "type": "object"
       },
+      "OptionToSave": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Of an option that is there already. Without it, a new one is made",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "type": "object"
+      },
       "PasswordRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -1406,6 +1562,26 @@
         "required": [
           "body"
         ],
+        "type": "object"
+      },
+      "Patch-api-v1-workspaces-by-workspace-id-fields-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "description": "All of them, in their new order. Those that are missing become archived",
+            "items": {
+              "$ref": "#/components/schemas/OptionToSave"
+            },
+            "maxItems": 300,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "Patch-api-v1-workspaces-by-workspace-id-labels-by-idRequest": {
@@ -1625,6 +1801,40 @@
         "required": [
           "present_password",
           "password"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-fieldsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "It can never be changed",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "select",
+              "multi_select",
+              "checkbox",
+              "url",
+              "person"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionToSave"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -2166,6 +2376,13 @@
           "description": {
             "type": "string"
           },
+          "fields": {
+            "description": "The extra fields that it uses, in their order. Tasks show no values of archived ones",
+            "items": {
+              "$ref": "#/components/schemas/UsedField"
+            },
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -2219,6 +2436,7 @@
           "description",
           "permissions",
           "statuses",
+          "fields",
           "seq",
           "id",
           "key",
@@ -2368,6 +2586,27 @@
         ],
         "type": "object"
       },
+      "Put-api-v1-workspaces-by-workspace-id-projects-by-id-fields-by-field-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "description": "The lowest comes first",
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "required": {
+            "description": "New tasks need a value, and nobody can empty it. Old tasks stay as they are",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "required"
+        ],
+        "type": "object"
+      },
       "Put-api-v1-workspaces-by-workspace-id-projects-by-id-statuses-orderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2468,6 +2707,11 @@
           "created_by": {
             "format": "uuid",
             "type": "string"
+          },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing",
+            "type": "object"
           },
           "deleted_at": {
             "description": "It is in the bin",
@@ -2595,6 +2839,7 @@
           "due_date",
           "rank",
           "label_ids",
+          "custom",
           "version",
           "created_by",
           "external_author",
@@ -2844,7 +3089,7 @@
             "type": "string"
           },
           "field": {
-            "description": "rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. Tasks without a day come last",
+            "description": "rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. With exactly one project also custom: and the id of an extra field that is a number, a date or a select. Tasks without a value come last",
             "type": "string"
           }
         },
@@ -2928,6 +3173,11 @@
           "created_by": {
             "format": "uuid",
             "type": "string"
+          },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing",
+            "type": "object"
           },
           "deleted_at": {
             "description": "It is in the bin",
@@ -3060,6 +3310,7 @@
           "due_date",
           "rank",
           "label_ids",
+          "custom",
           "version",
           "created_by",
           "external_author",
@@ -3126,6 +3377,11 @@
           "created_by": {
             "format": "uuid",
             "type": "string"
+          },
+          "custom": {
+            "additionalProperties": {},
+            "description": "Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing",
+            "type": "object"
           },
           "deleted_at": {
             "description": "It is in the bin",
@@ -3231,6 +3487,7 @@
           "due_date",
           "rank",
           "label_ids",
+          "custom",
           "version",
           "created_by",
           "external_author",
@@ -3401,6 +3658,64 @@
         ],
         "type": "object"
       },
+      "UsedField": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "description": "No task shows it any more. Its values stay stored",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "select",
+              "multi_select",
+              "checkbox",
+              "url",
+              "person"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "description": "Of select and multi_select, in their order",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "type": "array"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "required": {
+            "description": "New tasks need a value, and nobody can empty it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "required",
+          "id",
+          "name",
+          "kind",
+          "options",
+          "archived_at"
+        ],
+        "type": "object"
+      },
       "ViewItem": {
         "additionalProperties": false,
         "properties": {
@@ -3477,24 +3792,12 @@
         "additionalProperties": false,
         "properties": {
           "columns": {
-            "description": "Of the list. Empty: the usual ones",
+            "description": "Of the list: key, title, status, priority, assignee, labels, type, start_date, due_date, created_at, updated_at, or custom: and the id of an extra field. Empty: the usual ones",
             "items": {
-              "enum": [
-                "key",
-                "title",
-                "status",
-                "priority",
-                "assignee",
-                "labels",
-                "type",
-                "start_date",
-                "due_date",
-                "created_at",
-                "updated_at"
-              ],
+              "pattern": "^(key|title|status|priority|assignee|labels|type|(start|due)_date|(created|updated)_at|custom:[0-9a-f-]{36})$",
               "type": "string"
             },
-            "maxItems": 11,
+            "maxItems": 41,
             "type": "array",
             "uniqueItems": true
           },
@@ -4709,6 +5012,165 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/fields": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-fields",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-fields",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8 to 100 letters, digits or signs, chosen by the client. The same request with the same key does nothing twice for 24 hours",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 8,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-fieldsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/fields/{id}": {
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-fields-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-fields-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {
@@ -6194,6 +6656,122 @@
               }
             },
             "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{id}/fields/{field_id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-projects-by-id-fields-by-field-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "put-api-v1-workspaces-by-workspace-id-projects-by-id-fields-by-field-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-api-v1-workspaces-by-workspace-id-projects-by-id-fields-by-field-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {

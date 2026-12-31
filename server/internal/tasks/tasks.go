@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ type Change struct {
 	Start, Due         Optional[time.Time]
 	AddLabels          []uuid.UUID
 	RemoveLabels       []uuid.UUID
+	Custom             map[string]any // extra fields by their id. nil empties one
 }
 
 type row = gen.TaskToChangeRow
@@ -231,6 +233,10 @@ func Create(ctx context.Context, tx *db.Tx, project uuid.UUID, c Change) (uuid.U
 	}
 	trim(&c)
 	t := c.apply(was)
+	custom, filled, err := c.customize(ctx, tx, project, []byte("{}"), true)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
 	if t.Title == "" {
 		return uuid.Nil, nil, identity.Invalid{{Field: "title", Code: "required", Message: "This needs a value"}}
 	}
@@ -250,12 +256,16 @@ func Create(ctx context.Context, tx *db.Tx, project uuid.UUID, c Change) (uuid.U
 		return uuid.Nil, nil, done(err)
 	}
 	id, err := tx.CreateTask(ctx, gen.CreateTaskParams{Project: project, Number: number, Type: t.TypeID, Status: t.StatusID, Parent: t.ParentID, Title: t.Title,
-		Description: t.Description, Priority: t.Priority, Assignee: t.AssigneeID, StartDate: t.StartDate, DueDate: t.DueDate, Rank: rank})
+		Description: t.Description, Priority: t.Priority, Assignee: t.AssigneeID, StartDate: t.StartDate, DueDate: t.DueDate, Rank: rank, Custom: custom})
 	if err != nil {
 		return uuid.Nil, nil, done(err)
 	}
 	_, labels, err := c.label(ctx, tx, project, id)
-	return id, feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t), Labels: labels}, err
+	event := feed.TaskCreated{Project: project, Task: id, Number: number, Rank: rank, TaskFields: short(t), Labels: labels, Custom: map[string]any{}}
+	for name, values := range filled {
+		event.Custom[strings.TrimPrefix(name, customName(""))] = values[1]
+	}
+	return id, event, err
 }
 
 func trim(c *Change) {
@@ -290,6 +300,11 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	if err != nil {
 		return nil, err
 	}
+	custom, others, err := c.customize(ctx, tx, project, was.Custom, false)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(changed, others)
 	described := t.Description != was.Description
 	if base < was.Version { // before the labels are written, because the answer to a conflict shows the task as it is
 		if err := conflicts(ctx, tx, id, base, was.Version, changed, described); err != nil {
@@ -300,18 +315,18 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	if err != nil {
 		return nil, err
 	}
-	others := !slices.Equal(labelled, labels)
-	if len(changed) == 0 && !described && !others {
+	relabelled := !slices.Equal(labelled, labels)
+	if len(changed) == 0 && !described && !relabelled {
 		return nil, feed.ErrUnchanged // also if somebody else has done the same
 	}
 	if err := check(ctx, tx, id, was, t); err != nil {
 		return nil, err
 	}
-	if others {
+	if relabelled {
 		changed["label_ids"] = [2]any{labelled, labels}
 	}
 	version, err := tx.ChangeTask(ctx, gen.ChangeTaskParams{ID: id, TypeID: t.TypeID, StatusID: t.StatusID, ParentID: t.ParentID, Title: t.Title,
-		Description: t.Description, Priority: t.Priority, AssigneeID: t.AssigneeID, StartDate: t.StartDate, DueDate: t.DueDate})
+		Description: t.Description, Priority: t.Priority, AssigneeID: t.AssigneeID, StartDate: t.StartDate, DueDate: t.DueDate, Custom: custom})
 	if err != nil {
 		return nil, done(err)
 	}

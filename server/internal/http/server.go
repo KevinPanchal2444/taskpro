@@ -90,6 +90,7 @@ func New(parts Parts) (*Server, error) {
 	s.statusEndpoints()
 	s.taskEndpoints()
 	s.labelEndpoints()
+	s.fieldEndpoints()
 	s.viewEndpoints()
 	s.listEndpoints()
 	s.searchEndpoint()

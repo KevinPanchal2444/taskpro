@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ import (
 // key is a column by which a list is sorted.
 type key struct {
 	column string
-	cast   string // date, timestamptz, int, text or uuid
+	cast   string // date, timestamptz, int, numeric, text or uuid
 	empty  bool   // can be empty, and then comes last in both directions
 }
 
@@ -40,7 +41,7 @@ type place struct {
 }
 
 // order gives the keys and their name, which a cursor carries, because its values mean nothing in another order.
-func order(sort []Sort, filter []Condition) (places []place, name string, err error) {
+func order(sort []Sort, filter []Condition, reader Reader) (places []place, name string, err error) {
 	one, _ := project(filter)
 	if len(sort) == 0 {
 		sort = []Sort{{"updated_at", "desc"}}
@@ -54,6 +55,13 @@ func order(sort []Sort, filter []Condition) (places []place, name string, err er
 	for i, s := range sort {
 		at := fmt.Sprintf("sort[%d]", i)
 		keys, ok := sorts[s.Field]
+		if strings.HasPrefix(s.Field, customPrefix) {
+			if one == "" {
+				return nil, "", Invalid{at + ".field", "needs_project", "Choose exactly one project to sort by its extra fields"}
+			}
+			k, sortable := reader.fields[s.Field].sorted(s.Field)
+			keys, ok = []key{k}, sortable
+		}
 		if !ok || slices.ContainsFunc(sort[:i], func(earlier Sort) bool { return earlier.Field == s.Field }) {
 			return nil, "", Invalid{at + ".field", "unknown", "This field does not exist, or stands here twice"}
 		}
@@ -139,6 +147,8 @@ func (q *query) after(text, name string, places []place) error {
 	return nil
 }
 
+var decimal = regexp.MustCompile(`^-?[0-9]{1,20}(\.[0-9]{1,20})?$`)
+
 func (p place) value(s string) (value any, ok bool) {
 	var err error
 	switch p.cast {
@@ -146,6 +156,11 @@ func (p place) value(s string) (value any, ok bool) {
 		var n int64
 		n, err = strconv.ParseInt(s, 10, 32)
 		value = int32(n)
+	case "numeric":
+		if !decimal.MatchString(s) {
+			return nil, false
+		}
+		return s, true
 	case "date":
 		value, err = time.Parse(time.DateOnly, s)
 	case "timestamptz":
@@ -168,11 +183,14 @@ type Page struct {
 
 // List gives the tasks that match, as far as the reader may see them. That is decided by the rules of the database.
 func List(ctx context.Context, tx gen.DBTX, filter []Condition, sort []Sort, reader Reader, limit int, after string) (page Page, err error) {
+	if err := customFields(ctx, tx, filter, sort, &reader); err != nil {
+		return page, err
+	}
 	q, err := compile(filter, reader)
 	if err != nil {
 		return page, err
 	}
-	places, name, err := order(sort, filter)
+	places, name, err := order(sort, filter, reader)
 	if err != nil {
 		return page, err
 	}
@@ -213,6 +231,9 @@ const MostCounted = 1000
 
 // Count gives the number of tasks that match, or one more than MostCounted.
 func Count(ctx context.Context, tx gen.DBTX, filter []Condition, reader Reader) (n int, err error) {
+	if err := customFields(ctx, tx, filter, nil, &reader); err != nil {
+		return 0, err
+	}
 	q, err := compile(filter, reader)
 	if err != nil {
 		return 0, err
@@ -236,6 +257,9 @@ func Board(ctx context.Context, tx gen.DBTX, project uuid.UUID, filter []Conditi
 		}
 	}
 	filter = append([]Condition{{"project", "in", []any{project.String()}}}, filter...)
+	if err := customFields(ctx, tx, filter, nil, &reader); err != nil {
+		return nil, err
+	}
 	q, err := compile(filter, reader)
 	if wrong, ok := err.(Invalid); ok && strings.HasPrefix(wrong.At, "filter[") { // the reader does not know of the one in front
 		var i int
@@ -246,7 +270,7 @@ func Board(ctx context.Context, tx gen.DBTX, project uuid.UUID, filter []Conditi
 	} else if err != nil {
 		return nil, err
 	}
-	_, name, err := order(nil, filter)
+	_, name, err := order(nil, filter, reader)
 	if err != nil {
 		return nil, err
 	}

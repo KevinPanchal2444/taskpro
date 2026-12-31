@@ -3,6 +3,7 @@ package http
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
@@ -44,27 +45,28 @@ func (s *Server) taskEndpoints() {
 }
 
 type TaskItem struct {
-	ID             uuid.UUID   `json:"id"`
-	Key            string      `json:"key"`
-	ProjectID      uuid.UUID   `json:"project_id"`
-	Number         int32       `json:"number"`
-	TypeID         uuid.UUID   `json:"type_id"`
-	StatusID       uuid.UUID   `json:"status_id"`
-	ParentID       *uuid.UUID  `json:"parent_id" nullable:"true"`
-	Title          string      `json:"title"`
-	Priority       int16       `json:"priority" doc:"0: none, 1: low, 2: medium, 3: high, 4: urgent"`
-	AssigneeID     *uuid.UUID  `json:"assignee_id" nullable:"true"`
-	StartDate      *feed.Day   `json:"start_date" format:"date"`
-	DueDate        *feed.Day   `json:"due_date" format:"date"`
-	Rank           string      `json:"rank" doc:"Place in the manual order: sorts by its bytes, then by id. It cannot be sent"`
-	LabelIDs       []uuid.UUID `json:"label_ids"`
-	Version        int32       `json:"version"`
-	CreatedBy      uuid.UUID   `json:"created_by"`
-	ExternalAuthor *string     `json:"external_author" doc:"Name from the old system, for an imported task whose author has no account"`
-	CreatedAt      time.Time   `json:"created_at"`
-	UpdatedAt      time.Time   `json:"updated_at"`
-	CompletedAt    *time.Time  `json:"completed_at"`
-	DeletedAt      *time.Time  `json:"deleted_at" doc:"It is in the bin"`
+	ID             uuid.UUID      `json:"id"`
+	Key            string         `json:"key"`
+	ProjectID      uuid.UUID      `json:"project_id"`
+	Number         int32          `json:"number"`
+	TypeID         uuid.UUID      `json:"type_id"`
+	StatusID       uuid.UUID      `json:"status_id"`
+	ParentID       *uuid.UUID     `json:"parent_id" nullable:"true"`
+	Title          string         `json:"title"`
+	Priority       int16          `json:"priority" doc:"0: none, 1: low, 2: medium, 3: high, 4: urgent"`
+	AssigneeID     *uuid.UUID     `json:"assignee_id" nullable:"true"`
+	StartDate      *feed.Day      `json:"start_date" format:"date"`
+	DueDate        *feed.Day      `json:"due_date" format:"date"`
+	Rank           string         `json:"rank" doc:"Place in the manual order: sorts by its bytes, then by id. It cannot be sent"`
+	LabelIDs       []uuid.UUID    `json:"label_ids"`
+	Custom         map[string]any `json:"custom" doc:"Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing"`
+	Version        int32          `json:"version"`
+	CreatedBy      uuid.UUID      `json:"created_by"`
+	ExternalAuthor *string        `json:"external_author" doc:"Name from the old system, for an imported task whose author has no account"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	CompletedAt    *time.Time     `json:"completed_at"`
+	DeletedAt      *time.Time     `json:"deleted_at" doc:"It is in the bin"`
 	Counts         struct {
 		Comments     int64 `json:"comments"`
 		Files        int64 `json:"files"`
@@ -85,6 +87,9 @@ func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]TaskItem, err
 			ParentID: r.ParentID, Title: r.Title, Priority: r.Priority, AssigneeID: r.AssigneeID, StartDate: feed.DayOf(r.StartDate), DueDate: feed.DayOf(r.DueDate),
 			Rank: r.Rank, LabelIDs: r.LabelIds, Version: r.Version, CreatedBy: r.CreatedBy, ExternalAuthor: r.ExternalAuthor, CreatedAt: r.CreatedAt.UTC(),
 			UpdatedAt: r.UpdatedAt.UTC(), CompletedAt: inUTC(r.CompletedAt), DeletedAt: inUTC(r.DeletedAt)}
+		if err := json.Unmarshal(r.Custom, &items[i].Custom); err != nil {
+			return nil, err
+		}
 		c := &items[i].Counts
 		c.Comments, c.Files, c.Subtasks, c.SubtasksDone = r.Comments, r.Files, r.Subtasks, r.SubtasksDone
 	}
@@ -187,6 +192,7 @@ type TaskFields struct {
 	StartDate   sent[string]    `json:"start_date,omitzero" format:"date" nullable:"true"`
 	DueDate     sent[string]    `json:"due_date,omitzero" format:"date" nullable:"true"`
 	LabelsAdd   []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
+	Custom      map[string]any  `json:"custom,omitempty" doc:"Extra fields by their id. Those that are not here stay as they are, and null empties one"`
 }
 
 func (f TaskFields) change() (tasks.Change, error) {
@@ -195,7 +201,7 @@ func (f TaskFields) change() (tasks.Change, error) {
 		return tasks.Change{}, err
 	}
 	c := tasks.Change{Title: f.Title.Value, Description: f.Description.Value, Type: f.TypeID.Value, Status: f.StatusID.Value, Priority: f.Priority.Value,
-		Parent: tasks.Optional[uuid.UUID](f.ParentID), Assignee: tasks.Optional[uuid.UUID](f.AssigneeID), AddLabels: f.LabelsAdd}
+		Parent: tasks.Optional[uuid.UUID](f.ParentID), Assignee: tasks.Optional[uuid.UUID](f.AssigneeID), AddLabels: f.LabelsAdd, Custom: f.Custom}
 	c.Start.Is, c.Due.Is = f.StartDate.Is, f.DueDate.Is
 	for _, d := range []struct {
 		name string

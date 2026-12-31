@@ -36,6 +36,8 @@ export type BinItem = {
   counts: BinItemCountsStruct
   created_at: string
   created_by: string
+  /** Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing */
+  custom: Record<string, unknown>
   /** It is in the bin */
   deleted_at: string | null
   deleted_by: string | null
@@ -92,6 +94,8 @@ export type ChangesAnswerBody = {
 export type ChangesStruct = {
   /** Somebody who can see the project */
   assignee_id?: string | null
+  /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
+  custom?: Record<string, unknown>
   /** Markdown */
   description?: string
   due_date?: string | null
@@ -118,9 +122,9 @@ export type CommentItem = {
   task_id: string
 }
 export type Condition = {
-  /** project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text */
+  /** project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text. With exactly one project also custom: and the id of an extra field that it uses */
   field: string
-  /** in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty */
+  /** in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty. For a number, before and after mean less and more. A tick box knows empty and not_empty */
   op: string
   /** Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person */
   values?: Array<unknown>
@@ -158,6 +162,29 @@ export type FieldFault = {
   code: string
   field: string
   message: string
+}
+export type FieldItem = {
+  /** No task shows it any more. Its values stay stored */
+  archived_at: string | null
+  id: string
+  kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'person'
+  name: string
+  /** Of select and multi_select, in their order */
+  options: Array<FieldOption>
+}
+export type FieldListBody = {
+  /** All of them, by name. Guests get those of their projects */
+  items: Array<FieldItem>
+  /** Number of the newest event */
+  seq: number
+}
+export type FieldOption = {
+  /** Old tasks keep it, and nobody can choose it any more */
+  archived: boolean
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  /** Tasks hold it. Only the server gives ids */
+  id: string
+  name: string
 }
 export type FileItem = {
   comment_id: string | null
@@ -313,6 +340,8 @@ export type MemberItem = {
 export type NewTaskBody = {
   /** Somebody who can see the project */
   assignee_id?: string | null
+  /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
+  custom?: Record<string, unknown>
   /** Markdown */
   description?: string
   due_date?: string | null
@@ -326,11 +355,24 @@ export type NewTaskBody = {
   title?: string
   type_id?: string
 }
+export type OptionToSave = {
+  archived?: boolean
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  /** Of an option that is there already. Without it, a new one is made */
+  id?: string
+  name: string
+}
 export type PasswordRequestBody = {
   password: string
 }
 export type PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest = {
   body: string
+}
+export type PatchApiV1WorkspacesByWorkspaceIdFieldsByIdRequest = {
+  archived?: boolean
+  name?: string
+  /** All of them, in their new order. Those that are missing become archived */
+  options?: Array<OptionToSave>
 }
 export type PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -388,6 +430,12 @@ export type PostApiV1MePasswordRequest = {
   password: string
   /** Always needed, also right after a confirmation */
   present_password: string
+}
+export type PostApiV1WorkspacesByWorkspaceIdFieldsRequest = {
+  /** It can never be changed */
+  kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'person'
+  name: string
+  options?: Array<OptionToSave>
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
@@ -506,6 +554,8 @@ export type ProjectBody = {
   /** It can be restored for 30 days */
   deleted_at: string | null
   description: string
+  /** The extra fields that it uses, in their order. Tasks show no values of archived ones */
+  fields: Array<UsedField>
   id: string
   /** Stands before the number of each task and never changes */
   key: string
@@ -549,6 +599,12 @@ export type ProjectPersonItem = {
 export type ProjectRoleBody = {
   role: 'manager' | 'contributor' | 'commenter' | 'viewer'
 }
+export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdFieldsByFieldIdRequest = {
+  /** The lowest comes first */
+  position: number
+  /** New tasks need a value, and nobody can empty it. Old tasks stay as they are */
+  required: boolean
+}
 export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest = {
   /** All statuses of the project, in their new order */
   ids: Array<string>
@@ -572,6 +628,8 @@ export type SearchHit = {
   counts: SearchHitCountsStruct
   created_at: string
   created_by: string
+  /** Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing */
+  custom: Record<string, unknown>
   /** It is in the bin */
   deleted_at: string | null
   due_date: string | null
@@ -661,7 +719,7 @@ export type SignedInBody = {
 }
 export type Sort = {
   direction: 'asc' | 'desc'
-  /** rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. Tasks without a day come last */
+  /** rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. With exactly one project also custom: and the id of an extra field that is a number, a date or a select. Tasks without a value come last */
   field: string
 }
 export type StatusItem = {
@@ -677,6 +735,8 @@ export type TaskBody = {
   counts: TaskBodyCountsStruct
   created_at: string
   created_by: string
+  /** Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing */
+  custom: Record<string, unknown>
   /** It is in the bin */
   deleted_at: string | null
   /** Markdown */
@@ -719,6 +779,8 @@ export type TaskItem = {
   counts: TaskItemCountsStruct
   created_at: string
   created_by: string
+  /** Values of the extra fields that the project uses, by the id of the field: a text, a number, a day like 2027-03-01, the id of an option or a list of them, true, an address, or the id of a person. Those without a value are missing */
+  custom: Record<string, unknown>
   /** It is in the bin */
   deleted_at: string | null
   due_date: string | null
@@ -779,6 +841,18 @@ export type TaskTypeListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type UsedField = {
+  /** No task shows it any more. Its values stay stored */
+  archived_at: string | null
+  id: string
+  kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'person'
+  name: string
+  /** Of select and multi_select, in their order */
+  options: Array<FieldOption>
+  position: number
+  /** New tasks need a value, and nobody can empty it */
+  required: boolean
+}
 export type ViewItem = {
   id: string
   layout: 'list' | 'board' | 'calendar'
@@ -798,8 +872,8 @@ export type ViewListBody = {
   seq: number
 }
 export type ViewQuery = {
-  /** Of the list. Empty: the usual ones */
-  columns: Array<'key' | 'title' | 'status' | 'priority' | 'assignee' | 'labels' | 'type' | 'start_date' | 'due_date' | 'created_at' | 'updated_at'>
+  /** Of the list: key, title, status, priority, assignee, labels, type, start_date, due_date, created_at, updated_at, or custom: and the id of an extra field. Empty: the usual ones */
+  columns: Array<string>
   /** As for /tasks/query. It is stored as it is: me and today mean the person who looks and the day on which they look. It can name things that others cannot see or that were deleted since; these match nothing */
   filter: Array<Condition>
   /** On a board: also what was finished long ago */
@@ -855,6 +929,9 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
   'DELETE /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest; answer: CommentItem }
+  'GET /workspaces/{workspace_id}/fields': { path: { workspace_id: string }; answer: FieldListBody }
+  'POST /workspaces/{workspace_id}/fields': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdFieldsRequest; answer: FieldItem }
+  'PATCH /workspaces/{workspace_id}/fields/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdFieldsByIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/files': { path: { workspace_id: string }; query?: { project_id?: string }; body: Blob; answer: FileItem }
   'DELETE /workspaces/{workspace_id}/files/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/files/{id}/content': { path: { workspace_id: string; id: string }; answer: string }
@@ -882,6 +959,8 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; answer: ProjectBody }
   'PATCH /workspaces/{workspace_id}/projects/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest; answer: ProjectBody }
   'GET /workspaces/{workspace_id}/projects/{id}/bin': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListBinItem }
+  'DELETE /workspaces/{workspace_id}/projects/{id}/fields/{field_id}': { path: { workspace_id: string; id: string; field_id: string }; answer: undefined }
+  'PUT /workspaces/{workspace_id}/projects/{id}/fields/{field_id}': { path: { workspace_id: string; id: string; field_id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdFieldsByFieldIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/projects/{id}/join': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/projects/{id}/members': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListProjectPersonItem }
   'DELETE /workspaces/{workspace_id}/projects/{id}/members/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }

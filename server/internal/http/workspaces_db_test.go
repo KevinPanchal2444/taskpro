@@ -390,6 +390,11 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /files":                             {path: "/files?project_id=PROJECT", body: "x", status: 200},
 		"POST /tasks/{id}/files":                  {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
 		"GET /files/{id}/content":                 {path: "/content", status: 200},
+		"GET /fields":                             {path: "/fields", status: 200},
+		"POST /fields":                            {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
+		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
+		"PUT /projects/{id}/fields/{field_id}":    {path: "/fields/" + dbtest.ID("field one"), body: `{"position":2,"required":false}`, status: 204, undo: "update project_fields set position = 1"}, // guests see only the fields of their projects
+		"DELETE /projects/{id}/fields/{field_id}": {path: "/fields/" + dbtest.ID("field one"), status: 204, undo: "insert into project_fields (workspace_id, project_id, field_id, position) select workspace_id, id, '" + dbtest.ID("field one") + "', 1 from projects where workspace_id = '" + dbtest.One + "' on conflict do nothing"},
 		"GET /views":                              {path: "/views", status: 200},
 		"POST /views":                             {path: "/views", body: `{"name":"New","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, status: 200, undo: "delete from views where name = 'New'"},
 		"PATCH /views/{id}":                       {path: "/views/VIEW", body: `{"layout":"calendar"}`, status: 204, undo: undoViews},

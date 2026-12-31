@@ -278,7 +278,8 @@ type TaskCreated struct {
 	Number  int32     `json:"number"`
 	Rank    string    `json:"rank"`
 	TaskFields
-	Labels []uuid.UUID `json:"label_ids"`
+	Labels []uuid.UUID    `json:"label_ids"`
+	Custom map[string]any `json:"custom,omitempty"` // values of extra fields by the id of the field
 }
 
 func (e TaskCreated) row() row {
@@ -327,6 +328,14 @@ type LabelDeleted struct{ Label uuid.UUID }
 
 func (e LabelDeleted) row() row {
 	return row{Kind: "label.deleted", Audience: "workspace", SubjectID: &e.Label}
+}
+
+// FieldChanged means that an extra field was defined or changed, or that a project uses it otherwise than before. It says
+// no more, because guests get it too, who see only the fields of their projects.
+type FieldChanged struct{ Field uuid.UUID }
+
+func (e FieldChanged) row() row {
+	return row{Kind: "field.changed", Audience: "workspace", SubjectID: &e.Field}
 }
 
 // CommentCreated and the two after it carry no text. Clients ask for it, if somebody looks at the task.

@@ -64,7 +64,7 @@ func load(t *testing.T) (s samples, reader Reader) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, Reader{uuid.MustParse(dbtest.ID(s.Me)), s.Now.In(zone)}
+	return s, Reader{ID: uuid.MustParse(dbtest.ID(s.Me)), Now: s.Now.In(zone)}
 }
 
 // matches is the reference: what a filter means, written as simply as possible and without the database.

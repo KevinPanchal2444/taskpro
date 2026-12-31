@@ -1,8 +1,10 @@
 // Package filter turns the filter of a list, a board or a saved view into SQL. The names of fields, operators and
-// directions are looked up in the fixed lists below; what comes from outside only ever travels as a value.
+// directions are looked up in the fixed lists below, and extra fields among those of the project; what comes from outside
+// only ever travels as a value.
 package filter
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -11,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
 
 const (
@@ -23,14 +27,14 @@ const (
 
 // Condition is one line of the filter bar. All of them must hold; of several values one is enough.
 type Condition struct {
-	Field  string `json:"field" doc:"project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text"`
-	Op     string `json:"op" doc:"in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty"`
+	Field  string `json:"field" doc:"project, status, status_category, type, priority, assignee, created_by, label, parent, start_date, due_date, created_at, updated_at, completed_at or text. With exactly one project also custom: and the id of an extra field that it uses"`
+	Op     string `json:"op" doc:"in, not_in, empty, not_empty, any_of, all_of, none_of, before, not_before, after, on, between or contains; not every field knows all. not_in and not_before also find what is empty. For a number, before and after mean less and more. A tick box knows empty and not_empty"`
 	Values []any  `json:"values,omitempty" maxItems:"100" doc:"Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person"`
 }
 
 // Sort is one of up to three. The id always comes last, so that every task has one place.
 type Sort struct {
-	Field     string `json:"field" doc:"rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. Tasks without a day come last"`
+	Field     string `json:"field" doc:"rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. With exactly one project also custom: and the id of an extra field that is a number, a date or a select. Tasks without a value come last"`
 	Direction string `json:"direction" enum:"asc,desc"`
 }
 
@@ -43,6 +47,8 @@ func (i Invalid) Error() string { return i.At + ": " + i.Message }
 type Reader struct {
 	ID  uuid.UUID
 	Now time.Time // in their time zone
+
+	fields map[string]customField // see customFields
 }
 
 type kind int
@@ -56,6 +62,12 @@ const (
 	days
 	moments
 	text
+	// Only extra fields have these.
+	amount
+	option
+	options
+	tick
+	line
 )
 
 type field struct {
@@ -127,6 +139,14 @@ func compile(filter []Condition, reader Reader) (*query, error) {
 	for i, c := range filter {
 		at := fmt.Sprintf("filter[%d]", i)
 		f, ok := fields[c.Field]
+		if strings.HasPrefix(c.Field, customPrefix) {
+			if one == "" {
+				return nil, Invalid{at + ".field", "needs_project", "Choose exactly one project to filter by its extra fields"}
+			}
+			var custom customField
+			custom, ok = reader.fields[c.Field]
+			f = custom.column(c.Field)
+		}
 		if !ok {
 			return nil, Invalid{at + ".field", "unknown", "This field does not exist"}
 		}
@@ -169,7 +189,13 @@ func (q *query) condition(f field, c Condition, reader Reader) (string, *Invalid
 		return "", &Invalid{".values", "invalid", fmt.Sprintf("This condition needs 1 to %d values", MostValues)}
 	}
 	switch f.kind {
-	case ids, people, category, number:
+	case tick:
+		return "", unknown
+	case amount:
+		return q.compare(f, c, unknown)
+	case options:
+		return q.has(f, c, unknown)
+	case ids, people, category, number, option:
 		if c.Op != "in" && c.Op != "not_in" {
 			return "", unknown
 		}
@@ -182,7 +208,7 @@ func (q *query) condition(f field, c Condition, reader Reader) (string, *Invalid
 	if c.Op != "contains" {
 		return "", unknown
 	}
-	return q.contains(c)
+	return q.contains(f, c)
 }
 
 func (q *query) oneOf(f field, c Condition, reader Reader) (string, *Invalid) {
@@ -208,6 +234,12 @@ func (q *query) oneOf(f field, c Condition, reader Reader) (string, *Invalid) {
 			names = append(names, name)
 		}
 		sql = "t.status_id in (select s.id from statuses s where s.category = any(" + q.arg(names) + "::text[]))"
+	case option:
+		names, wrong := optionsOf(c.Values)
+		if wrong != nil {
+			return "", wrong
+		}
+		sql = f.column + " = any(" + q.arg(names) + "::text[])"
 	default:
 		list, wrong := uuids(c.Values, f.kind == people, reader)
 		if wrong != nil {
@@ -337,7 +369,7 @@ func dayOf(s string, now time.Time) (time.Time, bool) {
 	return day, err == nil && day.Year() > 0
 }
 
-func (q *query) contains(c Condition) (string, *Invalid) {
+func (q *query) contains(f field, c Condition) (string, *Invalid) {
 	s, _ := c.Values[0].(string)
 	words := strings.Fields(s)
 	if len(c.Values) != 1 || len(words) == 0 || len([]rune(s)) > longestText || strings.ContainsRune(s, 0) {
@@ -345,29 +377,37 @@ func (q *query) contains(c Condition) (string, *Invalid) {
 	}
 	all := []string{"true"}
 	for _, word := range words {
-		if word = strings.ToLower(word); q.words[word] {
+		if word = strings.ToLower(word); q.words[f.column+word] {
 			continue // all conditions must hold, so this one does already
 		}
 		if q.words == nil {
 			q.words = map[string]bool{}
 		}
-		if q.words[word] = true; len(q.words) > MostWords {
+		if q.words[f.column+word] = true; len(q.words) > MostWords {
 			return "", &Invalid{".values", "too_many", fmt.Sprintf("Look for %d words at most", MostWords)}
 		}
 		n := q.arg(word)
+		if f.kind == line {
+			all = append(all, "strpos(lower("+f.column+"), lower("+n+"::text)) > 0")
+			continue
+		}
 		all = append(all, "(strpos(lower(t.title), lower("+n+"::text)) > 0 or strpos(lower(t.description), lower("+n+"::text)) > 0)")
 	}
 	return "(" + strings.Join(all, " and ") + ")", nil
 }
 
 // Check says what is wrong with a filter and a sort that are only stored. of is the one project that it must name, if any.
-func Check(filter []Condition, sort []Sort, of *uuid.UUID) error {
-	if _, err := compile(filter, Reader{Now: time.Now()}); err != nil {
+func Check(ctx context.Context, tx gen.DBTX, filter []Condition, sort []Sort, of *uuid.UUID) error {
+	reader := Reader{Now: time.Now()}
+	if err := customFields(ctx, tx, filter, sort, &reader); err != nil {
+		return err
+	}
+	if _, err := compile(filter, reader); err != nil {
 		return err
 	}
 	if one, _ := project(filter); of != nil && one != of.String() {
 		return Invalid{"filter", "needs_project", "The filter must name the project of the view, and only this one"}
 	}
-	_, _, err := order(sort, filter)
+	_, _, err := order(sort, filter, reader)
 	return err
 }

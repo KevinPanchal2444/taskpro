@@ -9,6 +9,7 @@ type Schema = {
   anyOf?: Schema[]
   properties?: Record<string, Schema>
   required?: string[]
+  additionalProperties?: Schema | boolean
 }
 type Content = { content?: Record<string, { schema: Schema }> }
 type Operation = { parameters?: { name: string; in: 'path' | 'query'; schema: Schema }[]; requestBody?: Content; responses: Record<string, Content> }
@@ -30,6 +31,7 @@ function typeOf(s: Schema, indent = ''): string {
 }
 
 function objectOf(s: Schema, indent: string) {
+  if (typeof s.additionalProperties === 'object') return `Record<string, ${typeOf(s.additionalProperties, indent)}>`
   const lines = Object.entries(s.properties ?? {}).map(([name, p]) => {
     const note = p.description ? `${indent}  /** ${p.description} */\n` : ''
     return `${note}${indent}  ${name}${s.required?.includes(name) ? '' : '?'}: ${typeOf(p, `${indent}  `)}\n`

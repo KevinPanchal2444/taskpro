@@ -13,6 +13,9 @@ limit 1;
 -- name: TasksByID :many
 select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id, t.title, t.priority, t.assignee_id, t.start_date, t.due_date, t.rank,
   t.version, t.created_by, t.external_author, t.created_at, t.updated_at, t.completed_at, t.deleted_at,
+  -- Values of fields that the project no longer uses, or that are archived, stay stored and are not shown.
+  case when t.custom = '{}' then t.custom else (select coalesce(jsonb_object_agg(f.id, t.custom -> f.id::text), '{}')
+    from project_fields pf join custom_fields f on f.id = pf.field_id where pf.project_id = t.project_id and f.archived_at is null and t.custom ? f.id::text) end::jsonb as custom,
   array(select l.label_id from task_labels l where l.task_id = t.id order by l.label_id)::uuid[] as label_ids,
   (select count(*) from comments c where c.task_id = t.id) as comments,
   (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
@@ -44,17 +47,17 @@ select id from task_types where is_default;
 select exists (select 1 from task_types where id = @id and archived_at is null);
 
 -- name: CreateTask :one
-insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, created_by)
-values (app.workspace_id(), @project, @number, @type, @status, @parent, @title, @description, @priority, @assignee, @start_date, @due_date, @rank, app.user_id())
+insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, custom, created_by)
+values (app.workspace_id(), @project, @number, @type, @status, @parent, @title, @description, @priority, @assignee, @start_date, @due_date, @rank, @custom, app.user_id())
 returning id;
 
 -- name: TaskToChange :one
-select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version
+select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version, custom
 from tasks where id = @id and deleted_at is null for update;
 
 -- name: ChangeTask :one
 update tasks set type_id = @type_id, status_id = @status_id, parent_id = @parent_id, title = @title, description = @description, priority = @priority,
-  assignee_id = @assignee_id, start_date = @start_date, due_date = @due_date
+  assignee_id = @assignee_id, start_date = @start_date, due_date = @due_date, custom = @custom
 where id = @id returning version;
 
 -- What has become of a task since a version: one line for each later edit.

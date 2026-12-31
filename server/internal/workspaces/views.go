@@ -25,10 +25,10 @@ const (
 
 // ViewQuery is what a view shows, as it is stored. The filter is whole: it also names the project.
 type ViewQuery struct {
-	Filter  []filter.Condition `json:"filter" maxItems:"20" doc:"As for /tasks/query. It is stored as it is: me and today mean the person who looks and the day on which they look. It can name things that others cannot see or that were deleted since; these match nothing"`
-	Sort    []filter.Sort      `json:"sort" maxItems:"3"`
-	Columns []string           `json:"columns" maxItems:"11" uniqueItems:"true" enum:"key,title,status,priority,assignee,labels,type,start_date,due_date,created_at,updated_at" doc:"Of the list. Empty: the usual ones"`
-	Finished bool `json:"finished,omitempty" doc:"On a board: also what was finished long ago"`
+	Filter   []filter.Condition `json:"filter" maxItems:"20" doc:"As for /tasks/query. It is stored as it is: me and today mean the person who looks and the day on which they look. It can name things that others cannot see or that were deleted since; these match nothing"`
+	Sort     []filter.Sort      `json:"sort" maxItems:"3"`
+	Columns  []string           `json:"columns" maxItems:"41" uniqueItems:"true" pattern:"^(key|title|status|priority|assignee|labels|type|(start|due)_date|(created|updated)_at|custom:[0-9a-f-]{36})$" doc:"Of the list: key, title, status, priority, assignee, labels, type, start_date, due_date, created_at, updated_at, or custom: and the id of an extra field. Empty: the usual ones"`
+	Finished bool               `json:"finished,omitempty" doc:"On a board: also what was finished long ago"`
 }
 
 // View is what somebody saves. Its project never changes.
@@ -51,7 +51,7 @@ func (v *View) check(ctx context.Context, tx *db.Tx) ([]byte, error) {
 	if faults != nil {
 		return nil, faults
 	}
-	if err := filter.Check(v.Query.Filter, v.Query.Sort, v.Project); err != nil {
+	if err := filter.Check(ctx, tx, v.Query.Filter, v.Query.Sort, v.Project); err != nil {
 		return nil, err
 	}
 	query, err := json.Marshal(v.Query)

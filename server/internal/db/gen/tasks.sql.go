@@ -14,8 +14,8 @@ import (
 
 const changeTask = `-- name: ChangeTask :one
 update tasks set type_id = $1, status_id = $2, parent_id = $3, title = $4, description = $5, priority = $6,
-  assignee_id = $7, start_date = $8, due_date = $9
-where id = $10 returning version
+  assignee_id = $7, start_date = $8, due_date = $9, custom = $10
+where id = $11 returning version
 `
 
 type ChangeTaskParams struct {
@@ -28,6 +28,7 @@ type ChangeTaskParams struct {
 	AssigneeID  *uuid.UUID
 	StartDate   *time.Time
 	DueDate     *time.Time
+	Custom      []byte
 	ID          uuid.UUID
 }
 
@@ -42,6 +43,7 @@ func (q *Queries) ChangeTask(ctx context.Context, arg ChangeTaskParams) (int32, 
 		arg.AssigneeID,
 		arg.StartDate,
 		arg.DueDate,
+		arg.Custom,
 		arg.ID,
 	)
 	var version int32
@@ -50,8 +52,8 @@ func (q *Queries) ChangeTask(ctx context.Context, arg ChangeTaskParams) (int32, 
 }
 
 const createTask = `-- name: CreateTask :one
-insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, created_by)
-values (app.workspace_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, app.user_id())
+insert into tasks (workspace_id, project_id, number, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, custom, created_by)
+values (app.workspace_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, app.user_id())
 returning id
 `
 
@@ -68,6 +70,7 @@ type CreateTaskParams struct {
 	StartDate   *time.Time
 	DueDate     *time.Time
 	Rank        string
+	Custom      []byte
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UUID, error) {
@@ -84,6 +87,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UU
 		arg.StartDate,
 		arg.DueDate,
 		arg.Rank,
+		arg.Custom,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -416,7 +420,7 @@ func (q *Queries) TaskByKey(ctx context.Context, arg TaskByKeyParams) (uuid.UUID
 }
 
 const taskToChange = `-- name: TaskToChange :one
-select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version
+select project_id, type_id, status_id, parent_id, title, description, priority, assignee_id, start_date, due_date, rank, version, custom
 from tasks where id = $1 and deleted_at is null for update
 `
 
@@ -433,6 +437,7 @@ type TaskToChangeRow struct {
 	DueDate     *time.Time
 	Rank        string
 	Version     int32
+	Custom      []byte
 }
 
 func (q *Queries) TaskToChange(ctx context.Context, id uuid.UUID) (TaskToChangeRow, error) {
@@ -451,6 +456,7 @@ func (q *Queries) TaskToChange(ctx context.Context, id uuid.UUID) (TaskToChangeR
 		&i.DueDate,
 		&i.Rank,
 		&i.Version,
+		&i.Custom,
 	)
 	return i, err
 }
@@ -493,6 +499,9 @@ func (q *Queries) TasksAbove(ctx context.Context, arg TasksAboveParams) ([]uuid.
 const tasksByID = `-- name: TasksByID :many
 select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id, t.title, t.priority, t.assignee_id, t.start_date, t.due_date, t.rank,
   t.version, t.created_by, t.external_author, t.created_at, t.updated_at, t.completed_at, t.deleted_at,
+  -- Values of fields that the project no longer uses, or that are archived, stay stored and are not shown.
+  case when t.custom = '{}' then t.custom else (select coalesce(jsonb_object_agg(f.id, t.custom -> f.id::text), '{}')
+    from project_fields pf join custom_fields f on f.id = pf.field_id where pf.project_id = t.project_id and f.archived_at is null and t.custom ? f.id::text) end::jsonb as custom,
   array(select l.label_id from task_labels l where l.task_id = t.id order by l.label_id)::uuid[] as label_ids,
   (select count(*) from comments c where c.task_id = t.id) as comments,
   (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
@@ -523,6 +532,7 @@ type TasksByIDRow struct {
 	UpdatedAt      time.Time
 	CompletedAt    *time.Time
 	DeletedAt      *time.Time
+	Custom         []byte
 	LabelIds       []uuid.UUID
 	Comments       int64
 	Files          int64
@@ -561,6 +571,7 @@ func (q *Queries) TasksByID(ctx context.Context, ids []uuid.UUID) ([]TasksByIDRo
 			&i.UpdatedAt,
 			&i.CompletedAt,
 			&i.DeletedAt,
+			&i.Custom,
 			&i.LabelIds,
 			&i.Comments,
 			&i.Files,

@@ -62,6 +62,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /tasks/{id}":              "GET /tasks/TASK",
 		"GET /tasks/{id}/comments":     "GET /tasks/TASK/comments?limit=200",
 		"GET /tasks/{id}/history":      "GET /tasks/TASK/history?limit=200",
+		"GET /fields":                  "GET /fields",
 		"GET /views":                   "GET /views",
 		"POST /tasks/board":            `POST /tasks/board {"project_id":"PROJECT"}`,
 		"POST /tasks/query":            `POST /tasks/query {"limit":200,"count":true}`,
@@ -93,6 +94,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`insert into invitations (workspace_id, email, role, invited_by, expires_at) select t.id('one'), 'asked' || n || '@x.test', 'member', t.id('more ' || n), now() + interval '1 day' from N`,
 			`insert into views (workspace_id, owner_id, name, layout, query, shared) select t.id('one'), t.id('member'), 'More ' || n, 'list', '{}', true from N`,
 			`insert into labels (id, workspace_id, name, color) select t.id('label ' || n), t.id('one'), 'More ' || n, 'red' from N`,
+			`insert into custom_fields (id, workspace_id, name, kind) select t.id('field ' || n), t.id('one'), 'More ' || n, 'text' from N`,
 			`insert into task_types (id, workspace_id, name, icon, color, position) select t.id('type ' || n), t.id('one'), 'More ' || n, 'check', 'red', n from N`,
 			`insert into projects (id, workspace_id, key, name, visibility, created_by) select t.id(kind || n), t.id('one'), upper(left(kind, 1)) || n, kind || n, kind, t.id('more ' || n) from N, unnest(array['workspace', 'private']) kind`,
 			`insert into project_members (workspace_id, project_id, user_id, role) select t.id('one'), t.id('open'), t.id('more ' || n), 'contributor' from N`,
@@ -103,6 +105,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 					case when kind = 'gone ' then now() end, case when kind = 'gone ' then t.id('more ' || n) end, case when kind = 'child ' then t.id('topen') end
 				from N, unnest(array['task ', 'child ', 'gone ']) with ordinality k (kind, place)`,
 			`insert into task_labels (workspace_id, project_id, task_id, label_id) select t.id('one'), t.id('open'), task, t.id('label ' || n) from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
+			`insert into project_fields (workspace_id, project_id, field_id, position) select t.id('one'), t.id('open'), t.id('field ' || n), n from N`,
+			`update tasks set custom = jsonb_build_object(t.id('field one'), 'x') where project_id = t.id('open')`,
 			`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.id('one'), t.id('open'), task, t.id('more ' || n), 'Text' from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
 			`insert into files (workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('one'), t.id('open'), t.id('topen'), t.id('more ' || n), 'x', 'text/plain', 1, sha256('x'), 'more ' || n from N`,
 			`insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via, subject_id, subject_version, data)

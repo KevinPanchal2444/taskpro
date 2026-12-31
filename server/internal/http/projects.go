@@ -157,6 +157,7 @@ type project struct {
 		Description string       `json:"description"`
 		Permissions []string     `json:"permissions" doc:"Of the person who asks. In an archived project only reading, exporting, deleting and bringing it back work"`
 		Statuses    []statusItem `json:"statuses" doc:"In their order"`
+		Fields      []usedField  `json:"fields" doc:"The extra fields that it uses, in their order. Tasks show no values of archived ones"`
 		Seq         int64        `json:"seq" doc:"Number of the newest event"`
 	}
 }
@@ -167,6 +168,12 @@ type statusItem struct {
 	Category string    `json:"category" enum:"backlog,todo,in_progress,done,cancelled"`
 	Color    string    `json:"color" enum:"gray,blue,cyan,green,amber,red,pink,violet"`
 	Position int32     `json:"position"`
+}
+
+type usedField struct {
+	FieldItem
+	Position int32 `json:"position"`
+	Required bool  `json:"required" doc:"New tasks need a value, and nobody can empty it"`
 }
 
 func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error) {
@@ -189,6 +196,18 @@ func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error)
 	b.Permissions = slices.Sorted(maps.Keys(unique))
 	for _, r := range statuses {
 		b.Statuses = append(b.Statuses, statusItem{r.ID, r.Name, r.Category, r.Color, r.Position})
+	}
+	used, err := tx.FieldsOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	b.Fields = make([]usedField, len(used))
+	for i, f := range used {
+		item, err := fieldOf(gen.FieldsRow{ID: f.ID, Name: f.Name, Kind: f.Kind, Options: f.Options, ArchivedAt: f.ArchivedAt})
+		if err != nil {
+			return nil, err
+		}
+		b.Fields[i] = usedField{item, f.Position, f.Required}
 	}
 	b.Seq, err = tx.NewestNumber(ctx)
 	return &out, err
