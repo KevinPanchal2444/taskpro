@@ -1,6 +1,6 @@
 import { useRouter, useSearch } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { SignInForm } from '../features/account'
+import { SignInForm } from '../features/account/fields'
 import { Entrance } from './Entrance'
 import { safeTarget } from './target'
 

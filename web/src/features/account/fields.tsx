@@ -1,3 +1,4 @@
+import '../../i18n/account'
 import type { FieldValues, Path, UseFormReturn } from 'react-hook-form'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'

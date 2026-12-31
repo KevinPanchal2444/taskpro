@@ -143,6 +143,13 @@ const workspacePages = [
     },
     component: later(() => import('./MyWork'), 'MyWork'),
   }),
+  createRoute({
+    getParentRoute: () => workspace,
+    path: '/inbox',
+    validateSearch: (search: Record<string, unknown>): Pick<Shown, 'task'> & { show?: 'all' } => ({ task: readShown(search).task, show: search.show === 'all' ? 'all' : undefined }),
+    loader: ({ context: { client, workspaceId } }) => loadWords(client, workspaceId),
+    component: later(() => import('./Inbox'), 'Inbox'),
+  }),
   createRoute({ getParentRoute: () => workspace, path: '/search', validateSearch: readSought, component: later(() => import('./Search'), 'Search') }),
   createRoute({ getParentRoute: () => workspace, path: '/projects', component: later(() => import('./Projects'), 'Projects') }),
   createRoute({

@@ -515,6 +515,7 @@ export class Live {
       if (area === 'label') stale('labels')
       if (area === 'type') stale('types')
       if (area === 'view') stale('views')
+      if (area === 'notification') stale('inbox')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each

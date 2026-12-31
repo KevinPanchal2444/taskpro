@@ -16,11 +16,15 @@ const thumbClass =
 const entryClass =
   'group relative flex min-h-[2.125rem] items-center gap-3 rounded-control ps-[0.625rem] pe-2 text-inherit no-underline [transition:background_var(--time-quick)] aria-[current]:font-[620] medium:not-aria-[current]:hover:bg-ink/6 max-wide:justify-center max-wide:px-0 max-medium:min-h-[3.25rem] max-medium:min-w-0 max-medium:flex-1 max-medium:flex-col max-medium:gap-[2px] max-medium:px-[0.125rem] max-medium:text-[0.75rem] max-medium:leading-[0.875rem] max-medium:text-muted max-medium:aria-[current]:text-ink'
 
+// Where only the symbol has room, it lies on the corner of that.
+const countClass =
+  "ms-auto text-spine-muted tabular-nums before:content-[attr(data-count)] max-wide:absolute max-wide:start-[calc(50%+0.375rem)] max-wide:top-[0.1875rem] max-wide:grid max-wide:h-[1.0625rem] max-wide:min-w-[1.0625rem] max-wide:place-items-center max-wide:rounded-full max-wide:bg-ink max-wide:px-[0.25rem] max-wide:text-[0.6875rem] max-wide:leading-[1] max-wide:font-[620] max-wide:text-sheet"
+
 /** A place one can go to. Where only its symbol has room, the tooltip says the name. */
-export function Entry({ icon, letters, name, isHere, ...to }: { icon: string; /** Instead of the symbol where only that has room. */ letters?: string; name: string; /** Also on pages below it. */ isHere?: boolean } & Pick<LinkProps, 'to' | 'params'>) {
+export function Entry({ icon, letters, name, count, label = name, isHere, ...to }: { icon: string; /** Instead of the symbol where only that has room. */ letters?: string; name: string; /** Something new, such as "3". The label says it in words. */ count?: string; label?: string; /** Also on pages below it. */ isHere?: boolean } & Pick<LinkProps, 'to' | 'params'>) {
   return (
     <Tooltip text={name} className="hidden medium:max-wide:block" side="right">
-      <Link {...to} className={entryClass} aria-label={name} aria-current={isHere || undefined} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
+      <Link {...to} className={entryClass} aria-label={label} aria-current={isHere || undefined} viewTransition={!isCalm()} activeOptions={{ exact: true, includeSearch: false }}>
         {/* A picture and no text, because the name of the link does not contain it. */}
         {letters && <span aria-hidden="true" data-letters={letters} className="hidden text-[0.75rem] font-[620] font-stretch-92% before:content-[attr(data-letters)] medium:max-wide:block" />}
         <span className={`grid *:[grid-area:1/1] *:transition-opacity *:duration-quick ${letters ? 'medium:max-wide:hidden' : ''}`}>
@@ -30,6 +34,7 @@ export function Entry({ icon, letters, name, isHere, ...to }: { icon: string; /*
         <span className="min-w-0 truncate max-wide:hidden max-medium:block max-medium:max-w-full" title={name}>
           {name}
         </span>
+        {count && <span aria-hidden="true" data-count={count} className={countClass} />}
       </Link>
     </Tooltip>
   )

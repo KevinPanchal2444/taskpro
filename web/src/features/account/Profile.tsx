@@ -1,4 +1,5 @@
 import '../../i18n/account'
+import '../../i18n/people'
 import '../../i18n/search'
 import '../../i18n/work'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'

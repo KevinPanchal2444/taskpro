@@ -1,3 +1,4 @@
+import '../i18n/people'
 import '../i18n/projects'
 import '../i18n/work'
 import { FormattedMessage } from 'react-intl'

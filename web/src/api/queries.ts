@@ -44,6 +44,17 @@ export const queries = {
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/people', { signal, query, path: { workspace_id: id } })),
       ...kept,
     }),
+  /** How much of the inbox is unread. */
+  unread: (id: string) =>
+    queryOptions({ queryKey: ['workspace', id, 'inbox'], queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/notifications/count', { signal, path: { workspace_id: id } }), ...kept }),
+  inbox: (id: string, isAll: boolean) =>
+    infiniteQueryOptions({
+      queryKey: ['workspace', id, 'inbox', isAll],
+      queryFn: ({ signal, pageParam }) =>
+        ask('GET /workspaces/{workspace_id}/notifications', { signal, path: { workspace_id: id }, query: { unread: !isAll, ...(pageParam && { cursor: pageParam }) } }),
+      initialPageParam: '',
+      getNextPageParam: last => last.next_cursor,
+    }),
   labels: (id: string) =>
     queryOptions({
       queryKey: ['workspace', id, 'labels'],

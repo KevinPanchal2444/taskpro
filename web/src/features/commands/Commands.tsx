@@ -190,7 +190,7 @@ function useHits(workspace: WorkspaceBody, text: string, shown: Set<string>) {
 function useWays({ slug }: WorkspaceBody) {
   const navigate = useNavigate()
   return {
-    to: (to: '/w/$slug' | '/w/$slug/search' | '/w/$slug/projects' | '/w/$slug/settings/people' | '/w/$slug/settings/general') => void navigate({ to, params: { slug } }),
+    to: (to: '/w/$slug' | '/w/$slug/inbox' | '/w/$slug/search' | '/w/$slug/projects' | '/w/$slug/settings/people' | '/w/$slug/settings/general') => void navigate({ to, params: { slug } }),
     toTask: (key: string) => void navigate({ to: '/w/$slug/t/$key', params: { slug, key } }),
     toProject: (key: string) => void navigate({ to: '/w/$slug/p/$key', params: { slug, key } }),
     /** The tasks of somebody in this project. */
@@ -221,6 +221,7 @@ function useEntries(workspace: WorkspaceBody, projectKey?: string): Entry[] {
     command('new-task', 'plus', formatMessage({ id: 'task.new' }), dialog('task'), 'C'),
     ...(permissions.includes('projects.create') ? [command('new-project', 'plus', formatMessage({ id: 'project.new' }), dialog('project'))] : []),
     command('work', 'check-square', formatMessage({ id: 'navigation.work' }), () => ways.to('/w/$slug')),
+    command('inbox', 'tray', formatMessage({ id: 'navigation.inbox' }), () => ways.to('/w/$slug/inbox')),
     command('search', 'magnifying-glass', formatMessage({ id: 'commands.search_page' }), () => ways.to('/w/$slug/search')),
     command('projects', 'folder-simple', formatMessage({ id: 'projects.all' }), () => ways.to('/w/$slug/projects')),
     ...(permissions.includes('members.read') ? [command('people', 'users-three', formatMessage({ id: 'people.title' }), () => ways.to('/w/$slug/settings/people'))] : []),

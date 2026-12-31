@@ -402,8 +402,8 @@ export type Notification = {
   /** The beginning of the comment, in Markdown, with @ for each person */
   quote: string
   read_at: string | null
-  /** The task as it is now. null: it is about a project, or about several tasks */
-  task: TaskItem
+  /** The task as it is now. Absent: it is about a project, or about several tasks */
+  task?: TaskItem
   /** How many tasks somebody was given at once */
   tasks: number
 }

@@ -47,7 +47,7 @@ type notification struct {
 	Kind      string     `json:"kind" enum:"assigned,mentioned,commented,status_changed,due_soon,overdue,added_to_project"`
 	ActorID   *uuid.UUID `json:"actor_id" nullable:"true" doc:"Who did it. null: nobody, such as for a reminder"`
 	ProjectID *uuid.UUID `json:"project_id" nullable:"true"`
-	Task      *TaskItem  `json:"task" doc:"The task as it is now. null: it is about a project, or about several tasks"`
+	Task      *TaskItem  `json:"task,omitempty" doc:"The task as it is now. Absent: it is about a project, or about several tasks"`
 	Tasks     int32      `json:"tasks" doc:"How many tasks somebody was given at once"`
 	CommentID *uuid.UUID `json:"comment_id" nullable:"true"`
 	Quote     string     `json:"quote" doc:"The beginning of the comment, in Markdown, with @ for each person"`

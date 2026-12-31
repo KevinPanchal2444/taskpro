@@ -12,6 +12,7 @@ export const WithPage = () => (
       entries={
         <>
           <Entry icon="check-square" name="My work" to="/" />
+          <Entry icon="tray" name="Inbox" count="3" label="Inbox, 3 unread" to="/" />
           <Entry icon="users-three" name="People" to="." />
         </>
       }

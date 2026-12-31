@@ -1718,7 +1718,7 @@
           },
           "task": {
             "$ref": "#/components/schemas/TaskItem",
-            "description": "The task as it is now. null: it is about a project, or about several tasks"
+            "description": "The task as it is now. Absent: it is about a project, or about several tasks"
           },
           "tasks": {
             "description": "How many tasks somebody was given at once",
@@ -1731,7 +1731,6 @@
           "kind",
           "actor_id",
           "project_id",
-          "task",
           "tasks",
           "comment_id",
           "quote",

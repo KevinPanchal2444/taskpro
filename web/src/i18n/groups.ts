@@ -4,12 +4,12 @@
  */
 export const groups = {
   // An open task has many words that lists, boards and calendars do without.
-  details: /^(comment|conflict|description|draft|editor|file|history|stream)\.|^links\.(add|name)$|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
+  details: /^(comment|conflict|description|draft|editor|file|history|stream|watch)\.|^links\.(add|name)$|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
   // The linked tasks and the dialog for them, whose scripts come when there are any.
   links: /^links\./,
   // The bar that changes many tasks at once, whose script comes when somebody chooses some.
   many: /^many\./,
-  people: /^(invite|people)\.(?!title)/,
+  people: /^(invitations|invite|people|role)\.(?!title)/,
   // What is defined for a workspace or a project.
   settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,
   work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
@@ -18,6 +18,7 @@ export const groups = {
   projects: /^project\.(?!invite|seen)/,
   lists: /^(board|calendar|filter|list|view)\./,
   search: /^(commands|keys|search)\./,
-  account: /^(address|forgot|invitation|profile|reset|security|sessions|setup)\./,
+  inbox: /^inbox\./,
+  account: /^field\.(address|password|timezone)|^(address|forgot|invitation|profile|reset|security|sessions|setup)\./,
 }
 export const groupOf = (text: string) => (Object.keys(groups) as (keyof typeof groups)[]).find(name => groups[name].test(text))

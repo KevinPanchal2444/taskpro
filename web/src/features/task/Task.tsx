@@ -21,6 +21,7 @@ import { Extras } from './Extras'
 import { Links } from './Links'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
+import { Watchers } from './Watchers'
 import { NewComment } from './NewComment'
 
 /** A task, the same beside a page and as a page: first what colleagues look up, then the text, then what was said. */
@@ -247,6 +248,7 @@ function Fields({ workspace, project, task, words, mayEdit, onChange }: Open & {
         })}
       </dl>
       <Extras {...{ workspace, project, task, words, mayEdit, onChange }} />
+      <Watchers {...{ workspace, project, task, words, mayEdit }} />
     </>
   )
 }

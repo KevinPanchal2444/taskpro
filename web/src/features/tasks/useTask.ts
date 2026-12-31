@@ -11,7 +11,7 @@ export const underWay = createStore<ReadonlyMap<string, Partial<TaskItem>>>(new 
 /** What a list holds of a task that was loaded whole. */
 export function itemOf(task: TaskBody): TaskItem {
   const item: Partial<TaskBody> = { ...task }
-  for (const more of ['description', 'subtasks', 'links', 'seq'] as const) delete item[more]
+  for (const more of ['description', 'subtasks', 'links', 'watcher_ids', 'seq'] as const) delete item[more]
   return item as TaskItem
 }
 

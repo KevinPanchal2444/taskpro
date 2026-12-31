@@ -241,7 +241,7 @@ test('of a whole task the newest answer counts, until the server was restored fr
   const whole = { ...queries.task('w', 'ops0001'), enabled: false }
   const stopWatching = new QueryObserver(client, whole).subscribe(() => undefined)
   const comes = (seq: number, title: string) => {
-    client.setQueryData(whole.queryKey, { ...server.tasks.get('ops0001')!, description: '', files: [], links: [], subtasks: [], seq, title })
+    client.setQueryData(whole.queryKey, { ...server.tasks.get('ops0001')!, description: '', files: [], links: [], subtasks: [], watcher_ids: [], seq, title })
     return client.getQueryData(whole.queryKey)!.title
   }
   expect([comes(900, 'New'), comes(899, 'Old')]).toEqual(['New', 'New'])
