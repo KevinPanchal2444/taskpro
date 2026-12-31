@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { show, showAt } from '../show'
+import { Dialog } from '../ui/Dialog'
 import { Choices, TextField, TickBox } from '../ui/fields'
 import { Messages } from '../ui/messages'
 import { Area } from './Area'
@@ -166,6 +167,27 @@ test('a form shows what is wrong below the fields and goes to the first one', as
   await button('Save profile').click()
   await expect.poll(() => send).toHaveBeenLastCalledWith({ name: 'Asha Rao', address: 'asha@riverside.example' })
   await expect.element(page.getByRole('alert')).toHaveTextContent('')
+})
+
+test('a second press on a dialog that fades out sends nothing again', async () => {
+  const send = vi.fn(async () => {})
+  function View() {
+    const [isOpen, setOpen] = useState(true)
+    const form = useFields({ name: 'Mine' })
+    return (
+      <Dialog title="View" open={isOpen} onClose={() => setOpen(false)}>
+        <Form form={form} onSend={() => send().then(() => setOpen(false))} action="Save">
+          <TextField label="Name" {...fieldOf(form, 'name')} />
+        </Form>
+      </Dialog>
+    )
+  }
+  show(<View />)
+  await button('Save').click()
+  await expect.poll(() => document.querySelector('[role=dialog][data-state=closed]')).toBeTruthy()
+  document.querySelector('form')!.requestSubmit()
+  await expect.poll(() => document.querySelector('[role=dialog]')).toBeNull()
+  expect(send).toHaveBeenCalledOnce()
 })
 
 test('what the server refused stays while the field is unchanged, goes with the first letter, and may be sent again', async () => {

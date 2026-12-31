@@ -72,7 +72,8 @@ export function Form<T extends FieldValues>({ form, onSend, action, kind = 'main
 
   const send = async (e: FormEvent) => {
     e.preventDefault()
-    if (isSending.current) return
+    // The second press of a double click can come when the dialog is already fading out.
+    if (isSending.current || element.current!.closest('[role=dialog][data-state=closed]')) return
     isSending.current = true
     setFault(undefined)
     refused.delete(form.control)
