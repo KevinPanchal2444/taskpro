@@ -149,6 +149,7 @@ func TestExport(t *testing.T) {
 	}
 	exec("delete from files where storage_key = 'large'; delete from exports")
 
+	as("member").want("POST", inside+dbtest.One+"/exports", `{"kind":"workspace"}`, 403, `"forbidden"`)
 	id := owner.begin(`{"kind":"workspace"}`)
 	owner.b.want("POST", inside+dbtest.One+"/exports", `{"kind":"workspace"}`, 422, `"underway"`)
 	owner.b.want("GET", owner.content(id), "", 404, `"not_found"`)

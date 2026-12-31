@@ -149,6 +149,10 @@ func TestWhoIsTold(t *testing.T) {
 	b.want("of many tasks at once only new assignees hear, and only of those that are new for them", "member2 assigned secret plan open")
 	b.change("member2", tasks.Change{Assignee: to("admin"), Status: new(id("dopen"))}, "topen", "uopen")
 	b.want("and once of all together", "admin assigned 2")
+	b.later()
+	b.change("member2", tasks.Change{Assignee: to("member")}, "uopen")
+	b.change("member2", tasks.Change{Assignee: to("admin")}, "uopen")
+	b.want("nobody hears of a task that has gone on to somebody else before the job runs", "admin assigned second")
 
 	b.as("member", func(ctx context.Context, tx *db.Tx, by feed.Origin) error {
 		_, event, err := tasks.Create(ctx, tx, id("open"), tasks.Change{Title: new("New"), Description: new(mentions("admin") + mentions("member2")), Assignee: to("member2")})

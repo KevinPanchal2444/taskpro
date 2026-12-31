@@ -62,8 +62,9 @@ test('the tasks are filtered, and the filter is saved as a view', { timeout: 60_
   await ann.press('Enter')
   await ann.sees('View "On the bench" saved')
   await expect.poll(() => ann.page.locator('main h1').innerText()).toBe('On the bench')
-  expect(await ann.page.locator('[data-condition]').allInnerTexts()).toEqual(['Status: In progress'])
-  expect(await ann.page.locator('[data-card]').count()).toBe(1)
+  // The title is there a moment before the tasks.
+  await expect.poll(() => ann.page.locator('[data-condition]').allInnerTexts()).toEqual(['Status: In progress'])
+  await expect.poll(() => ann.page.locator('[data-card]').count()).toBe(1)
   const saved = `select concat_ws(' ', v.name, v.layout, v.shared, (select s.name from statuses s where position(s.id::text in v.query::text) > 0)) from views v`
   expect(await server.ask(saved)).toBe('On the bench board f In progress')
 })
