@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -46,6 +47,7 @@ type Service struct {
 // Run is the job that works on one import until it has ended.
 type Run struct {
 	Import uuid.UUID `json:"import"`
+	Number int32     `json:"number"` // of the run; an old job must not work on a new one
 }
 
 func (Run) Kind() string  { return "run_import" }
@@ -61,6 +63,7 @@ var errAgain = errors.New("the mapping has changed")
 type run struct {
 	*Service
 	id      uuid.UUID
+	turn    int32 // which run of the import this is
 	who     db.Who
 	trial   bool
 	source  source
@@ -95,11 +98,11 @@ type place struct {
 }
 
 // Work goes on with an import. A Failure ends it, and any other error means that it should be tried again.
-func (s *Service) Work(ctx context.Context, id uuid.UUID) error {
-	r := &run{Service: s, id: id}
+func (s *Service) Work(ctx context.Context, job Run) error {
+	r := &run{Service: s, id: job.Import, turn: job.Number}
 	err := r.work(ctx)
 	for errors.Is(err, errAgain) {
-		r = &run{Service: s, id: id}
+		r = &run{Service: s, id: job.Import, turn: job.Number}
 		err = r.work(ctx)
 	}
 	if failure, ok := errors.AsType[Failure](err); ok {
@@ -109,12 +112,12 @@ func (s *Service) Work(ctx context.Context, id uuid.UUID) error {
 }
 
 // Fail ends an import that cannot go on for a reason that is ours.
-func (s *Service) Fail(ctx context.Context, id uuid.UUID) error {
-	r := &run{Service: s, id: id}
+func (s *Service) Fail(ctx context.Context, job Run, why Failure) error {
+	r := &run{Service: s, id: job.Import, turn: job.Number}
 	if _, err := r.load(ctx); err != nil {
 		return err
 	}
-	return r.end(ctx, "internal")
+	return r.end(ctx, why)
 }
 
 func (r *run) load(ctx context.Context) (gen.ImportToRunRow, error) {
@@ -126,7 +129,7 @@ func (r *run) load(ctx context.Context) (gen.ImportToRunRow, error) {
 	if err != nil {
 		return i, err
 	}
-	if i.State != "running" {
+	if i.State != "running" || i.Run != r.turn {
 		return i, ErrOver
 	}
 	r.who, r.trial, r.done, r.resumed = db.Who{User: i.Person, Workspace: i.WorkspaceID}, i.IsTrial, 0, int(i.Done)
@@ -170,6 +173,9 @@ func (r *run) work(ctx context.Context) error {
 		return refused(err)
 	}
 	if err := r.DB.Work(ctx, func(tx *db.Tx) error {
+		if err := r.begin(ctx, tx); err != nil {
+			return refused(err)
+		}
 		if r.resumed == 0 {
 			if err := tx.ForgetProblems(ctx, r.id); err != nil {
 				return err
@@ -260,7 +266,7 @@ func refused(err error) error {
 }
 
 func (r *run) end(ctx context.Context, failure Failure) error {
-	state := gen.EndImportParams{ID: r.id, State: "finished"}
+	state := gen.EndImportParams{ID: r.id, Run: r.turn, State: "finished"}
 	switch {
 	case failure != "" && r.trial:
 		state.State = "draft"
@@ -366,6 +372,13 @@ func (r *run) batch(ctx context.Context, some []Outline) error {
 	for _, o := range some {
 		outlines[o.ID] = o
 	}
+	for _, id := range ask {
+		if !slices.ContainsFunc(items, func(i Item) bool { return i.ID == id }) {
+			i := Item{Outline: outlines[id], Key: outlines[id].Name}
+			i.leaveOut("", "not_sent")
+			items = append(items, i)
+		}
+	}
 	for n := range items {
 		items[n].Outline = outlines[items[n].ID]
 		items[n].Problems = append(slices.Clone(r.faults[items[n].ID]), items[n].Problems...)
@@ -433,11 +446,11 @@ func (r *run) begin(ctx context.Context, tx *db.Tx) error {
 	if err := tx.ActAs(ctx, gen.ActAsParams{UserID: r.who.User, WorkspaceID: r.who.Workspace}); err != nil {
 		return err
 	}
-	state, err := tx.LockImport(ctx, r.id)
+	is, err := tx.LockImport(ctx, r.id)
 	if err != nil {
 		return db.Found(err)
 	}
-	if state != "running" {
+	if is.State != "running" || is.Run != r.turn {
 		return ErrOver
 	}
 	return tx.May(ctx, access.ImportsRun, uuid.Nil)
@@ -446,7 +459,6 @@ func (r *run) begin(ctx context.Context, tx *db.Tx) error {
 // stamp notes the problems, and that these tasks are finished.
 func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written map[string]uuid.UUID, counts func(string) bool) error {
 	var notes []note
-	asked := map[string]bool{}
 	add := func(o Outline, problems []ImportProblem, isFinished bool) error {
 		n := note{Kind: "task", Source: o.ID, Stamp: &o.Stamp}
 		if n.Source == "" {
@@ -465,7 +477,6 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 		return nil
 	}
 	for _, i := range items {
-		asked[i.ID] = true
 		_, isWritten := written[i.ID]
 		// What somebody has changed here is listed again each time.
 		if err := add(i.Outline, i.Problems, isWritten && !slices.ContainsFunc(i.Problems, func(p ImportProblem) bool { return p.Code == "changed_here" })); err != nil {
@@ -476,10 +487,11 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 		if o.ID != "" {
 			continue
 		}
-		if err := add(o, []ImportProblem{{Line: o.Line, Name: o.Name, Code: o.Fault, LeftOut: true}}, false); err != nil {
+		isTask := o.Fault != "incomplete"
+		if err := add(o, []ImportProblem{{Line: o.Line, Name: o.Name, Code: o.Fault, LeftOut: isTask}}, false); err != nil {
 			return err
 		}
-		if r.done+n >= r.resumed {
+		if isTask && r.done+n >= r.resumed {
 			r.result.LeftOut++
 		}
 	}
@@ -635,6 +647,14 @@ func (r *run) attach(ctx context.Context, i *Item, task uuid.UUID, counts bool) 
 			}
 			for _, l := range i.Links {
 				other := known[l.To].TargetID
+				if other != nil {
+					if sees, err := r.sees(ctx, tx, *other); err != nil {
+						return err
+					} else if !sees {
+						i.tell("links", "no_such_task", cmp.Or(l.Name, l.To))
+						continue
+					}
+				}
 				if other == nil {
 					if !r.exists[l.To] { // otherwise it comes later, and brings the link too
 						i.tell("links", "no_such_task", cmp.Or(l.Name, l.To))
@@ -685,6 +705,27 @@ func (r *run) attach(ctx context.Context, i *Item, task uuid.UUID, counts bool) 
 		}
 	}
 	return nil
+}
+
+// sees tells whether the person of the import can see a task, which somebody may have moved since it came.
+func (r *run) sees(ctx context.Context, tx *db.Tx, task uuid.UUID) (bool, error) {
+	project, err := tx.ProjectOfTask(ctx, task)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, p := range r.places {
+		if p.id == project {
+			return true, nil
+		}
+	}
+	err = tx.May(ctx, access.ProjectRead, project)
+	if errors.Is(err, access.ErrHidden) || errors.Is(err, access.ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // externally says who wrote something: somebody with an account, or a name.

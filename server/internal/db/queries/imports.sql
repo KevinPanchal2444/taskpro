@@ -12,26 +12,25 @@ from imports where id = @id;
 
 -- The lock lets two changes of one import happen one after another.
 -- name: LockImport :one
-select state from imports where id = @id for update;
+select state, run from imports where id = @id for update;
 
 -- name: SetImportContent :exec
-update imports set content_key = @key, file_name = @name, state = 'draft', problem = null where id = @id;
+update imports set content_key = @key, file_name = @name, state = 'draft', problem = null, beat_at = now() where id = @id;
 
 -- name: SetImportSecret :exec
-update imports set credentials_sealed = @sealed where id = @id;
+update imports set credentials_sealed = @sealed, beat_at = now() where id = @id;
 
 -- name: ConfigureImport :exec
 update imports set options = @options, mapping = @mapping, found = @found, state = @state, problem = null where id = @id;
 
--- name: BeginImport :exec
-update imports set state = 'running', is_trial = @is_trial, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null where id = @id;
+-- name: BeginImport :one
+update imports set state = 'running', is_trial = @is_trial, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = @id returning run;
 
 -- name: CancelImport :execrows
 update imports set state = 'cancelled' where id = @id and state = 'running';
 
--- After a trial run the token is still needed.
 -- name: ForgetImportSecret :exec
-update imports set credentials_sealed = null where id = @id and not is_trial;
+update imports set credentials_sealed = null where id = @id;
 
 -- name: ImportProblems :many
 select kind, source_id, problem::text as problem from import_items
@@ -49,16 +48,16 @@ where p.id = @project and pe.removed_at is null and (pm.user_id is not null or p
 -- statement names the workspace, because no rule of the database does it for this role.
 
 -- name: ImportToRun :one
-select id, workspace_id, source, state, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = @id;
+select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = @id;
 
 -- A run that was stopped goes on. The first one that comes here after five minutes of silence takes it.
 -- name: StalledImports :many
-update imports set beat_at = now() where id in (
+update imports set beat_at = now(), stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
-returning id;
+returning id, run, stalls;
 
 -- name: BeatImport :execrows
-update imports set beat_at = now() where id = @id and state = 'running';
+update imports set beat_at = now() where id = @id and state = 'running' and run = @run;
 
 -- name: SaveMapping :exec
 update imports set mapping = @mapping where id = @id;
@@ -70,12 +69,13 @@ update imports set options = @options, mapping = @mapping, found = @found where 
 update imports set total = @total where id = @id;
 
 -- name: ProgressImport :exec
-update imports set done = @done, failed = @failed, result = @result, beat_at = now() where id = @id and state = 'running';
+update imports set done = @done, failed = @failed, result = @result, beat_at = now(), stalls = 0 where id = @id and state = 'running';
 
+-- After a trial run the token is still needed.
 -- name: EndImport :execrows
 update imports set state = @state, problem = sqlc.narg(problem), finished_at = now(),
   credentials_sealed = case when is_trial then credentials_sealed end
-where id = @id and state = 'running';
+where id = @id and state = 'running' and run = @run;
 
 -- name: ForgetProblems :exec
 with gone as (delete from import_items d where d.import_id = @import and d.target_id is null)
@@ -154,4 +154,4 @@ on conflict do nothing;
 -- name: ForgetImportContents :execrows
 update imports set content_key = null, credentials_sealed = null where id in (
   select i.id from imports i where (i.content_key is not null or i.credentials_sealed is not null) and i.state <> 'running'
-    and coalesce(i.finished_at, i.created_at) < sqlc.arg(now)::pg_catalog.timestamptz - interval '30 days' limit 1000);
+    and greatest(i.beat_at, i.finished_at, i.created_at) < sqlc.arg(now)::pg_catalog.timestamptz - interval '30 days' limit 1000);

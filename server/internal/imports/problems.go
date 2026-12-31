@@ -1,6 +1,9 @@
 package imports
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // ImportProblem says what of the source does not come over as it is. The page has a sentence for each Code.
 type ImportProblem struct {
@@ -31,7 +34,7 @@ func (i *Item) leaveOut(field, code string) {
 }
 
 func (i *Item) isLeftOut() bool {
-	return len(i.Problems) > 0 && i.Problems[len(i.Problems)-1].LeftOut
+	return slices.ContainsFunc(i.Problems, func(p ImportProblem) bool { return p.LeftOut })
 }
 
 func stored(problems []ImportProblem) (*string, error) {

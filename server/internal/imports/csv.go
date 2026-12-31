@@ -228,6 +228,7 @@ func split(cell string) []string {
 func (c *CSV) name() {
 	id, hasID := c.at["id"]
 	title, hasTitle := c.at["title"]
+	next := map[string]int{} // the number for another task with this title
 	for i, row := range c.rows {
 		name := ""
 		if hasID {
@@ -236,8 +237,9 @@ func (c *CSV) name() {
 		if name == "" && hasTitle {
 			name = "= " + strings.TrimSpace(row.cell(title))
 			if _, taken := c.ids[name]; taken || name == "= " {
-				for n := 2; ; n++ {
+				for n := max(2, next[name]); ; n++ {
 					if _, taken := c.ids[fmt.Sprintf("%s #%d", name, n)]; !taken {
+						next[name] = n + 1
 						name = fmt.Sprintf("%s #%d", name, n)
 						break
 					}

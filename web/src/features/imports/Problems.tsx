@@ -6,8 +6,8 @@ import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
 
 const known = [
-  'after_due', 'broken', 'changed_here', 'cut', 'deleted_here', 'gone', 'markup', 'no_access', 'no_account', 'no_date', 'no_field', 'no_parent', 'no_such_task', 'no_title',
-  'parent_loop', 'restricted', 'restricted_comment', 'several_people', 'too_deep', 'too_large', 'too_many_labels', 'twice', 'unknown', 'wrong_value',
+  'after_due', 'broken', 'changed_here', 'cut', 'deleted_here', 'gone', 'incomplete', 'markup', 'moved_here', 'no_access', 'no_account', 'no_date', 'no_field', 'no_parent', 'no_such_task', 'no_title',
+  'not_sent', 'parent_loop', 'restricted', 'restricted_comment', 'service_comments', 'several_people', 'too_deep', 'too_large', 'too_many_comments', 'too_many_labels', 'twice', 'unknown', 'wrong_value',
 ] as const
 /** Parts of a task that have a word here. Every other name is that of an extra field, as the file calls it. */
 const parts = ['assignee', 'author', 'comments', 'completed', 'created', 'description', 'due', 'files', 'labels', 'links', 'parent', 'start', 'status', 'title', 'type'] as const

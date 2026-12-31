@@ -127,7 +127,7 @@ function FromFile({ workspace, data }: Props) {
   )
 }
 
-const reasons = ['content_missing', 'jira_address', 'jira_blocked', 'jira_certificate', 'jira_cloud', 'jira_token', 'jira_unreachable', 'key_taken', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'storage_full', 'too_many_columns', 'too_many_rows'] as const
+const reasons = ['content_missing', 'jira_address', 'jira_blocked', 'jira_certificate', 'jira_cloud', 'jira_token', 'jira_too_much', 'jira_unreachable', 'key_taken', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'stopped_often', 'storage_full', 'too_long', 'too_many_columns', 'too_many_rows'] as const
 
 function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: WorkspaceBody; data: ImportAnswerBody }) {
   const { formatMessage } = useIntl()

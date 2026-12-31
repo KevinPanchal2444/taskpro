@@ -104,7 +104,7 @@ var errGone = errors.New("the source does not have the file any more")
 // beat says that the run is alive. Without it another one would take over after five minutes.
 func (r *run) beat(ctx context.Context) error {
 	return r.DB.Work(ctx, func(tx *db.Tx) error {
-		if n, err := tx.BeatImport(ctx, r.id); err != nil {
+		if n, err := tx.BeatImport(ctx, gen.BeatImportParams{ID: r.id, Run: r.turn}); err != nil {
 			return err
 		} else if n == 0 {
 			return ErrOver

@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/outbound"
@@ -47,6 +45,10 @@ type pretendJira struct {
 	asked       atomic.Int32
 	other       atomic.Value // an answer that is none of Jira: code and body
 	searchCount atomic.Int32
+	gate        atomic.Pointer[chan struct{}] // answers wait until it is closed
+	waiting     atomic.Int32
+	whole       func() // runs before issues are given with everything
+	tokens      sync.Map
 }
 
 var (
@@ -72,6 +74,17 @@ func newPretendJira(t *testing.T) *pretendJira {
 	for path, value := range map[string]json.RawMessage{"serverInfo": j.answers.ServerInfo, "project": j.answers.Project, "field": j.answers.Field, "priority": j.answers.Priority, "myself": json.RawMessage(`{"name":"admin"}`)} {
 		mux.HandleFunc("GET /jira/rest/api/2/"+path, func(w http.ResponseWriter, _ *http.Request) { give(w, value) })
 	}
+	mux.HandleFunc("GET /jira/rest/api/2/project/{key}", func(w http.ResponseWriter, r *http.Request) {
+		var all []map[string]any
+		_ = json.Unmarshal(j.answers.Project, &all)
+		for _, p := range all {
+			if p["key"] == r.PathValue("key") {
+				give(w, p)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
 	mux.HandleFunc("GET /jira/rest/api/2/project/{key}/statuses", func(w http.ResponseWriter, r *http.Request) { give(w, j.answers.Statuses[r.PathValue("key")]) })
 	mux.HandleFunc("GET /jira/rest/api/2/issue/{id}/comment", func(w http.ResponseWriter, r *http.Request) {
 		var all []any
@@ -80,6 +93,10 @@ func newPretendJira(t *testing.T) *pretendJira {
 		give(w, map[string]any{"startAt": from, "total": len(all), "comments": all[from:min(from+1, len(all))]})
 	})
 	mux.HandleFunc("GET /jira/secure/attachment/{id}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") == "500" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		if text, ok := j.answers.Files[r.PathValue("id")]; ok && r.PathValue("name") == "plan ä.txt" {
 			_, _ = io.WriteString(w, text)
 			return
@@ -99,6 +116,9 @@ func newPretendJira(t *testing.T) *pretendJira {
 		}
 		j.mu.Lock()
 		defer j.mu.Unlock()
+		if ids := byIDs.FindStringSubmatch(asked.JQL); ids != nil && j.whole != nil {
+			j.whole()
+		}
 		var found []map[string]any
 		project, ids := ofProject.FindStringSubmatch(asked.JQL), byIDs.FindStringSubmatch(asked.JQL)
 		if project == nil && ids == nil {
@@ -123,6 +143,11 @@ func newPretendJira(t *testing.T) *pretendJira {
 	})
 	j.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		j.asked.Add(1)
+		j.tokens.Store(r.Header.Get("Authorization"), true)
+		if gate := j.gate.Load(); gate != nil {
+			j.waiting.Add(1)
+			<-*gate
+		}
 		now := j.now.Add(1)
 		defer j.now.Add(-1)
 		for most := j.most.Load(); now > most && !j.most.CompareAndSwap(most, now); most = j.most.Load() {
@@ -428,7 +453,7 @@ func TestJiraThatIsStopped(t *testing.T) {
 	stops := 0
 	for ; ; stops++ {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(rand.Int64N(int64(took/3)))+took/20) // #nosec G404 -- no secret
-		err := b.s.Imports.Work(ctx, uuid.MustParse(stopped.id))
+		err := b.s.Imports.Work(ctx, stopped.job())
 		cancel()
 		if err == nil || errors.Is(err, imports.ErrOver) {
 			break

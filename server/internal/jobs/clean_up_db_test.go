@@ -323,7 +323,7 @@ func TestEveryNight(t *testing.T) {
 	w.exec("insert into auth.throttles (key, window_start) values ('old', now() - interval '2 days')")
 	w.start(nil)
 	w.until("the job at the start", func() bool {
-		return w.text("select coalesce(string_agg(concat_ws(' ', queue, max_attempts, state), ','), '') from river.river_job where kind = 'clean_up'") == "slow 3 completed"
+		return w.text("select coalesce(string_agg(concat_ws(' ', queue, max_attempts, state), ','), '') from river.river_job where kind = 'clean_up'") == "default 3 completed"
 	})
 	if left := w.text("select count(*)::text from auth.throttles"); left != "0" {
 		t.Errorf("%s left", left)

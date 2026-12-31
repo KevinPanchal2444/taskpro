@@ -370,9 +370,9 @@ func askAboutWorkspace(a asker) {
 
 	a.can("import", may["imports.run"], "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, me)
 	a.can("import as another person", false, "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, id("gone"))
-	a.can("cancel an import", may["imports.run"], "update imports set state = 'cancelled'")
-	a.sees("see imports", may["imports.run"], "select id from imports")
-	a.sees("see what was imported", may["imports.run"], "select 1 from import_items")
+	a.can("cancel an import", isOwner, "update imports set state = 'cancelled'")
+	a.sees("see imports", isOwner, "select id from imports")
+	a.sees("see what was imported", isOwner, "select 1 from import_items")
 	export := "insert into exports (workspace_id, user_id, kind) values (%s, '%s', '%s')"
 	a.can("export the workspace", may["workspace.export"], export, "'"+one+"'", me, "workspace")
 	a.can("export the audit log", may["audit.read"], export, "'"+one+"'", me, "audit")
@@ -469,7 +469,7 @@ func askAboutWorkspace(a asker) {
 		"task_watchers", "comments", "task_links", "files", "custom_fields", "project_fields", "views", "events", "notifications", "notification_settings", "import_items",
 		"webhook_deliveries", "workspace_counters", "exports"} {
 		a.sees("read foreign "+table, false, "select 1 from %s where workspace_id = '%s'", table, two)
-		personal := table == "notifications" || table == "notification_settings" || table == "exports"
+		personal := table == "notifications" || table == "notification_settings" || table == "exports" || table == "import_items"
 		asker{a.all, a.who, two}.sees("read "+table+" with the foreign workspace chosen", a.who == "both" && !personal, "select 1 from %s", table)
 	}
 }

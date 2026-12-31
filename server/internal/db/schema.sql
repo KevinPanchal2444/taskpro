@@ -1439,6 +1439,8 @@ CREATE TABLE public.imports (
     is_trial boolean DEFAULT false NOT NULL,
     started_by uuid,
     has_secret boolean GENERATED ALWAYS AS ((credentials_sealed IS NOT NULL)) STORED NOT NULL,
+    run integer DEFAULT 0 NOT NULL,
+    stalls integer DEFAULT 0 NOT NULL,
     beat_at timestamp with time zone,
     CONSTRAINT imports_source_check CHECK ((source = ANY (ARRAY['csv'::text, 'jira'::text, 'taskpro'::text]))),
     CONSTRAINT imports_state_check CHECK ((state = ANY (ARRAY['draft'::text, 'ready'::text, 'running'::text, 'finished'::text, 'failed'::text, 'cancelled'::text])))
@@ -4078,7 +4080,9 @@ CREATE POLICY app_read ON public.files FOR SELECT TO taskpro_app USING (((worksp
 -- Name: import_items app_read; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_read ON public.import_items FOR SELECT TO taskpro_app USING (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can)));
+CREATE POLICY app_read ON public.import_items FOR SELECT TO taskpro_app USING ((EXISTS ( SELECT
+   FROM public.imports i
+  WHERE (i.id = import_items.import_id))));
 
 
 --
@@ -4281,7 +4285,7 @@ CREATE POLICY app_retry ON public.webhook_deliveries FOR UPDATE TO taskpro_app U
 -- Name: imports app_use; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 
-CREATE POLICY app_use ON public.imports TO taskpro_app USING (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can)));
+CREATE POLICY app_use ON public.imports TO taskpro_app USING (((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (created_by = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('imports.run'::text) AS can)));
 
 
 --
@@ -5900,6 +5904,20 @@ GRANT SELECT(started_by),UPDATE(started_by) ON TABLE public.imports TO taskpro_a
 --
 
 GRANT SELECT(has_secret) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.run; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(run),UPDATE(run) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.stalls; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT UPDATE(stalls) ON TABLE public.imports TO taskpro_app;
 
 
 --

@@ -48,7 +48,7 @@ func (r *run) prepare(ctx context.Context, numbers map[string]int32) error {
 		made := false
 		if err := r.DB.Change(ctx, r.who, func(tx *db.Tx) error {
 			// Another run may have made the projects since this one has read what to do.
-			if state, err := tx.LockImport(ctx, r.id); err != nil || state != "running" {
+			if is, err := tx.LockImport(ctx, r.id); err != nil || is.State != "running" || is.Run != r.turn {
 				return errors.Join(err, ErrOver)
 			}
 			now, err := tx.ShowImport(ctx, r.id)
@@ -585,7 +585,7 @@ func (r *run) write(ctx context.Context, items []Item, counts func(string) bool)
 		if !slices.Contains(places, p) {
 			places = append(places, p)
 		}
-		if rows[n] = r.fit(&items[n], p); rows[n].Title == "" {
+		if rows[n] = r.fit(&items[n], p); rows[n].Title == "" && !items[n].isLeftOut() {
 			items[n].leaveOut("title", "no_title")
 		}
 		ids = append(ids, items[n].ID)
@@ -689,6 +689,11 @@ func (r *run) write(ctx context.Context, items []Item, counts func(string) bool)
 			if !ok || old.DeletedAt != nil {
 				i.leaveOut("", "deleted_here")
 				count(&result.LeftOut)
+				continue
+			}
+			if old.ProjectID != p.id { // somebody has moved it, and nothing may follow it there
+				i.tell("", "moved_here", "")
+				count(&result.Unchanged)
 				continue
 			}
 			t.ID = old.ID

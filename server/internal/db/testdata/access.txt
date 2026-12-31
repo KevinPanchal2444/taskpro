@@ -69,10 +69,10 @@ policy public.files app_read: select to taskpro_app using ((workspace_id = ( SEL
 policy public.files worker_use: all to taskpro_worker using true
 policy public.idempotency_keys app_own: all to taskpro_app using (user_id = ( SELECT app.user_id() AS user_id))
 policy public.idempotency_keys worker_use: all to taskpro_worker using true
-policy public.import_items app_read: select to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can))
+policy public.import_items app_read: select to taskpro_app using (EXISTS ( SELECT FROM imports i WHERE (i.id = import_items.import_id)))
 policy public.import_items worker_use: all to taskpro_worker using true
 policy public.imports app_author: insert restrictive to taskpro_app check (created_by = ( SELECT app.user_id() AS user_id))
-policy public.imports app_use: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('imports.run'::text) AS can))
+policy public.imports app_use: all to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND (created_by = ( SELECT app.user_id() AS user_id)) AND ( SELECT app.can('imports.run'::text) AS can))
 policy public.imports worker_use: all to taskpro_worker using true
 policy public.invitations app_add: insert to taskpro_app check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can) AND (invited_by = ( SELECT app.user_id() AS user_id)) AND app.may_give(role, NULL::uuid) AND ((project_id IS NULL) OR app.may_give_in(project_id, project_role, NULL::uuid)))
 policy public.invitations app_change: update to taskpro_app using ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can)) check ((workspace_id = ( SELECT app.workspace_id() AS workspace_id)) AND ( SELECT app.can('invitations.manage'::text) AS can) AND ((cancelled_at IS NOT NULL) OR (app.may_give(role, NULL::uuid) AND ((project_id IS NULL) OR app.may_give_in(project_id, project_role, NULL::uuid)))))
@@ -242,8 +242,8 @@ table public.idempotency_keys: taskpro_worker delete, insert, select, update
 table public.import_items: taskpro_app select
 table public.import_items: taskpro_worker delete, insert, select, update
 table public.imports: taskpro_app insert (content_key, created_by, credentials_sealed, file_name, mapping, options, source, workspace_id)
-table public.imports: taskpro_app select (beat_at, content_key, created_at, created_by, done, failed, file_name, finished_at, found, has_secret, id, is_trial, mapping, options, problem, result, source, started_by, state, total, workspace_id)
-table public.imports: taskpro_app update (beat_at, content_key, credentials_sealed, done, failed, file_name, found, is_trial, mapping, options, problem, result, started_by, state, total)
+table public.imports: taskpro_app select (beat_at, content_key, created_at, created_by, done, failed, file_name, finished_at, found, has_secret, id, is_trial, mapping, options, problem, result, run, source, started_by, state, total, workspace_id)
+table public.imports: taskpro_app update (beat_at, content_key, credentials_sealed, done, failed, file_name, found, is_trial, mapping, options, problem, result, run, stalls, started_by, state, total)
 table public.imports: taskpro_worker delete, insert, select, update
 table public.invitations: taskpro_app insert, select
 table public.invitations: taskpro_app update (cancelled_at, expires_at, last_sent_at)

@@ -78,7 +78,7 @@ func (w *wiki) blocks(text string, depth int) (all []string) {
 }
 
 func (w *wiki) tell(what string) {
-	if !slices.Contains(w.unknown, what) {
+	if len(w.unknown) < 20 && !slices.Contains(w.unknown, what) {
 		w.unknown = append(w.unknown, what)
 	}
 }
@@ -235,7 +235,7 @@ func (w *wiki) table(rows []string) string {
 func cellsOf(row string) (cells []string) {
 	row = strings.TrimLeft(row, "|")
 	row = strings.TrimRight(strings.TrimRight(row, " "), "|")
-	from, open := 0, 0
+	from, open, closed := 0, 0, strings.LastIndexAny(row, "]}")
 	for i := 0; i < len(row); i++ {
 		switch row[i] {
 		case '\\':
@@ -245,7 +245,7 @@ func cellsOf(row string) (cells []string) {
 		case ']', '}':
 			open = max(0, open-1)
 		case '|':
-			if open > 0 && strings.ContainsAny(row[i:], "]}") {
+			if open > 0 && i < closed {
 				continue
 			}
 			cells = append(cells, row[from:i])
@@ -277,7 +277,8 @@ var marks = map[byte]string{'*': "**", '_': "*", '-': "~~", '+': "", '^': "", '~
 
 func (w *wiki) inline(text string, depth int) string {
 	var out strings.Builder
-	from := 0 // of the plain text that waits
+	var endless [256]bool // signs that nothing closes any more, so that nobody looks for it again
+	from := 0             // of the plain text that waits
 	plain := func(to int) {
 		out.WriteString(escape(text[from:to], isEdge(text, from, to)))
 	}
@@ -295,7 +296,12 @@ func (w *wiki) inline(text string, depth int) string {
 		case c == '\\' && len(rest) > 1 && strings.IndexByte(signs, rest[1]) >= 0:
 			i = replace(i, i+2, escape(rest[1:2], true))
 		case strings.HasPrefix(rest, "{{"):
-			if end := strings.Index(rest, "}}"); end > 2 {
+			end := -1
+			if !endless[c] {
+				end = strings.Index(rest, "}}")
+				endless[c] = end < 0
+			}
+			if end > 2 {
 				i = replace(i, i+end+2, asCode(rest[2:end]))
 			} else {
 				i += 2
@@ -306,7 +312,8 @@ func (w *wiki) inline(text string, depth int) string {
 			} else {
 				i++
 			}
-		case c == '[':
+		case c == '[' && !endless[c]:
+			endless[c] = strings.IndexByte(rest, ']') < 0
 			if by, length := w.link(rest, depth); length > 0 {
 				i = replace(i, i+length, by)
 			} else {
@@ -346,7 +353,11 @@ func (w *wiki) inline(text string, depth int) string {
 				i++
 				continue
 			}
-			end := endOfMark(rest)
+			end := -1
+			if canOpen(rest) && !endless[c] {
+				end = endOfMark(rest)
+				endless[c] = end < 0
+			}
 			if end < 0 {
 				i++
 				continue
@@ -370,11 +381,13 @@ func isWordBefore(text string, i int) bool {
 	return i > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
+func canOpen(text string) bool {
+	next, _ := utf8.DecodeRuneInString(text[1:])
+	return len(text) >= 3 && !unicode.IsSpace(next) && text[1] != text[0]
+}
+
 // endOfMark finds the sign that closes the one at the beginning. Like in Jira, it stands right after a word and before none.
 func endOfMark(text string) int {
-	if next, _ := utf8.DecodeRuneInString(text[1:]); len(text) < 3 || unicode.IsSpace(next) || text[1] == text[0] {
-		return -1
-	}
 	for i := 2; i < len(text); i++ {
 		switch text[i] {
 		case '\\':

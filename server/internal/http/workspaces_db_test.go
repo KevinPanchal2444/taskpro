@@ -402,13 +402,13 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET /files/{id}/content":                 {path: "/content", status: 200},
 		"GET /imports":                            {path: "/imports", status: 200},
 		"POST /imports":                           {path: "/imports", body: `{"source":"csv"}`, status: 200},
-		"GET /imports/{id}":                       {path: "/imports/" + dbtest.ID("import one"), status: 200},
-		"PUT /imports/{id}/content":               {path: "/imports/" + dbtest.ID("import one") + "/content", body: "Title", status: 204, undo: undoImports},
-		"PATCH /imports/{id}":                     {path: "/imports/" + dbtest.ID("import one"), body: `{"options":{},"mapping":{}}`, status: 422}, // it has no file
-		"POST /imports/{id}/check":                {path: "/imports/" + dbtest.ID("import one") + "/check", status: 204, undo: undoImports},
-		"POST /imports/{id}/start":                {path: "/imports/" + dbtest.ID("import one") + "/start", status: 422}, // it was not checked
-		"POST /imports/{id}/cancel":               {path: "/imports/" + dbtest.ID("import one") + "/cancel", status: 204},
-		"GET /imports/{id}/problems":              {path: "/imports/" + dbtest.ID("import one") + "/problems", status: 200},
+		"GET /imports/{id}":                       {path: "/imports/IMPORT", status: 200},
+		"PUT /imports/{id}/content":               {path: "/imports/IMPORT/content", body: "Title", status: 204, undo: undoImports},
+		"PATCH /imports/{id}":                     {path: "/imports/IMPORT", body: `{"options":{},"mapping":{}}`, status: 422}, // it has no file
+		"POST /imports/{id}/check":                {path: "/imports/IMPORT/check", status: 204, undo: undoImports},
+		"POST /imports/{id}/start":                {path: "/imports/IMPORT/start", status: 422}, // it was not checked
+		"POST /imports/{id}/cancel":               {path: "/imports/IMPORT/cancel", status: 204},
+		"GET /imports/{id}/problems":              {path: "/imports/IMPORT/problems", status: 200},
 		"GET /fields":                             {path: "/fields", status: 200},
 		"POST /fields":                            {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
 		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
@@ -452,6 +452,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				insert into files (id, workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('file ' || p.name || ' ' || u.name), p.workspace_id, p.id, t.id('t' || p.name), u.id, 'x', 'text/plain', 1, sha256('x'), 'file ' || p.name || ' ' || u.name
 			from projects p, workspace_members m join auth.users u on u.id = m.user_id where p.workspace_id = '%[2]s' and m.workspace_id = p.workspace_id;
 				insert into files (id, workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('loose file ' || u.name), m.workspace_id, u.id, 'x', 'text/plain', 1, sha256('x'), 'loose file ' || u.name
+			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
+				insert into imports (id, workspace_id, source, created_by) select t.id('import ' || u.name), m.workspace_id, 'csv', u.id
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
 				insert into views (id, workspace_id, owner_id, name, layout, query) select t.id('view ' || u.name), m.workspace_id, u.id, 'x', 'list', '{}'
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s'; create table was_views as select * from views where name = 'x'; create table was_links as table task_links;
@@ -550,7 +552,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							}
 							// Everybody has a comment of their own in each project. The second permission is for those of others.
 							whose := project + " " + map[bool]string{true: who, false: "extra2"}[i == 0]
-							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "WATCHER", dbtest.ID(map[bool]string{true: who, false: "extra"}[i == 0]), "VIEW", dbtest.ID("view "+who))
+							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "WATCHER", dbtest.ID(map[bool]string{true: who, false: "extra"}[i == 0]), "VIEW", dbtest.ID("view "+who), "IMPORT", dbtest.ID("import "+who))
 							if a := as(who).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
 							}

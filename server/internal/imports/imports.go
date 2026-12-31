@@ -26,14 +26,14 @@ var ErrRunning = errors.New("the import is running")
 
 // lock keeps an import still for a change. It answers the state.
 func lock(ctx context.Context, tx *db.Tx, id uuid.UUID) (string, error) {
-	state, err := tx.LockImport(ctx, id)
+	is, err := tx.LockImport(ctx, id)
 	if err != nil {
 		return "", db.Found(err)
 	}
-	if state == "running" {
-		return state, ErrRunning
+	if is.State == "running" {
+		return is.State, ErrRunning
 	}
-	return state, nil
+	return is.State, nil
 }
 
 // SetContent gives an import its file, or a newer one. The settings stay as far as they fit.
@@ -62,14 +62,25 @@ func (s *Service) SetContent(ctx context.Context, tx *db.Tx, id uuid.UUID, key, 
 	return s.Configure(ctx, tx, id, o, m)
 }
 
-func secretPlace(id uuid.UUID) string { return "imports.credentials_sealed " + id.String() }
+// secretPlace names the address too, so that the token can never be opened for another one.
+func secretPlace(id uuid.UUID, address string) string {
+	return "imports.credentials_sealed " + id.String() + " " + address
+}
 
 // SetToken keeps the token for Jira, sealed. Nobody can read it again but the import.
 func (s *Service) SetToken(ctx context.Context, tx *db.Tx, id uuid.UUID, token string) error {
 	if token = strings.TrimSpace(token); token == "" || strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
 		return identity.Invalid{{Field: "token", Code: "invalid", Message: "Copy the token as Jira shows it"}}
 	}
-	sealed, err := crypto.Seal(s.SecretKey, secretPlace(id), token)
+	i, err := tx.ShowImport(ctx, id)
+	if err != nil {
+		return db.Found(err)
+	}
+	var o Options
+	if err := json.Unmarshal(i.Options, &o); err != nil {
+		return err
+	}
+	sealed, err := crypto.Seal(s.SecretKey, secretPlace(id, o.Address), token)
 	if err != nil {
 		return err
 	}
@@ -232,10 +243,11 @@ func Begin(ctx context.Context, tx *db.Tx, by workspaces.Actor, id uuid.UUID, tr
 	if i.Source == "jira" && !i.HasSecret {
 		return identity.Invalid{{Field: "token", Code: "required", Message: "Give a token for Jira. It is forgotten whenever an import has ended"}}
 	}
-	if err := tx.BeginImport(ctx, gen.BeginImportParams{ID: id, IsTrial: trial}); err != nil {
+	number, err := tx.BeginImport(ctx, gen.BeginImportParams{ID: id, IsTrial: trial})
+	if err != nil {
 		return err
 	}
-	if err := tx.Queue(ctx, Run{Import: id}); err != nil || trial {
+	if err := tx.Queue(ctx, Run{Import: id, Number: number}); err != nil || trial {
 		return err
 	}
 	return feed.Add(ctx, tx, by.Origin, feed.ImportStarted{Import: id, Source: i.Source})
@@ -262,20 +274,35 @@ func Cancel(ctx context.Context, tx *db.Tx, by workspaces.Actor, id uuid.UUID) e
 	return feed.Add(ctx, tx, by.Origin, feed.ImportFinished{Import: id, State: "cancelled", Created: result.Created, Changed: result.Changed, LeftOut: result.LeftOut})
 }
 
+const mostStalls = 5
+
 // Resume queues the runs that have been silent for five minutes, because the server was killed.
+// One that never gets further is given up, because it may be what brings the server down.
 func (s *Service) Resume(ctx context.Context) error {
-	return s.DB.Work(ctx, func(tx *db.Tx) error {
+	var hopeless []Run
+	if err := s.DB.Work(ctx, func(tx *db.Tx) error {
 		stalled, err := tx.StalledImports(ctx)
 		if err != nil {
 			return err
 		}
-		for _, id := range stalled {
-			if err := tx.Queue(ctx, Run{Import: id}); err != nil {
+		for _, i := range stalled {
+			job := Run{Import: i.ID, Number: i.Run}
+			if i.Stalls > mostStalls {
+				hopeless = append(hopeless, job)
+			} else if err := tx.Queue(ctx, job); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	for _, job := range hopeless {
+		if err := s.Fail(ctx, job, "stopped_often"); err != nil && !errors.Is(err, ErrOver) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, error) {
@@ -297,7 +324,7 @@ func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, e
 		if i.CredentialsSealed == nil {
 			return nil, Failure("jira_token")
 		}
-		token, err := crypto.Unseal(r.SecretKey, secretPlace(r.id), i.CredentialsSealed)
+		token, err := crypto.Unseal(r.SecretKey, secretPlace(r.id, r.options.Address), i.CredentialsSealed)
 		if err != nil { // the server has another key now
 			return nil, Failure("jira_token")
 		}

@@ -95,19 +95,24 @@ func (q *Queries) AddImportedTasks(ctx context.Context, tasks []byte) error {
 }
 
 const beatImport = `-- name: BeatImport :execrows
-update imports set beat_at = now() where id = $1 and state = 'running'
+update imports set beat_at = now() where id = $1 and state = 'running' and run = $2
 `
 
-func (q *Queries) BeatImport(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, beatImport, id)
+type BeatImportParams struct {
+	ID  uuid.UUID
+	Run int32
+}
+
+func (q *Queries) BeatImport(ctx context.Context, arg BeatImportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beatImport, arg.ID, arg.Run)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const beginImport = `-- name: BeginImport :exec
-update imports set state = 'running', is_trial = $1, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null where id = $2
+const beginImport = `-- name: BeginImport :one
+update imports set state = 'running', is_trial = $1, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = $2 returning run
 `
 
 type BeginImportParams struct {
@@ -115,9 +120,11 @@ type BeginImportParams struct {
 	ID      uuid.UUID
 }
 
-func (q *Queries) BeginImport(ctx context.Context, arg BeginImportParams) error {
-	_, err := q.db.Exec(ctx, beginImport, arg.IsTrial, arg.ID)
-	return err
+func (q *Queries) BeginImport(ctx context.Context, arg BeginImportParams) (int32, error) {
+	row := q.db.QueryRow(ctx, beginImport, arg.IsTrial, arg.ID)
+	var run int32
+	err := row.Scan(&run)
+	return run, err
 }
 
 const cancelImport = `-- name: CancelImport :execrows
@@ -222,17 +229,24 @@ func (q *Queries) DropLabelsOfImported(ctx context.Context, tasks []uuid.UUID) e
 const endImport = `-- name: EndImport :execrows
 update imports set state = $1, problem = $2, finished_at = now(),
   credentials_sealed = case when is_trial then credentials_sealed end
-where id = $3 and state = 'running'
+where id = $3 and state = 'running' and run = $4
 `
 
 type EndImportParams struct {
 	State   string
 	Problem *string
 	ID      uuid.UUID
+	Run     int32
 }
 
+// After a trial run the token is still needed.
 func (q *Queries) EndImport(ctx context.Context, arg EndImportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, endImport, arg.State, arg.Problem, arg.ID)
+	result, err := q.db.Exec(ctx, endImport,
+		arg.State,
+		arg.Problem,
+		arg.ID,
+		arg.Run,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -242,7 +256,7 @@ func (q *Queries) EndImport(ctx context.Context, arg EndImportParams) (int64, er
 const forgetImportContents = `-- name: ForgetImportContents :execrows
 update imports set content_key = null, credentials_sealed = null where id in (
   select i.id from imports i where (i.content_key is not null or i.credentials_sealed is not null) and i.state <> 'running'
-    and coalesce(i.finished_at, i.created_at) < $1::pg_catalog.timestamptz - interval '30 days' limit 1000)
+    and greatest(i.beat_at, i.finished_at, i.created_at) < $1::pg_catalog.timestamptz - interval '30 days' limit 1000)
 `
 
 // The file is needed as long as somebody may start the import again, and the token until then.
@@ -255,10 +269,9 @@ func (q *Queries) ForgetImportContents(ctx context.Context, now time.Time) (int6
 }
 
 const forgetImportSecret = `-- name: ForgetImportSecret :exec
-update imports set credentials_sealed = null where id = $1 and not is_trial
+update imports set credentials_sealed = null where id = $1
 `
 
-// After a trial run the token is still needed.
 func (q *Queries) ForgetImportSecret(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetImportSecret, id)
 	return err
@@ -361,7 +374,7 @@ func (q *Queries) ImportProblems(ctx context.Context, arg ImportProblemsParams) 
 
 const importToRun = `-- name: ImportToRun :one
 
-select id, workspace_id, source, state, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = $1
+select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = $1
 `
 
 type ImportToRunRow struct {
@@ -369,6 +382,7 @@ type ImportToRunRow struct {
 	WorkspaceID       uuid.UUID
 	Source            string
 	State             string
+	Run               int32
 	IsTrial           bool
 	Options           []byte
 	Mapping           []byte
@@ -390,6 +404,7 @@ func (q *Queries) ImportToRun(ctx context.Context, id uuid.UUID) (ImportToRunRow
 		&i.WorkspaceID,
 		&i.Source,
 		&i.State,
+		&i.Run,
 		&i.IsTrial,
 		&i.Options,
 		&i.Mapping,
@@ -505,15 +520,20 @@ func (q *Queries) LinkImported(ctx context.Context, arg LinkImportedParams) (int
 }
 
 const lockImport = `-- name: LockImport :one
-select state from imports where id = $1 for update
+select state, run from imports where id = $1 for update
 `
 
+type LockImportRow struct {
+	State string
+	Run   int32
+}
+
 // The lock lets two changes of one import happen one after another.
-func (q *Queries) LockImport(ctx context.Context, id uuid.UUID) (string, error) {
+func (q *Queries) LockImport(ctx context.Context, id uuid.UUID) (LockImportRow, error) {
 	row := q.db.QueryRow(ctx, lockImport, id)
-	var state string
-	err := row.Scan(&state)
-	return state, err
+	var i LockImportRow
+	err := row.Scan(&i.State, &i.Run)
+	return i, err
 }
 
 const noteItems = `-- name: NoteItems :exec
@@ -602,7 +622,7 @@ func (q *Queries) PeopleForImport(ctx context.Context) ([]PeopleForImportRow, er
 }
 
 const progressImport = `-- name: ProgressImport :exec
-update imports set done = $1, failed = $2, result = $3, beat_at = now() where id = $4 and state = 'running'
+update imports set done = $1, failed = $2, result = $3, beat_at = now(), stalls = 0 where id = $4 and state = 'running'
 `
 
 type ProgressImportParams struct {
@@ -672,7 +692,7 @@ func (q *Queries) SaveMapping(ctx context.Context, arg SaveMappingParams) error 
 }
 
 const setImportContent = `-- name: SetImportContent :exec
-update imports set content_key = $1, file_name = $2, state = 'draft', problem = null where id = $3
+update imports set content_key = $1, file_name = $2, state = 'draft', problem = null, beat_at = now() where id = $3
 `
 
 type SetImportContentParams struct {
@@ -687,7 +707,7 @@ func (q *Queries) SetImportContent(ctx context.Context, arg SetImportContentPara
 }
 
 const setImportSecret = `-- name: SetImportSecret :exec
-update imports set credentials_sealed = $1 where id = $2
+update imports set credentials_sealed = $1, beat_at = now() where id = $2
 `
 
 type SetImportSecretParams struct {
@@ -755,25 +775,31 @@ func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, 
 }
 
 const stalledImports = `-- name: StalledImports :many
-update imports set beat_at = now() where id in (
+update imports set beat_at = now(), stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
-returning id
+returning id, run, stalls
 `
 
+type StalledImportsRow struct {
+	ID     uuid.UUID
+	Run    int32
+	Stalls int32
+}
+
 // A run that was stopped goes on. The first one that comes here after five minutes of silence takes it.
-func (q *Queries) StalledImports(ctx context.Context) ([]uuid.UUID, error) {
+func (q *Queries) StalledImports(ctx context.Context) ([]StalledImportsRow, error) {
 	rows, err := q.db.Query(ctx, stalledImports)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []StalledImportsRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i StalledImportsRow
+		if err := rows.Scan(&i.ID, &i.Run, &i.Stalls); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

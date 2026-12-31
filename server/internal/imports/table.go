@@ -76,11 +76,15 @@ func readTable(content []byte, f Format) (*table, error) {
 	if t.Separator == "" {
 		t.Separator = findSeparator(text)
 	}
-	in := reader(text, t.Separator)
+	in, row := reader(text, t.Separator)
 	for {
+		row.cells = 0
 		cells, err := in.Read()
 		if errors.Is(err, io.EOF) {
 			break
+		}
+		if errors.Is(err, errTooManyColumns) || len(cells) > mostColumns {
+			return nil, errTooManyColumns
 		}
 		if err != nil {
 			return nil, errNoTable
@@ -90,9 +94,6 @@ func readTable(content []byte, f Format) (*table, error) {
 			continue
 		}
 		if t.columns == nil {
-			if len(cells) > mostColumns {
-				return nil, errTooManyColumns
-			}
 			for _, name := range cells {
 				t.columns = append(t.columns, strings.TrimSpace(name))
 			}
@@ -109,15 +110,35 @@ func readTable(content []byte, f Format) (*table, error) {
 	return t, nil
 }
 
-func reader(text, separator string) *csv.Reader {
-	in := csv.NewReader(strings.NewReader(text))
+// oneRow ends the reading when a row has far more separators than any table. The reader of Go keeps about 50 bytes for each
+// cell of a row before anybody can count them, so a small file could fill the memory.
+type oneRow struct {
+	io.Reader
+	sign  byte
+	cells int // since somebody has set it to 0
+}
+
+const mostSeparators = 100_000 // also those within a long text
+
+func (r *oneRow) Read(p []byte) (int, error) {
+	if r.cells > mostSeparators {
+		return 0, errTooManyColumns
+	}
+	n, err := r.Reader.Read(p)
+	r.cells += bytes.Count(p[:n], []byte{r.sign})
+	return n, err
+}
+
+func reader(text, separator string) (*csv.Reader, *oneRow) {
+	row := &oneRow{Reader: strings.NewReader(text), sign: ','}
+	in := csv.NewReader(row)
 	in.FieldsPerRecord, in.LazyQuotes = -1, true
 	for _, s := range separators {
 		if s.name == separator {
-			in.Comma = s.sign
+			in.Comma, row.sign = s.sign, byte(s.sign) // #nosec G115 -- all four are ASCII
 		}
 	}
-	return in
+	return in, row
 }
 
 // decode gives the text as UTF-8, without signs that PostgreSQL cannot store.
@@ -168,9 +189,10 @@ func decode(content []byte, charset string) (text, used string) {
 func findSeparator(text string) string {
 	best, most := "comma", 0
 	for _, s := range separators {
-		in := reader(text, s.name)
+		in, row := reader(text, s.name)
 		columns, score := 0, 0
 		for range 50 {
+			row.cells = 0
 			cells, err := in.Read()
 			if err != nil {
 				break

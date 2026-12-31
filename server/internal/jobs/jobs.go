@@ -55,7 +55,7 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 		// Another try repeats only what is left. After three the next night comes soon enough.
 		PeriodicJobs: []*river.PeriodicJob{
 			river.NewPeriodicJob(nightly{}, func() (river.JobArgs, *river.InsertOpts) {
-				return cleanUp{}, &river.InsertOpts{Queue: "slow", MaxAttempts: 3}
+				return cleanUp{}, &river.InsertOpts{MaxAttempts: 3} // not in "slow", where two imports can take a day
 			}, &river.PeriodicJobOpts{RunOnStart: true}), // for a server that is always off at night
 			// These do what is left when their next time comes.
 			river.NewPeriodicJob(every(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return mailUnread{}, &river.InsertOpts{MaxAttempts: 1} }, nil),

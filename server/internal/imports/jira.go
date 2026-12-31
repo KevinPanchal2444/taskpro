@@ -36,6 +36,9 @@ type jira struct {
 	lost    map[string]int         // extra fields with a value that have no place here
 	met     map[string]foundPerson // everybody who is named anywhere
 	hidden  int
+	desk    map[string]bool // projects of a service desk
+	unsure  []string        // projects whose issues could not be counted
+	kept    int             // bytes of the issues in memory
 }
 
 type (
@@ -94,6 +97,9 @@ const (
 	issuesInOutline = 1000 // Jira may give fewer
 	issuesWhole     = 50
 	sampledIssues   = 100
+	mostComments    = 5000  // of an issue
+	mostChoices     = 300   // of an extra field, as in the package workspaces
+	largestOutline  = 250e6 // bytes that are kept while an import runs
 )
 
 // projectKey is what may stand in a query. Administrators of Jira can allow other keys, but not signs that mean something there.
@@ -146,8 +152,8 @@ func (j *jira) look(ctx context.Context, isTaken func(string) (bool, error)) err
 	}
 	j.found = Found{NotTaken: []NotTaken{{What: "history"}, {What: "sprints"}, {What: "worklogs"}, {What: "permissions"}, {What: "workflows"}, {What: "boards"}}}
 	for _, p := range all {
-		if projectKey.MatchString(p.Key) {
-			j.found.Projects = append(j.found.Projects, FoundProject{Key: p.Key, Name: p.Name})
+		if projectKey.MatchString(p.Key) && len(j.found.Projects) < mostValues {
+			j.found.Projects = append(j.found.Projects, FoundProject{Key: p.Key, Name: cut(p.Name, 200)})
 		}
 	}
 	slices.SortFunc(j.found.Projects, func(a, b FoundProject) int { return cmp.Compare(a.Key, b.Key) })
@@ -187,7 +193,7 @@ func (j *jira) look(ctx context.Context, isTaken func(string) (bool, error)) err
 		return err
 	}
 	var names []string
-	for _, p := range priorities {
+	for _, p := range priorities[:min(len(priorities), 200)] {
 		names = append(names, p.Name)
 	}
 	j.mapping.intoPriorities(names)
@@ -213,7 +219,7 @@ func (j *jira) lookAt(ctx context.Context, p FoundProject, isTaken func(string) 
 	var names []string
 	for _, t := range types {
 		for _, s := range t.Statuses {
-			if slices.Contains(names, s.Name) {
+			if len(names) >= 200 || len(s.Name) > 500 || slices.Contains(names, s.Name) {
 				continue
 			}
 			names = append(names, s.Name)
@@ -270,11 +276,11 @@ func (j *jira) lookAtFields(ctx context.Context) error {
 // suggestFields takes the extra fields that are in use. A field with the same name that the workspace has is used again.
 func (j *jira) suggestFields(has map[string]bool) {
 	for id, f := range j.custom {
-		if !has[id] || slices.ContainsFunc(j.options.Fields, func(s SourceField) bool { return s.ID == id }) {
+		if !has[id] || len(j.options.Fields) >= 500 || slices.ContainsFunc(j.options.Fields, func(s SourceField) bool { return s.ID == id }) {
 			continue
 		}
 		kind, _ := f.kind()
-		s := SourceField{ID: id, Name: f.Name, Kind: kind, As: "new"}
+		s := SourceField{ID: id, Name: cut(f.Name, 200), Kind: kind, As: "new"}
 		if is, ok := j.here.field(Field{Name: f.Name}); ok {
 			s.As = "field:" + is.ID.String()
 		}
@@ -361,6 +367,7 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 		return nil, err
 	}
 	j.choices, j.lost, j.met, j.hidden = map[string][]string{}, map[string]int{}, map[string]foundPerson{}, 0
+	j.desk, j.unsure, j.kept = map[string]bool{}, nil, 0
 	asked := []string{"updated", "parent", "assignee", "reporter", "status", "priority", "security"}
 	if j.epic != "" {
 		asked = append(asked, j.epic)
@@ -375,6 +382,13 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 	of := map[string]string{} // project of each issue
 	keys := map[string]string{}
 	for _, project := range j.options.Chosen {
+		var about struct {
+			Kind string `json:"projectTypeKey"`
+		}
+		if err := j.ask(ctx, "GET", "/rest/api/2/project/"+project, nil, &about); err != nil && !errors.Is(err, errGone) {
+			return nil, err
+		}
+		j.desk[project] = about.Kind == "service_desk"
 		some, err := j.issuesOf(ctx, project, asked)
 		if err != nil {
 			return nil, err
@@ -385,6 +399,9 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 				issues = append(issues, i)
 			}
 		}
+	}
+	if len(issues) > MostRows {
+		return nil, Failure("jira_too_much")
 	}
 	all := make([]Outline, len(issues))
 	for n, i := range issues {
@@ -406,7 +423,7 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 		status, priority := read[jiraName](i.Fields, "status").Name, read[jiraName](i.Fields, "priority").Name
 		for _, f := range chosen {
 			for _, value := range texts(i.Fields[f.ID]) {
-				if !slices.Contains(j.choices[f.ID], value) {
+				if len(j.choices[f.ID]) < mostChoices && !slices.Contains(j.choices[f.ID], value) {
 					j.choices[f.ID] = append(j.choices[f.ID], value)
 				}
 			}
@@ -427,6 +444,9 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 		} else {
 			all[n].LostParent = above
 		}
+	}
+	for _, project := range j.unsure {
+		all = append(all, Outline{Name: project, Fault: "incomplete"})
 	}
 	return all, nil
 }
@@ -453,13 +473,23 @@ func (j *jira) stamp(updated, project, assignee, reporter, status, priority stri
 func (j *jira) issuesOf(ctx context.Context, project string, fields []string) (all []jiraIssue, err error) {
 	for range 3 {
 		all = nil
+		size := 0
 		for {
 			some, err := j.search(ctx, "project = \""+project+"\" order by key asc", len(all), issuesInOutline, fields)
 			if err != nil {
 				return nil, err
 			}
 			all = append(all, some.Issues...)
+			for _, i := range some.Issues {
+				for _, value := range i.Fields {
+					size += len(value)
+				}
+			}
+			if len(all) > MostRows || j.kept+size > largestOutline {
+				return nil, Failure("jira_too_much")
+			}
 			if len(all) == some.Total {
+				j.kept += size
 				return all, nil
 			}
 			if len(some.Issues) == 0 || len(all) > some.Total {
@@ -467,12 +497,13 @@ func (j *jira) issuesOf(ctx context.Context, project string, fields []string) (a
 			}
 		}
 	}
+	j.unsure = append(j.unsure, project)
 	return all, nil // the next run brings what is missing
 }
 
 func (j *jira) items(ctx context.Context, ids []string) ([]Item, error) {
 	asked := []string{"summary", "description", "issuetype", "status", "priority", "assignee", "reporter", "created", "updated", "resolutiondate", "duedate",
-		"labels", "components", "fixVersions", "comment", "attachment", "issuelinks"}
+		"labels", "components", "fixVersions", "comment", "attachment", "issuelinks", "security"}
 	for _, f := range j.options.Fields {
 		if f.As != "" {
 			asked = append(asked, f.ID)
@@ -521,10 +552,18 @@ func (j *jira) items(ctx context.Context, ids []string) ([]Item, error) {
 func (j *jira) whole(ctx context.Context, ids, fields []string) (all []jiraIssue, err error) {
 	for {
 		some, err := j.search(ctx, "id in ("+strings.Join(ids, ",")+") order by key asc", len(all), len(ids), fields)
+		if len(ids) > 1 && errors.Is(err, Failure("jira_too_much")) { // long texts; fewer at once may fit
+			first, err := j.whole(ctx, ids[:len(ids)/2], fields)
+			if err != nil {
+				return nil, err
+			}
+			second, err := j.whole(ctx, ids[len(ids)/2:], fields)
+			return append(first, second...), err
+		}
 		if err != nil {
 			return nil, err
 		}
-		if all = append(all, some.Issues...); len(some.Issues) == 0 || len(all) >= some.Total {
+		if all = append(all, some.Issues...); len(some.Issues) == 0 || len(all) >= min(some.Total, len(ids)) {
 			return all, nil
 		}
 	}
@@ -532,6 +571,11 @@ func (j *jira) whole(ctx context.Context, ids, fields []string) (all []jiraIssue
 
 func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 	f := from.Fields
+	if !isEmpty(f["security"]) { // since the list was made
+		hidden := Item{Outline: Outline{ID: from.ID}, Key: from.Key}
+		hidden.leaveOut("", "restricted")
+		return hidden, nil
+	}
 	i := Item{Outline: Outline{ID: from.ID}, Key: from.Key, Title: read[string](f, "summary"), Type: read[jiraName](f, "issuetype").Name,
 		Status: read[jiraName](f, "status").Name, Priority: read[jiraName](f, "priority").Name,
 		Assignee: j.person(read[*jiraUser](f, "assignee")), Author: j.person(read[*jiraUser](f, "reporter")),
@@ -543,7 +587,7 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 	for _, v := range read[[]jiraName](f, "fixVersions") {
 		i.Labels = append(i.Labels, "version: "+v.Name)
 	}
-	i.Description = j.markdown(&i, "description", read[string](f, "description"))
+	i.Description = j.markdown(&i, "description", read[string](f, "description"), longestDescription)
 	for _, s := range j.options.Fields {
 		if value := f[s.ID]; s.As != "" && !isEmpty(value) {
 			i.Custom[s.ID] = j.value(s.Kind, value)
@@ -555,7 +599,12 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 		}
 	}
 	said := read[jiraComments](f, "comment")
-	for len(said.Comments) < said.Total {
+	if j.desk[from.Key[:max(0, strings.LastIndexByte(from.Key, '-'))]] && said.Total > 0 { // the team also writes there what the customer must not see
+		i.tell("comments", "service_comments", "")
+		said = jiraComments{}
+	}
+	size := 0
+	for len(said.Comments) < said.Total && len(said.Comments) < mostComments && size < largestAnswer {
 		var more jiraComments
 		if err := j.ask(ctx, "GET", "/rest/api/2/issue/"+from.ID+"/comment?maxResults=1000&startAt="+strconv.Itoa(len(said.Comments)), nil, &more); err != nil && !errors.Is(err, errGone) {
 			return i, err
@@ -564,6 +613,13 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 			break
 		}
 		said.Comments = append(said.Comments, more.Comments...)
+		for _, c := range more.Comments {
+			size += len(c.Body)
+		}
+	}
+	if max(len(said.Comments), said.Total) > mostComments || size >= largestAnswer {
+		said.Comments = said.Comments[:min(len(said.Comments), mostComments)]
+		i.tell("comments", "too_many_comments", "")
 	}
 	for _, c := range said.Comments {
 		author := j.person(c.Author)
@@ -571,7 +627,7 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 			i.tell("comments", "restricted_comment", j.met[author].name)
 			continue
 		}
-		comment := Comment{ID: c.ID, Author: author, Body: j.markdown(&i, "comments", c.Body), Created: readTime(c.Created)}
+		comment := Comment{ID: c.ID, Author: author, Body: j.markdown(&i, "comments", c.Body, longestComment), Created: readTime(c.Created)}
 		if c.Updated != c.Created {
 			comment.Edited = readTime(c.Updated)
 		}
@@ -603,7 +659,11 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 	return i, nil
 }
 
-func (j *jira) markdown(i *Item, field, text string) string {
+func (j *jira) markdown(i *Item, field, text string, most int) string {
+	if len([]rune(text)) > most {
+		text = cut(text, most)
+		i.tell(field, "cut", "")
+	}
 	w := &wiki{mention: func(name string) string {
 		if person := j.account(name); person != nil {
 			return "[@](user:" + person.String() + ")"
@@ -620,8 +680,8 @@ func (j *jira) markdown(i *Item, field, text string) string {
 // file opens an attachment at the address that somebody has typed, and not at the one in the answer, which could lead elsewhere.
 func (j *jira) file(a jiraFile) func(context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
-		in, err := j.open(ctx, http.MethodGet, "/secure/attachment/"+a.ID+"/"+url.PathEscape(a.Filename), nil)
-		if failure, ok := errors.AsType[Failure](err); ok && (failure == "jira_address" || failure == "jira_token") {
+		in, err := j.open(ctx, http.MethodGet, "/secure/attachment/"+a.ID+"/"+url.PathEscape(a.Filename), nil, longestFile)
+		if failure, ok := errors.AsType[Failure](err); ok && (failure == "jira_address" || failure == "jira_token" || failure == "jira_unreachable") {
 			// This file cannot be had, or nothing can any more.
 			var me jiraUser
 			if err := j.ask(ctx, "GET", "/rest/api/2/myself", nil, &me); err != nil {

@@ -21,7 +21,10 @@ const (
 	mostPauses    = 50 // that Jira asks for before one answer
 	longestPause  = 10 * time.Minute
 	longestQuiet  = 2 * time.Minute // without a byte
-	largestAnswer = 200e6
+	longestWait   = time.Hour       // of all pauses before one answer
+	longestAnswer = 10 * time.Minute
+	longestFile   = 2 * time.Hour
+	largestAnswer = 32e6 // bytes
 )
 
 // asker sends the requests to one Jira: politely, and with the token only to the address that somebody has typed.
@@ -35,16 +38,19 @@ type asker struct {
 
 // ask sends a request and reads the answer into out.
 func (a *asker) ask(ctx context.Context, method, path string, body, out any) error {
-	in, err := a.open(ctx, method, path, body)
+	in, err := a.open(ctx, method, path, body, longestAnswer)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	content, err := io.ReadAll(io.LimitReader(in, largestAnswer))
+	content, err := io.ReadAll(io.LimitReader(in, largestAnswer+1))
 	if err != nil {
 		return err
 	}
-	err = json.Unmarshal(content, out)
+	if len(content) > largestAnswer {
+		return Failure("jira_too_much")
+	}
+	err = json.Unmarshal(withoutNUL(content), out)
 	if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 		return nil // everything else in the answer was read
 	}
@@ -54,15 +60,36 @@ func (a *asker) ask(ctx context.Context, method, path string, body, out any) err
 	return nil
 }
 
+// withoutNUL takes out the sign that PostgreSQL cannot store, before it is anywhere.
+func withoutNUL(content []byte) []byte {
+	if !bytes.Contains(content, []byte(`\u0000`)) {
+		return content
+	}
+	out := content[:0]
+	for i := 0; i < len(content); {
+		if bytes.HasPrefix(content[i:], []byte(`\u0000`)) {
+			i += 6
+			continue
+		}
+		n := 1
+		if content[i] == '\\' && i+1 < len(content) { // the next sign belongs to this one
+			n = 2
+		}
+		out = append(out, content[i:i+n]...)
+		i += n
+	}
+	return out
+}
+
 // open sends a request until it is answered. The answer counts as a request in progress until it is closed.
-func (a *asker) open(ctx context.Context, method, path string, body any) (io.ReadCloser, error) {
+func (a *asker) open(ctx context.Context, method, path string, body any, most time.Duration) (io.ReadCloser, error) {
 	sent, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	pauses := 0
+	pauses, waited := 0, time.Duration(0)
 	for try := 1; ; {
-		answer, stop, err := a.once(ctx, method, path, sent, body != nil)
+		answer, stop, err := a.once(ctx, method, path, sent, body != nil, most)
 		if err == nil && answer.StatusCode == http.StatusOK {
 			return &steady{answer.Body, stop, time.AfterFunc(longestQuiet, stop), func() { <-a.busy }}, nil
 		}
@@ -96,7 +123,8 @@ func (a *asker) open(ctx context.Context, method, path string, body any) (io.Rea
 				return nil, Failure("jira_address")
 			}
 		}
-		if try > a.tries {
+		waited += pause
+		if try > a.tries || waited > longestWait {
 			return nil, Failure("jira_unreachable")
 		}
 		select {
@@ -107,13 +135,13 @@ func (a *asker) open(ctx context.Context, method, path string, body any) (io.Rea
 	}
 }
 
-func (a *asker) once(ctx context.Context, method, path string, sent []byte, hasBody bool) (*http.Response, func(), error) {
+func (a *asker) once(ctx context.Context, method, path string, sent []byte, hasBody bool, most time.Duration) (*http.Response, func(), error) {
 	select {
 	case a.busy <- struct{}{}:
 	case <-ctx.Done():
 		return nil, nil, ctx.Err()
 	}
-	own, stop := context.WithCancel(ctx)
+	own, stop := context.WithTimeout(ctx, most)
 	var body io.Reader
 	if hasBody {
 		body = bytes.NewReader(sent)

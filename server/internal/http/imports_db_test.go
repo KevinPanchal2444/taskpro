@@ -73,9 +73,18 @@ func (i *importing) set(o imports.Options, m imports.Mapping) {
 	i.ask("PATCH", "", string(body), 200)
 }
 
+// job is the newest one in the queue.
+func (i *importing) job() (job imports.Run) {
+	i.t.Helper()
+	if err := json.Unmarshal([]byte(value[string](i.t, i.conn, "select args::text from river.river_job where kind = 'run_import' and args->>'import' = $1 order by id desc limit 1", i.id)), &job); err != nil {
+		i.t.Fatal(err)
+	}
+	return job
+}
+
 func (i *importing) work() {
 	i.t.Helper()
-	if err := i.b.s.Imports.Work(i.t.Context(), uuid.MustParse(i.id)); err != nil {
+	if err := i.b.s.Imports.Work(i.t.Context(), i.job()); err != nil {
 		i.t.Fatal(err)
 	}
 }
@@ -257,13 +266,14 @@ func TestImportThatIsStopped(t *testing.T) {
 	}
 	for round := range 2 {
 		stopped := start(fmt.Sprint("STOP", round))
+		job := stopped.job()
 		stops := 0
 		for {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Duration(rand.Int64N(int64(took/2)))+20*time.Millisecond) // #nosec G404 -- no secret
 			// Two at once, as when a server is thought dead and is not.
 			second := make(chan error, 1)
-			go func() { second <- s.Imports.Work(ctx, uuid.MustParse(stopped.id)) }()
-			err := errors.Join(s.Imports.Work(ctx, uuid.MustParse(stopped.id)), <-second)
+			go func() { second <- s.Imports.Work(ctx, job) }()
+			err := errors.Join(s.Imports.Work(ctx, job), <-second)
 			cancel()
 			state := value[string](t, conn, "select state from imports where id = $1", stopped.id)
 			if state != "running" {
@@ -282,8 +292,8 @@ func TestImportThatIsStopped(t *testing.T) {
 		}
 	}
 	cancelled := start("HALF")
-	done := make(chan error, 1)
-	go func() { done <- s.Imports.Work(t.Context(), uuid.MustParse(cancelled.id)) }()
+	done, half := make(chan error, 1), cancelled.job()
+	go func() { done <- s.Imports.Work(t.Context(), half) }()
 	time.Sleep(took / 4)
 	cancelled.ask("POST", "/cancel", "", 204)
 	if err := <-done; !errors.Is(err, imports.ErrOver) {

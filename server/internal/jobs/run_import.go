@@ -24,14 +24,21 @@ type importer struct {
 func (*importer) Timeout(*river.Job[imports.Run]) time.Duration { return importTime }
 
 func (w *importer) Work(ctx context.Context, job *river.Job[imports.Run]) error {
-	err := w.imports.Work(ctx, job.Args.Import)
+	err := w.imports.Work(ctx, job.Args)
 	switch {
 	case errors.Is(err, imports.ErrOver):
 		return notNeeded("it was cancelled, or another run has ended it")
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		late, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		if err := w.imports.Fail(late, job.Args, "too_long"); err != nil && !errors.Is(err, imports.ErrOver) {
+			return err
+		}
+		return fault{"the import took longer than a day", true}
 	case err == nil || ctx.Err() != nil || job.Attempt < importTries:
 		return err
 	}
-	if err := w.imports.Fail(ctx, job.Args.Import); err != nil && !errors.Is(err, imports.ErrOver) {
+	if err := w.imports.Fail(ctx, job.Args, "internal"); err != nil && !errors.Is(err, imports.ErrOver) {
 		return err
 	}
 	return fault{cause(err), true}
