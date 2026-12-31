@@ -1,6 +1,6 @@
 import { createStore } from '../ui/store'
 import type { Endpoints, ProfileBody } from './gen/types'
-import { forget } from './kept'
+import { attempt, forget } from './kept'
 import { request, RequestFault } from './request'
 
 type Need = 'sign_in' | 'password'
@@ -37,10 +37,18 @@ export function startAnew(address: string) {
 
 const isSignedOut = (fault: unknown) => fault instanceof RequestFault && fault.code === 'not_signed_in'
 
+let hasAsked = false
+/** When somebody signed out in this browser the last time. */
+const lastLeft = 'taskpro-left'
+
 /** Sends something for the person of this page, and for nobody else. Only who is signed in is not asked for somebody. */
 async function send(method: string, address: string, options: Extra & { body?: unknown } = {}) {
-  if (address === '/me') meanwhile.clear() // the answer is newer than what was said before
-  const once = () => request(method, address, { ...options, person: method === 'GET' && address === '/me' ? undefined : person })
+  const isWho = method === 'GET' && address === '/me'
+  if (isWho) meanwhile.clear() // the answer is newer than what was said before
+  const once = () => request(method, address, { ...options, person: isWho ? undefined : person })
+  // The browser asks this first question before any script runs. Its answer is too old if somebody has signed out since then.
+  if (isWho && !hasAsked && attempt(() => Number(localStorage.getItem(lastLeft)) > performance.timeOrigin)) await once().catch(() => {})
+  if (isWho) hasAsked = true
   try {
     return await once()
   } catch (e) {
@@ -94,6 +102,7 @@ export async function signOut() {
   } catch (e) {
     if (!isSignedOut(e)) return leaveEverywhere('failed')
   }
+  attempt(() => localStorage.setItem(lastLeft, String(Date.now())))
   return leaveEverywhere('done')
 }
 

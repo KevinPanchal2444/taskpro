@@ -81,6 +81,22 @@ test('a tab that is still loading while somebody signs out does not show them', 
   await isOut(other)
 })
 
+test('a page whose scripts come only after somebody has signed out does not show them', isTimed, async () => {
+  const { page } = await server.signIn('ann@example.com', at)
+  const other = await page.context().newPage()
+  let go = () => {}
+  const held = new Promise<void>(done => (go = done))
+  await other.route('**/assets/*.js', async r => (await held, r.continue()))
+  // The server names this question in a header, so it is answered before any script runs. Not every browser does that.
+  const early = Promise.race([other.waitForResponse('**/api/v1/me'), page.waitForTimeout(3000)])
+  await other.goto(at, { waitUntil: 'commit' })
+  await early
+  await signOut(page)
+  await isOut(page)
+  go()
+  await isOut(other)
+})
+
 test('the page says so when the server never answers', isTimed, async () => {
   const { page } = await server.signIn('ann@example.com', at)
   await page.context().route('**/auth/sign-out', () => {})
@@ -99,7 +115,7 @@ test('nothing of the person stays in the browser, and the next one has favourite
   await page.getByText('Task 1', { exact: true }).first().waitFor()
   await signOut(page)
   await isOut(page)
-  expect(await kept(page)).toBe('{}')
+  expect(await kept(page)).toMatch(/^\{"taskpro-left":"\d+"\}$/) // only when, not who
 })
 
 test('the favourites of somebody whose session has ended are not those of the next one', isTimed, async () => {

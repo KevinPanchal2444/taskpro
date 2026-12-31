@@ -102,7 +102,7 @@ func indexPage(w http.ResponseWriter, r *http.Request, files fs.FS) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// Every page of a workspace asks first who this is, and the browser may ask while it still reads the scripts. Not on
 	// other pages: there the answer could lie unused until somebody has signed in, and would then be an old one.
-	if strings.HasPrefix(r.URL.Path, "/w/") {
+	if len(r.URL.Path) > 3 && strings.HasPrefix(r.URL.Path, "/w/") {
 		w.Header().Set("Link", "</api/v1/me>; rel=preload; as=fetch; crossorigin")
 	}
 	_, _ = w.Write(bytes.Replace(html, []byte(`nonce=""`), []byte(`nonce="`+nonce+`"`), 1)) // fails only when the client is gone
