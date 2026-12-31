@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +39,8 @@ type Service struct {
 	SecretKey []byte
 	Log       *slog.Logger
 	Pause     time.Duration // between two batches, for everybody else
+	Outside   *http.Client  // for the addresses that people have typed
+	Wait      time.Duration // before asking another server a second time, doubled each time; 0 for the usual
 }
 
 // Run is the job that works on one import until it has ended.
@@ -73,9 +76,9 @@ type run struct {
 	linked  map[string]string
 	faults  map[string][]ImportProblem
 	result  Result
-	done    int // tasks of the source that are finished
-	failed  int
-	resumed int // how many were finished when this run began, because an earlier one was stopped
+	done    int  // tasks of the source that are finished
+	looked  bool // it was only asked what there is
+	resumed int  // how many were finished when this run began, because an earlier one was stopped
 }
 
 // place is a project into which tasks go.
@@ -141,12 +144,21 @@ func (r *run) work(ctx context.Context) error {
 	if r.source, err = r.open(ctx, i, r.here); err != nil {
 		return err
 	}
-	r.options, r.mapping = r.source.settings()
-	r.fields = r.source.fields()
+	jira, isJira := r.source.(*jira)
+	if isJira {
+		var stop func()
+		ctx, stop = r.watch(ctx)
+		defer stop()
+		if !isConfigured(r.options, r.mapping) {
+			return r.look(ctx, jira)
+		}
+	}
 	all, err := r.source.outline(ctx)
 	if err != nil {
-		return err
+		return gaveUp(ctx, err)
 	}
+	r.options, r.mapping = r.source.settings()
+	r.fields = r.source.fields()
 	r.exists = make(map[string]bool, len(all))
 	numbers := map[string]int32{}
 	for _, o := range all {
@@ -169,15 +181,71 @@ func (r *run) work(ctx context.Context) error {
 	}
 	for some := range slices.Chunk(all, batchSize) {
 		if err := r.batch(ctx, some); err != nil {
-			return err
+			return gaveUp(ctx, err)
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return context.Cause(ctx)
 		case <-time.After(r.Pause):
 		}
 	}
+	if isJira { // with everybody who was named on the way
+		found := jira.found
+		if r.trial {
+			found = jira.summary()
+		}
+		if err := r.save(ctx, found); err != nil {
+			return err
+		}
+	}
 	return r.end(ctx, "")
+}
+
+// look finds out what there is in Jira, so that somebody can decide about it. After that the import is a draft again.
+func (r *run) look(ctx context.Context, j *jira) error {
+	if err := j.look(ctx, func(key string) (taken bool, err error) {
+		return taken, r.DB.Work(ctx, func(tx *db.Tx) (err error) {
+			if err = tx.ActAs(ctx, gen.ActAsParams{UserID: r.who.User, WorkspaceID: r.who.Workspace}); err == nil {
+				taken, err = tx.KeyTaken(ctx, key)
+			}
+			return err
+		})
+	}); errors.Is(err, errGone) {
+		return Failure("jira_address")
+	} else if err != nil {
+		return gaveUp(ctx, err)
+	}
+	r.options, r.mapping = j.settings()
+	if err := r.save(ctx, j.found); err != nil {
+		return err
+	}
+	r.looked = true
+	return r.end(ctx, "")
+}
+
+func (r *run) save(ctx context.Context, found Found) error {
+	var texts [3][]byte
+	for n, part := range []any{r.options, r.mapping, found} {
+		text, err := json.Marshal(part)
+		if err != nil {
+			return err
+		}
+		texts[n] = text
+	}
+	return r.DB.Work(ctx, func(tx *db.Tx) error {
+		if err := r.begin(ctx, tx); err != nil {
+			return refused(err)
+		}
+		return tx.SaveFound(ctx, gen.SaveFoundParams{ID: r.id, Options: texts[0], Mapping: texts[1], Found: texts[2]})
+	})
+}
+
+// gaveUp tells why the time of a run was over: somebody has cancelled it, or the server stops.
+func gaveUp(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 // refused is for a person who has lost a right, or who never had it.
@@ -198,6 +266,8 @@ func (r *run) end(ctx context.Context, failure Failure) error {
 		state.State = "draft"
 	case failure != "":
 		state.State = "failed"
+	case r.looked:
+		state.State = "draft"
 	case r.trial:
 		state.State = "ready"
 	}
@@ -286,6 +356,11 @@ func (r *run) batch(ctx context.Context, some []Outline) error {
 		if items, err = r.source.items(ctx, ask); err != nil {
 			return err
 		}
+		_, now := r.source.settings()
+		for _, p := range now.People[len(r.mapping.People):] { // Jira names more of them on the way
+			r.people[p.From] = p.User
+		}
+		r.mapping.People = now.People
 	}
 	outlines := map[string]Outline{}
 	for _, o := range some {
@@ -375,7 +450,7 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 	add := func(o Outline, problems []ImportProblem, isFinished bool) error {
 		n := note{Kind: "task", Source: o.ID, Stamp: &o.Stamp}
 		if n.Source == "" {
-			n.Source = "line " + strconv.Itoa(o.Line)
+			n.Source = cmp.Or(o.Name, "line "+strconv.Itoa(o.Line))
 		}
 		if r.trial || !isFinished {
 			n.Stamp = nil
@@ -401,7 +476,7 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 		if o.ID != "" {
 			continue
 		}
-		if err := add(o, []ImportProblem{{Line: o.Line, Code: o.Fault, LeftOut: true}}, false); err != nil {
+		if err := add(o, []ImportProblem{{Line: o.Line, Name: o.Name, Code: o.Fault, LeftOut: true}}, false); err != nil {
 			return err
 		}
 		if r.done+n >= r.resumed {
@@ -543,7 +618,7 @@ func isInvalid(err error) bool {
 // attach brings the files and links of a task that is there. Each file is a step of its own, because it can be large.
 func (r *run) attach(ctx context.Context, i *Item, task uuid.UUID, counts bool) error {
 	if parent := r.linked[i.ID]; parent != "" {
-		i.Links = append(i.Links, Link{"relates", parent})
+		i.Links = append(i.Links, Link{Kind: "relates", To: parent})
 	}
 	others := make([]string, len(i.Links))
 	for n, l := range i.Links {
@@ -562,7 +637,7 @@ func (r *run) attach(ctx context.Context, i *Item, task uuid.UUID, counts bool) 
 				other := known[l.To].TargetID
 				if other == nil {
 					if !r.exists[l.To] { // otherwise it comes later, and brings the link too
-						i.tell("links", "no_such_task", l.To)
+						i.tell("links", "no_such_task", cmp.Or(l.Name, l.To))
 					}
 					continue
 				}

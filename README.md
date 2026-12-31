@@ -88,6 +88,7 @@ Only `server` can be reached from outside. The guide for administrators:
 | Page | Answers |
 |---|---|
 | [Backup, restore, update](docs/admin/en/backup.md) | How to get everything back, and how backups are tested and encrypted |
+| [Moving from another tool](docs/admin/en/import.md) | How to bring tasks in from a table or from Jira Data Center |
 | [Uploaded files](docs/admin/en/files.md) | How to keep files in an S3 storage instead |
 | [Behind a proxy](docs/admin/en/proxy.md) | How to use nginx, Caddy or Traefik in front |
 | [Watching the server](docs/admin/en/watching.md) | Whether everything is all right: `taskpro doctor`, metrics and alerts |

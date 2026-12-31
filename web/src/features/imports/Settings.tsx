@@ -90,7 +90,7 @@ export function FormatPart({ workspace, data: { id, options, found } }: Props) {
 }
 
 /** Something of the file on the left, and on the right what becomes of it. */
-function Into({ name, note, value, onChange, children }: { name: ReactNode; note?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+export function Into({ name, note, value, onChange, children }: { name: ReactNode; note?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
   const id = useId()
   return (
     <li className="grid max-w-[48rem] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-2 py-1 max-medium:grid-cols-[minmax(0,1fr)] max-medium:px-4 max-medium:py-2" data-person-row>
@@ -154,17 +154,18 @@ export function Columns({ workspace, data: { id, options, found } }: Props) {
   )
 }
 
-export function ProjectPart({ workspace, data: { id, mapping } }: Props) {
+/** Where the tasks go. `from` is the project in Jira; a table has none. */
+export function ProjectPart({ workspace, data: { id, mapping }, from = '' }: Props & { from?: string }) {
   const { formatMessage } = useIntl()
   const settle = useSettle(workspace, id)
   const { data: projects } = useSuspenseQuery(queries.projects(workspace))
-  const project: IntoProject = mapping.projects?.[0] ?? { from: '' }
+  const project: IntoProject = mapping.projects?.find(p => p.from === from) ?? { from }
   const places = projects.filter(p => /manager|contributor/.test(p.role) && !p.archived_at && !p.deleted_at)
-  const change = (part: Partial<IntoProject>) => settle(now => ({ mapping: { ...now.mapping, projects: [{ ...(now.mapping.projects?.[0] ?? { from: '' }), ...part }] } }))
+  const change = (part: Partial<IntoProject>) => settle(now => ({ mapping: { ...now.mapping, projects: [...(now.mapping.projects ?? []).filter(p => p.from !== from), { ...project, ...part }] } }))
   return (
-    <MarginPart margin={<FormattedMessage id="import.project" />} as="div">
+    <MarginPart margin={<FormattedMessage id={from ? 'import.project.from' : 'import.project'} values={{ key: from }} />} as="div">
       <div className={formClass}>
-        <SelectField label={formatMessage({ id: 'import.project.into' })} value={project.id ?? ''} onChange={e => change({ id: e.target.value || null })}>
+        <SelectField label={formatMessage({ id: 'import.project.into' })} help={!project.id && formatMessage({ id: 'import.project.seen' })} value={project.id ?? ''} onChange={e => change({ id: e.target.value || null })}>
           <option value="">{formatMessage({ id: 'import.project.new' })}</option>
           {places.map(p => (
             <option key={p.id} value={p.id}>
@@ -202,27 +203,27 @@ function Typed({ value, onDone, ...rest }: { label: string; help?: string; value
   )
 }
 
-export function IntoStatuses(props: Props) {
-  const into = props.data.mapping.projects?.[0]?.id
+export function IntoStatuses({ from = '', ...props }: Props & { from?: string }) {
+  const into = props.data.mapping.projects?.find(p => p.from === from)?.id
   return (
-    <MarginPart margin={<FormattedMessage id="import.statuses" />}>
-      <Area failed={<FormattedMessage id="import.statuses" />}>{into ? <StatusesThere {...props} project={into} /> : <Statuses {...props} />}</Area>
+    <MarginPart margin={<FormattedMessage id={from ? 'import.statuses.from' : 'import.statuses'} values={{ key: from }} />}>
+      <Area failed={<FormattedMessage id="import.statuses" />}>{into ? <StatusesThere {...props} from={from} project={into} /> : <Statuses {...props} from={from} />}</Area>
     </MarginPart>
   )
 }
 
-function StatusesThere({ project, ...props }: Props & { project: string }) {
+function StatusesThere({ project, ...props }: Props & { from: string; project: string }) {
   const { data } = useSuspenseQuery(queries.project(props.workspace, project))
   return <Statuses {...props} there={data.statuses} />
 }
 
 /** In a project that is there, one of its statuses. A new one gets them all, and only what they mean is asked. */
-function Statuses({ workspace, data: { id, mapping }, there }: Props & { there?: { id: string; name: string }[] }) {
+function Statuses({ workspace, data: { id, mapping }, from: project, there }: Props & { from: string; there?: { id: string; name: string }[] }) {
   const { formatMessage } = useIntl()
   const settle = useSettle(workspace, id)
   const change = (from: string, part: Partial<IntoStatus>) =>
-    settle(now => ({ mapping: { ...now.mapping, statuses: now.mapping.statuses?.map(s => (s.from === from ? { ...s, ...part } : s)) } }))
-  return (mapping.statuses ?? []).map(({ from, to, category }) => (
+    settle(now => ({ mapping: { ...now.mapping, statuses: now.mapping.statuses?.map(s => (s.from === from && s.project === project ? { ...s, ...part } : s)) } }))
+  return (mapping.statuses ?? []).filter(s => s.project === project).map(({ from, to, category }) => (
     <Into key={from} name={from} value={(there ? to : category) ?? ''} onChange={value => change(from, there ? { to: value } : { category: value as IntoStatus['category'] })}>
       {there
         ? there.map(s => (

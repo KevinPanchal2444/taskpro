@@ -49,6 +49,7 @@ type Settings struct {
 	S3SecretKey    Secret
 	MaxFile        int64  // bytes
 	MetricsAddr    string // empty: no measurements
+	PrivateNets    []netip.Prefix
 	LogLevel       slog.Level
 	Role           string // all, web or worker
 }
@@ -147,6 +148,8 @@ var known = []setting{
 			s.MaxFile = megabytes * 1e6
 			return err == nil && megabytes >= 1 && megabytes <= 5000
 		}},
+	{name: "TASKPRO_ALLOW_PRIVATE_NETS", expected: "internal networks in which the server may ask others for people, such as a Jira to import from, separated by commas: 10.1.2.3,192.168.0.0/16",
+		set: func(s *Settings, v string) bool { return networks(&s.PrivateNets, v) }},
 	{name: "TASKPRO_METRICS_ADDR", expected: "an address and port such as :9464",
 		set: func(s *Settings, v string) bool {
 			s.MetricsAddr = v
@@ -324,7 +327,9 @@ func databaseAddress(v string) (*url.URL, bool) {
 	return u, err == nil && !query.Has("user") && !query.Has("password")
 }
 
-func setTrustedProxies(s *Settings, v string) bool {
+func setTrustedProxies(s *Settings, v string) bool { return networks(&s.TrustedProxies, v) }
+
+func networks(into *[]netip.Prefix, v string) bool {
 	for network := range strings.SplitSeq(v, ",") {
 		network = strings.TrimSpace(network)
 		prefix, err := netip.ParsePrefix(network)
@@ -334,7 +339,7 @@ func setTrustedProxies(s *Settings, v string) bool {
 		if err != nil || prefix.Addr().Is4In6() { // such a network would never fit an address
 			return false
 		}
-		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
+		*into = append(*into, prefix.Masked())
 	}
 	return true
 }

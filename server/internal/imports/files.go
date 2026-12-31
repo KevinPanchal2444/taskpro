@@ -113,6 +113,24 @@ func (r *run) beat(ctx context.Context) error {
 	})
 }
 
+// watch beats as long as a run is at work, and stops it a moment after somebody has cancelled it.
+func (r *run) watch(ctx context.Context) (context.Context, func()) {
+	ctx, stop := context.WithCancelCause(ctx)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+				if err := r.beat(ctx); errors.Is(err, ErrOver) {
+					stop(ErrOver)
+				}
+			}
+		}
+	}()
+	return ctx, func() { stop(nil) }
+}
+
 // alive beats while something large is on its way, until stop is called.
 func (r *run) alive(ctx context.Context) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)

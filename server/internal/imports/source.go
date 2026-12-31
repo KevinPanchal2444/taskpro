@@ -15,6 +15,7 @@ import (
 type source interface {
 	// settings are those of the import with everything that was found out or suggested.
 	settings() (Options, Mapping)
+	// fields are complete after outline.
 	fields() []Field
 	// outline names all tasks, without asking for each of them.
 	outline(ctx context.Context) ([]Outline, error)
@@ -37,6 +38,7 @@ type Outline struct {
 	LostParent string // named, but not in the source
 	Stamp      string // another one means that the source has changed
 	Fault      string // why a task has no ID. It is left out
+	Name       string // for the list of problems, if there is no line
 }
 
 // Item is a task as the source has it.
@@ -86,7 +88,10 @@ type File struct {
 }
 
 // Link goes from the task to another one of the source.
-type Link struct{ Kind, To string }
+type Link struct {
+	Kind, To string
+	Name     string // what people call the other one
+}
 
 const mostLevels = 4
 

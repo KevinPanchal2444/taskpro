@@ -4,6 +4,7 @@ import '../../i18n/settings'
 import '../../i18n/work'
 import { useIsMutating, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import type { ImportAnswerBody, Result, WorkspaceBody } from '../../api/gen/types'
@@ -15,6 +16,7 @@ import { Wrong } from '../../ui/fields'
 import { MarginPart } from '../../ui/small'
 import { SettingsHead } from '../workspaces'
 import { ChooseFile } from './ChooseFile'
+import { ChooseProjects, Connection, IntoFields, isLookedAt, NotTaken } from './Jira'
 import { Problems } from './Problems'
 import { Columns, FormatPart, IntoPeople, IntoPriorities, IntoStatuses, ProjectPart } from './Settings'
 import { useFile } from './useFile'
@@ -23,21 +25,75 @@ import { configuring } from './useSettle'
 /** One import: what is in the file, what becomes of it, a trial run, and the run itself. */
 export function Import({ workspace, id }: { workspace: WorkspaceBody; id: string }) {
   const { data } = useSuspenseQuery(queries.import(workspace.id, id))
+  return (
+    <>
+      <SettingsHead workspace={workspace} />
+      {data.source === 'jira' && (
+        <div className="px-4 pb-2 medium:ps-[calc(var(--margin-column)+2.5rem)]">
+          <AllImports slug={workspace.slug} />
+        </div>
+      )}
+      {data.source === 'jira' ? <FromJira workspace={workspace} data={data} /> : <FromFile workspace={workspace} data={data} />}
+    </>
+  )
+}
+
+const AllImports = ({ slug }: { slug: string }) => (
+  <Link to="/w/$slug/settings/import" params={{ slug }}>
+    <FormattedMessage id="import.all" />
+  </Link>
+)
+
+type Props = { workspace: WorkspaceBody; data: ImportAnswerBody }
+
+/** First everything is chosen and then comes the button. What a run has to say stands above that, where it is seen. */
+const isTold = ({ state, problem }: ImportAnswerBody) => state !== 'draft' || !!problem
+
+function FromJira({ workspace, data }: Props) {
+  const props = { workspace: workspace.id, data }
+  const run = <RunPart workspace={workspace} data={data} />
+  const isRunning = data.state === 'running'
+  const isKnown = isLookedAt(data)
+  const from = (data.mapping.projects ?? []).map(p => p.from).sort()
+  return (
+    <>
+      {isTold(data) && run}
+      {!isRunning && (
+        <>
+          <Connection key={data.options.address} {...props} />
+          <ChooseProjects {...props} />
+          {isKnown && (
+            <>
+              {from.map(key => (
+                <Fragment key={key}>
+                  <ProjectPart {...props} from={key} />
+                  <IntoStatuses {...props} from={key} />
+                </Fragment>
+              ))}
+              <IntoFields {...props} />
+              <IntoPriorities {...props} />
+              <IntoPeople {...props} />
+              <NotTaken data={data} />
+            </>
+          )}
+        </>
+      )}
+      {!isTold(data) && isKnown && data.has_token && run}
+    </>
+  )
+}
+
+function FromFile({ workspace, data }: Props) {
   const send = useFile(workspace.id)
   const props = { workspace: workspace.id, data }
   const isRunning = data.state === 'running'
-  // First everything is chosen and then comes the button. What a run has to say stands above that, where it is seen.
-  const isTold = data.state !== 'draft' || !!data.problem
   const run = <RunPart workspace={workspace} data={data} />
   const has = (name: string) => data.options.columns?.includes(name)
   return (
     <>
-      <SettingsHead workspace={workspace} />
       <MarginPart margin={<FormattedMessage id="import.file" />} as="div">
         <div className="grid justify-items-start gap-3 px-2 pt-3 pb-3 max-medium:px-4">
-          <Link to="/w/$slug/settings/import" params={{ slug: workspace.slug }}>
-            <FormattedMessage id="import.all" />
-          </Link>
+          <AllImports slug={workspace.slug} />
           <p className="max-w-full wrap-anywhere">
             <strong className="font-[600]">{data.file_name ?? <FormattedMessage id="import.nameless" />}</strong>
             {data.file_name && (
@@ -47,12 +103,12 @@ export function Import({ workspace, id }: { workspace: WorkspaceBody; id: string
               </>
             )}
           </p>
-          {!isRunning && <ChooseFile isNewer={!!data.file_name} part={send.part} onChoose={file => send.mutateAsync({ id, file })} />}
+          {!isRunning && <ChooseFile isNewer={!!data.file_name} part={send.part} onChoose={file => send.mutateAsync({ id: data.id, file })} />}
         </div>
       </MarginPart>
       {data.file_name && (
         <>
-          {isTold && run}
+          {isTold(data) && run}
           {/* While it runs, nobody can change what it does. */}
           {!isRunning && (
             <>
@@ -64,14 +120,14 @@ export function Import({ workspace, id }: { workspace: WorkspaceBody; id: string
               {has('priority') && <IntoPriorities {...props} />}
             </>
           )}
-          {!isTold && run}
+          {!isTold(data) && run}
         </>
       )}
     </>
   )
 }
 
-const reasons = ['content_missing', 'key_taken', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'storage_full', 'too_many_columns', 'too_many_rows'] as const
+const reasons = ['content_missing', 'jira_address', 'jira_blocked', 'jira_certificate', 'jira_cloud', 'jira_token', 'jira_unreachable', 'key_taken', 'no_permission', 'no_table', 'project_gone', 'project_missing', 'storage_full', 'too_many_columns', 'too_many_rows'] as const
 
 function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: WorkspaceBody; data: ImportAnswerBody }) {
   const { formatMessage } = useIntl()
@@ -89,7 +145,9 @@ function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: W
       <FormattedMessage id={name} values={{ count: result.created + result.changed }} />
     </Button>
   )
-  const project = projects.find(p => p.id === data.mapping.projects?.[0]?.id)
+  const into = projects.filter(p => data.mapping.projects?.some(m => m.id === p.id))
+  const isKnown = isLookedAt(data)
+  const mayAsk = data.source !== 'jira' || data.has_token
   const reason = reasons.find(r => r === problem) ?? 'other'
   return (
     <MarginPart margin={<FormattedMessage id="import.run" />} as="div">
@@ -102,7 +160,7 @@ function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: W
           )}
           {isRunning && (
             <p>
-              <FormattedMessage id={is_trial ? 'import.checking' : 'import.running'} />
+              <FormattedMessage id={!isKnown ? 'import.jira.looking' : is_trial ? 'import.checking' : 'import.running'} />
             </p>
           )}
           {state === 'ready' && <Counted result={result} isTrial />}
@@ -131,16 +189,18 @@ function RunPart({ workspace: { id: workspace_id, slug }, data }: { workspace: W
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {state === 'draft' && button('check', 'import.check', 'main')}
+          {state === 'draft' && mayAsk && (isKnown || !!problem) && button('check', isKnown ? 'import.check' : 'action.try_again', 'main')}
           {state === 'ready' && button('start', 'import.start', 'main')}
           {isRunning && button('cancel', is_trial ? 'import.stop.check' : 'import.stop')}
-          {(state === 'failed' || state === 'cancelled') && !is_trial && button('start', 'import.go_on', 'main')}
-          {/^(ready|finished|failed|cancelled)$/.test(state) && button('check', 'import.check.again')}
-          {project && !is_trial && !isRunning && (
-            <Link to="/w/$slug/p/$key" params={{ slug, key: project.key }} className={buttonLooks.normal}>
-              <FormattedMessage id="import.open" values={{ name: project.name }} />
-            </Link>
-          )}
+          {(state === 'failed' || state === 'cancelled') && !is_trial && mayAsk && button('start', 'import.go_on', 'main')}
+          {mayAsk && /^(ready|finished|failed|cancelled)$/.test(state) && button('check', 'import.check.again')}
+          {!is_trial &&
+            !isRunning &&
+            into.map(p => (
+              <Link key={p.id} to="/w/$slug/p/$key" params={{ slug, key: p.key }} className={buttonLooks.normal}>
+                <FormattedMessage id="import.open" values={{ name: p.name }} />
+              </Link>
+            ))}
         </div>
       </div>
       {!isRunning && state !== 'draft' && <Problems workspace={workspace_id} data={data} />}

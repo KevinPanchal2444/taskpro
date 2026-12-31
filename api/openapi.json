@@ -1035,6 +1035,10 @@
           "found": {
             "$ref": "#/components/schemas/Found"
           },
+          "has_token": {
+            "description": "There is a token for Jira",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -1097,6 +1101,7 @@
           "options",
           "mapping",
           "found",
+          "has_token",
           "seq",
           "id",
           "source",
@@ -2353,7 +2358,7 @@
         "additionalProperties": false,
         "properties": {
           "address": {
-            "description": "Of Jira",
+            "description": "Of Jira, without anything behind it",
             "maxLength": 500,
             "type": "string"
           },
@@ -2385,6 +2390,14 @@
               "mdy"
             ],
             "type": "string"
+          },
+          "fields": {
+            "description": "Extra fields of Jira",
+            "items": {
+              "$ref": "#/components/schemas/SourceField"
+            },
+            "maxItems": 500,
+            "type": "array"
           },
           "projects": {
             "description": "Keys of the projects in Jira that come over",
@@ -2458,6 +2471,11 @@
           },
           "options": {
             "$ref": "#/components/schemas/Options"
+          },
+          "token": {
+            "description": "A personal access token of Jira. It can be read in Jira what its person can. It is stored encrypted until the import has ended, and no answer contains it",
+            "maxLength": 1000,
+            "type": "string"
           }
         },
         "required": [
@@ -2791,7 +2809,8 @@
         "properties": {
           "source": {
             "enum": [
-              "csv"
+              "csv",
+              "jira"
             ],
             "type": "string"
           }
@@ -4317,6 +4336,45 @@
         "required": [
           "field",
           "direction"
+        ],
+        "type": "object"
+      },
+      "SourceField": {
+        "additionalProperties": false,
+        "properties": {
+          "as": {
+            "description": "new, field: with the id of an extra field, or empty for nothing",
+            "maxLength": 50,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind that is made for it",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "select",
+              "multi_select",
+              "checkbox",
+              "person",
+              "url"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "as"
         ],
         "type": "object"
       },

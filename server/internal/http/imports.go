@@ -23,7 +23,7 @@ func (s *Server) importEndpoints() {
 	read(s, "/imports", access.ImportsRun, importList)
 	changeWithoutEvent(s, "POST", "/imports", access.ImportsRun, alone, func(ctx context.Context, tx *db.Tx, in *struct {
 		Body struct {
-			Source string `json:"source" enum:"csv"`
+			Source string `json:"source" enum:"csv,jira"`
 		}
 	}) (*importAnswer, error) {
 		id, err := tx.AddImport(ctx, in.Body.Source)
@@ -47,10 +47,16 @@ func (s *Server) importEndpoints() {
 		Body struct {
 			Options imports.Options `json:"options"`
 			Mapping imports.Mapping `json:"mapping"`
+			Token   string          `json:"token,omitempty" maxLength:"1000" doc:"A personal access token of Jira. It can be read in Jira what its person can. It is stored encrypted until the import has ended, and no answer contains it"`
 		}
 	}) (*importAnswer, error) {
 		if err := s.Imports.Configure(ctx, tx, in.ID, in.Body.Options, in.Body.Mapping); err != nil {
 			return nil, err
+		}
+		if in.Body.Token != "" {
+			if err := s.Imports.SetToken(ctx, tx, in.ID, in.Body.Token); err != nil {
+				return nil, err
+			}
 		}
 		return showImport(ctx, tx, in.ID)
 	})
@@ -115,10 +121,11 @@ func importList(ctx context.Context, tx *db.Tx, _ *struct{}) (*importsAnswer, er
 type importAnswer struct {
 	Body struct {
 		ImportState
-		Options imports.Options `json:"options"`
-		Mapping imports.Mapping `json:"mapping"`
-		Found   imports.Found   `json:"found"`
-		Seq     int64           `json:"seq" doc:"Number of the newest event"`
+		Options  imports.Options `json:"options"`
+		Mapping  imports.Mapping `json:"mapping"`
+		Found    imports.Found   `json:"found"`
+		HasToken bool            `json:"has_token" doc:"There is a token for Jira"`
+		Seq      int64           `json:"seq" doc:"Number of the newest event"`
 	}
 }
 
@@ -131,6 +138,7 @@ func showImport(ctx context.Context, tx *db.Tx, id uuid.UUID) (*importAnswer, er
 	b := &out.Body
 	b.ImportState = ImportState{ID: r.ID, Source: r.Source, State: r.State, FileName: r.FileName, IsTrial: r.IsTrial, Total: r.Total, Done: r.Done, Problem: r.Problem,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.UTC(), FinishedAt: inUTC(r.FinishedAt)}
+	b.HasToken = r.HasSecret
 	for from, to := range map[*[]byte]any{&r.Result: &b.Result, &r.Options: &b.Options, &r.Mapping: &b.Mapping, &r.Found: &b.Found} {
 		if err := json.Unmarshal(*from, to); err != nil {
 			return nil, err

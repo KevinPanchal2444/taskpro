@@ -29,7 +29,7 @@ test('a table comes in, a newer one changes it, and who looks on sees it at once
 
   await ann.button('Check first')
   await ann.sees('2 new tasks')
-  await ann.sees('1 line left out')
+  await ann.sees('1 task left out')
   await ann.sees('Jörg Müller has no account here, so nobody is assigned.')
   await ann.sees('There is no title.')
   expect(await server.ask('select count(*)::text from tasks')).toMatch(/^0/)

@@ -1438,6 +1438,7 @@ CREATE TABLE public.imports (
     problem text,
     is_trial boolean DEFAULT false NOT NULL,
     started_by uuid,
+    has_secret boolean GENERATED ALWAYS AS ((credentials_sealed IS NOT NULL)) STORED NOT NULL,
     beat_at timestamp with time zone,
     CONSTRAINT imports_source_check CHECK ((source = ANY (ARRAY['csv'::text, 'jira'::text, 'taskpro'::text]))),
     CONSTRAINT imports_state_check CHECK ((state = ANY (ARRAY['draft'::text, 'ready'::text, 'running'::text, 'finished'::text, 'failed'::text, 'cancelled'::text])))
@@ -5892,6 +5893,13 @@ GRANT SELECT(is_trial),UPDATE(is_trial) ON TABLE public.imports TO taskpro_app;
 --
 
 GRANT SELECT(started_by),UPDATE(started_by) ON TABLE public.imports TO taskpro_app;
+
+
+--
+-- Name: COLUMN imports.has_secret; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(has_secret) ON TABLE public.imports TO taskpro_app;
 
 
 --

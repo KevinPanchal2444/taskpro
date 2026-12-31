@@ -361,7 +361,7 @@ func (q *Queries) ImportProblems(ctx context.Context, arg ImportProblemsParams) 
 
 const importToRun = `-- name: ImportToRun :one
 
-select id, workspace_id, source, state, is_trial, options, mapping, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = $1
+select id, workspace_id, source, state, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = $1
 `
 
 type ImportToRunRow struct {
@@ -372,6 +372,7 @@ type ImportToRunRow struct {
 	IsTrial           bool
 	Options           []byte
 	Mapping           []byte
+	Found             []byte
 	ContentKey        *string
 	CredentialsSealed []byte
 	Done              int32
@@ -392,6 +393,7 @@ func (q *Queries) ImportToRun(ctx context.Context, id uuid.UUID) (ImportToRunRow
 		&i.IsTrial,
 		&i.Options,
 		&i.Mapping,
+		&i.Found,
 		&i.ContentKey,
 		&i.CredentialsSealed,
 		&i.Done,
@@ -634,6 +636,27 @@ func (q *Queries) RaiseTaskNumber(ctx context.Context, arg RaiseTaskNumberParams
 	return err
 }
 
+const saveFound = `-- name: SaveFound :exec
+update imports set options = $1, mapping = $2, found = $3 where id = $4
+`
+
+type SaveFoundParams struct {
+	Options []byte
+	Mapping []byte
+	Found   []byte
+	ID      uuid.UUID
+}
+
+func (q *Queries) SaveFound(ctx context.Context, arg SaveFoundParams) error {
+	_, err := q.db.Exec(ctx, saveFound,
+		arg.Options,
+		arg.Mapping,
+		arg.Found,
+		arg.ID,
+	)
+	return err
+}
+
 const saveMapping = `-- name: SaveMapping :exec
 update imports set mapping = $1 where id = $2
 `
@@ -678,7 +701,7 @@ func (q *Queries) SetImportSecret(ctx context.Context, arg SetImportSecretParams
 }
 
 const showImport = `-- name: ShowImport :one
-select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at
+select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at, has_secret
 from imports where id = $1
 `
 
@@ -701,6 +724,7 @@ type ShowImportRow struct {
 	CreatedBy  uuid.UUID
 	CreatedAt  time.Time
 	FinishedAt *time.Time
+	HasSecret  bool
 }
 
 func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, error) {
@@ -725,6 +749,7 @@ func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.HasSecret,
 	)
 	return i, err
 }

@@ -12,9 +12,18 @@ import (
 // Options says how the source is read.
 type Options struct {
 	Format
-	Columns []string `json:"columns,omitempty" maxItems:"200" doc:"What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing"`
-	Address string   `json:"address,omitempty" maxLength:"500" doc:"Of Jira"`
-	Chosen  []string `json:"projects,omitempty" maxItems:"200" doc:"Keys of the projects in Jira that come over"`
+	Columns []string      `json:"columns,omitempty" maxItems:"200" doc:"What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing"`
+	Address string        `json:"address,omitempty" maxLength:"500" doc:"Of Jira, without anything behind it"`
+	Chosen  []string      `json:"projects,omitempty" maxItems:"200" doc:"Keys of the projects in Jira that come over"`
+	Fields  []SourceField `json:"fields,omitempty" maxItems:"500" doc:"Extra fields of Jira"`
+}
+
+// SourceField is an extra field of Jira, and what becomes of it.
+type SourceField struct {
+	ID   string `json:"id" maxLength:"100"`
+	Name string `json:"name" maxLength:"500"`
+	Kind string `json:"kind" enum:"text,number,date,select,multi_select,checkbox,person,url" doc:"The kind that is made for it"`
+	As   string `json:"as" maxLength:"50" doc:"new, field: with the id of an extra field, or empty for nothing"`
 }
 
 // Mapping says what becomes what. The server fills in suggestions for everything that is missing.

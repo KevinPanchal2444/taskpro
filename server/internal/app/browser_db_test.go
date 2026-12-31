@@ -44,7 +44,7 @@ func TestForBrowser(t *testing.T) {
 	}
 	address := "https://" + strings.Replace(encryptedAddress, "127.0.0.1", "localhost", 1)
 	certificate, key := certificateFiles(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	env = append(env, "TASKPRO_URL="+address, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+key)
+	env = append(env, "TASKPRO_URL="+address, "TASKPRO_TLS=files", "TASKPRO_TLS_CERT="+certificate, "TASKPRO_TLS_KEY="+key, "TASKPRO_ALLOW_PRIVATE_NETS=127.0.0.0/8") // for a pretended Jira
 	settings, mails := mailbox(t)
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "without mail" {
 		settings = nil

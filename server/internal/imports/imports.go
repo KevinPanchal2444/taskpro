@@ -6,14 +6,17 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+	"github.com/KevinPanchal2444/taskpro/server/internal/outbound"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
@@ -59,6 +62,20 @@ func (s *Service) SetContent(ctx context.Context, tx *db.Tx, id uuid.UUID, key, 
 	return s.Configure(ctx, tx, id, o, m)
 }
 
+func secretPlace(id uuid.UUID) string { return "imports.credentials_sealed " + id.String() }
+
+// SetToken keeps the token for Jira, sealed. Nobody can read it again but the import.
+func (s *Service) SetToken(ctx context.Context, tx *db.Tx, id uuid.UUID, token string) error {
+	if token = strings.TrimSpace(token); token == "" || strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return identity.Invalid{{Field: "token", Code: "invalid", Message: "Copy the token as Jira shows it"}}
+	}
+	sealed, err := crypto.Seal(s.SecretKey, secretPlace(id), token)
+	if err != nil {
+		return err
+	}
+	return tx.SetImportSecret(ctx, gen.SetImportSecretParams{ID: id, Sealed: sealed})
+}
+
 // Configure takes what somebody has chosen, completes it, and says what the source contains.
 func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Options, m Mapping) error {
 	if _, err := lock(ctx, tx, id); err != nil {
@@ -87,6 +104,24 @@ func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Opti
 	}
 	var found Found
 	switch i.Source {
+	case "jira":
+		var was Options
+		if err := errors.Join(json.Unmarshal(i.Options, &was), json.Unmarshal(i.Found, &found)); err != nil {
+			return err
+		}
+		if o.Address, err = outbound.ReadAddress(o.Address); err != nil {
+			return identity.Invalid{{Field: "address", Code: "invalid", Message: "Give the address of Jira as in the browser, such as https://jira.example.com"}}
+		}
+		if o.Address != was.Address { // the token belongs to the old one, and nobody else may get it
+			if err := tx.SetImportSecret(ctx, gen.SetImportSecretParams{ID: id}); err != nil {
+				return err
+			}
+			found, o.Chosen, o.Fields, m = Found{}, nil, nil, Mapping{}
+		}
+		o = Options{Address: o.Address, Chosen: o.Chosen, Fields: o.Fields}
+		if err := fitJira(&o, &m, before, h, statuses); err != nil {
+			return err
+		}
 	case "csv":
 		content, err := s.content(ctx, i.ContentKey)
 		if err != nil {
@@ -102,6 +137,36 @@ func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Opti
 		return identity.Invalid{{Field: "source", Code: "invalid", Message: "This source is not known"}}
 	}
 	return s.store(ctx, tx, id, o, m, found)
+}
+
+// fitJira completes what somebody has chosen, as far as that needs no question to Jira.
+func fitJira(o *Options, m *Mapping, before Mapping, h here, statuses map[string][]gen.StatusesOfRow) error {
+	for _, key := range o.Chosen {
+		if !projectKey.MatchString(key) {
+			return identity.Invalid{{Field: "projects", Code: "invalid", Message: "Jira has no project with such a key"}}
+		}
+	}
+	m.Projects = slices.DeleteFunc(m.Projects, func(p IntoProject) bool { // only what was looked at is known
+		return !slices.Contains(o.Chosen, p.From) || !slices.ContainsFunc(before.Projects, func(b IntoProject) bool { return b.From == p.From })
+	})
+	m.Statuses = slices.DeleteFunc(m.Statuses, func(s IntoStatus) bool {
+		return !slices.ContainsFunc(m.Projects, func(p IntoProject) bool { return p.From == s.Project })
+	})
+	for _, p := range m.Projects {
+		var names []string
+		for _, s := range before.Statuses {
+			if s.Project == p.From {
+				names = append(names, s.From)
+			}
+		}
+		m.intoStatus(p, names, statuses[p.From])
+	}
+	var people []foundPerson
+	for _, p := range before.People {
+		people = append(people, foundPerson{from: p.From, name: p.Name})
+	}
+	m.intoPeople(people, h)
+	return nil
 }
 
 func (s *Service) store(ctx context.Context, tx *db.Tx, id uuid.UUID, o Options, m Mapping, found Found) error {
@@ -164,6 +229,9 @@ func Begin(ctx context.Context, tx *db.Tx, by workspaces.Actor, id uuid.UUID, tr
 	if !trial && state != "ready" && (i.IsTrial || state == "draft") {
 		return identity.Invalid{{Field: "state", Code: "not_checked", Message: "Check first what the import would do"}}
 	}
+	if i.Source == "jira" && !i.HasSecret {
+		return identity.Invalid{{Field: "token", Code: "required", Message: "Give a token for Jira. It is forgotten whenever an import has ended"}}
+	}
 	if err := tx.BeginImport(ctx, gen.BeginImportParams{ID: id, IsTrial: trial}); err != nil {
 		return err
 	}
@@ -225,6 +293,16 @@ func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, e
 		return nil, refused(err)
 	}
 	switch i.Source {
+	case "jira":
+		if i.CredentialsSealed == nil {
+			return nil, Failure("jira_token")
+		}
+		token, err := crypto.Unseal(r.SecretKey, secretPlace(r.id), i.CredentialsSealed)
+		if err != nil { // the server has another key now
+			return nil, Failure("jira_token")
+		}
+		j := &jira{asker: newAsker(r.Outside, r.options.Address, token, r.Wait), isTrial: r.trial, options: r.options, mapping: r.mapping, here: h}
+		return j, json.Unmarshal(i.Found, &j.found)
 	case "csv":
 		content, err := r.content(ctx, i.ContentKey)
 		if isInvalid(err) {

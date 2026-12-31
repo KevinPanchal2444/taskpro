@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { pretendJira, token } from './jira'
 import { button, longPerson, longWord, looking, type Looking } from './look'
 
 let server: Looking
@@ -31,6 +32,24 @@ test('an import, from the empty page to its end', { timeout: 150_000 }, async ()
   await page.locator('[data-import=running]').waitFor()
   await server.look(page, 'an import that runs')
   await server.lookAt(page, '/w/blue-door/settings/import', 'imports')
+
+  const jira = await pretendJira()
+  await button(page, 'From Jira').click()
+  await button(page, 'Connect').click()
+  await page.getByText('Type the address of Jira').waitFor()
+  await server.look(page, 'an import from Jira without an address')
+  await page.getByLabel('Address of Jira').fill(jira.address)
+  await page.getByLabel('Personal access token', { exact: true }).fill(token)
+  await button(page, 'Connect').click()
+  await page.getByLabel('Operations (OPS)').check()
+  await server.look(page, 'the projects of a Jira')
+  await button(page, 'Look at these projects').click()
+  await page.getByText('Statuses of OPS').waitFor()
+  await button(page, 'Check first').click()
+  await page.locator('[data-import=ready]').waitFor()
+  await page.locator('[data-problems]').waitFor()
+  await server.look(page, 'an import from Jira after the check')
+  jira.stop()
   expect(faults).toEqual([])
-  server.nothingWrong(5)
+  server.nothingWrong(8)
 })

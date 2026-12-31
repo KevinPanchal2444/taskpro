@@ -12,6 +12,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/jobs"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+	"github.com/KevinPanchal2444/taskpro/server/internal/outbound"
 )
 
 // After a restart of the machine Docker starts the containers in any order. Tests shorten it.
@@ -28,7 +29,8 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	if err == nil {
 		parts.Files, err = store(settings)
 	}
-	parts.Imports = &imports.Service{DB: database, Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, SecretKey: []byte(settings.SecretKey.Reveal()), Log: log, Pause: 100 * time.Millisecond}
+	parts.Imports = &imports.Service{DB: database, Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, SecretKey: []byte(settings.SecretKey.Reveal()), Log: log, Pause: 100 * time.Millisecond,
+		Outside: outbound.NewClient(settings.PrivateNets)}
 	if err == nil && settings.Role != "web" {
 		var stop func()
 		if stop, err = jobs.Start(ctx, database, sender, parts.Files, []byte(settings.SecretKey.Reveal()), parts.Imports, log); err == nil {

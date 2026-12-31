@@ -7,7 +7,7 @@ insert into imports (workspace_id, source, created_by) values (app.workspace_id(
 select id, source, state, file_name, is_trial, total, done, result, problem, created_by, created_at, finished_at from imports order by id desc limit 50;
 
 -- name: ShowImport :one
-select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at
+select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at, has_secret
 from imports where id = @id;
 
 -- The lock lets two changes of one import happen one after another.
@@ -49,7 +49,7 @@ where p.id = @project and pe.removed_at is null and (pm.user_id is not null or p
 -- statement names the workspace, because no rule of the database does it for this role.
 
 -- name: ImportToRun :one
-select id, workspace_id, source, state, is_trial, options, mapping, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = @id;
+select id, workspace_id, source, state, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = @id;
 
 -- A run that was stopped goes on. The first one that comes here after five minutes of silence takes it.
 -- name: StalledImports :many
@@ -62,6 +62,9 @@ update imports set beat_at = now() where id = @id and state = 'running';
 
 -- name: SaveMapping :exec
 update imports set mapping = @mapping where id = @id;
+
+-- name: SaveFound :exec
+update imports set options = @options, mapping = @mapping, found = @found where id = @id;
 
 -- name: CountImport :exec
 update imports set total = @total where id = @id;

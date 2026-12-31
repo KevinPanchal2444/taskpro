@@ -244,6 +244,8 @@ export type ImportAnswerBody = {
   file_name: string | null
   finished_at: string | null
   found: Found
+  /** There is a token for Jira */
+  has_token: boolean
   id: string
   /** The last run, or the one of now, writes no task */
   is_trial: boolean
@@ -554,13 +556,15 @@ export type OptionToSave = {
   name: string
 }
 export type Options = {
-  /** Of Jira */
+  /** Of Jira, without anything behind it */
   address?: string
   charset?: 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1250' | 'windows-1251' | 'windows-1252' | 'windows-1254'
   /** What each column of a table is: id, title, description, status, type, priority, assignee, author, labels, parent, start, due, created, completed, new (an extra field that is made for it), field: with the id of an extra field, or empty for nothing */
   columns?: Array<string>
   /** The order of day, month and year */
   dates?: 'ymd' | 'dmy' | 'mdy'
+  /** Extra fields of Jira */
+  fields?: Array<SourceField>
   /** Keys of the projects in Jira that come over */
   projects?: Array<string>
   separator?: 'comma' | 'semicolon' | 'tab' | 'pipe'
@@ -580,6 +584,8 @@ export type PatchApiV1WorkspacesByWorkspaceIdFieldsByIdRequest = {
 export type PatchApiV1WorkspacesByWorkspaceIdImportsByIdRequest = {
   mapping: Mapping
   options: Options
+  /** A personal access token of Jira. It can be read in Jira what its person can. It is stored encrypted until the import has ended, and no answer contains it */
+  token?: string
 }
 export type PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -656,7 +662,7 @@ export type PostApiV1WorkspacesByWorkspaceIdFieldsRequest = {
   options?: Array<OptionToSave>
 }
 export type PostApiV1WorkspacesByWorkspaceIdImportsRequest = {
-  source: 'csv'
+  source: 'csv' | 'jira'
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
@@ -996,6 +1002,14 @@ export type Sort = {
   direction: 'asc' | 'desc'
   /** rank, key, priority, start_date, due_date, created_at, updated_at or completed_at. With exactly one project also custom: and the id of an extra field that is a number, a date or a select. Tasks without a value come last */
   field: string
+}
+export type SourceField = {
+  /** new, field: with the id of an extra field, or empty for nothing */
+  as: string
+  id: string
+  /** The kind that is made for it */
+  kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'person' | 'url'
+  name: string
 }
 export type StatusItem = {
   category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
