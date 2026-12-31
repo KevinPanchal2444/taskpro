@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"sync"
 	"time"
 )
@@ -47,9 +48,14 @@ func (i *installation) surplus() {
 	var answered, refusals times
 	for range 3 {
 		at(func(n int) {
-			start := time.Now()
-			err := i.ask(i.Context(), 1+n%people, "GET", "/people?limit=200", "", nil)
-			took := time.Since(start)
+			// From the moment at which the server can read it. A thousand at once also take a while to be sent from here.
+			var sent, heard time.Time
+			ctx := httptrace.WithClientTrace(i.Context(), &httptrace.ClientTrace{
+				WroteRequest:         func(httptrace.WroteRequestInfo) { sent = time.Now() },
+				GotFirstResponseByte: func() { heard = time.Now() },
+			})
+			err := i.ask(ctx, 1+n%people, "GET", "/people?limit=200", "", nil)
+			took := heard.Sub(sent)
 			mu.Lock()
 			defer mu.Unlock()
 			r, is := errors.AsType[refused](err)

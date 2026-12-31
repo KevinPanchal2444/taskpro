@@ -2,13 +2,16 @@ package load
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,6 +118,7 @@ func (i *installation) work() {
 	} else if isFull() && late.within(100) > mostLate {
 		i.Errorf("a change came %v after it was confirmed", late.within(100))
 	}
+	i.Logf("what the database worked at, in seconds and times:\n%s", i.busiest(15))
 	i.Logf("memory of the server in MB, every %v: %v", betweenLooks, *memory)
 	if from := int(settled / betweenLooks); len(*memory) > from+12 {
 		if before, after := mean((*memory)[from-6:from+6]), mean((*memory)[len(*memory)-12:]); after > before*mostGrowth {
@@ -164,6 +168,45 @@ func (i *installation) measurement(ctx context.Context, name string) (float64, e
 	}
 	return 0, errors.Join(lines.Err(), fmt.Errorf("there is no measurement %s", name))
 }
+
+// busiest names the queries that took the most time together since the server started.
+func (i *installation) busiest(most int) string {
+	i.Helper()
+	answer, err := i.client.Get("http://" + i.metrics + "/metrics")
+	if err != nil {
+		i.Fatal(err)
+	}
+	defer answer.Body.Close()
+	type sum struct {
+		name           string
+		seconds, times float64
+	}
+	all := map[string]*sum{}
+	lines := bufio.NewScanner(answer.Body)
+	for lines.Scan() {
+		m := queryTime.FindStringSubmatch(lines.Text())
+		if m == nil {
+			continue
+		}
+		if all[m[2]] == nil {
+			all[m[2]] = &sum{name: m[2]}
+		}
+		value, _ := strconv.ParseFloat(m[3], 64)
+		if m[1] == "sum" {
+			all[m[2]].seconds += value
+		} else {
+			all[m[2]].times += value
+		}
+	}
+	sorted := slices.SortedFunc(maps.Values(all), func(a, b *sum) int { return cmp.Compare(b.seconds, a.seconds) })
+	var text strings.Builder
+	for _, s := range sorted[:min(most, len(sorted))] {
+		fmt.Fprintf(&text, "%-28s%8.1f%9.0f\n", s.name, s.seconds, s.times)
+	}
+	return text.String()
+}
+
+var queryTime = regexp.MustCompile(`^taskpro_db_query_seconds_(sum|count)\{.*?(?:query|name)="([^"]+)".*\} (\S+)$`)
 
 // shift is the time in which people work, and what they did.
 type shift struct {
