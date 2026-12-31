@@ -5,6 +5,7 @@
   "sideEffects": [
     "./src/i18n/account.ts",
     "./src/i18n/details.ts",
+    "./src/i18n/import.ts",
     "./src/i18n/inbox.ts",
     "./src/i18n/links.ts",
     "./src/i18n/lists.ts",

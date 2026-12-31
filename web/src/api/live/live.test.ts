@@ -489,7 +489,7 @@ test.each(Array.from({ length: last - first + 1 }, (_, i) => first + i))('500 ra
     () => server.delete([...server.tasks.values()].find(t => t.deleted_at)?.id ?? server.create('ops'), null),
     () => live.more(one(lists), one([undefined, 'ops-0', 'ops-1'])).catch(() => undefined),
   ]
-  const rare = [() => server.reorder('ops'), () => server.recategorise('ops', 1, one(['in_progress', 'done'])), () => server.archive('web', next() < 0.5)]
+  const rare = [() => server.reorder('ops'), () => server.import('ops'), () => server.recategorise('ops', 1, one(['in_progress', 'done'])), () => server.archive('web', next() < 0.5)]
   for (let i = 0; i < 500; i++) {
     one(next() < 0.02 ? rare : changes)()
     if (i === 200) isDown = true

@@ -518,6 +518,8 @@ export class Live {
       if (area === 'view') stale('views')
       if (area === 'notification') stale('inbox')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
+      if (area === 'import') stale('imports')
+      if (area === 'tasks') stale('task') // many were imported, without an event for each
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each
       if (area === 'project' && what !== 'reordered') {
@@ -609,7 +611,7 @@ const comesOrGoes = /^task\.(created|restored|deleted|purged|moved_out|moved_in)
 function changesTasksOf({ kind, project_id, data }: Event): string | null | undefined {
   // Tasks of other projects show whether one of this project blocks them.
   if (/^(label\.deleted|field\.changed|status\.deleted|project\.(access_changed|deleted|restored))$/.test(kind) || (kind === 'status.updated' && (data as Data).changes?.category)) return null
-  return /^project\.(reordered|archived|unarchived)$/.test(kind) ? project_id : undefined
+  return /^(project\.(reordered|archived|unarchived)|tasks\.imported)$/.test(kind) ? project_id : undefined
 }
 
 function hintOf(events: Event[], isCounted: boolean): Hint {

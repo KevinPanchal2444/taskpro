@@ -107,6 +107,15 @@ export class PretendServer {
       this.tell(isNew ? 'task.linked' : 'task.unlinked', { project_id: this.tasks.get(one)!.project_id, task_id: one, subject_id: 'l', data: { kind, other_task_id: other } })
   }
 
+  /** New tasks and changed ones, with one event for all of them. */
+  import(project: string) {
+    const { seq } = this
+    for (let n = 0; n < 3; n++) this.create(project, { priority: n, assignee_id: n ? 'me' : null })
+    for (const { id } of [...this.tasks.values()].filter(t => t.project_id === project && !t.deleted_at).slice(0, 2)) this.change(id, { title: `Imported ${seq}`, priority: seq % 5 })
+    this.events.length = seq
+    this.tell('tasks.imported', { project_id: project, data: { tasks: 5 } })
+  }
+
   reorder(project: string) {
     const all = [...this.tasks.values()].filter(t => t.project_id === project).sort(order([{ field: 'project', op: 'in', values: [project] }]))
     all.forEach((t, i) => this.tasks.set(t.id, { ...t, rank: `m${String(i).padStart(5, '0')}` }))

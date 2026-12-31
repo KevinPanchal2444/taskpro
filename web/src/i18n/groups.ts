@@ -11,6 +11,7 @@ export const groups = {
   many: /^many\./,
   // The dialog that moves tasks to another project, and the entries that open it.
   transfer: /^transfer\./,
+  import: /^import\.(?!title)/,
   people: /^(invitations|invite|people|role)\.(?!title)/,
   // What is defined for a workspace or a project.
   settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,

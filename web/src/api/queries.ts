@@ -73,6 +73,23 @@ export const queries = {
       queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/fields', { signal, path: { workspace_id: id } })).items,
       ...kept,
     }),
+  imports: (id: string) =>
+    queryOptions({ queryKey: ['workspace', id, 'imports'], queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/imports', { signal, path: { workspace_id: id } })).items }),
+  /** One import. While it runs, it is asked every second, because its steps are no events. */
+  import: (id: string, one: string) =>
+    queryOptions({
+      queryKey: ['workspace', id, 'imports', one],
+      queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/imports/{id}', { signal, path: { workspace_id: id, id: one } }),
+      refetchInterval: ({ state: { data } }) => (data?.state === 'running' ? 1_000 : false),
+    }),
+  /** What did not come over in the run that ended then. */
+  importProblems: (id: string, one: string, ended: string | null) =>
+    infiniteQueryOptions({
+      queryKey: ['workspace', id, 'imports', one, 'problems', ended],
+      queryFn: ({ signal, pageParam }) => ask('GET /workspaces/{workspace_id}/imports/{id}/problems', { signal, path: { workspace_id: id, id: one }, query: pageParam ? { cursor: pageParam } : {} }),
+      initialPageParam: '',
+      getNextPageParam: last => last.next_cursor,
+    }),
   /** Saved filters: one's own, and those that others share. */
   views: (id: string) =>
     queryOptions({
