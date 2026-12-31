@@ -22,6 +22,7 @@ import (
 func TestLoad(t *testing.T) {
 	i := install(t)
 	i.frequentQueries()
+	i.surplus()
 	i.work()
 }
 
@@ -72,10 +73,14 @@ func (i *installation) work() {
 	run.at(atMost, *busy)
 	most := run.take()
 
-	// Nobody works any more, so soon every page has everything.
-	newest := one[int64](i, "select last_seq from workspace_counters")
-	for end := time.Now().Add(10 * time.Second); slices.ContainsFunc(open, func(p *page) bool { return p.last.Load() < newest }) && time.Now().Before(end); {
-		time.Sleep(50 * time.Millisecond)
+	// Nobody works any more, so soon every page has everything, also what the jobs tell the watchers.
+	var newest int64
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		telling := one[bool](i, "select exists (select from river.river_job where kind = 'fan_out' and state in ('available', 'pending', 'running', 'retryable', 'scheduled'))")
+		newest = one[int64](i, "select last_seq from workspace_counters")
+		if !telling && !slices.ContainsFunc(open, func(p *page) bool { return p.last.Load() < newest }) {
+			break
+		}
 	}
 	stop()
 	pages.Wait()
@@ -174,7 +179,7 @@ type shift struct {
 	arrived   map[int64][]time.Time // change → when pages got it
 }
 
-type task struct{ project, id string }
+type task struct{ project, id, status string } // the status in which it is not
 
 type done struct {
 	reads, writes times
@@ -199,7 +204,7 @@ func (s *shift) take() *done {
 
 func (s *shift) choose() {
 	s.Helper()
-	rows, err := s.conn.Query(s.Context(), `select t.project_id::text, t.id::text from tasks t join projects p on p.id = t.project_id
+	rows, err := s.conn.Query(s.Context(), `select t.project_id::text, t.id::text, (select s.id::text from statuses s where s.project_id = t.project_id and s.id <> t.status_id order by s.position limit 1) from tasks t join projects p on p.id = t.project_id
 		where p.visibility = 'workspace' and t.deleted_at is null order by md5(t.id::text) limit 20000`)
 	if err != nil {
 		s.Fatal(err)
@@ -207,7 +212,7 @@ func (s *shift) choose() {
 	defer rows.Close()
 	for rows.Next() {
 		var t task
-		if err := rows.Scan(&t.project, &t.id); err != nil {
+		if err := rows.Scan(&t.project, &t.id, &t.status); err != nil {
 			s.Fatal(err)
 		}
 		s.tasks = append(s.tasks, t)
@@ -263,8 +268,16 @@ func (s *shift) read(person int) error {
 	switch n := rand.N(100); {
 	case n < 25:
 		return s.ask(s.Context(), person, "POST", "/tasks/board", fmt.Sprintf(`{"project_id":%q,"filter":[%s]}`, t.project, recent), nil)
-	case n < 40:
+	case n < 33:
 		return query(fmt.Sprintf(`{"filter":[%s,%s]}`, in, recent))
+	case n < 36:
+		from := time.Now().AddDate(0, 0, -rand.N(30))
+		return query(fmt.Sprintf(`{"filter":[%s,{"field":"due_date","op":"between","values":[%q,%q]}],"sort":[{"field":"due_date","direction":"asc"},{"field":"priority","direction":"desc"}]}`,
+			in, from.Format(time.DateOnly), from.AddDate(0, 0, 41).Format(time.DateOnly)))
+	case n < 38:
+		return s.ask(s.Context(), person, "GET", "/notifications?unread=true", "", nil)
+	case n < 40:
+		return s.ask(s.Context(), person, "GET", fmt.Sprintf("/search?q=word%d", 1+rand.N(500)), "", nil)
 	case n < 50:
 		field := []string{"due_date", "updated_at", "created_at", "priority", "completed_at"}[rand.N(5)]
 		return query(fmt.Sprintf(`{"filter":[%s],"sort":[{"field":%q,"direction":"asc"}]}`, in, field))
@@ -289,10 +302,12 @@ func (s *shift) change(person int) error {
 	t := s.tasks[int(n)%len(s.tasks)]
 	var answer struct{ Seq int64 }
 	var err error
-	switch n % 4 {
-	case 0:
+	switch n % 8 {
+	case 1: // Whoever watches it is told.
+		err = s.ask(s.Context(), person, "PATCH", "/tasks/"+t.id, fmt.Sprintf(`{"base_version":1,"changes":{"status_id":%q}}`, t.status), &answer)
+	case 0, 4:
 		err = s.ask(s.Context(), person, "POST", "/tasks/"+t.id+"/comments", `{"body":"I looked at it, and *it works*."}`, nil)
-	case 1:
+	case 5:
 		err = s.ask(s.Context(), person, "POST", "/tasks", fmt.Sprintf(`{"project_id":%q,"title":"Number %d"}`, t.project, n), &answer)
 	default:
 		err = s.ask(s.Context(), person, "PATCH", "/tasks/"+t.id, fmt.Sprintf(`{"base_version":1,"changes":{"priority":%d,"title":"Number %d"}}`, n%5, n), &answer)

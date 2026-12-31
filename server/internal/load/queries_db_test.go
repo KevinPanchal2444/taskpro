@@ -33,6 +33,10 @@ func (i *installation) questions() []query {
 	}
 	inProject := fmt.Sprintf(`{"field":"project","op":"in","values":[%q]}`, project)
 	recent := `{"field":"completed_at","op":"not_before","values":["today-13"]}`
+	today := time.Now()
+	month := fmt.Sprintf(`{"field":"due_date","op":"between","values":[%q,%q]}`, today.AddDate(0, 0, -20).Format(time.DateOnly), today.AddDate(0, 0, 21).Format(time.DateOnly))
+	undated := `{"field":"due_date","op":"empty"},{"field":"status_category","op":"not_in","values":["done","cancelled"]}`
+	field := func(kind string) string { return "custom:" + id("field "+kind) }
 	by := func(field, direction string) string {
 		return fmt.Sprintf(`{"field":%q,"direction":%q}`, field, direction)
 	}
@@ -51,6 +55,20 @@ func (i *installation) questions() []query {
 		list("all projects by last change", 100, "", ""),
 		list("my work", 1, `{"field":"assignee","op":"in","values":["me"]},{"field":"status_category","op":"not_in","values":["done","cancelled"]}`, by("due_date", "asc")+","+by("priority", "desc")),
 		list("list of a project with three conditions", 1, inProject+`,{"field":"priority","op":"in","values":[3,4]},{"field":"label","op":"any_of","values":["`+id("label 7")+`"]},{"field":"text","op":"contains","values":["word77"]}`, ""),
+		// A calendar shows whole weeks, and beside them what has no date.
+		list("calendar of a project", 1, inProject+","+month, by("due_date", "asc")+","+by("priority", "desc")),
+		list("calendar across all projects", 1, month, by("due_date", "asc")+","+by("priority", "desc")),
+		list("beside the calendar of a project", 1, inProject+","+undated, by("priority", "desc")),
+		list("beside the calendar across all projects", 1, undated, by("priority", "desc")),
+		list("list of a project by an extra field", 1, inProject, by(field("number"), "desc")),
+		list("list of a project by an extra field", 100, inProject, by(field("number"), "desc")),
+		list("list of a project with two extra fields", 1, inProject+fmt.Sprintf(`,{"field":%q,"op":"in","values":["3"]},{"field":%q,"op":"any_of","values":["4","11"]}`, field("select"), field("multi_select")), ""),
+		get("inbox", "/notifications?unread=true"),
+		get("inbox with what is read", "/notifications"),
+		get("number of unread news", "/notifications/count"),
+		get("saved views", "/views"),
+		get("extra fields", "/fields"),
+		get("one project with its fields", "/projects/"+project),
 		get("one task", "/tasks/"+task),
 		get("its comments", "/tasks/"+task+"/comments"),
 		get("its history", "/tasks/"+task+"/history"),
@@ -91,6 +109,9 @@ func (i *installation) question(person int, method, path, body string, answer an
 func (i *installation) aim(person int, q query) (string, error) {
 	if !strings.HasSuffix(q.path, "/query") {
 		return q.body, nil
+	}
+	if q.page == 1 {
+		return q.body + `,"limit":100,"count":true}`, nil // as the web app asks for the beginning of a list
 	}
 	body := q.body + "}"
 	for range q.page - 1 {
