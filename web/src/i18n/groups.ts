@@ -3,7 +3,11 @@
  * imports the file of its name beside this one. vite.config.ts takes them apart; everywhere else all texts are one file.
  */
 export const groups = {
-  work: /^(bin|category|colour|comment|conflict|description|draft|due|editor|file|history|labels|priority|status|stream|subtasks|task|tasks|work)\./,
+  // An open task has many words that lists, boards and calendars do without.
+  details: /^(comment|conflict|description|draft|editor|file|history|stream)\.|^task\.((add|link|short)\.|extra\.(add|all|change)$)/,
+  // What is defined for a workspace or a project.
+  settings: /^(colour|fields)\.|^status\.(?!deleted)/,
+  work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
   // A page with one task does without these three. An invitation and the words for who sees a project are also a part of
   // pages without projects.
   projects: /^project\.(?!invite|seen)/,

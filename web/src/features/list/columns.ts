@@ -1,11 +1,13 @@
-import type { Condition } from '../../api/gen/types'
+import type { Condition, ProjectBody, UsedField } from '../../api/gen/types'
 import type { Asked } from '../../api/live/lists'
 import type { MenuField } from '../tasks'
 // Not through its index.ts, because every page knows what an address asks for, and the parts of a task are large.
 // eslint-disable-next-line no-restricted-imports
 import { readSort, type SortField } from '../tasks/address'
+// eslint-disable-next-line no-restricted-imports
+import { canSort, extraName, extraOf, extrasOf, isExtra, type ExtraName } from '../tasks/extra'
 
-type ColumnFacts = { width: string; sort?: SortField; field?: MenuField }
+type ColumnFacts = { width: string; sort?: SortField; field?: MenuField; extra?: UsedField }
 /** In the order in which they stand. The title takes what is left. */
 export const columns = {
   key: { width: '6.5rem', sort: 'key' },
@@ -20,19 +22,26 @@ export const columns = {
   created_at: { width: '8.5rem', sort: 'created_at' },
   updated_at: { width: '8.5rem', sort: 'updated_at' },
 } satisfies Record<string, ColumnFacts>
-export type Column = keyof typeof columns
-export const factsOf = (column: Column): ColumnFacts => columns[column]
+type OwnColumn = keyof typeof columns
+export type Column = OwnColumn | ExtraName
+export function factsOf(column: Column, project?: ProjectBody): ColumnFacts {
+  if (!isExtra(column)) return columns[column]
+  const extra = extraOf(project, column)
+  return { width: extra?.kind === 'text' || extra?.kind === 'url' || extra?.kind === 'multi_select' ? '14rem' : '9rem', extra, ...(extra && canSort(extra) && { sort: column }) }
+}
 
-export const allColumns = Object.keys(columns) as Column[]
+const ownColumns = Object.keys(columns) as OwnColumn[]
+/** All that a project can show. Across projects there are no extra fields. */
+export const columnsFor = (project?: ProjectBody): Column[] => [...ownColumns, ...extrasOf(project).map(f => extraName(f.id))]
 const standard = 'key,title,status,priority,assignee,due_date'
 
 /** Those that the address names. A list without titles would say nothing, so the title is always there. */
 export function readColumns(text = standard): Column[] {
   const wanted = text.split(',')
-  return allColumns.filter(c => c === 'title' || wanted.includes(c))
+  return [...ownColumns.filter(c => c === 'title' || wanted.includes(c)), ...new Set(wanted.filter(isExtra))]
 }
 export function writeColumns(chosen: Column[]) {
-  const text = allColumns.filter(c => chosen.includes(c)).join(',')
+  const text = readColumns(chosen.join(',')).join(',')
   return text === standard ? undefined : text
 }
 

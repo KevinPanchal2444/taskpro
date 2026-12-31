@@ -1,3 +1,4 @@
+import '../i18n/settings'
 import { Statuses } from '../features/projects/Statuses'
 import { Missing } from '../ui/Missing'
 import { useProject } from './useProject'

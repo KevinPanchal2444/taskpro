@@ -4,7 +4,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import type { ProjectBody, TaskItem } from '../../api/gen/types'
 import { Moment } from '../../ui/Moment'
 import { PriorityMark } from '../../ui/Priority'
-import { Assignee, Due, FieldMenu, isFinished, valueOf, type Change, type Words } from '../tasks'
+import { Assignee, Due, ExtraMenu, extraName, ExtraShown, extraValue, FieldMenu, isFinished, valueOf, type Change, type Words } from '../tasks'
 import { factsOf, type Column } from './columns'
 
 const rowClass = 'absolute inset-x-0 top-0 grid items-center gap-x-2 border-be border-line px-3 hover:bg-hover'
@@ -43,7 +43,22 @@ export const Row = memo(function Row({ task, columns, number, top, height, templ
   }
   const cell = (column: Column) => {
     const at = { 'data-cell': column, tabIndex: stop === column ? 0 : -1 }
-    const { field } = factsOf(column)
+    const { field, extra } = factsOf(column, rest.project)
+    if (extra) {
+      const value = extraValue(task, extraName(extra.id)) === null ? <None /> : <ExtraShown field={extra} task={task} words={words} isLine />
+      if (!mayEdit)
+        return (
+          <div className={cellClass} {...at}>
+            {value}
+          </div>
+        )
+      const button = (
+        <button type="button" className={valueClass} {...at}>
+          {value}
+        </button>
+      )
+      return <ExtraMenu field={extra} task={task} workspace={rest.workspace} onChange={rest.onChange} trigger={button} />
+    }
     if (column === 'title') return <Title {...{ task, isOpen, at }}>{isNarrow && <Second {...{ task, isDone, words }} status={status?.name} />}</Title>
     if (!field || !mayEdit)
       return (

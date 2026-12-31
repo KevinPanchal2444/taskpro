@@ -87,7 +87,7 @@ function Days({ workspace: { id: workspace }, project, days, today, month }: Pro
   const all = useMemo(() => [...due.items, ...free.items], [due.items, free.items])
   const words = useWords(workspace, project?.id)
   const projects = useProjectsOf(workspace, project, all)
-  const change = useChangeTask(workspace, { statuses: [...projects.values()].flatMap(p => p.statuses) }, words)
+  const change = useChangeTask(workspace, { statuses: [...projects.values()].flatMap(p => p.statuses), fields: [] }, words)
   const keepFocus = useFocused(3000)
   const [stop, setStop] = useState<string>()
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())

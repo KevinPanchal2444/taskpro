@@ -10,8 +10,8 @@ import { Loading } from '../../ui/Loading'
 import { opens } from '../../ui/opens'
 import { singleKeys } from '../../ui/singleKeys'
 import { useNarrow } from '../navigation'
-import { readSort, sortBy, useChangeTask, useMore, useProjectsOf, useShown, useWords, type Change } from '../tasks'
-import { askList, factsOf, readColumns, type Column } from './columns'
+import { isExtra, readSort, sortBy, useChangeTask, useMore, useProjectsOf, useShown, useWords, type Change } from '../tasks'
+import { askList, columnsFor, factsOf, readColumns, type Column } from './columns'
 import { Row } from './Row'
 import { useRows } from './useRows'
 
@@ -32,8 +32,8 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
   const words = useWords(workspace, project?.id)
   const projects = useProjectsOf(workspace, project, items)
   const isNarrow = useNarrow()
-  const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText)), [isNarrow, columnText])
-  const template = shown.map(c => factsOf(c).width).join(' ')
+  const shown = useMemo<Column[]>(() => (isNarrow ? ['title'] : readColumns(columnText).filter(c => columnsFor(project).includes(c))), [isNarrow, columnText, project])
+  const template = shown.map(c => factsOf(c, project).width).join(' ')
   const { box, height, reach, page, from, to, isPrinting } = useRows(items.length, isNarrow ? 4 : 2.5)
 
   // The next hundred comes before one has scrolled to the end.
@@ -52,7 +52,7 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
         {!isNarrow && (
           <span className="ms-auto">
             <ColumnMenu
-              shown={shown}
+              {...{ shown, project }}
               trigger={
                 <Button>
                   <FormattedMessage id="list.columns" />
@@ -72,7 +72,7 @@ export function List({ workspace: { id: workspace }, project, name }: Props) {
         onKeyDown={cell.onKeyDown}
         onFocus={cell.onFocus}
       >
-        <Head shown={shown} template={template} sort={readSort(sortText)} stop={cell.row < 0 ? cell.column : undefined} isNarrow={isNarrow} />
+        <Head project={project} shown={shown} template={template} sort={readSort(sortText)} stop={cell.row < 0 ? cell.column : undefined} isNarrow={isNarrow} />
         <div role="rowgroup" className="relative min-w-fit" style={{ height: items.length * height }}>
           {drawn.map(({ task, at }) => {
             const of = projects.get(task.project_id)
@@ -178,15 +178,15 @@ function useCell(items: TaskItem[], shown: Column[], box: React.RefObject<HTMLDi
 
 const headCellClass = 'flex h-full w-full min-w-0 items-center gap-1 rounded-control px-2 font-[500] text-muted'
 
-function Head({ shown, template, sort, stop, isNarrow }: { shown: Column[]; template: string; sort: Sort[]; stop?: Column; isNarrow: boolean }) {
+function Head({ project, shown, template, sort, stop, isNarrow }: { project?: ProjectBody; shown: Column[]; template: string; sort: Sort[]; stop?: Column; isNarrow: boolean }) {
   const { show } = useShown()
   const { formatMessage } = useIntl()
   return (
     <div role="rowgroup" data-head className={isNarrow ? 'sr-only' : 'sticky top-0 z-1 min-w-fit bg-sheet'}>
       <div role="row" aria-rowindex={1} className="grid h-[2.5rem] items-center gap-x-2 border-be border-line-strong px-3" style={{ gridTemplateColumns: template }}>
         {shown.map(column => {
-          const name = formatMessage({ id: `list.column.${column}` })
-          const by = factsOf(column).sort
+          const { sort: by, extra } = factsOf(column, project)
+          const name = isExtra(column) ? (extra?.name ?? '?') : formatMessage({ id: `list.column.${column}` })
           const level = sort.findIndex(s => s.field === by)
           const way = sort[level]?.direction
           const at = { 'data-cell': column, tabIndex: stop === column ? 0 : -1 }
@@ -196,7 +196,7 @@ function Head({ shown, template, sort, stop, isNarrow }: { shown: Column[]; temp
                 <button
                   type="button"
                   className={`${headCellClass} [transition:background_var(--time-quick)] hover:bg-hover ${way ? 'text-ink' : ''}`}
-                  title={formatMessage({ id: 'list.sort.help' })}
+                  title={extra ? extra.name : formatMessage({ id: 'list.sort.help' })}
                   onClick={e => show({ sort: sortBy(by, sort, e.shiftKey) })}
                   {...at}
                 >

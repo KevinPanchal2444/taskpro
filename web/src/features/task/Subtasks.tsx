@@ -12,7 +12,8 @@ import { controlClass } from '../../ui/fields'
 import { isComposing } from '../../ui/isComposing'
 import { announce, complain } from '../../ui/messages'
 import { StatusBox } from '../../ui/StatusBox'
-import { Assignee, isFinished, itemOf, statusAfterBox, statusOf, type Change } from '../tasks'
+import { openNewTask } from '../commands'
+import { Assignee, isFinished, itemOf, neededOf, statusAfterBox, statusOf, type Change } from '../tasks'
 import { Part, TaskLink, type Open } from './parts'
 
 type Props = Open & { mayEdit: boolean; mayCreate: boolean; onChange: Change }
@@ -81,7 +82,7 @@ export function Subtasks({ mayEdit, mayCreate, onChange, ...open }: Props) {
 }
 
 /** Stays open, so that five subtasks take five lines. */
-function Add({ workspace, task, onClose }: Open & { onClose: () => void }) {
+function Add({ workspace, project, task, onClose }: Open & { onClose: () => void }) {
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const [title, setTitle] = useState('')
@@ -106,6 +107,10 @@ function Add({ workspace, task, onClose }: Open & { onClose: () => void }) {
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
+    if (neededOf(project).length) {
+      onClose() // one line has no room for the extra fields that this project asks for
+      return openNewTask({ project: project.id, parent: { id: task.id, key: task.key }, title: title.trim() })
+    }
     add.mutate(title.trim())
     setTitle('')
   }

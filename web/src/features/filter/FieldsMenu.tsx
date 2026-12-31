@@ -1,5 +1,5 @@
 import { useRef, type ReactElement } from 'react'
-import { FormattedMessage, useIntl } from 'react-intl'
+import { useIntl } from 'react-intl'
 import { Menu, MenuAction } from '../../ui/Menu'
 import type { FieldName } from './fields'
 
@@ -20,7 +20,7 @@ export function FieldsMenu({ fields, nameOf, onPick, ...menu }: Props) {
     >
       {fields.map(field => (
         <MenuAction key={field} onPick={() => void (picked.current = field)}>
-          <FormattedMessage id={`filter.field.${field}`} defaultMessage={nameOf(field)} />
+          <span className="min-w-0 wrap-anywhere">{nameOf(field)}</span>
         </MenuAction>
       ))}
     </Menu>

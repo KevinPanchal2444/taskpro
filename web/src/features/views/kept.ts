@@ -1,5 +1,5 @@
 import type { ViewItem, ViewQuery } from '../../api/gen/types'
-import { readColumns, writeColumns } from '../list'
+import { readColumns, writeColumns, type Column } from '../list'
 // Not through its index.ts, because the parts of a task are large.
 // eslint-disable-next-line no-restricted-imports
 import { readSort, writeSort, type Kept } from '../tasks/address'
@@ -13,7 +13,7 @@ export function keptOf({ layout, project_id, query }: ViewItem): Kept {
     finished: query.finished ? 'all' : undefined,
     filter: filter.length ? filter : undefined,
     sort: writeSort(query.sort),
-    columns: query.columns.length ? writeColumns(query.columns) : undefined,
+    columns: query.columns.length ? writeColumns(query.columns as Column[]) : undefined,
   }
 }
 

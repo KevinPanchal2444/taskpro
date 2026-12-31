@@ -1,0 +1,28 @@
+import type { ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import type { WorkspaceBody } from '../../api/gen/types'
+import { Head } from '../account'
+import { View, Views } from '../navigation'
+
+/** The head of the settings of a workspace, with the way between them. */
+export function SettingsHead({ workspace: { slug, permissions }, children }: { workspace: WorkspaceBody; children?: ReactNode }) {
+  const { formatMessage } = useIntl()
+  const name = formatMessage({ id: 'workspace.settings' })
+  return (
+    <Head title={name}>
+      <Views name={name}>
+        {permissions.includes('workspace.manage') && (
+          <View to="/w/$slug/settings/general" params={{ slug }}>
+            <FormattedMessage id="workspace.general" />
+          </View>
+        )}
+        {permissions.includes('fields.manage') && (
+          <View to="/w/$slug/settings/fields" params={{ slug }}>
+            <FormattedMessage id="workspace.fields" />
+          </View>
+        )}
+      </Views>
+      {children}
+    </Head>
+  )
+}

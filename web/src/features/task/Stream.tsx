@@ -13,7 +13,8 @@ import { Face } from '../../ui/small'
 import { say } from '../../ui/messages'
 import { opens } from '../../ui/opens'
 import { createStore } from '../../ui/store'
-import { entriesOf, useValueText, type Entry, type Field } from '../tasks'
+import { isExtra, useFieldName, useValueText, type AnyField } from '../tasks'
+import { entriesOf, type Entry } from './history'
 import { CommentField } from './CommentField'
 import { Saved } from './Saved'
 import { useAround, type Open } from './parts'
@@ -138,9 +139,10 @@ function Comment({ comment, isMine, mayModerate, mayAttach, ...open }: Open & { 
 function Happened({ entry: { who, kind, changes, isTextChanged, at }, project, words }: Open & { entry: Entry }) {
   const { formatMessage, formatList } = useIntl()
   const textOf = useValueText(project, words)
+  const fieldName = useFieldName(project)
   const nameOf = (labels: string[]) => ({ count: labels.length, labels: textOf('label_ids', labels) })
   const parts = Object.entries(changes).map(([name, [old, now]]) => {
-    const field = name as Field
+    const field = name as AnyField
     if (field === 'label_ids') {
       const [before, after] = [old as string[], now as string[]]
       const [on, off] = [after.filter(l => !before.includes(l)), before.filter(l => !after.includes(l))]
@@ -149,7 +151,7 @@ function Happened({ entry: { who, kind, changes, isTextChanged, at }, project, w
     const values = { old: textOf(field, old), now: textOf(field, now) }
     if (field === 'title') return formatMessage({ id: 'history.title' }, values)
     if (field === 'parent_id') return formatMessage({ id: now ? 'history.parent' : 'history.parent.none' })
-    const of = formatMessage({ id: `history.field.${field}` })
+    const of = isExtra(field) ? `“${fieldName(field)}”` : formatMessage({ id: `history.field.${field}` })
     const isEmpty = (value: unknown) => value === null || (field === 'priority' && value === 0)
     return formatMessage({ id: isEmpty(old) ? 'history.set' : isEmpty(now) ? 'history.removed' : 'history.from' }, { field: of, ...values })
   })

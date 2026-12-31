@@ -19,11 +19,17 @@ const loadPickDay = () => import('./PickDay').then(m => m.PickDay)
 export type MenuField = 'status_id' | 'priority' | 'assignee_id' | 'label_ids' | 'type_id' | 'start_date' | 'due_date'
 type Props = { workspace: string; project: ProjectBody; words: Words; task: TaskItem; onChange: Change; trigger: ReactElement; isOpenAtFirst?: boolean; onClosed?: () => void }
 
+/** A menu that knows nothing of tasks. */
+type PickProps = { name: string; chosen: string | null; onPick: (value: string | null) => void; trigger: ReactElement; isOpenAtFirst?: boolean; onClosed?: () => void }
+
 /** The button of a field opens what one can choose there. */
 export function FieldMenu({ field, ...props }: Props & { field: MenuField }) {
-  if (field === 'assignee_id') return <AssigneeMenu {...props} />
+  const name = useName(props.task, field)
+  const { workspace, project, task, onChange, trigger, isOpenAtFirst, onClosed } = props
+  const menu = { name, trigger, isOpenAtFirst, onClosed }
+  if (field === 'assignee_id') return <PersonMenu {...menu} {...{ workspace, project: project.id }} chosen={task.assignee_id} onPick={value => void onChange(task, field, value)} />
   if (field === 'label_ids') return <LabelMenu {...props} />
-  if (field === 'start_date' || field === 'due_date') return <DayMenu field={field} {...props} />
+  if (field === 'start_date' || field === 'due_date') return <DayMenu {...menu} chosen={task[field]} onPick={value => void onChange(task, field, value)} />
   return <PlainMenu field={field} {...props} />
 }
 
@@ -56,9 +62,8 @@ function PlainMenu({ field, project, words, task, onChange, ...menu }: Omit<Prop
 }
 
 /** Everybody who can see the project. shortcut: a plain list, a field to search in it when a workspace has hundreds of people. */
-function AssigneeMenu({ workspace, project, task, onChange, trigger, isOpenAtFirst, onClosed }: Props) {
-  const name = useName(task, 'assignee_id')
-  const { data: people = [], isError } = useQuery(queries.projectPeople(workspace, project.id))
+export function PersonMenu({ workspace, project, ...menu }: PickProps & { workspace: string; project: string }) {
+  const { data: people = [], isError } = useQuery(queries.projectPeople(workspace, project))
   const choices: Choice<string | null>[] = [
     ...people.map(p => ({
       value: p.id,
@@ -72,7 +77,7 @@ function AssigneeMenu({ workspace, project, task, onChange, trigger, isOpenAtFir
     })),
     { value: null, text: <FormattedMessage id={isError ? 'task.assignee.failed' : 'task.assignee.none'} /> },
   ]
-  return <ChoiceMenu {...{ name, trigger, isOpenAtFirst, onClosed }} choices={choices} chosen={task.assignee_id} onPick={value => void onChange(task, 'assignee_id', value)} />
+  return <ChoiceMenu {...menu} choices={choices} />
 }
 
 function LabelMenu({ words, task, onChange, trigger, isOpenAtFirst, onClosed }: Props) {
@@ -99,8 +104,7 @@ function LabelMenu({ words, task, onChange, trigger, isOpenAtFirst, onClosed }: 
   )
 }
 
-function DayMenu({ field, task, onChange, trigger, isOpenAtFirst, onClosed }: Props & { field: 'start_date' | 'due_date' }) {
-  const name = useName(task, field)
+export function DayMenu({ name, chosen, onPick, trigger, isOpenAtFirst, onClosed }: PickProps) {
   const { formatDate } = useIntl()
   const [isPicking, setPicking] = useState(false)
   const isNext = useRef(false)
@@ -116,7 +120,6 @@ function DayMenu({ field, task, onChange, trigger, isOpenAtFirst, onClosed }: Pr
     { value: 'other', text: <FormattedMessage id="due.other" /> },
     { value: null, text: <FormattedMessage id="due.none" /> },
   ]
-  const chosen = task[field]
   if (chosen && !choices.some(c => c.value === chosen)) choices.unshift({ value: chosen, text: <Day day={chosen} /> })
   return (
     <>
@@ -125,7 +128,7 @@ function DayMenu({ field, task, onChange, trigger, isOpenAtFirst, onClosed }: Pr
         choices={choices}
         chosen={chosen}
         onPick={value => {
-          if (value !== 'other') return void onChange(task, field, value)
+          if (value !== 'other') return onPick(value)
           void dialog.load()
           isNext.current = true
         }}
@@ -136,7 +139,7 @@ function DayMenu({ field, task, onChange, trigger, isOpenAtFirst, onClosed }: Pr
           isNext.current = false
         }}
       />
-      {dialog.show({ title: name, open: isPicking, day: chosen, onPick: day => void onChange(task, field, day), onClose: () => (setPicking(false), onClosed?.()) })}
+      {dialog.show({ title: name, open: isPicking, day: chosen, onPick, onClose: () => (setPicking(false), onClosed?.()) })}
     </>
   )
 }

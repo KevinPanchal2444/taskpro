@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Popover } from 'radix-ui'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import type { Condition } from '../../api/gen/types'
+import type { Condition, ProjectBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { Button, IconButton } from '../../ui/Button'
 import { controlClass, Wrong } from '../../ui/fields'
 import { menuClass } from '../../ui/menuLooks'
 import { today } from '../tasks'
-import { daysOf, fields, isField, opsOf, withOp, type Op } from './fields'
+import { daysOf, factsOf, opsOf, withOp, type FieldName, type Op } from './fields'
 import type { Choice, Wording } from './useWording'
 
 type Props = {
@@ -17,6 +17,7 @@ type Props = {
   condition: Condition
   wording: Wording
   workspace: string
+  project?: ProjectBody
   onChange: (condition: Condition) => void
   onRemove: () => void
   onClose: () => void
@@ -26,14 +27,15 @@ type PartProps = { condition: Condition; onChange: (values: unknown[]) => void }
 const labelClass = 'grid gap-1 font-[500]'
 
 /** Opens below the button of a condition. Each change shows at once behind it. */
-export function ConditionPanel({ at, condition, wording, workspace, onChange, onRemove, onClose }: Props) {
-  const { formatMessage } = useIntl()
-  const { field, op } = condition
+export function ConditionPanel({ at, condition, wording, workspace, project, onChange, onRemove, onClose }: Props) {
+  const { op } = condition
+  const field = condition.field as FieldName
+  const facts = factsOf(field, project)
   const button = () => document.querySelector<HTMLElement>(`[data-condition="${at}"]`)
   // A text that waits for a pause is sent when the panel closes, but not after the condition is gone.
   const isRemoved = useRef(false)
   const set = (values: unknown[]) => !isRemoved.current && onChange({ ...condition, values })
-  const kind = isField(field) ? fields[field].kind : undefined
+  const kind = facts?.kind
   return (
     <Popover.Root open onOpenChange={isOpen => !isOpen && onClose()}>
       <Popover.Anchor asChild>
@@ -54,24 +56,31 @@ export function ConditionPanel({ at, condition, wording, workspace, onChange, on
           }}
         >
           <div className="grid gap-3 p-2">
-            {isField(field) && (
+            {facts && (
               <label className={labelClass}>
                 <FormattedMessage id="filter.how" />
-                <select className={controlClass} value={op} onChange={e => onChange(withOp(condition, e.target.value as Op))}>
-                  {opsOf(field).map(o => (
+                <select className={controlClass} value={op} onChange={e => onChange(withOp(condition, e.target.value as Op, facts))}>
+                  {opsOf(facts).map(o => (
                     <option key={o} value={o}>
-                      {formatMessage({ id: `filter.op.${o}` })}
+                      {wording.opName(field, o)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
-            {op !== 'empty' && op !== 'not_empty' && isField(field) && (
+            {op !== 'empty' && op !== 'not_empty' && facts && (
               <>
                 {(kind === 'day' || kind === 'moment') && <Days condition={condition} dayOf={wording.dayOf} onChange={set} />}
-                {kind === 'text' && <Text condition={condition} onChange={set} />}
+                {kind === 'text' && (
+                  <Written
+                    label={<FormattedMessage id={field === 'text' ? 'filter.words' : 'filter.words.extra'} />}
+                    value={condition.values?.[0]}
+                    onWritten={text => set(text ? [text] : [])}
+                  />
+                )}
+                {kind === 'number' && <Numbers key={daysOf(op)} condition={condition} onChange={set} />}
                 {kind === 'task' && <Parents condition={condition} workspace={workspace} choices={wording.choicesOf(field)} onChange={set} />}
-                {!/^(day|moment|text|task)$/.test(kind!) && <Ticks condition={condition} name={wording.nameOf(field)} choices={wording.choicesOf(field)} onChange={set} />}
+                {!/^(day|moment|text|number|tick|task)$/.test(kind!) && <Ticks condition={condition} name={wording.nameOf(field)} choices={wording.choicesOf(field)} onChange={set} />}
               </>
             )}
             <div>
@@ -156,8 +165,8 @@ function Days({ condition: { op, values = [] }, dayOf, onChange }: PartProps & {
 }
 
 /** Asks the server when somebody pauses, and not with every letter. */
-function Text({ condition: { values = [] }, onChange }: PartProps) {
-  const [text, setText] = useState(String(values[0] ?? ''))
+function Written({ label, value, isNumber, onWritten }: { label: ReactNode; value: unknown; isNumber?: boolean; onWritten: (text: string) => void }) {
+  const [text, setText] = useState(String(value ?? ''))
   const waiting = useRef<{ timer?: ReturnType<typeof setTimeout>; send?: () => void }>({})
   const send = () => {
     clearTimeout(waiting.current.timer)
@@ -167,16 +176,33 @@ function Text({ condition: { values = [] }, onChange }: PartProps) {
   useEffect(() => send, []) // what was typed just before closing
   const type = (text: string) => {
     setText(text)
-    waiting.current.send = () => onChange(text.trim() ? [text.trim()] : [])
+    waiting.current.send = () => onWritten(text.trim())
     clearTimeout(waiting.current.timer)
     waiting.current.timer = setTimeout(send, 400)
   }
   return (
     <label className={labelClass}>
-      <FormattedMessage id="filter.words" />
-      <input type="search" maxLength={200} autoComplete="off" className={controlClass} value={text} onChange={e => type(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} />
+      {label}
+      <input type={isNumber ? 'text' : 'search'} inputMode={isNumber ? 'decimal' : undefined} maxLength={200} autoComplete="off" className={controlClass} value={text} onChange={e => type(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} />
     </label>
   )
+}
+
+function Numbers({ condition: { op, values = [] }, onChange }: PartProps) {
+  const known = useRef<unknown[]>([...values])
+  return Array.from({ length: daysOf(op) }, (_, at) => (
+    <Written
+      key={at}
+      isNumber
+      label={<FormattedMessage id={daysOf(op) === 1 ? 'filter.number' : at ? 'filter.day.until' : 'filter.day.from'} />}
+      value={values[at]}
+      onWritten={text => {
+        const number = text ? Number(text) : NaN
+        known.current[at] = Number.isFinite(number) ? number : null // what is no number yet asks for nothing
+        onChange(Array.from({ length: daysOf(op) }, (_, i) => known.current[i] ?? null))
+      }}
+    />
+  ))
 }
 
 function Parents({ condition: { values = [] }, workspace, choices, onChange }: PartProps & { workspace: string; choices: Choice[] }) {

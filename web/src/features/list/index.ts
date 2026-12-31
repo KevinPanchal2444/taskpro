@@ -1,2 +1,2 @@
 // What other features may use.
-export { readColumns, writeColumns } from './columns'
+export { readColumns, writeColumns, type Column } from './columns'

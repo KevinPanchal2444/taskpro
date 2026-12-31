@@ -1,5 +1,5 @@
 export { searchKeys } from './command'
 export { NewTaskButton } from './NewTaskButton'
-export { open } from './opened'
+export { open, openNewTask } from './opened'
 export { SingleKeysSwitch } from './SingleKeysSwitch'
 export { Shortcuts } from './Shortcuts'

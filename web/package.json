@@ -4,9 +4,11 @@
   "type": "module",
   "sideEffects": [
     "./src/i18n/account.ts",
+    "./src/i18n/details.ts",
     "./src/i18n/lists.ts",
     "./src/i18n/projects.ts",
     "./src/i18n/search.ts",
+    "./src/i18n/settings.ts",
     "./src/i18n/work.ts",
     "**/*.css",
     "./src/api/link.ts"

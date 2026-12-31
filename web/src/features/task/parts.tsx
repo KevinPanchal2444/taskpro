@@ -12,7 +12,12 @@ import { view } from './files/viewing'
 /** The open task with everything around it. `isPage`: it has a page of its own and does not stand beside another one. */
 export type Open = { workspace: WorkspaceBody; project: ProjectBody; task: TaskBody; words: Words; isPage: boolean }
 
+/** The names and values of a task, in two columns. */
+export const factsClass = 'grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-4'
 export const nameClass = 'py-[0.375rem] font-[400] text-end text-muted max-medium:py-[0.6875rem]'
+
+export const valueClass =
+  '-ms-2 inline-flex min-h-control-list max-w-[calc(100%+var(--space-2))] min-w-0 items-center gap-2 rounded-control px-2 text-start [transition:background_var(--time-quick)] hover:bg-hover data-[state=open]:bg-hover max-medium:min-h-[2.75rem]'
 
 /** Below the fields: what it is on the left, or above it on narrow screens. */
 export function Part({ name, isPage, children }: { name: ReactNode; isPage: boolean; children: ReactNode }) {

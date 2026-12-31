@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { Condition } from '../src/api/gen/types'
-import { fieldsFor, opsOf, type FieldName } from '../src/features/filter/fields'
+import type { ProjectBody } from '../src/api/gen/types'
+import { factsOf, fieldsFor, opsOf, type FieldName } from '../src/features/filter/fields'
 import { filled, type Filled, type Somebody } from './filled'
 
 let server: Filled
@@ -42,13 +43,13 @@ const settings: Record<Exclude<FieldName, 'project'>, { name: string; keys?: str
 test('each field and each condition with the keyboard', { timeout: 180_000 }, async () => {
   const { page } = ann
   await page.getByRole('grid').waitFor()
-  for (const field of fieldsFor(true)) {
+  for (const field of fieldsFor({ fields: [] } as unknown as ProjectBody)) {
     const { name, keys = [], says } = settings[field as 'status']
     await add(name)
     const how = page.getByRole('dialog').getByLabel('Condition')
     await expect.poll(() => how.evaluate(e => e === document.activeElement)).toBe(true)
     for (const key of keys) await ann.press(key)
-    for (const [at, op] of opsOf(field).entries()) {
+    for (const [at, op] of opsOf(factsOf(field)!).entries()) {
       if (at) {
         await ann.to(how)
         await ann.press('ArrowDown')

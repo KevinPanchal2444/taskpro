@@ -10,7 +10,8 @@ import { useKeys } from '../../api/useKeys'
 import { controlClass } from '../../ui/fields'
 import { isComposing } from '../../ui/isComposing'
 import { announce, complain } from '../../ui/messages'
-import { itemOf } from '../tasks'
+import { openNewTask } from '../commands'
+import { itemOf, neededOf } from '../tasks'
 
 /** A line for the title of a new task. It stays open, so that five tasks take five lines. */
 export function AddLine({ workspace, project, status, onClose }: { workspace: string; project: ProjectBody; status: StatusItem; onClose: () => void }) {
@@ -42,6 +43,10 @@ export function AddLine({ workspace, project, status, onClose }: { workspace: st
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
+    if (neededOf(project).length) {
+      onClose() // one line has no room for the extra fields that this project asks for
+      return openNewTask({ project: project.id, status_id: status.id, title: title.trim() })
+    }
     add.mutate(title.trim())
     setTitle('')
   }

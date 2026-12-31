@@ -159,6 +159,7 @@ const workspacePages = [
   }),
   createRoute({ getParentRoute: () => workspace, path: '/t/$key', component: later(() => import('./TaskPage'), 'TaskPage') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/general', component: later(() => import('./WorkspaceGeneral'), 'WorkspaceGeneral') }),
+  createRoute({ getParentRoute: () => workspace, path: '/settings/fields', component: later(() => import('./WorkspaceFields'), 'WorkspaceFields') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
 ] as const
 
@@ -213,6 +214,7 @@ const projectPages = [
   createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
   createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),
   createRoute({ getParentRoute: () => project, path: '/settings/statuses', component: later(() => import('./ProjectStatuses'), 'ProjectStatuses') }),
+  createRoute({ getParentRoute: () => project, path: '/settings/fields', component: later(() => import('./ProjectFields'), 'ProjectFields') }),
 ] as const
 
 const account = createRoute({

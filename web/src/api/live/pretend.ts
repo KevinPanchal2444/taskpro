@@ -39,7 +39,7 @@ export class PretendServer {
     const task: TaskItem = {
       id: `${project}${String(++p.numbers).padStart(4, '0')}`, key: `${p.key}-${p.numbers}`, project_id: project, number: p.numbers, title: `Task ${p.numbers}`,
       type_id: 'task', status_id: p.statuses[0]!.id, parent_id: null, priority: 0, assignee_id: null, start_date: null, due_date: null, rank: `m${String(p.numbers).padStart(5, '0')}`,
-      label_ids: [], version: 1, created_by: 'me', external_author: null, created_at: at, updated_at: at, completed_at: null, deleted_at: null,
+      label_ids: [], custom: {}, version: 1, created_by: 'me', external_author: null, created_at: at, updated_at: at, completed_at: null, deleted_at: null,
       counts: { comments: 0, files: 0, subtasks: 0, subtasks_done: 0 }, ...fields,
     }
     this.tasks.set(task.id, this.#completed(task, at))

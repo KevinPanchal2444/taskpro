@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
+import { sideEffects } from '../../package.json'
 import en from './en.json'
-import { groupOf } from './groups'
+import { groupOf, groups } from './groups'
 import { long } from './long'
 import notes from './notes.json'
 
@@ -34,6 +35,11 @@ test('every page imports the groups of texts that it uses', () => {
     return used.filter(({ name }) => names.some(n => n.startsWith(name)) && groupOf(name) && !all.has(`/i18n/${groupOf(name)}.ts`)).map(({ file, name }) => `${page}: ${name} in ${file}`)
   })
   expect(missing).toEqual([])
+})
+
+test('the build keeps every group of texts', () => {
+  // It leaves out an import without names unless package.json says that the file does something.
+  expect(sideEffects).toEqual(expect.arrayContaining(Object.keys(groups).map(name => `./src/i18n/${name}.ts`)))
 })
 
 test('the test language makes words longer and keeps what is filled in', () => {

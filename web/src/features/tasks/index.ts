@@ -4,9 +4,10 @@ import { opens } from '../../ui/opens'
 export { readShown, readSort, sortBy, writeSort, type Kept, type Shown, type SortField } from './address'
 export { addDays, daysBetween, toDay, today } from './dates'
 export { Assignee, Due, isFinished, Labels, statusAfterBox, statusOf } from './facts'
-export { entriesOf, whoChanged, type Entry } from './history'
 export type { MenuField } from './FieldMenu'
-export { useChangeTask, useValueText, type Change, type Field } from './useChangeTask'
+export { canSort, extraName, extraOf, extrasOf, extraValue, isExtra, neededOf, withExtra, type ExtraName } from './extra'
+export { ExtraShown } from './ExtraShown'
+export { useChangeTask, useFieldName, useValueText, type AnyField, type Change, type Field } from './useChangeTask'
 export { useMore } from './useMore'
 export { useMove, type Move, type Target } from './useMove'
 export { currentOf, useOwn } from './useOwn'
@@ -19,5 +20,6 @@ export { useWords, type Words } from './useWords'
 export { valueOf } from './Value'
 export const loadFieldMenu = () => import('./FieldMenu').then(m => m.FieldMenu)
 export const FieldMenu = opens(loadFieldMenu)
+export const ExtraMenu = opens(() => import('./ExtraMenu').then(m => m.ExtraMenu))
 export const loadKeyMenu = () => import('./KeyMenu').then(m => m.KeyMenu)
 export const loadMoveTask = () => import('./MoveTask').then(m => m.MoveTask)

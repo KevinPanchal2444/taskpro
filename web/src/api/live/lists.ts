@@ -106,6 +106,7 @@ function matters({ fields }: Hint, { board, filter = [] }: Asked) {
   if (!fields || (fields.size > 0 && by('updated_at'))) return true
   return [...fields].some(field => {
     const name = field === 'label_ids' ? 'label' : field.replace(/_id$/, '')
+    if (name === 'custom') return filter.some(f => f.field.startsWith('custom:')) // one's own change does not say which
     return by(name) || (name === 'status' && (!!board || by('status_category') || by('completed_at'))) || (/^(title|description)$/.test(name) && by('text'))
   })
 }
@@ -120,7 +121,7 @@ export function place(data: Tasks, asked: Asked, id: string, task: TaskItem | nu
   const filter = conditions(asked)
   const fits = task ? matches(filter, task, around) : false
   if (fits === undefined && !loaded) return [data, true]
-  const compare = order(filter, asked.sort)
+  const compare = order(filter, asked.sort, around.optionsOf)
   const isNew = hint.created !== undefined && hint.created > data.seq
   let isUnsure = fits === undefined
   const sections = data.sections.map(section => {

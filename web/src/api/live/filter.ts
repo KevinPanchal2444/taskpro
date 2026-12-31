@@ -7,6 +7,8 @@ export type Around = {
   now: Date
   categoryOf: (status: string) => StatusItem['category'] | undefined
   isArchived: (project: string) => boolean | undefined
+  /** The options of an extra field to choose one from, in their order; undefined for the other kinds. */
+  optionsOf?: (field: string) => string[] | undefined
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>()
@@ -75,7 +77,7 @@ function holds({ field, op, values = [] }: Condition, task: TaskItem, around: Ar
     case 'completed_at':
       return isWhen(dayIn(task[field]))
   }
-  return undefined // A text can stand in the description, which a list does not hold.
+  return undefined // A text can stand in the description, which a list does not hold. Extra fields are left to the server too.
 }
 
 /** The same rules as in the server, see testdata/filters.json. Undefined: only the server knows. */
@@ -103,14 +105,22 @@ const keys: Record<string, ((t: TaskItem) => string | number | null)[]> = {
   completed_at: [t => exact(t.completed_at)],
 }
 
+const extra = (id: string, optionsOf?: Around['optionsOf']) => {
+  const options = optionsOf?.(id)
+  return (t: TaskItem) => {
+    const value = t.custom[id] as string | number | undefined
+    return value === undefined ? null : options ? options.indexOf(value as string) : value
+  }
+}
+
 /** The order of a list, as the server sorts it: what is empty comes last in both directions, and the id decides at the end. */
-export function order(filter: Condition[], sort: Sort[] = []) {
+export function order(filter: Condition[], sort: Sort[] = [], optionsOf?: Around['optionsOf']) {
   const chosen = filter.filter(c => c.field === 'project' && c.op === 'in')
   const hasOneProject = chosen.length === 1 && chosen[0]!.values?.length === 1
   const by: Sort[] = sort.length ? sort : [hasOneProject ? { field: 'rank', direction: 'asc' } : { field: 'updated_at', direction: 'desc' }]
   return (a: TaskItem, b: TaskItem) => {
     for (const { field, direction } of by)
-      for (const key of keys[field]!) {
+      for (const key of keys[field] ?? [extra(field.slice(7), optionsOf)]) {
         const [x, y] = [key(a), key(b)]
         if (x === y) continue
         if (x === null) return 1

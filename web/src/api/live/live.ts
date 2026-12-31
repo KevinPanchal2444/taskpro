@@ -345,7 +345,8 @@ export class Live {
     // What is about to be loaded again is not known until then.
     const valid = <T>(queryKey: QueryKey, exact = false) =>
       client.getQueryCache().findAll({ queryKey, exact, predicate: q => !q.state.isInvalidated && !!q.state.data }).map(q => q.state.data as T)
-    const known = valid<ProjectBody>(['workspace', id, 'project']).flatMap(p => p.statuses ?? [])
+    const opened = valid<ProjectBody>(['workspace', id, 'project'])
+    const known = opened.flatMap(p => p.statuses ?? [])
     const [projects] = valid<ProjectItem[]>(queries.projects(id).queryKey, true) // and not the archived ones, which stand below it
     return {
       me: me?.id ?? '',
@@ -353,6 +354,11 @@ export class Live {
       now: new Date(),
       categoryOf: status => known.find(s => s.id === status)?.category,
       isArchived: project => projects && !projects.some(p => p.id === project),
+      optionsOf: field =>
+        opened
+          .flatMap(p => p.fields ?? [])
+          .find(f => f.id === field && f.kind === 'select')
+          ?.options.map(o => o.id),
     }
   }
 
@@ -494,6 +500,7 @@ export class Live {
       if (area === 'invitation') stale('invitations')
       if (area === 'label') stale('labels')
       if (area === 'view') stale('views')
+      if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each
       if (area === 'project' && what !== 'reordered') {
@@ -577,7 +584,7 @@ export class Live {
 
 /** The project whose tasks an event changes or hides without naming them, null for all, undefined for none. */
 function changesTasksOf({ kind, project_id, data }: Event): string | null | undefined {
-  if (kind === 'label.deleted') return null
+  if (kind === 'label.deleted' || kind === 'field.changed') return null
   const isSome = /^(status\.deleted|project\.(reordered|access_changed|archived|unarchived|deleted|restored))$/.test(kind)
   return isSome || (kind === 'status.updated' && (data as Data).changes?.category) ? project_id : undefined
 }

@@ -1,9 +1,10 @@
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
-import type { ProjectBody, TaskItem } from '../../api/gen/types'
+import type { ProjectBody, TaskItem, UsedField } from '../../api/gen/types'
 import { Reason } from '../../api/Reason'
 import { announce, complain, say } from '../../ui/messages'
 import { priorities } from '../../ui/Priority'
+import { extraOf, extraValue, isExtra, withExtra, type ExtraName } from './extra'
 import { isFinished } from './facts'
 import { currentOf, useOwn } from './useOwn'
 import { itemOf } from './useTask'
@@ -11,16 +12,41 @@ import type { Words } from './useWords'
 
 /** The fields that are saved as soon as they are changed. */
 export type Field = 'status_id' | 'priority' | 'assignee_id' | 'label_ids' | 'type_id' | 'start_date' | 'due_date' | 'parent_id' | 'title'
-export type Change = <F extends Field>(task: TaskItem, field: F, value: TaskItem[F]) => Promise<TaskItem | undefined>
+/** With the name of an extra field: its value as the server takes it, and null for none. */
+export type AnyField = Field | ExtraName
+type ValueOf<F> = F extends Field ? TaskItem[F] : unknown
+export type Change = <F extends AnyField>(task: TaskItem, field: F, value: ValueOf<F>) => Promise<TaskItem | undefined>
 
-type Statuses = Pick<ProjectBody, 'statuses'>
+const valueIn = (task: TaskItem, field: AnyField): unknown => (isExtra(field) ? extraValue(task, field) : task[field])
+
+type Of = Pick<ProjectBody, 'statuses' | 'fields'>
 
 /** The value of a field in words, for messages and the history. */
-export function useValueText(project: Statuses, words: Words) {
-  const { formatMessage, formatDate, formatList } = useIntl()
-  return (field: Field, value: unknown): string => {
+export function useValueText(project: Of, words: Words) {
+  const { formatMessage, formatDate, formatList, formatNumber } = useIntl()
+  const extraText = ({ kind, options }: UsedField, value: unknown) => {
+    const nameOf = (id: unknown) => options.find(o => o.id === id)?.name ?? '?'
+    switch (kind) {
+      case 'number':
+        return formatNumber(value as number, { maximumFractionDigits: 15 })
+      case 'date':
+        return formatDate(`${value as string}T12:00`, { dateStyle: 'medium' })
+      case 'select':
+        return nameOf(value)
+      case 'multi_select':
+        return formatList((value as string[]).map(nameOf))
+      case 'checkbox':
+        return formatMessage({ id: 'task.extra.yes' })
+      case 'person':
+        return words.people.get(value as string)?.name ?? '?'
+    }
+    return value as string
+  }
+  return (field: AnyField, value: unknown): string => {
     const none = formatMessage({ id: 'task.field.none' })
     if (value === null || value === '' || value === undefined) return none
+    const extra = extraOf(project, field)
+    if (extra) return extraText(extra, value)
     const of = (all: Map<string, { name: string }>, id = value as string) => all.get(id)?.name ?? '?'
     switch (field) {
       case 'status_id':
@@ -41,34 +67,42 @@ export function useValueText(project: Statuses, words: Words) {
       case 'title':
         return value as string
     }
+    return '?' // an extra field that the project does not use any more
   }
+}
+
+/** How a field is called. One that the project does not use any more has lost its name here. */
+export function useFieldName(project: Of) {
+  const { formatMessage } = useIntl()
+  return (field: AnyField) => (isExtra(field) ? (extraOf(project, field)?.name ?? formatMessage({ id: 'task.extra.gone' })) : formatMessage({ id: `task.field.${field}` }))
 }
 
 /**
  * Changes one field: at once on the screen, with "Undo", and back again with the reason if the server refuses. Gives back the
  * task after that, or nothing if it was refused or changed again meanwhile.
  */
-export function useChangeTask(workspace: string, project: Statuses, words: Words): Change {
+export function useChangeTask(workspace: string, project: Of, words: Words): Change {
   const own = useOwn(workspace)
   const { formatMessage } = useIntl()
   const textOf = useValueText(project, words)
+  const nameOf = useFieldName(project)
 
-  async function change<F extends Field>(task: TaskItem, field: F, value: TaskItem[F], isUndo = false) {
+  async function change<F extends AnyField>(task: TaskItem, field: F, value: ValueOf<F>, isUndo = false) {
     const category = project.statuses.find(s => s.id === value)?.category
-    const shown: Partial<TaskItem> = { [field]: value, ...(field === 'status_id' && { completed_at: isFinished(category) ? (task.completed_at ?? new Date().toISOString()) : null }) }
+    const shown: Partial<TaskItem> = isExtra(field) ? { custom: withExtra(task, field, value) } : { [field]: value, ...(field === 'status_id' && { completed_at: isFinished(category) ? (task.completed_at ?? new Date().toISOString()) : null }) }
     const send = (version: number) =>
       ask('PATCH /workspaces/{workspace_id}/tasks/{id}', {
         path: { workspace_id: workspace, id: task.id },
-        body: { base_version: version, changes: field === 'label_ids' ? labelsChanged(task.label_ids, value as string[]) : { [field]: value } },
+        body: { base_version: version, changes: isExtra(field) ? { custom: { [field.slice(7)]: value } } : field === 'label_ids' ? labelsChanged(task.label_ids, value as string[]) : { [field]: value } },
       })
     const said = (id: 'task.changed' | 'task.changed.meanwhile', of: TaskItem) =>
-      formatMessage({ id }, { key: task.key, field: formatMessage({ id: `task.field.${field}` }), value: textOf(field, of[field]) })
+      formatMessage({ id }, { key: task.key, field: nameOf(field), value: textOf(field, valueIn(of, field)) })
     try {
       const now = await own(task, shown, send)
       if (!now) return undefined
       const text = said('task.changed', now)
       if (isUndo) announce(text)
-      else say(text, { name: <FormattedMessage id="action.undo" />, run: () => void change(itemOf(now), field, field === 'label_ids' ? (withoutChange(now.label_ids, task.label_ids, value as string[]) as TaskItem[F]) : task[field], true) })
+      else say(text, { name: <FormattedMessage id="action.undo" />, run: () => void change(itemOf(now), field, field === 'label_ids' ? (withoutChange(now.label_ids, task.label_ids, value as string[]) as ValueOf<F>) : (valueIn(task, field) as ValueOf<F>), true) })
       return itemOf(now)
     } catch (fault) {
       const current = currentOf(fault)

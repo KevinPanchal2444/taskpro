@@ -1,3 +1,4 @@
+import '../../i18n/details'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
@@ -9,12 +10,14 @@ import { Button, IconButton, plainClass } from '../../ui/Button'
 import { isComposing } from '../../ui/isComposing'
 import { opens } from '../../ui/opens'
 import { complain, say } from '../../ui/messages'
-import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf, whoChanged } from '../tasks'
+import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf } from '../tasks'
+import { whoChanged } from './history'
 import { Description } from './Description'
 import { Files } from './files/Files'
 import { useTaskUploads } from './files/Uploads'
 import { useIncoming } from './files/useIncoming'
-import { nameClass, Part, TaskLink, type Open } from './parts'
+import { factsClass, nameClass, Part, TaskLink, valueClass, type Open } from './parts'
+import { Extras } from './Extras'
 import { Stream } from './Stream'
 import { Subtasks } from './Subtasks'
 import { NewComment } from './NewComment'
@@ -204,43 +207,44 @@ function Changed({ workspace, task, words }: Pick<Open, 'workspace' | 'task' | '
 }
 
 const fields: MenuField[] = ['status_id', 'assignee_id', 'due_date', 'priority', 'label_ids', 'start_date', 'type_id']
-const valueClass =
-  '-ms-2 inline-flex min-h-control-list max-w-[calc(100%+var(--space-2))] min-w-0 items-center gap-2 rounded-control px-2 text-start [transition:background_var(--time-quick)] hover:bg-hover data-[state=open]:bg-hover max-medium:min-h-[2.75rem]'
 
 /** Empty ones show only for those who may fill them. */
 function Fields({ workspace, project, task, words, mayEdit, onChange }: Open & { mayEdit: boolean; onChange: Change }) {
   return (
-    <dl className="mt-3 grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-4">
-      {fields.map(field => {
-        const value = valueOf(field, { task, project, words })
-        if (!value && !mayEdit) return null
-        const name = <FormattedMessage id={`task.short.${field as 'status_id'}`} />
-        return (
-          <div key={field} className={`col-span-2 grid grid-cols-subgrid ${value ? '' : 'print:hidden'}`}>
-            <dt className={nameClass}>{name}</dt>
-            <dd className="m-0 flex min-h-control-list min-w-0 items-center gap-2 max-medium:min-h-[2.75rem]">
-              {mayEdit ? (
-                <FieldMenu
-                  {...{ field, project, words, task, onChange }}
-                  workspace={workspace.id}
-                  trigger={
-                    <button type="button" className={valueClass} data-field={field}>
-                      <span className="sr-only">{name}: </span>
-                      {value || (
-                        <span className="text-muted">
-                          <FormattedMessage id={`task.add.${field as 'due_date'}`} />
-                        </span>
-                      )}
-                    </button>
-                  }
-                />
-              ) : (
-                value
-              )}
-            </dd>
-          </div>
-        )
-      })}
-    </dl>
+    <>
+      <dl className={`mt-3 ${factsClass}`}>
+        {fields.map(field => {
+          const value = valueOf(field, { task, project, words })
+          if (!value && !mayEdit) return null
+          const name = <FormattedMessage id={`task.short.${field as 'status_id'}`} />
+          return (
+            <div key={field} className={`col-span-2 grid grid-cols-subgrid ${value ? '' : 'print:hidden'}`}>
+              <dt className={nameClass}>{name}</dt>
+              <dd className="m-0 flex min-h-control-list min-w-0 items-center gap-2 max-medium:min-h-[2.75rem]">
+                {mayEdit ? (
+                  <FieldMenu
+                    {...{ field, project, words, task, onChange }}
+                    workspace={workspace.id}
+                    trigger={
+                      <button type="button" className={valueClass} data-field={field}>
+                        <span className="sr-only">{name}: </span>
+                        {value || (
+                          <span className="text-muted">
+                            <FormattedMessage id={`task.add.${field as 'due_date'}`} />
+                          </span>
+                        )}
+                      </button>
+                    }
+                  />
+                ) : (
+                  value
+                )}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+      <Extras {...{ workspace, project, task, words, mayEdit, onChange }} />
+    </>
   )
 }

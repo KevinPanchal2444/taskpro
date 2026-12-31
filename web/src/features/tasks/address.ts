@@ -1,5 +1,6 @@
 import type { Condition, Sort } from '../../api/gen/types'
 import { isDay } from './dates'
+import { isExtra, type ExtraName } from './extra'
 
 /** What the address of a project says about its tasks, so that a link shows a colleague the same thing. */
 export type Shown = {
@@ -57,10 +58,11 @@ export function changesOf(view: Kept, shown: Partial<Shown>): Partial<Shown> {
   return { ...shown, ...Object.fromEntries(keptParts.filter(part => part in shown).map(part => [part, written(part)])) }
 }
 
-export type SortField = 'key' | 'priority' | 'start_date' | 'due_date' | 'created_at' | 'updated_at'
+type OwnSort = 'key' | 'priority' | 'start_date' | 'due_date' | 'created_at' | 'updated_at'
+export type SortField = OwnSort | ExtraName
 /** What one wants to see first after one press. */
-const firstWay: Record<SortField, Sort['direction']> = { key: 'asc', priority: 'desc', start_date: 'asc', due_date: 'asc', created_at: 'desc', updated_at: 'desc' }
-export const isSortField = (name: string): name is SortField => name in firstWay
+const firstWay: Record<OwnSort, Sort['direction']> = { key: 'asc', priority: 'desc', start_date: 'asc', due_date: 'asc', created_at: 'desc', updated_at: 'desc' }
+export const isSortField = (name: string): name is SortField => name in firstWay || isExtra(name)
 
 const mostLevels = 3
 
@@ -75,7 +77,7 @@ export const writeSort = (sort: Sort[]) => sort.map(s => (s.direction === 'desc'
 
 /** After a press on the head of a column: this way, then the other way, then not any more. `isNext` adds a second level. */
 export function sortBy(field: SortField, sort: Sort[], isNext: boolean) {
-  const first = firstWay[field]
+  const first = isExtra(field) ? 'asc' : firstWay[field]
   const old = sort.find(s => s.field === field)
   const now: Sort[] = !old ? [{ field, direction: first }] : old.direction === first ? [{ field, direction: first === 'asc' ? 'desc' : 'asc' }] : []
   if (!isNext) return writeSort(now)

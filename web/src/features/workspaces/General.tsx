@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { FormattedMessage, useIntl } from 'react-intl'
+import { FormattedMessage } from 'react-intl'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useSettings } from '../../api/Form'
 import { queries } from '../../api/queries'
@@ -12,14 +12,13 @@ import { Button } from '../../ui/Button'
 import { TickBox } from '../../ui/fields'
 import { say } from '../../ui/messages'
 import { formClass, MarginPart } from '../../ui/small'
-import { Head } from '../account'
 import { WorkspaceFields } from './fields'
+import { SettingsHead } from './SettingsHead'
 
 export function General({ workspace }: { workspace: WorkspaceBody }) {
-  const { formatMessage } = useIntl()
   return (
     <>
-      <Head title={formatMessage({ id: 'workspace.settings' })} />
+      <SettingsHead workspace={workspace} />
       <MarginPart margin={<FormattedMessage id="workspace.general" />} as="div">
         <Settings workspace={workspace} />
       </MarginPart>

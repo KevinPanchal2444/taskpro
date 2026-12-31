@@ -58,6 +58,7 @@ test('a filter is saved under a name, shared, changed and deleted', { timeout: 1
   await bob.page.getByRole('columnheader', { name: 'Key' }).getByRole('button').click()
   await expect.poll(() => buttons(bob)).toBe('Filter, Save as view, Discard changes')
   await bob.page.reload()
+  await bob.page.getByRole('grid').waitFor()
   await expect.poll(() => bob.page.getByRole('columnheader', { name: 'Key' }).getAttribute('aria-sort'), { message: 'the address has what was changed' }).toBe('ascending')
   await bob.button('Discard changes')
   await expect.poll(() => new URL(bob.page.url()).search).toBe('')

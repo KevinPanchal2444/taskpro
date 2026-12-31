@@ -11,7 +11,7 @@ import { Wrong } from '../../ui/fields'
 import { Icon } from '../../ui/Icon'
 import { opens } from '../../ui/opens'
 import { useShown, useWords } from '../tasks'
-import { fieldsFor, isComplete, newCondition } from './fields'
+import { factsOf, fieldsFor, isComplete, newCondition } from './fields'
 import { useWording } from './useWording'
 
 const FieldsMenu = opens(() => import('./FieldsMenu').then(m => m.FieldsMenu))
@@ -31,7 +31,7 @@ type Props = {
 export function FilterBar({ workspace: { id: workspace }, project, asked, children }: Props) {
   const { filter = none } = useShown().shown
   const words = useWords(workspace)
-  const { all, change, tidy } = useConditions(filter)
+  const { all, change, tidy } = useConditions(filter, project)
   const wording = useWording(workspace, project, words, all)
   const [open, setOpen] = useState<number>()
   const panel = useDialog(() => import('./ConditionPanel').then(m => m.ConditionPanel))
@@ -75,6 +75,7 @@ export function FilterBar({ workspace: { id: workspace }, project, asked, childr
                 condition: c,
                 wording,
                 workspace,
+                project,
                 onChange: now => change(all.with(at, now)),
                 onRemove: () => {
                   setOpen(undefined)
@@ -86,10 +87,10 @@ export function FilterBar({ workspace: { id: workspace }, project, asked, childr
         )
       })}
       <FieldsMenu
-        fields={fieldsFor(!!project)}
+        fields={fieldsFor(project)}
         nameOf={wording.nameOf}
         onPick={field => {
-          change([...all, newCondition(field)])
+          change([...all, newCondition(field, factsOf(field, project)!)])
           show(all.length)
         }}
         trigger={
@@ -121,31 +122,32 @@ export function FilterBar({ workspace: { id: workspace }, project, asked, childr
 }
 
 /** Those of the address, and here also one that has no value yet. */
-function useConditions(filter: Condition[]) {
+function useConditions(filter: Condition[], project?: ProjectBody) {
   const { show } = useShown()
+  const isDone = (c: Condition) => isComplete(c, project)
   const [{ from, all }, set] = useState({ from: filter, all: filter })
   // The address changed: by this bar, or because somebody went back or followed a link.
   if (from !== filter) {
-    const isOurs = JSON.stringify(all.filter(isComplete)) === JSON.stringify(filter)
-    set({ from: filter, all: isOurs ? putBack(all, filter) : filter })
+    const isOurs = JSON.stringify(all.filter(isDone)) === JSON.stringify(filter)
+    set({ from: filter, all: isOurs ? putBack(all, filter, isDone) : filter })
   }
   const change = (now: Condition[]) => {
     set({ from, all: now })
-    const complete = now.filter(isComplete)
+    const complete = now.filter(isDone)
     show({ filter: complete.length ? complete : undefined })
   }
   const tidy = () => {
-    const now = all.filter(isComplete)
-    if (filter.every(isComplete)) set({ from, all: now })
+    const now = all.filter(isDone)
+    if (filter.every(isDone)) set({ from, all: now })
     else change(now) // the address came with one that is not complete
   }
   return { all, change, tidy }
 }
 
 /** The same conditions, but as the objects of the address, so that one can be found in the other. */
-function putBack(all: Condition[], filter: Condition[]) {
+function putBack(all: Condition[], filter: Condition[], isDone: (c: Condition) => boolean) {
   let at = 0
-  return all.map(c => (isComplete(c) ? filter[at++]! : c))
+  return all.map(c => (isDone(c) ? filter[at++]! : c))
 }
 
 /** What the server finds wrong, by the place of the condition in the address. */

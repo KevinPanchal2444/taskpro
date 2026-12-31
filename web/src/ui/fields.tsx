@@ -20,7 +20,7 @@ type FieldProps = {
 export const Wrong = ({ children }: { children: ReactNode }) => (
   <p className={wrongClass}>
     <Icon name="warning" />
-    <span>{children}</span>
+    <span className="min-w-0 wrap-anywhere">{children}</span>
   </p>
 )
 

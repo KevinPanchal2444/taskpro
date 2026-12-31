@@ -6,8 +6,8 @@ import { queries } from '../../api/queries'
 import { priorities } from '../../ui/Priority'
 import { Face, SwatchLabel } from '../../ui/small'
 import { StatusBox } from '../../ui/StatusBox'
-import type { Words } from '../tasks'
-import { fields, isField, isOp, type FieldName } from './fields'
+import { extraOf, isExtra, type Words } from '../tasks'
+import { daysOf, factsOf, isOp, isOwn, type FieldName } from './fields'
 
 export type Choice = { value: string | number; name: string; look?: ReactNode }
 const byName = <T extends { name: string }>(all: T[]) => all.toSorted((a, b) => a.name.localeCompare(b.name))
@@ -15,7 +15,7 @@ export const categories = ['backlog', 'todo', 'in_progress', 'done', 'cancelled'
 
 /** What stands for the values of conditions, in words. */
 export function useWording(workspace: string, project: ProjectBody | undefined, words: Words, filter: Condition[]) {
-  const { formatMessage, formatDate, formatList } = useIntl()
+  const { formatMessage, formatDate, formatList, formatNumber } = useIntl()
   const parents = [...new Set(filter.flatMap(c => (c.field === 'parent' ? ((c.values ?? []) as string[]) : [])))]
   const parentTasks = useQueries({ queries: parents.map(id => queries.task(workspace, id)) })
   const tasks = parentTasks.flatMap(({ data }) => data ?? [])
@@ -29,7 +29,7 @@ export function useWording(workspace: string, project: ProjectBody | undefined, 
 
   /** What one can choose; nothing where one writes. */
   function choicesOf(field: FieldName): Choice[] {
-    switch (fields[field].kind) {
+    switch (factsOf(field, project)?.kind) {
       case 'project':
         return byName(projects).map(p => ({ value: p.id, name: p.name }))
       case 'status':
@@ -47,6 +47,9 @@ export function useWording(workspace: string, project: ProjectBody | undefined, 
           { value: 'me', name: formatMessage({ id: 'filter.me' }) },
           ...[...words.people.values()].toSorted((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map(p => ({ value: p.id, name: p.name, look: <Face name={p.name} picture={p.picture} /> })),
         ]
+      case 'option':
+      case 'options':
+        return extraOf(project, field)!.options.map(o => ({ value: o.id, name: o.name, look: <SwatchLabel name="" colour={o.color} /> }))
       case 'task':
         return tasks.map(t => ({ value: t.id, name: `${t.key} ${t.title}` }))
     }
@@ -64,22 +67,33 @@ export function useWording(workspace: string, project: ProjectBody | undefined, 
     return Number.isNaN(date.getTime()) ? text : formatDate(date, { dateStyle: 'medium' })
   }
 
-  const nameOf = (field: string) => (isField(field) ? formatMessage({ id: `filter.field.${field}` }) : field || '?')
+  const nameOf = (field: string) => (isOwn(field) ? formatMessage({ id: `filter.field.${field}` }) : (extraOf(project, field)?.name ?? (isExtra(field) ? '?' : field || '?')))
+  /** How an operator is called. Days are before and after each other, and numbers less and more. */
+  const opName = (field: string, op: string) => {
+    const kind = factsOf(field, project)?.kind
+    return formatMessage({ id: `filter.${kind === 'number' && daysOf(op) ? 'number' : kind === 'tick' ? 'tick' : 'op'}.${op}` as 'filter.op.in' })
+  }
 
   /** The whole condition, such as "Assignee: Ann Lee or me". */
   function textOf({ field, op, values = [] }: Condition) {
     const name = nameOf(field)
-    if (!isField(field) || !isOp(field, op)) return name
-    const { kind } = fields[field]
+    const facts = factsOf(field, project)
+    if (!facts || !isOp(facts, op)) return name
+    const { kind } = facts
+    if (kind === 'tick' || (kind === 'number' && !daysOf(op))) return kind === 'tick' ? `${name}: ${opName(field, op)}` : formatMessage({ id: `filter.says.${op}` }, { field: name })
+    if (kind === 'number') {
+      const [from, until] = [0, 1].map(at => (typeof values[at] === 'number' ? formatNumber(values[at], { maximumFractionDigits: 15 }) : '…'))
+      return op === 'between' ? formatMessage({ id: 'filter.says.between' }, { field: name, values: from, until }) : `${name} ${opName(field, op)} ${from}`
+    }
     if (kind === 'day' || kind === 'moment') return formatMessage({ id: `filter.says.${op}` }, { field: name, values: dayOf(values[0]), until: dayOf(values[1]) })
     if (kind === 'text') return formatMessage({ id: 'filter.says.contains' }, { field: name, values: String(values[0] ?? '') })
-    const choices = choicesOf(field)
+    const choices = choicesOf(field as FieldName)
     const all = values.map(v => choices.find(c => c.value === v)?.name ?? '?')
     return formatMessage({ id: `filter.says.${op}` }, { field: name, values: formatList(all, { type: op === 'all_of' ? 'conjunction' : 'disjunction' }) })
   }
   /** Whether it names something that was deleted, or that this person cannot see. */
   const isBroken = ({ field, values = [] }: Condition) =>
-    !isLoading && isField(field) && !/^(day|moment|text)$/.test(fields[field].kind) && values.some(v => !choicesOf(field).some(c => c.value === v))
-  return { choicesOf, dayOf, isBroken, nameOf, textOf }
+    !isLoading && !/^(day|moment|text|number|tick|undefined)$/.test(String(factsOf(field, project)?.kind)) && values.some(v => !choicesOf(field as FieldName).some(c => c.value === v))
+  return { choicesOf, dayOf, isBroken, nameOf, opName, textOf }
 }
 export type Wording = ReturnType<typeof useWording>
