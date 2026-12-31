@@ -24,7 +24,7 @@ The packages in `server/internal` stand in layers. Each uses only what is above 
 | `db` | Migrations, connections, and nearly all SQL (`queries`) |
 | `feed` | Gives every change a number and tells clients about it |
 | Features: `tasks`, `projects`, `workspaces`, `identity`, `files`, `filter` and others | What people do. They know nothing of HTTP |
-| `jobs` | Mails, previews, and what is removed at night |
+| `jobs` | Mails, previews, who is told of a change, reminders, and what is removed at night |
 | `http` | Routes, limits, and turning errors into answers |
 | `app` | Reads the settings and puts everything together |
 

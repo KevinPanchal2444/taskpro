@@ -19,6 +19,6 @@ export const groups = {
   lists: /^(board|calendar|filter|list|view)\./,
   search: /^(commands|keys|search)\./,
   inbox: /^inbox\./,
-  account: /^field\.(address|password|timezone)|^(address|forgot|invitation|profile|reset|security|sessions|setup)\./,
+  account: /^field\.(address|password|timezone)|^(address|forgot|invitation|mails|profile|reset|security|sessions|setup)\./,
 }
 export const groupOf = (text: string) => (Object.keys(groups) as (keyof typeof groups)[]).find(name => groups[name].test(text))

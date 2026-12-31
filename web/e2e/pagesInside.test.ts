@@ -72,6 +72,7 @@ test('of somebody who is signed in', { timeout: 120_000 }, async () => {
   await page.getByRole('dialog').waitFor()
   await server.look(page, 'leaving a workspace')
   await server.lookAt(page, '/account/security')
+  await server.lookAt(page, '/account/notifications')
   await server.lookAt(page, '/account/sessions')
   await button(page, 'Sign out everywhere else').waitFor() // there is another session to look at
 

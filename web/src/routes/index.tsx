@@ -241,6 +241,7 @@ const accountPages = [
     },
   }),
   createRoute({ getParentRoute: () => account, path: '/profile', component: later(() => import('../features/account/Profile'), 'Profile') }),
+  createRoute({ getParentRoute: () => account, path: '/notifications', component: later(() => import('../features/account/Mails'), 'Mails') }),
   createRoute({ getParentRoute: () => account, path: '/security', component: later(() => import('../features/account/Security'), 'Security') }),
   createRoute({ getParentRoute: () => account, path: '/sessions', component: later(() => import('../features/account/Sessions'), 'Sessions') }),
 ] as const

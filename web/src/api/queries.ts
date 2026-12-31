@@ -44,6 +44,12 @@ export const queries = {
       queryFn: ({ signal }) => all(query => ask('GET /workspaces/{workspace_id}/people', { signal, query, path: { workspace_id: id } })),
       ...kept,
     }),
+  /** What comes by mail. It belongs to the person, so what changes in the workspace does not touch it. */
+  mailSettings: (id: string) =>
+    queryOptions({
+      queryKey: ['me', 'mails', id],
+      queryFn: async ({ signal }) => (await ask('GET /workspaces/{workspace_id}/notification-settings', { signal, path: { workspace_id: id } })).mail,
+    }),
   /** How much of the inbox is unread. */
   unread: (id: string) =>
     queryOptions({ queryKey: ['workspace', id, 'inbox'], queryFn: ({ signal }) => ask('GET /workspaces/{workspace_id}/notifications/count', { signal, path: { workspace_id: id } }), ...kept }),

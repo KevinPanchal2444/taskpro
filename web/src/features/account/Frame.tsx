@@ -116,6 +116,7 @@ export function AccountFrame({ children }: { children: ReactNode }) {
   const entries = (
     <>
       <Entry icon="user" name={formatMessage({ id: 'account.profile' })} to="/account/profile" />
+      <Entry icon="bell" name={formatMessage({ id: 'account.notifications' })} to="/account/notifications" />
       <Entry icon="lock-simple" name={formatMessage({ id: 'account.security' })} to="/account/security" />
       <Entry icon="devices" name={formatMessage({ id: 'account.sessions' })} to="/account/sessions" />
     </>
