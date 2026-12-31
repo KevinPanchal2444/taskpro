@@ -51,7 +51,7 @@ export function MarginPart({ margin, as: Content = 'ul', children }: { margin: R
       data-part
     >
       <header className="sticky top-0 self-start pt-[0.625rem] text-end font-[600] medium:group-has-data-person-row/part:pt-[0.875rem] medium:has-data-day:pt-[0.125rem] max-medium:z-2 max-medium:bg-sheet max-medium:px-4 max-medium:py-[0.375rem] max-medium:text-start">
-        {margin && <h2 className="text-interface font-[600] tracking-[inherit]">{margin}</h2>}
+        {margin && <h2 className="[font:inherit] tracking-[inherit]">{margin}</h2>}
       </header>
       <Content>{children}</Content>
     </section>
