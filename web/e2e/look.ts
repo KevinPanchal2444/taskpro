@@ -165,6 +165,15 @@ export async function looking() {
         .map(e => `looks like a title: ${e.outerHTML.slice(0, 160)}`),
     )
 
+  /** A field with a fault below it that a screen reader is not told to be wrong. */
+  const notToldAsWrong = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('input, select, textarea')]
+        .filter(e => (e.getAttribute('aria-describedby') ?? '').split(' ').some(id => document.getElementById(id)?.querySelector('.text-danger')))
+        .filter(e => !e.closest('[aria-invalid=true]') && e.getAttribute('type') !== 'radio')
+        .map(e => `not told as wrong: ${e.outerHTML.slice(0, 160)}`),
+    )
+
   /** 400% on a screen of 1280 × 1024, letters of twice the size in the settings of the browser, and the distances of WCAG 1.4.12. */
   const larger = [
     ['400%', 320, 256, ''],
@@ -205,7 +214,7 @@ export async function looking() {
         wrong.push(...found.map(f => `${name}, ${width} px, ${colorScheme}: ${f}`))
       }
     }
-    wrong.push(...(await looksLikeTitle(page)).map(e => `${name}: ${e}`))
+    wrong.push(...[...(await looksLikeTitle(page)), ...(await notToldAsWrong(page))].map(e => `${name}: ${e}`))
     await page.emulateMedia({ colorScheme: 'light' })
     const size = page.viewportSize()!
     const chrome = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined // only there a test can set the letters

@@ -10,10 +10,10 @@ afterAll(() => server?.stop(), 60_000)
 
 /** What the entry of the navigation says to screen readers. */
 const entry = ({ page }: Somebody) => page.locator('[data-spine] a[href$="/inbox"]').getAttribute('aria-label')
-/** Each task with what stands below it; "!" is unread. */
+/** Each task with what stands below it; "!" is unread, for the eyes and for a screen reader. */
 const told = ({ page }: Somebody) =>
   page.locator('main li:has([data-told])').evaluateAll(all =>
-    all.map(li => `${(li as HTMLElement).dataset.taskRow ?? '-'}: ${[...li.querySelectorAll<HTMLElement>('[data-told]')].map(l => (l.dataset.unread ? '!' : '') + l.dataset.told).join(' ')}`),
+    all.map(li => `${(li as HTMLElement).dataset.taskRow ?? '-'}: ${[...li.querySelectorAll<HTMLElement>('[data-told]')].map(l => (l.dataset.unread ? '!' : '') + l.dataset.told + (!!l.dataset.unread === l.textContent.includes('Unread') ? '' : ', but a screen reader hears the opposite')).join(' ')}`),
   )
 const hasFocus = ({ page }: Somebody, selector: string) => page.evaluate(s => !!document.activeElement?.matches(s), selector)
 const patient = { timeout: 10_000 }
