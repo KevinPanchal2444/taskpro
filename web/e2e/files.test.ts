@@ -9,6 +9,7 @@ beforeAll(async () => {
   server = await filled()
   await server.project('OPS', 12)
   ann = await server.signIn('ann@example.com', '/w/blue-door/t/OPS-1')
+  ann.page.on('filechooser', () => {}) // from now on. Begun together with the press, it came too late now and then, and the browser opened a window of its own
 }, 120_000)
 afterAll(() => server.stop())
 
