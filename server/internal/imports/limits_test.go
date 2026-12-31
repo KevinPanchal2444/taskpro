@@ -20,6 +20,7 @@ import (
 // quickly fails if something takes far longer than it needs. What is quadratic takes minutes.
 func quickly(t *testing.T, what string, most time.Duration, do func()) {
 	t.Helper()
+	most *= slower
 	done := make(chan struct{})
 	start := time.Now()
 	go func() { defer close(done); do() }()
@@ -137,7 +138,7 @@ func TestJiraThatNeverEnds(t *testing.T) {
 
 // Whatever Jira sends is counted, not only what stands in the fields.
 func TestJiraWithLargeAnswers(t *testing.T) {
-	ctx, stop := context.WithTimeout(t.Context(), 5*time.Minute) // the search for races makes it some 20 times slower
+	ctx, stop := context.WithTimeout(t.Context(), slower*time.Minute)
 	defer stop()
 	pages := 0
 	keys := ofPretended(t, func(w http.ResponseWriter, _ *http.Request) {
