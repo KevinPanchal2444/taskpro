@@ -39,6 +39,7 @@ export async function filled() {
       `insert into statuses (workspace_id, project_id, name, category, color, position) select p.workspace_id, p.id, s.name, s.category, 'blue', s.position
         from projects p, (values ('To do', 'todo', 1), ('In progress', 'in_progress', 2), ('Done', 'done', 3)) s (name, category, position) where p.key = '${key}'`,
     )
+    if (!tasks) return
     await put(
       `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, priority, due_date, rank, created_by)
         select p.workspace_id, p.id, n, (select id from task_types t where t.workspace_id = p.workspace_id and is_default),
