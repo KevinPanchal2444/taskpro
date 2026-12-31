@@ -8,7 +8,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('types of tasks and links between tasks', { timeout: 150_000 }, async () => {
+test('types of tasks and links between tasks', { timeout: 240_000 }, async () => {
   const { page, faults } = await server.signIn('ann@example.com', '/w/blue-door')
   await server.ask(count(`insert into task_types (workspace_id, name, icon, color, position, archived_at) select w.id, case n when 1 then '${longWord.slice(0, 40)}' else 'Type ' || n end, (array['bug', 'flask', 'truck'])[n], (array['red', 'violet', 'amber'])[n], n + 1, case n when 3 then now() end from workspaces w, generate_series(1, 3) n`))
   await server.lookAt(page, '/w/blue-door/settings/types', 'types of tasks')

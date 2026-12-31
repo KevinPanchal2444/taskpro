@@ -8,17 +8,25 @@
 
 /* Lower than this, for example with the page enlarged four times, a floating button would cover the fields. */
 @custom-variant floating {
-  @media (width < 768px) and (height >= 480px) {
+  @media (width < 48rem) and (height >= 30rem) {
+    @slot;
+  }
+}
+
+/* So low that what stands still would leave no room for the rest: enlarged four times, or a phone on its side. */
+@custom-variant low {
+  @media (height < 30rem) {
     @slot;
   }
 }
 
 @theme inline reference {
-  /* Below them the page is narrow. A task beside the page makes it narrow as well, so it asks for its own width. */
-  --breakpoint-medium: 768px;
-  --breakpoint-wide: 1200px;
-  --container-page-medium: 641px;
-  --container-page-wide: 861px;
+  /* Below them the page is narrow. In rem, so that somebody who has set larger letters in the browser gets the narrow page
+     too. A task beside the page makes it narrow as well, so it asks for its own width. */
+  --breakpoint-medium: 48rem;
+  --breakpoint-wide: 75rem;
+  --container-page-medium: 40.0625rem;
+  --container-page-wide: 53.8125rem;
 
   --color-ground: var(--ground);
   --color-sheet: var(--sheet);

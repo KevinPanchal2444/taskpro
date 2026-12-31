@@ -5,7 +5,7 @@ import { buttonLooks } from '../../ui/Button'
 import { Navigation } from './Navigation'
 
 // Not paper: the browser has counted the sheets already, and what is drawn anew would fall off the last one.
-const narrow = matchMedia('screen and (max-width: 767px)')
+const narrow = matchMedia('screen and (width < 48rem)')
 const watchNarrow = (watcher: () => void) => {
   narrow.addEventListener('change', watcher)
   return () => narrow.removeEventListener('change', watcher)

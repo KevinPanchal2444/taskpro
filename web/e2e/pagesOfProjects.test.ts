@@ -8,7 +8,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('projects, their settings and their dialogs', { timeout: 120_000 }, async () => {
+test('projects, their settings and their dialogs', { timeout: 240_000 }, async () => {
   const guest = longPerson.replace('Maximiliana', 'Gerda')
   await server.join(longPerson.replace('Maximiliana', 'Philippa'), longAddress('pia'), { 'blue-door': 'member' })
   await server.join(guest, longAddress('gerda'), { 'blue-door': 'guest' })

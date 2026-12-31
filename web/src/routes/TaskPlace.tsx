@@ -40,7 +40,7 @@ function Panel({ taskKey, onClose }: { taskKey: string; onClose: () => void }) {
         data-close
         onClick={onClose}
         aria-label={formatMessage({ id: 'action.close' })}
-        className={`${plainClass} absolute end-3 top-3 z-1 max-medium:start-1 max-medium:end-auto max-medium:top-1 max-medium:size-[3rem] max-medium:*:text-[1.375rem]`}
+        className={`${plainClass} absolute end-3 top-3 z-2 max-medium:start-1 max-medium:end-auto max-medium:top-1 max-medium:size-[3rem] max-medium:*:text-[1.375rem]`}
       >
         <Icon name="x" className="max-medium:hidden" />
         <Icon name="caret-left" className="medium:hidden" />

@@ -8,7 +8,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('the inbox with every kind of news, and who watches a task', { timeout: 120_000 }, async () => {
+test('the inbox with every kind of news, and who watches a task', { timeout: 240_000 }, async () => {
   const { page, faults } = await server.signIn('ann@example.com', '/w/blue-door')
   await server.lookAt(page, '/w/blue-door/inbox', 'an empty inbox')
 

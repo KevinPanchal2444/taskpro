@@ -8,7 +8,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('of somebody who is signed in', { timeout: 120_000 }, async () => {
+test('of somebody who is signed in', { timeout: 240_000 }, async () => {
   await server.join(longPerson.replace('Maximiliana', 'Karolina'), longAddress('kim'), { 'blue-door': 'admin' })
   const { page } = await server.open()
   await page.goto('/sign-in?to=/w/new')
@@ -101,7 +101,7 @@ test('of somebody who is signed in', { timeout: 120_000 }, async () => {
   server.nothingWrong(20)
 })
 
-test('two people in the same settings: each saves only what they changed, and sees what the other did', { timeout: 60_000 }, async () => {
+test('two people in the same settings: each saves only what they changed, and sees what the other did', { timeout: 120_000 }, async () => {
   await server.ask(count(`update workspaces set name = 'Blue Door' where slug = 'blue-door'`))
   await server.join('Bob Ray', 'bob@example.com', { 'blue-door': 'admin' })
   const settings = '/w/blue-door/settings/general'
@@ -143,7 +143,7 @@ test('two people in the same settings: each saves only what they changed, and se
   expect([ann.faults, bob.faults, one.faults]).toEqual([[], [], []])
 })
 
-test('two steps back in the history show the settings of that workspace, and deleting asks for the name each time', { timeout: 60_000 }, async () => {
+test('two steps back in the history show the settings of that workspace, and deleting asks for the name each time', { timeout: 120_000 }, async () => {
   const { page, faults } = await server.signIn('ann@example.com', '/w/red-door/settings/general')
   await page.setViewportSize({ width: 1280, height: 720 })
   await button(page, 'Red Door, choose a workspace').click()
@@ -172,7 +172,7 @@ test('two steps back in the history show the settings of that workspace, and del
   expect(faults).toEqual([])
 })
 
-test('nobody is offered a new workspace who may not make one', { timeout: 60_000 }, async () => {
+test('nobody is offered a new workspace who may not make one', { timeout: 120_000 }, async () => {
   const { page } = await server.signIn('bob@example.com', '/w/blue-door')
   await button(page, 'Account and appearance').click()
   await page.getByRole('link', { name: 'Your account' }).waitFor()
@@ -190,7 +190,7 @@ test('nobody is offered a new workspace who may not make one', { timeout: 60_000
   expect(await page.getByRole('link', { name: 'New workspace' }).count()).toBe(0)
 })
 
-test('whoever was removed sees nothing of the workspace after the next request', { timeout: 60_000 }, async () => {
+test('whoever was removed sees nothing of the workspace after the next request', { timeout: 120_000 }, async () => {
   await server.join('Cy Fox', 'cy@example.com', { 'blue-door': 'member' })
   const { page, faults } = await server.signIn('cy@example.com', '/w/blue-door/settings/people')
   await page.getByText('ann@example.com').waitFor()
@@ -206,7 +206,7 @@ test.each([
   ['Invite', '/w/blue-door/settings/people', 'Invite people'],
   ['Delete', '/w/blue-door/settings/general', 'Delete workspace'],
   ['Leave', '/account/profile', 'Leave workspace Yellow Door'],
-])('the dialog %s opens after its script did not arrive once', { timeout: 60_000 }, async (part, path, name) => {
+])('the dialog %s opens after its script did not arrive once', { timeout: 120_000 }, async (part, path, name) => {
   const { page } = await server.signIn('ann@example.com', path)
   const script = `**/assets/${part}-*.js`
   await page.route(script, route => route.abort())

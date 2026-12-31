@@ -10,7 +10,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('an import, from the empty page to its end', { timeout: 150_000 }, async () => {
+test('an import, from the empty page to its end', { timeout: 240_000 }, async () => {
   const { page, faults } = await server.signIn('ann@example.com', '/w/blue-door')
   await server.lookAt(page, '/w/blue-door/settings/import', 'imports, none yet')
   const lines = [`${longWord},Assignee,State,Priority,Due,Labels`, ...Array.from({ length: 12 }, (_, n) => `${longWord} ${n},${n % 2 ? longPerson : longWord},${n % 3 ? longWord : 'Done'},${longWord} ${n % 2},1/2/2027,"${longWord},b"`), ',,,,,']

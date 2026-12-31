@@ -10,7 +10,7 @@ afterAll(() => server?.stop())
 
 const kinds = ['text', 'number', 'date', 'select', 'multi_select', 'checkbox', 'person', 'url']
 
-test('extra fields, where they are made, used and filled', { timeout: 150_000 }, async () => {
+test('extra fields, where they are made, used and filled', { timeout: 240_000 }, async () => {
   const { page, faults } = await server.signIn('ann@example.com', '/w/blue-door')
   await server.lookAt(page, '/w/blue-door/settings/fields', 'extra fields, none yet')
   await button(page, 'Add field').click()

@@ -1,6 +1,7 @@
 import axe from 'axe-core'
 import type { Page } from 'playwright'
 import { expect } from 'vitest'
+import { browserName } from './browser'
 import { person } from './keyboard'
 import { start } from './server'
 
@@ -90,6 +91,78 @@ export async function looking() {
       }
     })
 
+  /** What reaches over the side of the page or of its own box. */
+  const tooWide = (page: Page) =>
+    page.evaluate(() => {
+      const rows = '[role=group].overflow-x-auto, [data-text] pre, [data-text] [data-table]' // what scrolls by itself
+      const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
+      const isWrong = (e: HTMLElement) => {
+        const own = e.getBoundingClientRect()
+        const around = (e.parentElement!.closest('[role=dialog]') ?? document.documentElement).getBoundingClientRect()
+        const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
+        const { overflowX, display } = getComputedStyle(e)
+        // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
+        const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
+        // What stands in a shortened name is cut with it.
+        return (isCut && !e.closest(rows) && !e.closest('.truncate > *')) || (!isFree && e.scrollWidth > e.clientWidth + 1)
+      }
+      // Twice, because WebKit gives an old width for a card that was out of sight until now.
+      return all
+        .filter(isWrong)
+        .filter(isWrong)
+        .map(e => {
+          const right = e.getBoundingClientRect().right
+          const inside = [...e.querySelectorAll('*')].filter(i => i.getBoundingClientRect().right > right + 1).slice(0, 3)
+          return `${e.scrollWidth} in ${e.clientWidth} px, ${e.outerHTML.slice(0, 100)}, because of ${inside.map(i => i.outerHTML.slice(0, 100)).join(' | ')}`
+        })
+    })
+
+  /** Text that is cut off below, and what has the focus but lies under something else. */
+  const hidden = (page: Page) =>
+    page.evaluate(async () => {
+      const found: string[] = []
+      const say = (what: string, e: Element) => found.push(`${what}: ${e.outerHTML.slice(0, 160)}`)
+      const around = document.querySelector('[role=dialog]') ?? document.body
+      for (const e of around.querySelectorAll<HTMLElement>('*')) {
+        if (!e.checkVisibility() || e.closest('.sr-only, svg, [inert]') || !['hidden', 'clip'].includes(getComputedStyle(e).overflowY)) continue
+        // Letters may stand out of a line by a part of their height without being cut. What is 1 px high is only for screen readers.
+        if (e.clientHeight > 1 && e.innerText?.trim() && e.scrollHeight > e.clientHeight * 1.15 + 1 && getComputedStyle(e).webkitLineClamp === 'none') say(`${e.scrollHeight} in ${e.clientHeight} px high`, e)
+      }
+      const before = document.activeElement as HTMLElement | null
+      if (document.querySelector('[role=menu], [role=listbox]')) return found // it closes when the focus leaves it
+      const all = [...around.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex], [contenteditable=true]')]
+      before?.blur() // the browser scrolls only when the focus moves
+      for (const e of all.filter(e => e.tabIndex >= 0 && !e.matches(':disabled') && !e.closest('[inert]') && e.checkVisibility({ visibilityProperty: true })).slice(0, 80)) {
+        e.focus()
+        if (document.activeElement !== e) continue
+        // A second time a moment later, because a page may still be scrolling.
+        for (let look = 0; look < 2; look++) {
+          const own = e.closest('label') ?? e
+          const { left, top: above, width, bottom } = own.getBoundingClientRect()
+          const top = Math.max(0, above) // a text can be longer than the window
+          const height = Math.min(innerHeight, bottom) - top
+          const isSeen = [0.1, 0.3, 0.5, 0.7, 0.9].some(x =>
+            [0.1, 0.5, 0.9].some(y => {
+              const at = document.elementFromPoint(left + width * x, top + height * y)
+              return !!at && (own.contains(at) || at.contains(own) || !!at.closest('[data-messages]')) // a message goes away by itself, or can be closed
+            }),
+          )
+          if (!width || isSeen) break
+          if (look) say('the focus is hidden', e)
+          await new Promise(done => setTimeout(done, 150))
+        }
+      }
+      before?.focus()
+      return found
+    })
+
+  /** 400% on a screen of 1280 × 1024, letters of twice the size in the settings of the browser, and the distances of WCAG 1.4.12. */
+  const larger = [
+    ['400%', 320, 256, ''],
+    ['text of 200%', 1280, 720, ''],
+    ['wide text', 320, 720, 'body * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-block-end: 2em !important }'],
+  ] as const
+
   /** Looks at what is on the page now. Everything that is wrong is told at the end, not only the first. */
   async function look(page: Page, name: string, widths = [320, 1280]) {
     seen.push(name)
@@ -104,29 +177,7 @@ export async function looking() {
       if (mark > 1) wrong.push(`${name}, ${width} px: the mark is ${mark} px away from the present entry`)
       // For whoever wants to see the pages too: a folder.
       if (process.env.TASKPRO_PICTURES) await page.screenshot({ path: `${process.env.TASKPRO_PICTURES}/${name.replaceAll(' ', '-')}-${width}.png` })
-      const sideways = await page.evaluate(() => {
-        const rows = '[role=group].overflow-x-auto, [data-text] pre, [data-text] [data-table]' // what scrolls by itself
-        const all = [...document.querySelectorAll<HTMLElement>('body *')].filter(e => e.checkVisibility() && !e.closest('.sr-only, [href="#main"], nav > :first-child, svg'))
-        const isWrong = (e: HTMLElement) => {
-          const own = e.getBoundingClientRect()
-          const around = (e.parentElement!.closest('[role=dialog]') ?? document.documentElement).getBoundingClientRect()
-          const isCut = own.width > 0 && (own.left < around.left - 1 || own.right > around.right + 1)
-          const { overflowX, display } = getComputedStyle(e)
-          // Names in a list are shortened on purpose, with the whole one in the title. The choices of a form stand out by 8 px.
-          const isFree = display === 'inline' || overflowX === 'hidden' || e.matches(rows) || e.matches('[data-board]') || e.matches('input, textarea, :has(> fieldset)')
-          // What stands in a shortened name is cut with it.
-          return (isCut && !e.closest(rows) && !e.closest('.truncate > *')) || (!isFree && e.scrollWidth > e.clientWidth + 1)
-        }
-        // Twice, because WebKit gives an old width for a card that was out of sight until now.
-        return all
-          .filter(isWrong)
-          .filter(isWrong)
-          .map(e => {
-            const right = e.getBoundingClientRect().right
-            const inside = [...e.querySelectorAll('*')].filter(i => i.getBoundingClientRect().right > right + 1).slice(0, 3)
-            return `${e.scrollWidth} in ${e.clientWidth} px, ${e.outerHTML.slice(0, 100)}, because of ${inside.map(i => i.outerHTML.slice(0, 100)).join(' | ')}`
-          })
-      })
+      const sideways = await tooWide(page)
       wrong.push(...sideways.map(e => `${name}, ${width} px, sideways: ${e}`))
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
@@ -146,6 +197,24 @@ export async function looking() {
       }
     }
     await page.emulateMedia({ colorScheme: 'light' })
+    const size = page.viewportSize()!
+    const chrome = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined // only there a test can set the letters
+    for (const [how, width, height, css] of larger) {
+      if (how === 'text of 200%' && !chrome) continue
+      await chrome?.send('Page.setFontSizes', { fontSizes: { standard: how === 'text of 200%' ? 32 : 16 } })
+      await page.setViewportSize({ width, height })
+      await page.evaluate(css => {
+        const sheet = new CSSStyleSheet()
+        sheet.replaceSync(css)
+        document.adoptedStyleSheets = [sheet]
+      }, css)
+      await settle(page)
+      wrong.push(...[...(await tooWide(page)), ...(await hidden(page))].map(e => `${name}, ${how}: ${e}`))
+      if (process.env.TASKPRO_PICTURES) await page.screenshot({ path: `${process.env.TASKPRO_PICTURES}/${name.replaceAll(' ', '-')}-${how.replaceAll(/\W/g, '')}.png` })
+    }
+    await chrome?.detach()
+    await page.evaluate(() => void (document.adoptedStyleSheets = []))
+    await page.setViewportSize(size)
   }
 
   async function lookAt(page: Page, path: string, name = path) {

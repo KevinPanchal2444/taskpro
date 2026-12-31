@@ -77,7 +77,7 @@ export function Board({ workspace: { id: workspace }, project }: { workspace: Wo
       {isNarrow && <Tabs columns={shown} chosen={tab} onChoose={setTab} onAdd={mayCreate ? setAdding : undefined} />}
       <Glide key={project.id}>
         <div
-          className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:px-4 max-medium:pb-4"
+          className="flex min-h-[14rem] flex-1 gap-3 overflow-x-auto px-3 pb-1 max-medium:px-4 max-medium:pb-4"
           data-board
           role="presentation"
           onPointerDown={onPointerDown}

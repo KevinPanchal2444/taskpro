@@ -25,7 +25,7 @@ const rowClass =
   'flex min-h-[2.25rem] items-center gap-2 rounded-control ps-2 hover:bg-hover aria-[current]:bg-selected max-medium:flex-wrap max-medium:items-start max-medium:gap-x-3 max-medium:gap-y-0 max-medium:rounded-none max-medium:px-4 max-medium:py-1 @max-page-medium/page:flex-wrap @max-page-medium/page:gap-y-0 @max-page-medium/page:py-1'
 const factsClass = 'flex min-w-0 items-center gap-2 max-medium:basis-full max-medium:flex-wrap max-medium:gap-y-0 max-medium:ps-[1.625rem] @max-page-medium/page:basis-full @max-page-medium/page:ps-[1.625rem]'
 const anyWidthClass = 'max-medium:w-auto @max-page-medium/page:w-auto'
-const cellClass = 'flex min-h-control-list min-w-0 shrink-0 items-center gap-1 rounded-control px-2 text-start max-medium:-mx-2 max-medium:min-h-[2.25rem] max-medium:gap-2'
+const cellClass = 'flex min-h-control-list min-w-0 shrink-0 items-center gap-1 rounded-control px-2 text-start max-medium:-mx-2 max-medium:min-h-[2.25rem] max-medium:max-w-[calc(100%+0.5rem)] max-medium:shrink max-medium:gap-2'
 
 export function Row({ workspace, project, words, task, isOpen, isDated, onFinished }: Props) {
   const { formatMessage } = useIntl()

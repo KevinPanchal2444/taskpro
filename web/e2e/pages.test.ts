@@ -7,7 +7,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('before signing in, and with every mailed link', { timeout: 120_000 }, async () => {
+test('before signing in, and with every mailed link', { timeout: 240_000 }, async () => {
   const { page } = await server.open()
   await server.lookAt(page, '/setup', 'set-up without its link')
   await page.goto('about:blank')

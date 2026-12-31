@@ -37,7 +37,7 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
   const uploading = useTaskUploads(open)
   const { isOver, places } = useIncoming(mayAttach ? uploading.add : undefined)
   return (
-    <div data-task={task.id} className={`relative flex min-h-0 flex-1 flex-col ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`} {...places}>
+    <div data-task={task.id} className={`relative flex min-h-0 flex-1 flex-col low:overflow-auto ${isPage ? 'mx-auto w-full max-w-[52rem]' : ''}`} {...places}>
       {isOver && (
         <div className="pointer-events-none absolute inset-0 z-2 grid place-items-center bg-marker/34 inset-ring-2 inset-ring-marker" data-drop="">
           <p className="rounded-float bg-float px-4 py-3 shadow-float">
@@ -46,7 +46,7 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
         </div>
       )}
       <Top {...open} mayDelete={may('tasks.delete')} mayMove={may('tasks.edit')} />
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-medium:px-4">
+      <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 low:flex-none low:overflow-visible max-medium:px-4">
         {task.deleted_at && (
           <Area failed="" loading={null}>
             <Deleted {...open} />
@@ -89,7 +89,7 @@ function Top({ workspace, project, task, isPage, mayDelete, mayMove }: Open & { 
       () => complain(<FormattedMessage id="task.link.refused" values={{ address: location.origin + address }} />),
     )
   return (
-    <div className="flex items-center gap-[2px] ps-6 pe-[3.25rem] pt-3 pb-2 max-medium:ps-[3.5rem] max-medium:pe-1 max-medium:pt-1 data-[page]:pe-4 data-[page]:max-medium:ps-4" data-page={isPage || undefined}>
+    <div className="flex items-center gap-[2px] ps-6 pe-[3.25rem] pt-3 pb-2 max-medium:ps-[3.5rem] max-medium:pe-1 max-medium:pt-1 data-[page]:pe-4 data-[page]:max-medium:ps-4 not-data-page:low:sticky not-data-page:low:top-0 not-data-page:low:z-1 not-data-page:low:bg-sheet" data-page={isPage || undefined}>
       <nav className="me-auto min-w-0 truncate text-muted tabular-nums font-stretch-92%" aria-label={formatMessage({ id: 'task.path' })}>
         <Link to="/w/$slug/p/$key" params={{ slug: workspace.slug, key: project.key }} className="text-inherit no-underline hover:underline">
           {project.name}

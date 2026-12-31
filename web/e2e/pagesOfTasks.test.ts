@@ -9,7 +9,7 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => server?.stop())
 
-test('a board, a list, a task and what one does with it, My work and the bin', { timeout: 120_000 }, async () => {
+test('a board, a list, a task and what one does with it, My work and the bin', { timeout: 240_000 }, async () => {
   const { page } = await server.signIn('ann@example.com', '/w/blue-door/projects')
   await button(page, 'Create project').click()
   await page.getByLabel('Name of the project').fill(longPlace)
