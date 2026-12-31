@@ -1437,7 +1437,6 @@ CREATE TABLE public.imports (
     result jsonb DEFAULT '{}'::jsonb NOT NULL,
     problem text,
     is_trial boolean DEFAULT false NOT NULL,
-    started_by uuid,
     has_secret boolean GENERATED ALWAYS AS ((credentials_sealed IS NOT NULL)) STORED NOT NULL,
     run integer DEFAULT 0 NOT NULL,
     stalls integer DEFAULT 0 NOT NULL,
@@ -5890,13 +5889,6 @@ GRANT SELECT(problem),UPDATE(problem) ON TABLE public.imports TO taskpro_app;
 --
 
 GRANT SELECT(is_trial),UPDATE(is_trial) ON TABLE public.imports TO taskpro_app;
-
-
---
--- Name: COLUMN imports.started_by; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(started_by),UPDATE(started_by) ON TABLE public.imports TO taskpro_app;
 
 
 --

@@ -3,6 +3,7 @@ package imports
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +32,9 @@ func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string,
 	if errors.Is(err, errGone) {
 		return "gone", nil
 	}
+	if errors.Is(err, errNotNow) {
+		return "not_now", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -40,8 +44,11 @@ func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string,
 		return "", err
 	}
 	defer temporary.Close()
-	content, err := files.Receive(in, temporary, r.MaxFile)
+	from := &noted{Reader: in}
+	content, err := files.Receive(from, temporary, r.MaxFile)
 	switch {
+	case from.fault != nil && ctx.Err() == nil:
+		return "not_now", nil
 	case errors.Is(err, files.ErrTooLarge):
 		return "too_large", nil
 	case errors.Is(err, files.ErrBroken):
@@ -99,7 +106,24 @@ func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string,
 	})
 }
 
-var errGone = errors.New("the source does not have the file any more")
+var (
+	errGone   = errors.New("the source does not have the file any more")
+	errNotNow = errors.New("the source does not give the file at the moment")
+)
+
+// noted remembers that the source broke off, which is no fault of ours.
+type noted struct {
+	io.Reader
+	fault error
+}
+
+func (n *noted) Read(p []byte) (int, error) {
+	count, err := n.Reader.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		n.fault = err
+	}
+	return count, err
+}
 
 // beat says that the run is alive. Without it another one would take over after five minutes.
 func (r *run) beat(ctx context.Context) error {

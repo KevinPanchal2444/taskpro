@@ -15,17 +15,20 @@
   {
    "id": "1",
    "key": "YARD",
-   "name": "Yard"
+   "name": "Yard",
+   "projectTypeKey": "software"
   },
   {
    "id": "2",
    "key": "OPS",
-   "name": "Operations"
+   "name": "Operations",
+   "projectTypeKey": "software"
   },
   {
    "id": "3",
    "key": "DOC_X",
-   "name": "Documents"
+   "name": "Documents",
+   "projectTypeKey": "software"
   }
  ],
  "statuses": {

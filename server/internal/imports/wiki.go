@@ -307,7 +307,11 @@ func (w *wiki) inline(text string, depth int) string {
 				i += 2
 			}
 		case strings.HasPrefix(rest, "http"):
-			if address := webAddress.FindString(rest); address != "" && !isWordBefore(text, i) {
+			address := ""
+			if !isWordBefore(text, i) { // first, because an address can be as long as the text
+				address = webAddress.FindString(rest)
+			}
+			if address != "" {
 				i = replace(i, i+len(address), "<"+address+">")
 			} else {
 				i++

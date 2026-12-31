@@ -71,9 +71,10 @@ func newPretendJira(t *testing.T) *pretendJira {
 		w.Header().Set("Content-Type", "application/json;charset=UTF-8")
 		_ = json.NewEncoder(w).Encode(value)
 	}
-	for path, value := range map[string]json.RawMessage{"serverInfo": j.answers.ServerInfo, "project": j.answers.Project, "field": j.answers.Field, "priority": j.answers.Priority, "myself": json.RawMessage(`{"name":"admin"}`)} {
+	for path, value := range map[string]json.RawMessage{"serverInfo": j.answers.ServerInfo, "field": j.answers.Field, "priority": j.answers.Priority, "myself": json.RawMessage(`{"name":"admin"}`)} {
 		mux.HandleFunc("GET /jira/rest/api/2/"+path, func(w http.ResponseWriter, _ *http.Request) { give(w, value) })
 	}
+	mux.HandleFunc("GET /jira/rest/api/2/project", func(w http.ResponseWriter, _ *http.Request) { give(w, j.answers.Project) })
 	mux.HandleFunc("GET /jira/rest/api/2/project/{key}", func(w http.ResponseWriter, r *http.Request) {
 		var all []map[string]any
 		_ = json.Unmarshal(j.answers.Project, &all)
@@ -85,7 +86,9 @@ func newPretendJira(t *testing.T) *pretendJira {
 		}
 		http.NotFound(w, r)
 	})
-	mux.HandleFunc("GET /jira/rest/api/2/project/{key}/statuses", func(w http.ResponseWriter, r *http.Request) { give(w, j.answers.Statuses[r.PathValue("key")]) })
+	mux.HandleFunc("GET /jira/rest/api/2/project/{key}/statuses", func(w http.ResponseWriter, r *http.Request) {
+		give(w, j.answers.Statuses[strings.Replace(r.PathValue("key"), "OLD", "OPS", 1)])
+	})
 	mux.HandleFunc("GET /jira/rest/api/2/issue/{id}/comment", func(w http.ResponseWriter, r *http.Request) {
 		var all []any
 		_ = json.Unmarshal(j.answers.Comments[r.PathValue("id")], &all)
@@ -126,7 +129,7 @@ func newPretendJira(t *testing.T) *pretendJira {
 			return
 		}
 		for _, i := range j.answers.Issues {
-			if project != nil && strings.HasPrefix(i["key"].(string), project[1]+"-") || ids != nil && slices.Contains(strings.Split(ids[1], ","), i["id"].(string)) {
+			if project != nil && strings.HasPrefix(i["key"].(string), strings.Replace(project[1], "OLD", "OPS", 1)+"-") || ids != nil && slices.Contains(strings.Split(ids[1], ","), i["id"].(string)) {
 				fields := map[string]any{}
 				for name, value := range i["fields"].(map[string]any) {
 					if slices.Contains(asked.Fields, name) || slices.Contains(asked.Fields, "*all") {

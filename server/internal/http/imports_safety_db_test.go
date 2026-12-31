@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 )
 
@@ -125,10 +128,19 @@ func TestJiraChangesMeanwhile(t *testing.T) {
 		t.Error("a task that somebody has hidden meanwhile came over")
 	}
 	problems := i.problems()
-	for _, part := range []string{"restricted  left out", "not_sent  left out", "files gone broken.txt"} {
+	for _, part := range []string{"restricted  left out", "not_sent  left out", "files not_now broken.txt"} {
 		if !strings.Contains(problems, part) {
 			t.Errorf("no word of %q in\n%s", part, problems)
 		}
+	}
+
+	// Jira answers again, and what was not there comes now, although the issue has not changed.
+	j.issue("OPS-4")["attachment"] = []any{map[string]any{"id": "705", "filename": "plan ä.txt", "size": 5}}
+	j.answers.Files["705"] = "later"
+	i.token()
+	i.run("check")
+	if seen = i.run("start"); seen.Result.Files != 1 || seen.Result.Created != 0 || strings.Contains(i.problems(), "not_now") {
+		t.Errorf("the file does not come later: %+v\n%s", seen.Result, i.problems())
 	}
 
 	// Somebody moves a task to where the person of the import cannot see it. Nothing follows it there.
@@ -156,9 +168,19 @@ func TestJiraChangesMeanwhile(t *testing.T) {
 	}
 
 	// In a project of a service desk, notes among the team look like answers to the customer.
-	j.answers.Project = json.RawMessage(strings.Replace(string(j.answers.Project), `"key": "OPS"`, `"key": "OPS", "projectTypeKey": "service_desk"`, 1))
+	// It has another key there by now than its issues.
+	var projects []map[string]any
+	if err := json.Unmarshal(j.answers.Project, &projects); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range projects {
+		if p["key"] == "OPS" {
+			p["key"], p["projectTypeKey"] = "OLD", "service_desk"
+		}
+	}
+	j.answers.Project, _ = json.Marshal(projects)
 	desk := newImport(t, b, conn, "jira")
-	desk.connect(j.URL+"/jira", "OPS")
+	desk.connect(j.URL+"/jira", "OLD")
 	if seen = desk.run("check"); seen.State != "ready" {
 		t.Fatalf("%+v", seen)
 	}
@@ -206,10 +228,41 @@ func TestTokenIsForgotten(t *testing.T) {
 		t.Error("the token is still there after 31 days")
 	}
 
-	// A run that brings the server down again and again is given up.
+	// A run that waits for its turn is not silent, however long it takes.
 	i.token()
 	i.ask("POST", "/check", "", 204)
+	jobs := func() int {
+		return value[int](t, conn, "select count(*) from river.river_job where kind = 'run_import' and args->>'import' = $1", i.id)
+	}
+	wait := func(more int) {
+		t.Helper()
+		before := jobs()
+		for range 10 {
+			age("beat_at = beat_at - interval '6 minutes'")
+			if err := b.s.Imports.Resume(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := jobs() - before; i.see().State != "running" || n != more {
+			t.Errorf("a waiting run: %s with %d more jobs", i.see().State, n)
+		}
+	}
+	wait(0)
+	age("beat_at = now()") // it has begun, and the server is killed. Then its next job waits just as patiently
+	wait(1)
+	i.ask("POST", "/cancel", "", 204)
+
+	// A run that brings the server down again and again is given up, also if it always comes as far as before.
+	i.token()
+	i.ask("POST", "/check", "", 204)
+	age("done = 5")
 	for range 10 {
+		age("beat_at = now() - interval '6 minutes' where state = 'running'")
+		if err := b.s.DB.Work(t.Context(), func(tx *db.Tx) error {
+			return tx.ProgressImport(t.Context(), gen.ProgressImportParams{ID: uuid.MustParse(i.id), Done: 5, Result: []byte("{}")})
+		}); err != nil {
+			t.Fatal(err)
+		}
 		age("beat_at = now() - interval '6 minutes' where state = 'running'")
 		if err := b.s.Imports.Resume(t.Context()); err != nil {
 			t.Fatal(err)

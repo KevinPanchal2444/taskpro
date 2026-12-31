@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,9 +37,11 @@ type jira struct {
 	lost    map[string]int         // extra fields with a value that have no place here
 	met     map[string]foundPerson // everybody who is named anywhere
 	hidden  int
-	desk    map[string]bool // projects of a service desk
+	desk    map[string]bool // issues of a service desk
 	unsure  []string        // projects whose issues could not be counted
-	kept    int             // bytes of the issues in memory
+	kept    int             // bytes of the outline in memory
+	listed  int             // issues in it
+	held    atomic.Int64    // bytes of the items that are being fetched
 }
 
 type (
@@ -68,16 +71,17 @@ type (
 		Key    string                     `json:"key"`
 		Fields map[string]json.RawMessage `json:"fields"`
 	}
+	jiraComment struct {
+		ID         string          `json:"id"`
+		Author     *jiraUser       `json:"author"`
+		Body       string          `json:"body"`
+		Created    string          `json:"created"`
+		Updated    string          `json:"updated"`
+		Visibility json.RawMessage `json:"visibility"`
+	}
 	jiraComments struct {
-		Total    int `json:"total"`
-		Comments []struct {
-			ID         string          `json:"id"`
-			Author     *jiraUser       `json:"author"`
-			Body       string          `json:"body"`
-			Created    string          `json:"created"`
-			Updated    string          `json:"updated"`
-			Visibility json.RawMessage `json:"visibility"`
-		} `json:"comments"`
+		Total    int           `json:"total"`
+		Comments []jiraComment `json:"comments"`
 	}
 	jiraFile struct {
 		ID       string    `json:"id"`
@@ -100,7 +104,26 @@ const (
 	mostComments    = 5000  // of an issue
 	mostChoices     = 300   // of an extra field, as in the package workspaces
 	largestOutline  = 250e6 // bytes that are kept while an import runs
+	largestBatch    = 150e6 // bytes of the items that are fetched together
+	largestComments = 60e6  // bytes of those of one issue
 )
+
+// size counts everything, because all of it stays in memory, also what no Jira would send.
+func (i jiraIssue) size() int {
+	size := 50 + len(i.ID) + len(i.Key)
+	for name, value := range i.Fields {
+		size += 50 + len(name) + len(value)
+	}
+	return size
+}
+
+func (c jiraComment) size() int {
+	size := 100 + len(c.ID) + len(c.Body) + len(c.Created) + len(c.Updated) + len(c.Visibility)
+	if u := c.Author; u != nil {
+		size += len(u.Name) + len(u.Key) + len(u.EmailAddress) + len(u.DisplayName)
+	}
+	return size
+}
 
 // projectKey is what may stand in a query. Administrators of Jira can allow other keys, but not signs that mean something there.
 var projectKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,254}$`)
@@ -173,6 +196,9 @@ func (j *jira) look(ctx context.Context, isTaken func(string) (bool, error)) err
 			continue
 		}
 		some, err := j.search(ctx, "project = \""+p.Key+"\" order by created desc", 0, sampledIssues, []string{"*all"})
+		for most := sampledIssues / 5; errors.Is(err, Failure("jira_too_much")) && most > 0; most /= 5 {
+			some, err = j.search(ctx, "project = \""+p.Key+"\" order by created desc", 0, most, []string{"*all"})
+		}
 		if err != nil {
 			return err
 		}
@@ -367,7 +393,7 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 		return nil, err
 	}
 	j.choices, j.lost, j.met, j.hidden = map[string][]string{}, map[string]int{}, map[string]foundPerson{}, 0
-	j.desk, j.unsure, j.kept = map[string]bool{}, nil, 0
+	j.desk, j.unsure, j.kept, j.listed = map[string]bool{}, nil, 0, 0
 	asked := []string{"updated", "parent", "assignee", "reporter", "status", "priority", "security"}
 	if j.epic != "" {
 		asked = append(asked, j.epic)
@@ -388,20 +414,19 @@ func (j *jira) outline(ctx context.Context) ([]Outline, error) {
 		if err := j.ask(ctx, "GET", "/rest/api/2/project/"+project, nil, &about); err != nil && !errors.Is(err, errGone) {
 			return nil, err
 		}
-		j.desk[project] = about.Kind == "service_desk"
 		some, err := j.issuesOf(ctx, project, asked)
 		if err != nil {
 			return nil, err
 		}
 		for _, i := range some {
+			if about.Kind == "service_desk" || about.Kind == "" { // better none than those that the customer must not see
+				j.desk[i.ID] = true
+			}
 			if _, twice := of[i.ID]; !twice && issueID.MatchString(i.ID) {
 				of[i.ID], keys[i.Key] = project, i.ID
 				issues = append(issues, i)
 			}
 		}
-	}
-	if len(issues) > MostRows {
-		return nil, Failure("jira_too_much")
 	}
 	all := make([]Outline, len(issues))
 	for n, i := range issues {
@@ -471,9 +496,9 @@ func (j *jira) stamp(updated, project, assignee, reporter, status, priority stri
 // issuesOf names every issue of a project. While somebody deletes one, the pages shift and another one can be missed. Then
 // the numbers do not agree, and it begins again.
 func (j *jira) issuesOf(ctx context.Context, project string, fields []string) (all []jiraIssue, err error) {
+	size := 0
 	for range 3 {
-		all = nil
-		size := 0
+		all, size = nil, 0
 		for {
 			some, err := j.search(ctx, "project = \""+project+"\" order by key asc", len(all), issuesInOutline, fields)
 			if err != nil {
@@ -481,15 +506,13 @@ func (j *jira) issuesOf(ctx context.Context, project string, fields []string) (a
 			}
 			all = append(all, some.Issues...)
 			for _, i := range some.Issues {
-				for _, value := range i.Fields {
-					size += len(value)
-				}
+				size += i.size()
 			}
-			if len(all) > MostRows || j.kept+size > largestOutline {
+			if j.listed+len(all) > MostRows || j.kept+size > largestOutline {
 				return nil, Failure("jira_too_much")
 			}
 			if len(all) == some.Total {
-				j.kept += size
+				j.kept, j.listed = j.kept+size, j.listed+len(all)
 				return all, nil
 			}
 			if len(some.Issues) == 0 || len(all) > some.Total {
@@ -497,6 +520,7 @@ func (j *jira) issuesOf(ctx context.Context, project string, fields []string) (a
 			}
 		}
 	}
+	j.kept, j.listed = j.kept+size, j.listed+len(all)
 	j.unsure = append(j.unsure, project)
 	return all, nil // the next run brings what is missing
 }
@@ -522,6 +546,7 @@ func (j *jira) items(ctx context.Context, ids []string) ([]Item, error) {
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	j.held.Store(0)
 	var answers []chan answer
 	for some := range slices.Chunk(ids, issuesWhole) {
 		got := make(chan answer, 1)
@@ -539,6 +564,9 @@ func (j *jira) items(ctx context.Context, ids []string) ([]Item, error) {
 		}
 		for _, i := range a.issues {
 			item, err := j.item(ctx, i)
+			if errors.Is(err, errNoRoom) {
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -548,11 +576,28 @@ func (j *jira) items(ctx context.Context, ids []string) ([]Item, error) {
 	return all, nil
 }
 
-// whole asks for these issues. Jira may give fewer at once than it was asked for.
+// errNoRoom means that an issue does not fit into memory beside the others. The next import, which has less to do, asks for it again.
+var errNoRoom = errors.New("too much at once")
+
+// whole asks for these issues. Jira may give fewer at once than it was asked for. One that is too large is missing.
 func (j *jira) whole(ctx context.Context, ids, fields []string) (all []jiraIssue, err error) {
-	for {
-		some, err := j.search(ctx, "id in ("+strings.Join(ids, ",")+") order by key asc", len(all), len(ids), fields)
-		if len(ids) > 1 && errors.Is(err, Failure("jira_too_much")) { // long texts; fewer at once may fit
+	for seen := 0; ; {
+		some, err := j.search(ctx, "id in ("+strings.Join(ids, ",")+") order by key asc", seen, len(ids), fields)
+		isTooMuch := errors.Is(err, Failure("jira_too_much"))
+		if isTooMuch && len(ids) == 1 {
+			comments := slices.Index(fields, "comment")
+			if comments < 0 {
+				return nil, nil
+			}
+			all, err := j.whole(ctx, ids, slices.Delete(slices.Clone(fields), comments, comments+1))
+			for _, i := range all {
+				if i.Fields != nil {
+					i.Fields["comment"] = json.RawMessage(`{"total":1}`) // item asks for them in smaller parts, and learns how many there are
+				}
+			}
+			return all, err
+		}
+		if isTooMuch { // long texts; fewer at once may fit
 			first, err := j.whole(ctx, ids[:len(ids)/2], fields)
 			if err != nil {
 				return nil, err
@@ -563,7 +608,14 @@ func (j *jira) whole(ctx context.Context, ids, fields []string) (all []jiraIssue
 		if err != nil {
 			return nil, err
 		}
-		if all = append(all, some.Issues...); len(some.Issues) == 0 || len(all) >= min(some.Total, len(ids)) {
+		for _, i := range some.Issues {
+			if size := int64(i.size()); j.held.Add(size) > largestBatch {
+				j.held.Add(-size)
+			} else {
+				all = append(all, i)
+			}
+		}
+		if seen += len(some.Issues); len(some.Issues) == 0 || seen >= min(some.Total, len(ids)) {
 			return all, nil
 		}
 	}
@@ -599,25 +651,42 @@ func (j *jira) item(ctx context.Context, from jiraIssue) (Item, error) {
 		}
 	}
 	said := read[jiraComments](f, "comment")
-	if j.desk[from.Key[:max(0, strings.LastIndexByte(from.Key, '-'))]] && said.Total > 0 { // the team also writes there what the customer must not see
+	if j.desk[from.ID] && said.Total > 0 { // the team also writes there what the customer must not see
 		i.tell("comments", "service_comments", "")
 		said = jiraComments{}
 	}
-	size := 0
-	for len(said.Comments) < said.Total && len(said.Comments) < mostComments && size < largestAnswer {
+	size, atOnce, isCut := 0, 1000, false
+	for len(said.Comments) < said.Total && len(said.Comments) < mostComments && size < largestComments {
 		var more jiraComments
-		if err := j.ask(ctx, "GET", "/rest/api/2/issue/"+from.ID+"/comment?maxResults=1000&startAt="+strconv.Itoa(len(said.Comments)), nil, &more); err != nil && !errors.Is(err, errGone) {
+		err := j.ask(ctx, "GET", "/rest/api/2/issue/"+from.ID+"/comment?maxResults="+strconv.Itoa(atOnce)+"&startAt="+strconv.Itoa(len(said.Comments)), nil, &more)
+		if errors.Is(err, Failure("jira_too_much")) {
+			if atOnce == 1 {
+				isCut = true
+				break
+			}
+			atOnce = max(1, atOnce/4)
+			continue
+		}
+		if err != nil && !errors.Is(err, errGone) {
 			return i, err
+		}
+		if more.Total > 0 {
+			said.Total = more.Total
 		}
 		if len(more.Comments) == 0 {
 			break
 		}
 		said.Comments = append(said.Comments, more.Comments...)
+		page := 0
 		for _, c := range more.Comments {
-			size += len(c.Body)
+			page += c.size()
+		}
+		size += page
+		if j.held.Add(int64(page)) > largestBatch {
+			return i, errNoRoom
 		}
 	}
-	if max(len(said.Comments), said.Total) > mostComments || size >= largestAnswer {
+	if isCut || max(len(said.Comments), said.Total) > mostComments || size >= largestComments {
 		said.Comments = said.Comments[:min(len(said.Comments), mostComments)]
 		i.tell("comments", "too_many_comments", "")
 	}
@@ -686,6 +755,9 @@ func (j *jira) file(a jiraFile) func(context.Context) (io.ReadCloser, error) {
 			var me jiraUser
 			if err := j.ask(ctx, "GET", "/rest/api/2/myself", nil, &me); err != nil {
 				return nil, err
+			}
+			if failure == "jira_unreachable" {
+				return nil, errNotNow
 			}
 			return nil, errGone
 		}

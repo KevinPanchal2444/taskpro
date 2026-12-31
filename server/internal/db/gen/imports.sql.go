@@ -112,7 +112,7 @@ func (q *Queries) BeatImport(ctx context.Context, arg BeatImportParams) (int64, 
 }
 
 const beginImport = `-- name: BeginImport :one
-update imports set state = 'running', is_trial = $1, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = $2 returning run
+update imports set state = 'running', is_trial = $1, beat_at = null, total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = $2 returning run
 `
 
 type BeginImportParams struct {
@@ -128,7 +128,7 @@ func (q *Queries) BeginImport(ctx context.Context, arg BeginImportParams) (int32
 }
 
 const cancelImport = `-- name: CancelImport :execrows
-update imports set state = 'cancelled' where id = $1 and state = 'running'
+update imports set state = 'cancelled', beat_at = now() where id = $1 and state = 'running'
 `
 
 func (q *Queries) CancelImport(ctx context.Context, id uuid.UUID) (int64, error) {
@@ -374,7 +374,7 @@ func (q *Queries) ImportProblems(ctx context.Context, arg ImportProblemsParams) 
 
 const importToRun = `-- name: ImportToRun :one
 
-select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = $1
+select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, created_by as person from imports where id = $1
 `
 
 type ImportToRunRow struct {
@@ -622,7 +622,7 @@ func (q *Queries) PeopleForImport(ctx context.Context) ([]PeopleForImportRow, er
 }
 
 const progressImport = `-- name: ProgressImport :exec
-update imports set done = $1, failed = $2, result = $3, beat_at = now(), stalls = 0 where id = $4 and state = 'running'
+update imports set done = $1::int, failed = $2, result = $3, beat_at = now(), stalls = case when $1::int > done then 0 else stalls end where id = $4 and state = 'running'
 `
 
 type ProgressImportParams struct {
@@ -632,6 +632,7 @@ type ProgressImportParams struct {
 	ID     uuid.UUID
 }
 
+// A run that was stopped passes first what is done already, and that is no progress.
 func (q *Queries) ProgressImport(ctx context.Context, arg ProgressImportParams) error {
 	_, err := q.db.Exec(ctx, progressImport,
 		arg.Done,
@@ -721,7 +722,7 @@ func (q *Queries) SetImportSecret(ctx context.Context, arg SetImportSecretParams
 }
 
 const showImport = `-- name: ShowImport :one
-select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at, has_secret
+select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, created_by, created_at, finished_at, has_secret
 from imports where id = $1
 `
 
@@ -740,7 +741,6 @@ type ShowImportRow struct {
 	Total      *int32
 	Done       int32
 	Failed     int32
-	StartedBy  *uuid.UUID
 	CreatedBy  uuid.UUID
 	CreatedAt  time.Time
 	FinishedAt *time.Time
@@ -765,7 +765,6 @@ func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, 
 		&i.Total,
 		&i.Done,
 		&i.Failed,
-		&i.StartedBy,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.FinishedAt,
@@ -775,7 +774,7 @@ func (q *Queries) ShowImport(ctx context.Context, id uuid.UUID) (ShowImportRow, 
 }
 
 const stalledImports = `-- name: StalledImports :many
-update imports set beat_at = now(), stalls = stalls + 1 where id in (
+update imports set beat_at = null, stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
 returning id, run, stalls
 `
@@ -786,7 +785,7 @@ type StalledImportsRow struct {
 	Stalls int32
 }
 
-// A run that was stopped goes on. The first one that comes here after five minutes of silence takes it.
+// A run that was stopped goes on. The first one that comes here after five minutes of silence takes it. Until its job begins it may wait as long as it must.
 func (q *Queries) StalledImports(ctx context.Context) ([]StalledImportsRow, error) {
 	rows, err := q.db.Query(ctx, stalledImports)
 	if err != nil {

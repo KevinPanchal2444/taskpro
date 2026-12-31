@@ -7,7 +7,7 @@ insert into imports (workspace_id, source, created_by) values (app.workspace_id(
 select id, source, state, file_name, is_trial, total, done, result, problem, created_by, created_at, finished_at from imports order by id desc limit 50;
 
 -- name: ShowImport :one
-select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, started_by, created_by, created_at, finished_at, has_secret
+select id, source, state, file_name, content_key, is_trial, options, mapping, found, result, problem, total, done, failed, created_by, created_at, finished_at, has_secret
 from imports where id = @id;
 
 -- The lock lets two changes of one import happen one after another.
@@ -24,10 +24,10 @@ update imports set credentials_sealed = @sealed, beat_at = now() where id = @id;
 update imports set options = @options, mapping = @mapping, found = @found, state = @state, problem = null where id = @id;
 
 -- name: BeginImport :one
-update imports set state = 'running', is_trial = @is_trial, started_by = app.user_id(), beat_at = now(), total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = @id returning run;
+update imports set state = 'running', is_trial = @is_trial, beat_at = null, total = null, done = 0, failed = 0, result = '{}', problem = null, run = run + 1, stalls = 0 where id = @id returning run;
 
 -- name: CancelImport :execrows
-update imports set state = 'cancelled' where id = @id and state = 'running';
+update imports set state = 'cancelled', beat_at = now() where id = @id and state = 'running';
 
 -- name: ForgetImportSecret :exec
 update imports set credentials_sealed = null where id = @id;
@@ -48,11 +48,11 @@ where p.id = @project and pe.removed_at is null and (pm.user_id is not null or p
 -- statement names the workspace, because no rule of the database does it for this role.
 
 -- name: ImportToRun :one
-select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, coalesce(started_by, created_by)::uuid as person from imports where id = @id;
+select id, workspace_id, source, state, run, is_trial, options, mapping, found, content_key, credentials_sealed, done, result, created_by as person from imports where id = @id;
 
--- A run that was stopped goes on. The first one that comes here after five minutes of silence takes it.
+-- A run that was stopped goes on. The first one that comes here after five minutes of silence takes it. Until its job begins it may wait as long as it must.
 -- name: StalledImports :many
-update imports set beat_at = now(), stalls = stalls + 1 where id in (
+update imports set beat_at = null, stalls = stalls + 1 where id in (
   select i.id from imports i where i.state = 'running' and i.beat_at < now() - interval '5 minutes' for update skip locked)
 returning id, run, stalls;
 
@@ -68,8 +68,9 @@ update imports set options = @options, mapping = @mapping, found = @found where 
 -- name: CountImport :exec
 update imports set total = @total where id = @id;
 
+-- A run that was stopped passes first what is done already, and that is no progress.
 -- name: ProgressImport :exec
-update imports set done = @done, failed = @failed, result = @result, beat_at = now(), stalls = 0 where id = @id and state = 'running';
+update imports set done = @done::int, failed = @failed, result = @result, beat_at = now(), stalls = case when @done::int > done then 0 else stalls end where id = @id and state = 'running';
 
 -- After a trial run the token is still needed.
 -- name: EndImport :execrows

@@ -58,7 +58,7 @@ func TestTablesThatAreTooMuch(t *testing.T) {
 }
 
 func TestMarkupThatIsTooMuch(t *testing.T) {
-	for _, part := range []string{" *a", " _a *b", "{{", "[", "|[|", "{quote}", "{x}", "??", "??a ", "!a", "*_-+^~", "{code}", "\\", "h1. *", "{a", "http://"} {
+	for _, part := range []string{" *a", " _a *b", "{{", "[", "|[|", "{quote}", "{x}", "??", "??a ", "!a", "*_-+^~", "{code}", "\\", "h1. *", "{a", "http://", "1http://"} {
 		quickly(t, part, 5*time.Second, func() {
 			(&wiki{mention: func(string) string { return "" }}).markdown(strings.Repeat(part, longestDescription/len(part)))
 			(&wiki{mention: func(string) string { return "" }}).markdown("|" + strings.Repeat(part, longestDescription/len(part)))
@@ -130,5 +130,57 @@ func TestJiraThatNeverEnds(t *testing.T) {
 	zero := ofPretended(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `{"a":"x\u0000y","b":"C:\\u0000"}`) })
 	if err := zero.ask(ctx, "GET", "/", nil, &said); err != nil || said.A != "xy" || said.B != `C:\u0000` {
 		t.Errorf("%q %v", said, err)
+	}
+}
+
+// Whatever Jira sends is counted, not only what stands in the fields.
+func TestJiraWithLargeAnswers(t *testing.T) {
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+	pages := 0
+	keys := ofPretended(t, func(w http.ResponseWriter, _ *http.Request) {
+		pages++
+		_, _ = fmt.Fprintf(w, `{"total":1000000,"issues":[{"id":"%d","key":"%s"}]}`, pages, strings.Repeat("x", 30e6))
+	})
+	if _, err := keys.issuesOf(ctx, "OPS", nil); !errors.Is(err, Failure("jira_too_much")) || pages > 20 {
+		t.Errorf("%v after %d pages", err, pages)
+	}
+
+	// One issue whose comments alone are too much, and one that is too much in any case.
+	body := strings.Repeat("x", 40_000)
+	large := ofPretended(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/comment") {
+			var from, most int
+			_, _ = fmt.Sscan(r.FormValue("startAt"), &from)
+			_, _ = fmt.Sscan(r.FormValue("maxResults"), &most)
+			var all []map[string]string
+			for n := from; n < min(from+most, 900); n++ {
+				all = append(all, map[string]string{"id": fmt.Sprint(n), "body": body})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total": 900, "comments": all})
+			return
+		}
+		var asked struct {
+			JQL    string
+			Fields []string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		var some searched
+		for _, id := range []string{"1", "2", "3"} {
+			if !strings.Contains(asked.JQL, id) {
+				continue
+			}
+			i := jiraIssue{ID: id, Key: "OPS-" + id, Fields: map[string]json.RawMessage{"summary": json.RawMessage(`"Task"`)}}
+			if id == "3" || id == "2" && strings.Contains(strings.Join(asked.Fields, " "), "comment") {
+				i.Fields["description"] = json.RawMessage(`"` + strings.Repeat("x", 33e6) + `"`)
+			}
+			some.Issues = append(some.Issues, i)
+		}
+		some.Total = len(some.Issues)
+		_ = json.NewEncoder(w).Encode(some)
+	})
+	items, err := large.items(ctx, []string{"1", "2", "3"})
+	if err != nil || len(items) != 2 || len(items[1].Comments) != 900 || len(items[1].Problems) != 0 {
+		t.Errorf("%d items %v", len(items), err)
 	}
 }

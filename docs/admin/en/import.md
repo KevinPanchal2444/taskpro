@@ -2,7 +2,7 @@
 
 Owners and administrators of a workspace bring tasks in under **Settings, Import**. Every import begins with a check: it reads everything, says what would happen and what cannot come over, and writes nothing.
 
-An import can be stopped, or the server restarted. It goes on where it was, without doubles. If the result is not what you wanted, delete the project that the import has made.
+An import can be stopped, or the server restarted. It goes on where it was, without doubles. If the result is not what you wanted, delete the project that the import has made, and begin a new import: the old one remembers the deleted tasks and leaves them out. Only the person who began an import can stop it. If they cannot be reached, take the role of administrator from them, and it ends by itself.
 
 ## From a table
 
@@ -22,7 +22,7 @@ A newer file can follow later. Tasks with the same id are changed and not double
 
 Projects keep their keys and tasks their numbers, so `OPS-12` stays `OPS-12`, unless another project has the key already. Everybody in the workspace except guests sees a project that the import makes. If only some may see it, make a private project first and choose that one as the target.
 
-You can import, try for some days, and import again: a second run brings what is new or has changed in Jira since. A task that somebody has moved to another project here stays as it is.
+You can import, try for some days, and import again: a second run brings what is new or has changed in Jira since. A task that is in another project here by now stays as it is. To bring the same issues into another project, begin a new import.
 
 One import takes 50,000 issues at most, and 5,000 comments of each. With more, import some projects at a time.
 

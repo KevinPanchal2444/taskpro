@@ -141,6 +141,9 @@ func (r *run) work(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := r.beat(ctx); err != nil {
+		return err
+	}
 	if r.here, err = lookAround(ctx, r.DB, r.who); err != nil {
 		return refused(err)
 	}
@@ -466,6 +469,8 @@ func (r *run) stamp(ctx context.Context, some []Outline, items []Item, written m
 		}
 		if r.trial || !isFinished {
 			n.Stamp = nil
+		} else if slices.ContainsFunc(problems, func(p ImportProblem) bool { return p.Code == "not_now" }) {
+			n.Stamp = new("") // the task is finished, and still the next import looks at it again
 		}
 		var err error
 		if n.Problem, err = stored(problems); err != nil {
