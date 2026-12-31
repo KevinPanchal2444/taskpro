@@ -74,10 +74,10 @@ test('several tasks are chosen, changed, changed back and put into the bin', { t
   await ann.button('Choose all 450')
   await ann.sees('450 tasks chosen')
   await pick('Status', 'Done')
-  await ann.sees('tasks were changed')
+  await ann.sees('300 tasks were changed') // the numbers, because the message before stays for a moment
   expect(await server.ask(`select count(*)::text from tasks t join statuses s on s.id = t.status_id where s.name = 'Done'`)).toBe('450')
   await ann.button('Undo')
-  await ann.sees('tasks are as before.')
+  await ann.sees('300 tasks are as before.')
   expect(await server.ask(`select string_agg(n::text, ' ' order by name) from (select s.name, count(*) n from tasks t join statuses s on s.id = t.status_id group by s.name) x`)).toBe('150 150 150')
   await ann.to(bar.getByRole('button', { name: 'Done' }))
   await ann.press('Enter')
