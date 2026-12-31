@@ -108,6 +108,37 @@
       "has": {"lamp": {"counts": {"comments": 1, "files": 0, "subtasks": 0, "subtasks_done": 0}}}
     },
     {
+      "name": "moved to a project that this person cannot see",
+      "list": {"board": true},
+      "events": [{"kind": "task.moved_out", "task_id": "seal", "version": null, "data": {"to_project_id": "cellar", "parent_id": "pump"}}],
+      "after": {"seal": null},
+      "asks": ["pump"],
+      "shows": [["pump"], ["lamp"], []]
+    },
+    {
+      "name": "moved to another project, on a list of all projects",
+      "list": {"filter": []},
+      "events": [
+        {"kind": "task.moved_out", "task_id": "lamp", "version": null, "data": {"to_project_id": "yard", "parent_id": null}},
+        {"kind": "task.moved_in", "task_id": "lamp", "project_id": "yard", "version": 4, "data": {"old_key": "OPS-1", "new_key": "YARD-1", "changes": {"status_id": ["doing", "dug"]}}}
+      ],
+      "after": {"lamp": {"version": 4, "project_id": "yard", "key": "YARD-1", "status_id": "dug"}},
+      "asks": ["lamp"],
+      "shows": [["lamp", "pump", "seal"]],
+      "has": {"lamp": {"key": "YARD-1", "version": 4}}
+    },
+    {
+      "name": "moved here from another project",
+      "list": {"board": true},
+      "events": [
+        {"kind": "task.moved_out", "task_id": "roof", "project_id": "yard", "version": null, "data": {"to_project_id": "ops", "parent_id": null}},
+        {"kind": "task.moved_in", "task_id": "roof", "version": 7, "data": {"old_key": "YARD-1", "new_key": "OPS-9", "changes": {"status_id": ["dug", "todo"]}}}
+      ],
+      "after": {"roof": {"version": 7, "rank": "z"}},
+      "asks": ["roof"],
+      "shows": [["pump", "seal", "roof"], ["lamp"], []]
+    },
+    {
       "name": "another project, of which this list shows nothing",
       "list": {"board": true},
       "events": [{"kind": "task.created", "task_id": "roof", "project_id": "yard", "version": 1, "data": {"parent_id": null}}],

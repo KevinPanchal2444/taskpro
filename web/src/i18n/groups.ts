@@ -9,6 +9,8 @@ export const groups = {
   links: /^links\./,
   // The bar that changes many tasks at once, whose script comes when somebody chooses some.
   many: /^many\./,
+  // The dialog that moves tasks to another project, and the entries that open it.
+  transfer: /^transfer\./,
   people: /^(invitations|invite|people|role)\.(?!title)/,
   // What is defined for a workspace or a project.
   settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,

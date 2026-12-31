@@ -76,6 +76,25 @@ export class PretendServer {
     this.tell(at ? 'task.deleted' : 'task.restored', { project_id: task.project_id, task_id: id, version: now.version, data: at ? { parent_id: task.parent_id } : {} })
   }
 
+  /** To the end of another project, with everything below it. */
+  transfer(id: string, project: string) {
+    const p = this.projects.find(one => one.id === project)!
+    const { project_id: from, parent_id: parent } = this.tasks.get(id)!
+    const all = [id]
+    for (const above of all) all.push(...[...this.tasks.values()].filter(t => t.parent_id === above && !all.includes(t.id)).map(t => t.id))
+    for (const one of all) {
+      const task = this.tasks.get(one)!
+      const at = new Date().toISOString()
+      const number = ++p.numbers
+      const fields = { project_id: project, number, key: `${p.key}-${number}`, rank: `m${String(number).padStart(5, '0')}`, status_id: p.statuses[0]!.id, ...(one === id && { parent_id: null }) }
+      const now = this.#completed({ ...task, ...fields, version: task.version + 1, updated_at: at }, at)
+      this.tasks.set(one, now)
+      const changes = { status_id: [task.status_id, now.status_id], ...(one === id && parent && { parent_id: [parent, null] }) }
+      this.tell('task.moved_out', { project_id: from, task_id: one, data: { to_project_id: project, parent_id: one === id ? parent : null } })
+      this.tell('task.moved_in', { project_id: project, task_id: one, version: now.version, data: { old_key: task.key, new_key: now.key, changes } })
+    }
+  }
+
   /** One task blocks another one, or does not any more. */
   block(id: string, by: string) {
     const task = this.tasks.get(id)!

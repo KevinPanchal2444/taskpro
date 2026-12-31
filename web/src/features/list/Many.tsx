@@ -1,4 +1,5 @@
 import '../../i18n/many'
+import '../../i18n/transfer'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -7,9 +8,10 @@ import type { Asked } from '../../api/live/lists'
 import { liveOf } from '../../api/live/live'
 import { queries } from '../../api/queries'
 import { Reason } from '../../api/Reason'
+import { useDialog } from '../../api/useDialog'
 import { Button } from '../../ui/Button'
 import { complain } from '../../ui/messages'
-import { FieldMenu, labelsChanged, type Change, type Words } from '../tasks'
+import { FieldMenu, labelsChanged, loadTransfer, type Change, type Words } from '../tasks'
 import { useMany, type ManyField } from './useMany'
 
 const most = 1000
@@ -35,6 +37,8 @@ export function Many({ workspace, tasks, projects, words, asked, total, onChoose
   const client = useQueryClient()
   const { progress, change, remove } = useMany(workspace)
   const [isLoading, setLoading] = useState(false)
+  const transfer = useDialog(loadTransfer)
+  const [isMoving, setMoving] = useState(false)
   const count = tasks.length
   const end = useRef<HTMLButtonElement>(null)
   // The chosen tasks have left the list, and the button that was pressed can do nothing any more. A menu gives the focus
@@ -93,6 +97,19 @@ export function Many({ workspace, tasks, projects, words, asked, total, onChoose
         )
         return <span key={field}>{isPossible ? <FieldMenu {...{ field, workspace, words, onChange }} project={projects[0]!} task={common} trigger={button} /> : button}</span>
       })}
+      {projects.every(p => p.permissions.includes('tasks.edit')) && (
+        <Button
+          disabled={!count}
+          working={transfer.isLoading}
+          onClick={() => {
+            void transfer.load()
+            setMoving(true)
+          }}
+        >
+          <FormattedMessage id="transfer.open" />
+        </Button>
+      )}
+      {transfer.show({ workspace, tasks, open: isMoving, onClose: () => setMoving(false) })}
       {projects.every(p => p.permissions.includes('tasks.delete')) && (
         <Button icon="trash" disabled={!count} working={!!progress} onClick={() => void remove(tasks)}>
           <FormattedMessage id="many.delete" />

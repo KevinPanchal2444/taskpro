@@ -482,6 +482,10 @@ test.each(Array.from({ length: last - first + 1 }, (_, i) => first + i))('500 ra
       if (task.id !== by.id) server.block(task.id, by.id)
     },
     () => server.delete(one(alive()).id),
+    () => {
+      const task = one(alive())
+      if (!server.projects.some(p => p.isArchived)) server.transfer(task.id, task.project_id === 'ops' ? 'web' : 'ops')
+    },
     () => server.delete([...server.tasks.values()].find(t => t.deleted_at)?.id ?? server.create('ops'), null),
     () => live.more(one(lists), one([undefined, 'ops-0', 'ops-1'])).catch(() => undefined),
   ]

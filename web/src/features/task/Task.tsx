@@ -6,11 +6,12 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import type { TaskItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
+import { useDialog } from '../../api/useDialog'
 import { Button, IconButton, plainClass } from '../../ui/Button'
 import { isComposing } from '../../ui/isComposing'
 import { opens } from '../../ui/opens'
 import { complain, say } from '../../ui/messages'
-import { type Change, FieldMenu, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf } from '../tasks'
+import { type Change, FieldMenu, loadTransfer, type MenuField, useChangeTask, useRestore, useTask, useWords, valueOf } from '../tasks'
 import { whoChanged } from './history'
 import { Description } from './Description'
 import { Files } from './files/Files'
@@ -44,7 +45,7 @@ export function Task({ workspace, id, isPage }: { workspace: WorkspaceBody; id: 
           </p>
         </div>
       )}
-      <Top {...open} mayDelete={may('tasks.delete')} />
+      <Top {...open} mayDelete={may('tasks.delete')} mayMove={may('tasks.edit')} />
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-medium:px-4">
         {task.deleted_at && (
           <Area failed="" loading={null}>
@@ -73,8 +74,14 @@ const topButtonClass = `${plainClass} max-medium:size-[3rem] max-medium:*:text-[
 const TaskMenu = opens(() => import('./TaskMenu').then(m => m.TaskMenu))
 
 /** Where the task belongs, and what one can do with it. The place that shows the task draws the button that closes it. */
-function Top({ workspace, project, task, isPage, mayDelete }: Open & { mayDelete: boolean }) {
+function Top({ workspace, project, task, isPage, mayDelete, mayMove }: Open & { mayDelete: boolean; mayMove: boolean }) {
   const { formatMessage } = useIntl()
+  const transfer = useDialog(loadTransfer)
+  const [isMoving, setMoving] = useState(false)
+  const onTransfer = () => {
+    void transfer.load()
+    setMoving(true)
+  }
   const address = `/w/${workspace.slug}/t/${task.key}`
   const copy = () =>
     navigator.clipboard.writeText(location.origin + address).then(
@@ -96,12 +103,14 @@ function Top({ workspace, project, task, isPage, mayDelete }: Open & { mayDelete
         {task.key}
       </nav>
       <IconButton className={topButtonClass} icon="link-simple" name={formatMessage({ id: 'task.link.copy' })} onClick={copy} />
-      {(mayDelete || !isPage) && (
+      {(mayDelete || mayMove || !isPage) && (
         <TaskMenu
           {...{ workspace, task, isPage, mayDelete }}
+          onTransfer={mayMove ? onTransfer : undefined}
           trigger={<IconButton className={topButtonClass} icon="dots-three" name={formatMessage({ id: 'task.more' })} />}
         />
       )}
+      {transfer.show({ workspace: workspace.id, tasks: [task], open: isMoving, onClose: () => setMoving(false) })}
     </div>
   )
 }

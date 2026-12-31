@@ -9,6 +9,7 @@
     "./src/i18n/links.ts",
     "./src/i18n/lists.ts",
     "./src/i18n/many.ts",
+    "./src/i18n/transfer.ts",
     "./src/i18n/people.ts",
     "./src/i18n/projects.ts",
     "./src/i18n/search.ts",

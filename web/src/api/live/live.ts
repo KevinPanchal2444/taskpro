@@ -277,17 +277,18 @@ export class Live {
     for (const [id, own] of ofTasks) {
       const hint = hintOf(own, isCounted)
       const hints: Hints = new Map(lists.map(list => [list, hint]))
-      const last = own.findLast(e => /^task\.(created|restored|deleted|purged)$/.test(e.kind))
-      if (last && /deleted|purged/.test(last.kind)) this.#settle(id, null, hints)
+      // Whoever sees both projects gets both events of a move, and the task is still there.
+      const last = own.findLast(e => comesOrGoes.test(e.kind))
+      if (last && /deleted|purged|moved_out/.test(last.kind)) this.#settle(id, null, hints)
       else {
         const task = this.#newest(id, own)
         if (task) this.#settle(id, task, hints)
-        else if (lists.some(l => this.#mayShow(l, own[0]!.project_id!)) && (hint.fields?.size !== 0 || this.#isKnown(id))) this.#want(id, hints)
+        else if (lists.some(l => own.some(e => this.#mayShow(l, e.project_id!))) && (hint.fields?.size !== 0 || this.#isKnown(id))) this.#want(id, hints)
       }
       for (const { kind, data, seq } of own) {
         const { changes, parent_id } = (data ?? {}) as Data
         this.#wantParent(changes?.parent_id?.[0] as string | null, seq)
-        if (kind === 'task.deleted') this.#wantParent(parent_id, seq)
+        if (/^task\.(deleted|moved_out)$/.test(kind)) this.#wantParent(parent_id, seq)
         if (opensOrCloses(kind, changes)) {
           const blocked = this.#lists().flatMap(list => list.state.data!.sections.flatMap(s => s.items.filter(t => t.blocked_by.includes(id))))
           for (const task of new Set(blocked.map(t => t.id))) this.#wantNumbers(task, seq)
@@ -531,7 +532,7 @@ export class Live {
         for (const parent of [parent_id, ...((changes.parent_id ?? []) as (string | null)[])]) if (parent) stale('task', parent)
         for (const [key, shows] of this.client.getQueriesData<TaskBody>({ queryKey: ['workspace', this.id, 'task'] }))
           if (shows?.subtasks?.some(s => s.id === task) || shows?.links?.some(l => l.task.id === task)) stale('task', key[3] as string)
-        if (/^(deleted|restored|purged)$/.test(what)) stale('bin', project!)
+        if (/^(deleted|restored|purged|moved_out|moved_in)$/.test(what)) stale('bin', project!)
       }
     }
     if (isMe) void this.client.invalidateQueries({ queryKey: queries.me.queryKey, exact: true })
@@ -600,8 +601,9 @@ export class Live {
   }
 }
 
-/** Tasks that this one blocks look different afterwards. */
-const opensOrCloses = (kind: string, changes?: Changes) => !!changes?.status_id || /^task\.(deleted|restored)$/.test(kind)
+/** Tasks that this one blocks look different afterwards, also when it goes where this person cannot see it. */
+const opensOrCloses = (kind: string, changes?: Changes) => !!changes?.status_id || /^task\.(deleted|restored|moved_out|moved_in)$/.test(kind)
+const comesOrGoes = /^task\.(created|restored|deleted|purged|moved_out|moved_in)$/
 
 /** The project whose tasks an event changes or hides without naming them, null for all, undefined for none. */
 function changesTasksOf({ kind, project_id, data }: Event): string | null | undefined {
@@ -614,7 +616,7 @@ function hintOf(events: Event[], isCounted: boolean): Hint {
   const has = (kind: RegExp) => events.findLast(e => kind.test(e.kind))
   // Whoever was in the bin meanwhile was counted before.
   const created = has(/^task\.deleted$/) ? undefined : has(/^task\.(created|restored)$/)?.seq
-  const isSmall = !has(/^task\.(created|restored|deleted|purged)$/)
+  const isSmall = !has(comesOrGoes)
   const fields = events.flatMap(({ data }) => {
     const { changes = {}, description_changed } = (data ?? {}) as Data
     return [...Object.keys(changes), ...(description_changed ? ['description'] : [])]
