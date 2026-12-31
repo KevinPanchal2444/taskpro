@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // source gives the tasks of an import. Whoever asks twice gets the same, unless the source itself has changed.
@@ -45,6 +47,8 @@ type Outline struct {
 type Item struct {
 	Outline
 	Key                         string // under which people know it there
+	OldKeys                     []string
+	Rank                        string // keeps the order that people gave, in a project that the import makes
 	Title, Description          string
 	Status, Type, Priority      string
 	Assignee, Author            string // as in IntoPerson.From
@@ -52,7 +56,7 @@ type Item struct {
 	Created, Updated, Completed *time.Time
 	IsDone                      bool
 	Labels                      []string
-	Custom                      map[string]any // by Field.Key: a text, or a list of texts
+	Custom                      map[string]any // by Field.Key: a text, a number, or a list of texts
 	Comments                    []Comment
 	Files                       []File
 	Links                       []Link
@@ -73,6 +77,8 @@ func (i *Item) name() string {
 type Field struct {
 	Key, ID, Name, Kind string
 	Options             []string
+	Colours             map[string]string // of the options, by their name; without one it is made of the name
+	Projects            []string          // From of those that use it; nil: all
 }
 
 type Comment struct {
@@ -85,6 +91,7 @@ type File struct {
 	Bytes                     int64
 	Created                   *time.Time
 	open                      func(context.Context) (io.ReadCloser, error)
+	as                        uuid.UUID // the id that it gets, if a text names it already
 }
 
 // Link goes from the task to another one of the source.

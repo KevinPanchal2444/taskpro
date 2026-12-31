@@ -47,3 +47,4 @@ notification.read | person | no | person_id | {"ids":["0198f3c1-0000-7000-8000-0
 import.started | admins | yes | subject_id | {"source":"csv"}
 import.finished | admins | yes | subject_id | {"state":"finished","created":40,"changed":2,"left_out":1}
 tasks.imported | project | no | project_id | {"tasks":200}
+export.created | admins | yes | project_id subject_id | {"what":"project"}

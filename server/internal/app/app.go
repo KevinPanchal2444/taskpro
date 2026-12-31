@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
@@ -24,6 +25,7 @@ type Parts struct {
 	DB      *db.DB
 	Files   storage.Store
 	Imports *imports.Service
+	Exports *exports.Service
 	Close   func() // called after the last request
 }
 

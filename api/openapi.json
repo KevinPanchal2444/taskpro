@@ -741,6 +741,95 @@
         ],
         "type": "object"
       },
+      "ExportState": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Then it is deleted",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "workspace",
+              "audit"
+            ],
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it failed, as a code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "finished",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "project_id",
+          "state",
+          "problem",
+          "size_bytes",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ExportsAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "One's own, the newest 50",
+            "items": {
+              "$ref": "#/components/schemas/ExportState"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "description": "Number of the newest event",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "seq"
+        ],
+        "type": "object"
+      },
       "FieldFault": {
         "additionalProperties": false,
         "properties": {
@@ -2770,6 +2859,32 @@
         ],
         "type": "object"
       },
+      "Post-api-v1-workspaces-by-workspace-id-exportsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "audit: the audit log. The others hold tasks, comments and files, as far as the person can see them",
+            "enum": [
+              "project",
+              "workspace",
+              "audit"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Only for the kind project",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "Post-api-v1-workspaces-by-workspace-id-fieldsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2808,9 +2923,11 @@
         "additionalProperties": false,
         "properties": {
           "source": {
+            "description": "taskpro: an export of this product",
             "enum": [
               "csv",
-              "jira"
+              "jira",
+              "taskpro"
             ],
             "type": "string"
           }
@@ -6435,6 +6552,147 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/exports": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-exports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportsAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-exports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-exportsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/exports/{id}/content": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-exports-by-id-content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A ZIP file. docs/admin/en/export.md says what is in it"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/fields": {
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-fields",
@@ -7160,7 +7418,7 @@
               }
             }
           },
-          "description": "The table as it is, with 50 MB at most. A newer one may follow; tasks with the same id are changed then and not doubled",
+          "description": "The table as it is, with 50 MB at most, or the ZIP file of an export, with 20 GB at most. A newer one may follow; tasks with the same id are changed then and not doubled",
           "required": true
         },
         "responses": {

@@ -74,6 +74,7 @@ func (c *cleaner) lines() []line {
 		{"tasks", purgeTasks},
 		{"projects", purgeProjects},
 		{"removed files", c.forgetFiles},
+		{"old exports", c.forgetExports},
 		{"workspaces", purgeWorkspaces},
 	}
 }
@@ -197,6 +198,25 @@ func (c *cleaner) forgetFiles(tx *db.Tx, ctx context.Context, now time.Time) (in
 		}
 	}
 	return int64(len(old)), tx.ForgetFiles(ctx, ids)
+}
+
+// forgetExports deletes first the content and then the row, like forgetFiles.
+func (c *cleaner) forgetExports(tx *db.Tx, ctx context.Context, now time.Time) (int64, error) {
+	old, err := tx.ExportsToForget(ctx, now)
+	if err != nil || len(old) == 0 {
+		return 0, err
+	}
+	ids := make([]uuid.UUID, len(old))
+	for i, export := range old {
+		ids[i] = export.ID
+		if export.StorageKey == "" {
+			continue
+		}
+		if err := c.contents.Delete(ctx, export.StorageKey); err != nil {
+			return 0, err
+		}
+	}
+	return int64(len(old)), tx.ForgetExports(ctx, ids)
 }
 
 const keepIncoming = 24 * time.Hour // uploads that never ended

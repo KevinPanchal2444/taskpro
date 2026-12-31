@@ -39,9 +39,9 @@ func (q *Queries) AddImportedComments(ctx context.Context, comments []byte) erro
 
 const addImportedFile = `-- name: AddImportedFile :execrows
 insert into files (id, workspace_id, project_id, task_id, comment_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, width, height, turning, created_at)
-select $1, app.workspace_id(), t.project_id, t.id, $2, coalesce($3::uuid, app.user_id()), $4, $5, $6, $7, ($1::uuid)::text, $8, $9, $10,
-  coalesce($11::pg_catalog.timestamptz, now())
-from tasks t where t.id = $12 and t.workspace_id = app.workspace_id() and t.deleted_at is null
+select $1, app.workspace_id(), t.project_id, t.id, $2, coalesce($3::uuid, app.user_id()), $4, $5, $6, $7, $8, $9, $10, $11,
+  coalesce($12::pg_catalog.timestamptz, now())
+from tasks t where t.id = $13 and t.workspace_id = app.workspace_id() and t.deleted_at is null
 `
 
 type AddImportedFileParams struct {
@@ -52,6 +52,7 @@ type AddImportedFileParams struct {
 	ContentType string
 	SizeBytes   int64
 	Sha256      []byte
+	StorageKey  string
 	Width       *int32
 	Height      *int32
 	Turning     int16
@@ -68,6 +69,7 @@ func (q *Queries) AddImportedFile(ctx context.Context, arg AddImportedFileParams
 		arg.ContentType,
 		arg.SizeBytes,
 		arg.Sha256,
+		arg.StorageKey,
 		arg.Width,
 		arg.Height,
 		arg.Turning,

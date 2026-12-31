@@ -72,6 +72,7 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		ImportStarted{id, "csv"},
 		ImportFinished{id, "finished", 40, 2, 1},
 		TasksImported{id, 200},
+		ExportCreated{id, &id, "project"},
 	} {
 		delete(missing, strings.TrimPrefix(fmt.Sprintf("%T", kind), "feed."))
 		r := kind.row()

@@ -493,6 +493,17 @@ func (e ImportFinished) row() row {
 	return row{Kind: "import.finished", Audience: "admins", Audit: true, SubjectID: &e.Import, Data: e}
 }
 
+// ExportCreated stands in the audit log, because somebody takes much along at once.
+type ExportCreated struct {
+	Export  uuid.UUID  `json:"-"`
+	Project *uuid.UUID `json:"-"`
+	What    string     `json:"what"`
+}
+
+func (e ExportCreated) row() row {
+	return row{Kind: "export.created", Audience: "admins", Audit: true, ProjectID: e.Project, SubjectID: &e.Export, Data: e}
+}
+
 // TasksImported stands for up to 200 tasks of a project that an import has written. One event for each would make every open
 // page ask for each task.
 type TasksImported struct {

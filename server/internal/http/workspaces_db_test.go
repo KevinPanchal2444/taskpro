@@ -409,6 +409,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /imports/{id}/start":                {path: "/imports/IMPORT/start", status: 422}, // it was not checked
 		"POST /imports/{id}/cancel":               {path: "/imports/IMPORT/cancel", status: 204},
 		"GET /imports/{id}/problems":              {path: "/imports/IMPORT/problems", status: 200},
+		"GET /exports":                            {path: "/exports", status: 200},
+		"POST /exports":                           {path: "/exports", body: `{"kind":"project","project_id":"PROJECT"}`, status: 204, undo: "delete from exports"},
+		"GET /exports/{id}/content":               {path: "/exports/" + dbtest.ID("no export") + "/content", status: 404}, // see TestExport
 		"GET /fields":                             {path: "/fields", status: 200},
 		"POST /fields":                            {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
 		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
@@ -508,6 +511,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 					if i > 0 {
 						body = e.second
 					}
+					if path == "/exports" && permission != access.ProjectExport {
+						body = map[access.Permission]string{access.WorkspaceExport: `{"kind":"workspace"}`, access.AuditRead: `{"kind":"audit"}`}[permission]
+					}
 					moves := strings.Contains(path, "/transfer")
 					if path == "/tasks/bulk" && permission == access.TasksCreate {
 						moves, body = true, `{"tasks":[{"id":"TASK"}],"transfer":{"project_id":"PROJECT"}}`
@@ -535,7 +541,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						for _, who := range everybody {
 							status, code := e.status, ""
 							expected := dbtest.Expected(who, permission, project)
-							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" {
+							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" && path != "/exports" {
 								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
 							}
 							if expected == nil && moves { // it needs both

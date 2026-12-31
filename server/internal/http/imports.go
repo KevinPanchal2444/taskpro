@@ -23,7 +23,7 @@ func (s *Server) importEndpoints() {
 	read(s, "/imports", access.ImportsRun, importList)
 	changeWithoutEvent(s, "POST", "/imports", access.ImportsRun, alone, func(ctx context.Context, tx *db.Tx, in *struct {
 		Body struct {
-			Source string `json:"source" enum:"csv,jira"`
+			Source string `json:"source" enum:"csv,jira,taskpro" doc:"taskpro: an export of this product"`
 		}
 	}) (*importAnswer, error) {
 		id, err := tx.AddImport(ctx, in.Body.Source)
@@ -34,7 +34,7 @@ func (s *Server) importEndpoints() {
 	})
 	s.transfer("PUT", inWorkspace+"/imports/{id}/content", access.ImportsRun, &huma.Operation{
 		Parameters: []*huma.Param{{Name: "Content-Disposition", In: "header", Required: true, Description: "attachment; filename*=UTF-8''… with the name of the file", Schema: &huma.Schema{Type: "string"}}},
-		RequestBody: &huma.RequestBody{Required: true, Description: "The table as it is, with 50 MB at most. A newer one may follow; tasks with the same id are changed then and not doubled",
+		RequestBody: &huma.RequestBody{Required: true, Description: "The table as it is, with 50 MB at most, or the ZIP file of an export, with 20 GB at most. A newer one may follow; tasks with the same id are changed then and not doubled",
 			Content: binary()},
 		Responses: map[string]*huma.Response{"204": {Description: "No Content"}},
 	}, s.importContent)
@@ -199,22 +199,26 @@ func (s *Server) importContent(w http.ResponseWriter, r *http.Request, who db.Wh
 		return Fault{Code: ValidationFailed, Fields: []FieldFault{{"Content-Disposition", "invalid", "Give the name as filename*=UTF-8''…"}}}
 	}
 	ctx := r.Context()
+	most := int64(imports.LargestTable)
 	may := func(tx *db.Tx) error {
 		if err := tx.May(ctx, access.ImportsRun, uuid.Nil); err != nil {
 			return err
 		}
-		_, err := tx.ShowImport(ctx, id)
+		i, err := tx.ShowImport(ctx, id)
+		if i.Source == "taskpro" {
+			most = imports.LargestExport
+		}
 		return db.Found(err)
 	}
 	if err := s.DB.Read(ctx, who, may); err != nil {
 		return err
 	}
-	done, err := s.promise(r, imports.LargestTable)
+	done, err := s.promise(r, most)
 	if err != nil {
 		return err
 	}
 	defer done()
-	_, key, err := s.keep(ctx, newSteady(w, r.Body), imports.LargestTable)
+	_, key, err := s.keep(ctx, newSteady(w, r.Body), most)
 	if err != nil {
 		return err
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
@@ -44,7 +45,7 @@ func TestMain(m *testing.M) {
 	}
 	database, err := db.Open(context.Background(), os.Getenv(childDB), secretKey)
 	if err == nil {
-		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), storage.NewFolder(os.TempDir()), secretKey, &imports.Service{DB: database}, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), storage.NewFolder(os.TempDir()), secretKey, &imports.Service{DB: database}, &exports.Service{DB: database}, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	}
 	if err != nil {
 		fmt.Println(err)
@@ -243,7 +244,7 @@ func (w *world) queue(kind mail.Kind, id string) {
 
 func (w *world) start(sender *mail.Sender) (stop func()) {
 	w.t.Helper()
-	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, w.contents, secretKey, &imports.Service{DB: w.database, Files: w.contents, MaxFile: 1e6}, slog.New(slog.NewJSONHandler(w.log, nil)))
+	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, w.contents, secretKey, &imports.Service{DB: w.database, Files: w.contents, MaxFile: 1e6}, &exports.Service{DB: w.database, Files: w.contents}, slog.New(slog.NewJSONHandler(w.log, nil)))
 	if err != nil {
 		w.t.Fatal(err)
 	}

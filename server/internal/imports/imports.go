@@ -144,10 +144,27 @@ func (s *Service) Configure(ctx context.Context, tx *db.Tx, id uuid.UUID, o Opti
 		}
 		o, m = c.settings()
 		found = all
+	case "taskpro":
+		e, all, err := s.openExport(ctx, id, i.ContentKey, o, m, h, statuses, func(key string) (bool, error) { return tx.KeyTaken(ctx, key) })
+		if failure, ok := errors.AsType[Failure](err); ok {
+			return identity.Invalid{{Field: "content", Code: string(failure), Message: exportFaults[failure]}}
+		}
+		if err != nil {
+			return err
+		}
+		o, m = e.settings()
+		found = all
 	default:
 		return identity.Invalid{{Field: "source", Code: "invalid", Message: "This source is not known"}}
 	}
 	return s.store(ctx, tx, id, o, m, found)
+}
+
+var exportFaults = map[Failure]string{
+	"content_missing": "Send the file first",
+	noExport:          "This is no export of this product. Send the ZIP file as it was downloaded",
+	exportTooLarge:    "At most 20 GB, 100,000 files and 200,000 tasks come over at once. Export some projects one by one",
+	exportIsNewer:     "A newer version has written this export. Update the server first",
 }
 
 // fitJira completes what somebody has chosen, as far as that needs no question to Jira.
@@ -343,6 +360,9 @@ func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, e
 			return nil, Failure(err.Error())
 		}
 		return c, nil
+	case "taskpro":
+		e, _, err := r.openExport(ctx, r.id, i.ContentKey, r.options, r.mapping, h, statuses, func(string) (bool, error) { return false, nil })
+		return e, err
 	}
 	return nil, Failure("internal")
 }

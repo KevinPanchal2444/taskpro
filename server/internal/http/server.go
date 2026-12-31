@@ -103,6 +103,7 @@ func New(parts Parts) (*Server, error) {
 	s.commentEndpoints()
 	s.fileEndpoints()
 	s.importEndpoints()
+	s.exportEndpoints()
 	s.handle("GET "+inWorkspace+"/stream", s.stream, access.WorkspaceRead)
 	return s, nil
 }

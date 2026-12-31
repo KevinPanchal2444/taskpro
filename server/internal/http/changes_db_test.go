@@ -116,6 +116,7 @@ var changing = map[string]changer{
 	"POST " + inWorkspace + "/tasks":                             {"member", "/tasks", `{"project_id":"` + dbtest.ID("open") + `","title":"New"}`, "", "task.created"},
 	"POST " + inWorkspace + "/imports/{id}/start":                {"owner", "/imports/" + dbtest.ID("import one") + "/start", "", "", "import.started"},
 	"POST " + inWorkspace + "/imports/{id}/cancel":               {"owner", "/imports/" + dbtest.ID("import one") + "/cancel", "", "", "import.finished"},
+	"POST " + inWorkspace + "/exports":                           {"owner", "/exports", `{"kind":"workspace"}`, "", "export.created"},
 	"POST " + inWorkspace + "/labels":                            {"member", "/labels", `{"name":"New","color":"red"}`, "", "label.created"},
 	"PATCH " + inWorkspace + "/labels/{id}":                      {"admin", "/labels/" + dbtest.ID("unused one"), `{"name":"New"}`, "", "label.updated"},
 	"DELETE " + inWorkspace + "/labels/{id}":                     {"admin", "/labels/" + dbtest.ID("used one"), "", "", "label.deleted"},

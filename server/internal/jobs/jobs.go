@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
@@ -38,7 +39,7 @@ var mailsFailed = promauto.NewCounter(prometheus.CounterOpts{Name: "taskpro_emai
 
 // Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
 // Without a sender, mails fail with a reason instead of waiting for a mail server.
-func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents storage.Store, secretKey []byte, bring *imports.Service, log *slog.Logger) (stop func(), err error) {
+func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents storage.Store, secretKey []byte, bring *imports.Service, take *exports.Service, log *slog.Logger) (stop func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
 	river.AddWorker(workers, &cleaner{database: database, contents: contents, log: log, limit: cleanTime})
@@ -48,7 +49,8 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 	river.AddWorker(workers, &reminder{database: database, now: time.Now})
 	river.AddWorker(workers, &thumbnails{database: database, contents: contents})
 	river.AddWorker(workers, &importer{imports: bring})
-	river.AddWorker(workers, &resumer{imports: bring})
+	river.AddWorker(workers, &exporter{exports: take})
+	river.AddWorker(workers, &resumer{imports: bring, exports: take})
 	client, err := database.Worker(&river.Config{
 		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 3}, "slow": {MaxWorkers: 2}, "pictures": {MaxWorkers: 1}},
 		Workers: workers,

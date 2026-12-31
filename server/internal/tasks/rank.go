@@ -28,6 +28,11 @@ func between(before, after string) string {
 	return middle(before, after)
 }
 
+// IsRank tells whether a text from elsewhere can be a rank.
+func IsRank(text string) bool {
+	return text != "" && len(text) <= longestRank && !strings.HasSuffix(text, "0") && strings.Trim(text, digits) == ""
+}
+
 // After gives a rank behind the last one, which is "" if there is none.
 func After(last string) string { return between(last, "") }
 

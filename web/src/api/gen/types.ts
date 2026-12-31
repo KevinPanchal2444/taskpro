@@ -175,6 +175,24 @@ export type EventItem = {
   /** Such as sign_in, sign_in_failed, password_changed. New kinds can be added */
   kind: string
 }
+export type ExportState = {
+  created_at: string
+  /** Then it is deleted */
+  expires_at: string
+  id: string
+  kind: 'project' | 'workspace' | 'audit'
+  /** Why it failed, as a code */
+  problem: string | null
+  project_id: string | null
+  size_bytes: number | null
+  state: 'waiting' | 'running' | 'finished' | 'failed'
+}
+export type ExportsAnswerBody = {
+  /** One's own, the newest 50 */
+  items: Array<ExportState>
+  /** Number of the newest event */
+  seq: number
+}
 export type FieldFault = {
   code: string
   field: string
@@ -655,6 +673,12 @@ export type PostApiV1MePasswordRequest = {
   /** Always needed, also right after a confirmation */
   present_password: string
 }
+export type PostApiV1WorkspacesByWorkspaceIdExportsRequest = {
+  /** audit: the audit log. The others hold tasks, comments and files, as far as the person can see them */
+  kind: 'project' | 'workspace' | 'audit'
+  /** Only for the kind project */
+  project_id?: string | null
+}
 export type PostApiV1WorkspacesByWorkspaceIdFieldsRequest = {
   /** It can never be changed */
   kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'person'
@@ -662,7 +686,8 @@ export type PostApiV1WorkspacesByWorkspaceIdFieldsRequest = {
   options?: Array<OptionToSave>
 }
 export type PostApiV1WorkspacesByWorkspaceIdImportsRequest = {
-  source: 'csv' | 'jira'
+  /** taskpro: an export of this product */
+  source: 'csv' | 'jira' | 'taskpro'
 }
 export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
   emails: Array<string>
@@ -1251,6 +1276,9 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
   'DELETE /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest; answer: CommentItem }
+  'GET /workspaces/{workspace_id}/exports': { path: { workspace_id: string }; answer: ExportsAnswerBody }
+  'POST /workspaces/{workspace_id}/exports': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdExportsRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/exports/{id}/content': { path: { workspace_id: string; id: string }; answer: string }
   'GET /workspaces/{workspace_id}/fields': { path: { workspace_id: string }; answer: FieldListBody }
   'POST /workspaces/{workspace_id}/fields': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdFieldsRequest; answer: FieldItem }
   'PATCH /workspaces/{workspace_id}/fields/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdFieldsByIdRequest; answer: undefined }

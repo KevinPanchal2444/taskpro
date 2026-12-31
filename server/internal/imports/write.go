@@ -2,6 +2,7 @@ package imports
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
 	"github.com/KevinPanchal2444/taskpro/server/internal/tasks"
@@ -116,7 +118,17 @@ func (r *run) prepare(ctx context.Context, numbers map[string]int32) error {
 func (r *run) make(ctx context.Context, tx *db.Tx, p *IntoProject) error {
 	wasMade := p.ID == nil
 	if wasMade {
-		id, err := projects.Create(ctx, tx, r.actor(), projects.New{Key: p.Key, Name: p.Name, Visibility: "workspace", DefaultRole: "contributor"})
+		like := exports.Project{Visibility: "workspace", DefaultRole: "contributor"}
+		if e, ok := r.source.(*exported); ok { // a private one stays private
+			like = e.project(p.From)
+			if _, known := access.All().Project[like.DefaultRole]; !known {
+				like.DefaultRole = "viewer"
+			}
+			if like.Visibility != "workspace" {
+				like.Visibility = "private"
+			}
+		}
+		id, err := projects.Create(ctx, tx, r.actor(), projects.New{Key: p.Key, Name: p.Name, Visibility: like.Visibility, DefaultRole: like.DefaultRole})
 		if err != nil {
 			if isInvalid(err) {
 				return Failure("project_missing")
@@ -124,6 +136,11 @@ func (r *run) make(ctx context.Context, tx *db.Tx, p *IntoProject) error {
 			return err
 		}
 		p.ID, p.Made = &id, true
+		if like.Description != "" {
+			if err := projects.Update(ctx, tx, r.actor(), id, projects.Change{Description: &like.Description}); err != nil && !isInvalid(err) {
+				return err
+			}
+		}
 		if err := r.makeStatuses(ctx, tx, *p); err != nil {
 			return err
 		}
@@ -131,7 +148,7 @@ func (r *run) make(ctx context.Context, tx *db.Tx, p *IntoProject) error {
 	if err := tx.May(ctx, access.TasksCreate, *p.ID); err != nil {
 		return err
 	}
-	if err := r.useFields(ctx, tx, *p.ID); err != nil {
+	if err := r.useFields(ctx, tx, *p.ID, p.From); err != nil {
 		return err
 	}
 	if !wasMade {
@@ -159,9 +176,16 @@ func (r *run) makeStatuses(ctx context.Context, tx *db.Tx, p IntoProject) error 
 	if len(own) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(own, func(a, b *IntoStatus) int {
-		return slices.Index(categories, a.Category) - slices.Index(categories, b.Category)
-	})
+	colours := map[string]string{}
+	if e, ok := r.source.(*exported); ok { // they have an order and colours
+		for _, s := range e.project(p.From).Statuses {
+			colours[s.Name] = s.Color
+		}
+	} else {
+		slices.SortStableFunc(own, func(a, b *IntoStatus) int {
+			return slices.Index(categories, a.Category) - slices.Index(categories, b.Category)
+		})
+	}
 	all := slices.Clone(usual)
 	kept := map[uuid.UUID]bool{}
 	for _, s := range own {
@@ -179,7 +203,7 @@ func (r *run) makeStatuses(ctx context.Context, tx *db.Tx, p IntoProject) error 
 			}
 		}
 		if at < 0 {
-			made, err := projects.AddStatus(ctx, tx, r.actor(), *p.ID, name, s.Category, categoryColours[s.Category])
+			made, err := projects.AddStatus(ctx, tx, r.actor(), *p.ID, name, s.Category, cmp.Or(colours[s.From], categoryColours[s.Category]))
 			if err != nil {
 				return err
 			}
@@ -231,18 +255,21 @@ func options(f Field, there gen.FieldsRow) (all []workspaces.Option, changed boo
 	for _, name := range f.Options {
 		name = cut(strings.Join(strings.Fields(name), " "), 60)
 		if name != "" && !slices.ContainsFunc(all, func(o workspaces.Option) bool { return same(o.Name, name) }) {
-			all, changed = append(all, workspaces.Option{Name: name, Color: colourOf(name)}), true
+			all, changed = append(all, workspaces.Option{Name: name, Color: cmp.Or(f.Colours[name], colourOf(name))}), true
 		}
 	}
 	return all, changed, nil
 }
 
-func (r *run) useFields(ctx context.Context, tx *db.Tx, project uuid.UUID) error {
+func (r *run) useFields(ctx context.Context, tx *db.Tx, project uuid.UUID, from string) error {
 	used, err := tx.FieldsOf(ctx, project)
 	if err != nil {
 		return err
 	}
 	for _, f := range r.fields {
+		if f.Projects != nil && !slices.Contains(f.Projects, from) {
+			continue
+		}
 		is, ok := r.here.field(f)
 		choices, more, err := options(f, is)
 		if err != nil {
@@ -287,8 +314,10 @@ func (r *run) find(ctx context.Context, tx *db.Tx, p IntoProject) (*place, error
 			return nil, Failure("project_missing")
 		}
 		there.made = true
+		e, isExport := r.source.(*exported)
+		isPrivate := isExport && e.project(p.From).Visibility != "workspace"
 		for _, person := range r.here.people {
-			there.sees[person.ID] = person.IsFull || person.ID == r.who.User
+			there.sees[person.ID] = person.IsFull && !isPrivate || person.ID == r.who.User
 		}
 		for n := range r.mapping.Statuses {
 			if s := &r.mapping.Statuses[n]; s.Project == p.From {
@@ -345,7 +374,7 @@ func (r *run) find(ctx context.Context, tx *db.Tx, p IntoProject) (*place, error
 		is, ok := r.here.field(f)
 		if at := slices.IndexFunc(used, func(u gen.FieldsOfRow) bool { return ok && u.ID == is.ID }); at >= 0 {
 			there.fields[f.Key] = used[at]
-		} else if r.trial && (ok || f.ID == "") { // the run would add it
+		} else if r.trial && (ok || f.ID == "") && (f.Projects == nil || slices.Contains(f.Projects, p.From)) { // the run would add it
 			choices, _, err := options(f, is)
 			if err != nil {
 				return nil, err
@@ -441,7 +470,7 @@ func (r *run) fit(i *Item, p *place) (t row) {
 	if person := r.people[i.Assignee]; person != nil && p.sees[*person] {
 		t.Assignee = person
 	} else if person != nil {
-		i.tell("assignee", "no_access", i.Assignee)
+		i.tell("assignee", "no_access", r.called(i.Assignee))
 	} else if i.Assignee != "" {
 		_, name := r.externally(i.Assignee)
 		i.tell("assignee", "no_account", *name)
@@ -474,7 +503,7 @@ func (r *run) fit(i *Item, p *place) (t row) {
 			continue
 		}
 		if value, ok := r.value(f, i.Custom[key], p); !ok {
-			i.tell(f.Name, "wrong_value", said(i.Custom[key]))
+			i.tell(f.Name, "wrong_value", r.called(said(i.Custom[key])))
 		} else if value != nil {
 			custom[f.ID.String()] = value
 		}
@@ -491,6 +520,8 @@ func said(value any) string {
 		return v
 	case []string:
 		return strings.Join(v, ", ")
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return ""
 }
@@ -506,7 +537,10 @@ func (r *run) value(f gen.FieldsOfRow, from any, p *place) (any, bool) {
 	case "text":
 		sent = strings.Join(strings.Fields(text), " ")
 	case "number":
-		n, ok := readNumber(text)
+		n, ok := from.(float64)
+		if !ok {
+			n, ok = readNumber(text)
+		}
 		if !ok {
 			return nil, false
 		}
@@ -844,6 +878,11 @@ func (r *run) number(ctx context.Context, tx *db.Tx, p *place, items []Item, row
 		return err
 	}
 	for _, n := range here {
+		if p.made && tasks.IsRank(items[n].Rank) {
+			rows[n].Rank = items[n].Rank
+			last = max(last, items[n].Rank)
+			continue
+		}
 		last = tasks.After(last)
 		rows[n].Rank = last
 	}
@@ -856,9 +895,11 @@ func (r *run) keepKeys(ctx context.Context, tx *db.Tx, items []Item, rows []row,
 		var keys []string
 		var ids []uuid.UUID
 		for _, n := range created {
-			key := strings.ToUpper(items[n].Key)
-			if rows[n].Project == p.id && oldKey.MatchString(key) && key != p.key+"-"+strconv.Itoa(int(rows[n].Number)) {
-				keys, ids = append(keys, key), append(ids, rows[n].ID)
+			for _, key := range append([]string{items[n].Key}, items[n].OldKeys...) {
+				key = strings.ToUpper(key)
+				if rows[n].Project == p.id && oldKey.MatchString(key) && key != p.key+"-"+strconv.Itoa(int(rows[n].Number)) && !slices.Contains(keys, key) {
+					keys, ids = append(keys, key), append(ids, rows[n].ID)
+				}
 			}
 		}
 		if len(keys) > 0 {

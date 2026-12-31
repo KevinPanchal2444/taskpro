@@ -7,6 +7,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 )
 
@@ -48,12 +49,13 @@ type resumeImports struct{}
 
 func (resumeImports) Kind() string { return "resume_imports" }
 
-// resumer looks for imports whose server was killed. Their jobs count as running for a day, so new ones take over.
+// resumer looks for imports and exports whose server was killed. Their jobs count as running for a day, so new ones take over.
 type resumer struct {
 	river.WorkerDefaults[resumeImports]
 	imports *imports.Service
+	exports *exports.Service
 }
 
 func (w *resumer) Work(ctx context.Context, _ *river.Job[resumeImports]) error {
-	return w.imports.Resume(ctx)
+	return errors.Join(w.imports.Resume(ctx), w.exports.Resume(ctx))
 }

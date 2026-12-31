@@ -60,10 +60,14 @@ func (r *run) file(ctx context.Context, f File, task uuid.UUID) (problem string,
 	if err != nil {
 		return "", err
 	}
-	if err := r.Files.Put(ctx, temporary, id.String()); err != nil {
+	key := id.String()
+	if err := r.Files.Put(ctx, temporary, key); err != nil {
 		return "", err
 	}
-	add := gen.AddImportedFileParams{ID: id, Task: task, Name: files.Name(f.Name), ContentType: content.Type, SizeBytes: content.Bytes, Sha256: content.SHA256[:],
+	if f.as != uuid.Nil {
+		id = f.as
+	}
+	add := gen.AddImportedFileParams{ID: id, StorageKey: key, Task: task, Name: files.Name(f.Name), ContentType: content.Type, SizeBytes: content.Bytes, Sha256: content.SHA256[:],
 		Turning: int16(content.Turning), CreatedAt: f.Created} // #nosec G115 -- 1 to 8
 	if content.Width > 0 {
 		add.Width, add.Height = new(int32(content.Width)), new(int32(content.Height)) // #nosec G115 -- all formats have at most 31 bits

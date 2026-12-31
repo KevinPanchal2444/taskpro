@@ -353,6 +353,7 @@ const keysInUse = `-- name: KeysInUse :many
 select storage_key from files where storage_key = any($1::text[])
 union all select avatar_key::text from auth.users where avatar_key = any($1::text[])
 union all select content_key::text from imports where content_key = any($1::text[])
+union all select storage_key::text from exports where storage_key = any($1::text[])
 `
 
 func (q *Queries) KeysInUse(ctx context.Context, keys []string) ([]string, error) {

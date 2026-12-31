@@ -141,7 +141,7 @@ join tasks t on t.id = r.task_id and t.workspace_id = app.workspace_id() and t.d
 
 -- name: AddImportedFile :execrows
 insert into files (id, workspace_id, project_id, task_id, comment_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, width, height, turning, created_at)
-select @id, app.workspace_id(), t.project_id, t.id, sqlc.narg(comment), coalesce(sqlc.narg(author)::uuid, app.user_id()), @name, @content_type, @size_bytes, @sha256, (@id::uuid)::text, sqlc.narg(width), sqlc.narg(height), @turning,
+select @id, app.workspace_id(), t.project_id, t.id, sqlc.narg(comment), coalesce(sqlc.narg(author)::uuid, app.user_id()), @name, @content_type, @size_bytes, @sha256, @storage_key, sqlc.narg(width), sqlc.narg(height), @turning,
   coalesce(sqlc.narg(created_at)::pg_catalog.timestamptz, now())
 from tasks t where t.id = @task and t.workspace_id = app.workspace_id() and t.deleted_at is null;
 

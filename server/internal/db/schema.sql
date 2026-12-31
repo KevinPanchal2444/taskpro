@@ -1309,6 +1309,10 @@ CREATE TABLE public.exports (
     storage_key text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone DEFAULT (now() + '7 days'::interval) NOT NULL,
+    size_bytes bigint,
+    problem text,
+    tries integer DEFAULT 0 NOT NULL,
+    beat_at timestamp with time zone,
     CONSTRAINT exports_kind_check CHECK ((kind = ANY (ARRAY['project'::text, 'workspace'::text, 'audit'::text, 'personal'::text]))),
     CONSTRAINT exports_state_check CHECK ((state = ANY (ARRAY['waiting'::text, 'running'::text, 'finished'::text, 'failed'::text])))
 );
@@ -2687,6 +2691,13 @@ CREATE INDEX events_project ON public.events USING btree (project_id, seq) WHERE
 --
 
 CREATE INDEX events_task ON public.events USING btree (task_id, seq) WHERE (task_id IS NOT NULL);
+
+
+--
+-- Name: exports_running; Type: INDEX; Schema: public; Owner: taskpro_owner
+--
+
+CREATE INDEX exports_running ON public.exports USING btree (beat_at) WHERE (state = 'running'::text);
 
 
 --

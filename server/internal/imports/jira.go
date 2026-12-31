@@ -18,8 +18,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
 )
 
 // jira is a Jira Data Center as a source, asked through its REST interface of version 2. The names in the types below are
@@ -265,21 +263,9 @@ func (j *jira) lookAt(ctx context.Context, p FoundProject, isTaken func(string) 
 			j.mapping.Statuses = append(j.mapping.Statuses, IntoStatus{Project: p.Key, From: s.Name, Category: category})
 		}
 	}
-	into := IntoProject{From: p.Key, Key: strings.ReplaceAll(p.Key, "_", ""), Name: cut(p.Name, 120)}
-	into.Key = into.Key[:min(len(into.Key), 10)]
-	for n := 2; ; n++ {
-		taken, err := isTaken(into.Key)
-		if err != nil {
-			return err
-		}
-		if !taken && !slices.ContainsFunc(j.mapping.Projects, func(is IntoProject) bool { return is.Key == into.Key }) && (projects.New{Key: into.Key, Name: "x"}).Check() == nil {
-			break
-		}
-		number := strconv.Itoa(n)
-		into.Key = p.Key[:min(len(p.Key), 10-len(number), max(1, strings.IndexByte(p.Key+"_", '_')))] + number
-	}
-	j.mapping.Projects = append(j.mapping.Projects, into)
-	return nil
+	key, err := freeKey(p.Key, j.mapping.Projects, isTaken)
+	j.mapping.Projects = append(j.mapping.Projects, IntoProject{From: p.Key, Key: key, Name: cut(p.Name, 120)})
+	return err
 }
 
 func (j *jira) lookAtFields(ctx context.Context) error {

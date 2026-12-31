@@ -58,7 +58,7 @@ func transfer(ctx context.Context, tx *db.Tx, id uuid.UUID, was row, to Destinat
 	if err != nil {
 		return nil, err
 	}
-	first, err := tx.TakeTaskNumbers(ctx, gen.TakeTaskNumbersParams{Project: to.Project, HowMany: int32(len(all))})
+	first, err := tx.TakeTaskNumbers(ctx, gen.TakeTaskNumbersParams{Project: to.Project, HowMany: int32(len(all))}) // #nosec G115 -- far fewer, 200 and what is below them
 	if err != nil {
 		return nil, done(err)
 	}

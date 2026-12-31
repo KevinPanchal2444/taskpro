@@ -67,6 +67,7 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 		{"stored answer", day, "insert into idempotency_keys (user_id, key, request_hash, created_at) values ($owner, 'old-12345678', 'x', $from)", "idempotency_keys where key = 'old-12345678'"},
 		{"loose upload", day, "insert into files (workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, created_at) values ($one, $owner, 'c', 'text/plain', 1, sha256('c'), 'old upload', $from)", "files where storage_key = 'old upload' and deleted_at is null"},
 		{"removed file", 7 * day, "insert into files (workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key, created_at, deleted_at) values ($one, $owner, 'c', 'text/plain', 1, sha256('c'), 'removed', $from, $from)", "files where storage_key = 'removed'"},
+		{"export", 0, "insert into exports (workspace_id, user_id, kind, state, expires_at) values ($one, $owner, 'audit', 'finished', $from)", "exports where kind = 'audit' and state = 'finished'"},
 		{"used link", 7 * day, "insert into auth.email_tokens (user_id, purpose, used_at, expires_at) values ($owner, 'reset_password', $from, $later)", "auth.email_tokens where purpose = 'reset_password'"},
 		{"link that ended", 7 * day, "insert into auth.email_tokens (user_id, purpose, expires_at) values ($owner, 'change_email', $from)", "auth.email_tokens where purpose = 'change_email'"},
 		{"ended session", 30 * day, session(id("s1") + ", $owner, 'web', '1', $later, $later, $from"), "auth.sessions where token_hash = '1'"},
@@ -157,6 +158,7 @@ func TestWorkspaceIsPurged(t *testing.T) {
 			t.Errorf("%s has no row, so this test proves nothing about it", table)
 		}
 	}
+	exec("update exports set expires_at = now() + interval '9 years' where workspace_id <> " + one)
 	others := count("<>")
 	exec("update workspaces set deleted_at = now() where id = " + one)
 	for i, days := range []int{29, 30, 30} {

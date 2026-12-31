@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
+	"github.com/KevinPanchal2444/taskpro/server/internal/exports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
@@ -150,11 +152,16 @@ func (r *run) work(ctx context.Context) error {
 	if r.source, err = r.open(ctx, i, r.here); err != nil {
 		return err
 	}
-	jira, isJira := r.source.(*jira)
-	if isJira {
+	if from, ok := r.source.(io.Closer); ok {
+		defer from.Close()
+	}
+	if _, isTable := r.source.(*CSV); !isTable {
 		var stop func()
 		ctx, stop = r.watch(ctx)
 		defer stop()
+	}
+	jira, isJira := r.source.(*jira)
+	if isJira {
 		if !isConfigured(r.options, r.mapping) {
 			return r.look(ctx, jira)
 		}
@@ -585,15 +592,21 @@ func (r *run) name(ctx context.Context, items []Item) error {
 		return nil
 	}
 	if err := r.DB.Change(ctx, r.who, func(tx *db.Tx) error {
+		var about exports.About
+		if e, ok := r.source.(*exported); ok {
+			about = e.about
+		}
 		for _, lower := range slices.Sorted(maps.Keys(newTypes)) {
-			if t, err := workspaces.AddType(ctx, tx, r.actor(), newTypes[lower], iconOf(lower), colourOf(lower)); err == nil {
+			icon, colour := lookOf(about.Types, lower)
+			if t, err := workspaces.AddType(ctx, tx, r.actor(), newTypes[lower], cmp.Or(icon, iconOf(lower)), cmp.Or(colour, colourOf(lower))); err == nil {
 				r.types[lower] = t.ID
 			} else if !isInvalid(err) { // there are too many; the tasks get the usual type
 				return err
 			}
 		}
 		for _, lower := range slices.Sorted(maps.Keys(newLabels)) {
-			if l, err := workspaces.AddLabel(ctx, tx, r.actor(), newLabels[lower], colourOf(lower)); err == nil {
+			_, colour := lookOf(about.Labels, lower)
+			if l, err := workspaces.AddLabel(ctx, tx, r.actor(), newLabels[lower], cmp.Or(colour, colourOf(lower))); err == nil {
 				r.labels[lower] = l.ID
 			} else if !isInvalid(err) {
 				return err
@@ -733,6 +746,16 @@ func (r *run) sees(ctx context.Context, tx *db.Tx, task uuid.UUID) (bool, error)
 	return err == nil, err
 }
 
+// called gives the name of somebody of the source.
+func (r *run) called(from string) string {
+	for _, p := range r.mapping.People {
+		if p.From == from {
+			return cmp.Or(p.Name, from)
+		}
+	}
+	return from
+}
+
 // externally says who wrote something: somebody with an account, or a name.
 func (r *run) externally(from string) (author *uuid.UUID, name *string) {
 	if from == "" {
@@ -741,10 +764,5 @@ func (r *run) externally(from string) (author *uuid.UUID, name *string) {
 	if author = r.people[from]; author != nil {
 		return author, nil
 	}
-	for _, p := range r.mapping.People {
-		if p.From == from {
-			return nil, new(cut(cmp.Or(p.Name, from), 200))
-		}
-	}
-	return nil, new(cut(from, 200))
+	return nil, new(cut(r.called(from), 200))
 }
