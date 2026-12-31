@@ -174,6 +174,19 @@ func checkParent(ctx context.Context, tx *db.Tx, faults *identity.Invalid, id uu
 	return nil
 }
 
+// stayed is asked after a wait for a lock, or after a write that keeps the task in its project. What was read before then
+// counts only if nobody has moved the task to another project meanwhile.
+func stayed(ctx context.Context, tx *db.Tx, task, project uuid.UUID) error {
+	now, err := tx.ProjectOfTask(ctx, task)
+	if err != nil {
+		return db.Found(err)
+	}
+	if now != project {
+		return fmt.Errorf("%w: the task has just moved to another project", db.ErrBusy)
+	}
+	return nil
+}
+
 func done(err error) error {
 	switch code, _ := db.Refused(err); code {
 	case "42501":
@@ -292,6 +305,9 @@ func Update(ctx context.Context, tx *db.Tx, id uuid.UUID, base int32, c Change) 
 	}
 	if c.Parent.Is { // before the row of the task, as everywhere
 		if err := tx.LockProject(ctx, project); err != nil {
+			return nil, err
+		}
+		if err := stayed(ctx, tx, id, project); err != nil {
 			return nil, err
 		}
 	}

@@ -51,6 +51,9 @@ func inOrNot(ctx context.Context, tx *db.Tx, id uuid.UUID) (was gen.TaskInBinOrN
 	if err := tx.LockProject(ctx, project); err != nil {
 		return was, err
 	}
+	if err := stayed(ctx, tx, id, project); err != nil {
+		return was, err
+	}
 	was, err = tx.TaskInBinOrNot(ctx, id)
 	return was, db.Found(err)
 }

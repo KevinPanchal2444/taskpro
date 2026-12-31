@@ -179,6 +179,21 @@ func TestNobodyIsToldOfWhatTheyCannotSee(t *testing.T) {
 	b.want("a task in the bin", "")
 }
 
+// The job runs after the request. Meanwhile the task can have gone where some of the watchers cannot follow.
+func TestToldAfterATransfer(t *testing.T) {
+	b := newInboxes(t, "fan_out_transfer")
+	b.exec("insert into task_watchers (workspace_id, project_id, task_id, user_id) select workspace_id, project_id, id, unnest(array[t.id('member'), t.id('pcon')]) from tasks where id = t.id('topen')")
+	b.comment("member2", "topen", "New")
+	b.as("pman", func(ctx context.Context, tx *db.Tx, by feed.Origin) error {
+		_, events, err := tasks.Transfer(ctx, tx, []tasks.One{{ID: id("topen")}}, tasks.Destination{Project: id("priv")})
+		if err != nil {
+			return err
+		}
+		return feed.Add(ctx, tx, by, events...)
+	})
+	b.want("only who sees the task where it is now", "pcon commented secret plan open")
+}
+
 func TestTwoHundredWatchers(t *testing.T) {
 	b := newInboxes(t, "fan_out_many")
 	b.exec(`insert into auth.users (id, email, name) select t.id('many ' || n), 'many' || n || '@x.test', 'Many ' || n from generate_series(1, 200) n;

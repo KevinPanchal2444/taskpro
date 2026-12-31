@@ -1074,6 +1074,24 @@
         ],
         "type": "object"
       },
+      "Item1": {
+        "additionalProperties": false,
+        "properties": {
+          "concerned": {
+            "description": "Assigned to one of the tasks, watching it, or named in it",
+            "type": "boolean"
+          },
+          "user_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "concerned"
+        ],
+        "type": "object"
+      },
       "LabelItem": {
         "additionalProperties": false,
         "properties": {
@@ -1613,6 +1631,24 @@
           "email",
           "role",
           "joined_at"
+        ],
+        "type": "object"
+      },
+      "NewStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "to": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -2431,7 +2467,7 @@
         "properties": {
           "changes": {
             "$ref": "#/components/schemas/ChangesStruct",
-            "description": "The same for all of them. Either this or in_bin"
+            "description": "The same for all of them. Send one of changes, transfer and in_bin"
           },
           "in_bin": {
             "description": "true puts them into the bin with everything below them, false takes them out again",
@@ -2444,6 +2480,10 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/TransferTo",
+            "description": "Moves them to another project"
           }
         },
         "required": [
@@ -2590,6 +2630,29 @@
         },
         "required": [
           "ids"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-tasks-transfer-previewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "task_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task_ids",
+          "project_id"
         ],
         "type": "object"
       },
@@ -4210,6 +4273,66 @@
         "required": [
           "items",
           "seq"
+        ],
+        "type": "object"
+      },
+      "TransferPreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "hidden_fields": {
+            "description": "Extra fields with a value that the project does not use. The values stay, and are seen again when the task comes back",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lose_access": {
+            "description": "Who sees the tasks now and cannot see the project",
+            "items": {
+              "$ref": "#/components/schemas/Item1"
+            },
+            "type": "array"
+          },
+          "statuses": {
+            "description": "The status that a task with each of these gets, if the request does not say another one",
+            "items": {
+              "$ref": "#/components/schemas/NewStatus"
+            },
+            "type": "array"
+          },
+          "tasks": {
+            "description": "How many tasks move, with all below them. Those that are in the project already do not count",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tasks",
+          "statuses",
+          "hidden_fields",
+          "lose_access"
+        ],
+        "type": "object"
+      },
+      "TransferTo": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "statuses": {
+            "description": "What is missing here gets the status with the same name, or else the first one of the same category",
+            "items": {
+              "$ref": "#/components/schemas/NewStatus"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id"
         ],
         "type": "object"
       },
@@ -8765,6 +8888,59 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/tasks/transfer/preview": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-transfer-preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasks-transfer-previewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPreviewBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}": {
       "delete": {
         "operationId": "delete-api-v1-workspaces-by-workspace-id-tasks-by-id",
@@ -9392,6 +9568,68 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/transfer": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-by-id-transfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferTo"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

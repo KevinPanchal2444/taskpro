@@ -117,6 +117,32 @@ func (e TaskPurged) row() row {
 	return row{Kind: "task.purged", Audience: "project", Audit: true, ProjectID: &e.Project, TaskID: &e.Task, Data: e}
 }
 
+// TaskMovedOut is for those who see the project that a task has left. They may not know the other one, so it has only its id.
+type TaskMovedOut struct {
+	Project uuid.UUID  `json:"-"`
+	Task    uuid.UUID  `json:"-"`
+	To      uuid.UUID  `json:"to_project_id"`
+	Parent  *uuid.UUID `json:"parent_id"` // the task that stays behind and has one subtask less
+}
+
+func (e TaskMovedOut) row() row {
+	return row{Kind: "task.moved_out", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Data: e}
+}
+
+// TaskMovedIn is the edit itself. Changes holds what is always another one in another project.
+type TaskMovedIn struct {
+	Project uuid.UUID         `json:"-"`
+	Task    uuid.UUID         `json:"-"`
+	Version int32             `json:"-"`
+	OldKey  string            `json:"old_key"`
+	NewKey  string            `json:"new_key"`
+	Changes map[string][2]any `json:"changes"`
+}
+
+func (e TaskMovedIn) row() row {
+	return row{Kind: "task.moved_in", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, Version: &e.Version, Data: e}
+}
+
 type ProjectCreated struct{ Project uuid.UUID }
 
 func (e ProjectCreated) row() row {

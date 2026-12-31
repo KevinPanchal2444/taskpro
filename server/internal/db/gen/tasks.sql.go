@@ -12,6 +12,57 @@ import (
 	"github.com/google/uuid"
 )
 
+const beforeTransfer = `-- name: BeforeTransfer :many
+with recursive down as (
+  select t.id, t.project_id, t.status_id, t.custom from tasks t where t.id = any($2::uuid[]) and t.project_id <> $1 and t.deleted_at is null
+  union
+  select t.id, t.project_id, t.status_id, t.custom from down join tasks t on t.project_id = down.project_id and t.parent_id = down.id and t.deleted_at is null
+)
+select d.id, d.project_id, d.status_id, array(
+  select pf.field_id from project_fields pf join custom_fields f on f.id = pf.field_id
+  where pf.project_id = d.project_id and f.archived_at is null and d.custom ? pf.field_id::text
+    and not exists (select from project_fields o where o.project_id = $1 and o.field_id = pf.field_id))::uuid[] as hidden_fields
+from down d order by d.id
+`
+
+type BeforeTransferParams struct {
+	Project uuid.UUID
+	Ids     []uuid.UUID
+}
+
+type BeforeTransferRow struct {
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	StatusID     uuid.UUID
+	HiddenFields []uuid.UUID
+}
+
+// What moving these tasks to a project would change, before anybody does it.
+func (q *Queries) BeforeTransfer(ctx context.Context, arg BeforeTransferParams) ([]BeforeTransferRow, error) {
+	rows, err := q.db.Query(ctx, beforeTransfer, arg.Project, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BeforeTransferRow
+	for rows.Next() {
+		var i BeforeTransferRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.StatusID,
+			&i.HiddenFields,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const changeTask = `-- name: ChangeTask :one
 update tasks set type_id = $1, status_id = $2, parent_id = $3, title = $4, description = $5, priority = $6,
   assignee_id = $7, start_date = $8, due_date = $9, custom = $10
@@ -162,6 +213,23 @@ func (q *Queries) IsType(ctx context.Context, id uuid.UUID) (bool, error) {
 	return exists, err
 }
 
+const keepOldKeys = `-- name: KeepOldKeys :exec
+insert into task_aliases (workspace_id, alias, project_id, task_id)
+select app.workspace_id(), unnest($1::text[]), $2, unnest($3::uuid[]) on conflict do nothing
+`
+
+type KeepOldKeysParams struct {
+	Keys    []string
+	Project uuid.UUID
+	Ids     []uuid.UUID
+}
+
+// An older task can have this one already, if its project was deleted for good and a new one got the same key.
+func (q *Queries) KeepOldKeys(ctx context.Context, arg KeepOldKeysParams) error {
+	_, err := q.db.Exec(ctx, keepOldKeys, arg.Keys, arg.Project, arg.Ids)
+	return err
+}
+
 const lastRank = `-- name: LastRank :one
 select rank from tasks where project_id = $1 and deleted_at is null and id <> $2 order by rank desc, id desc limit 1
 `
@@ -235,6 +303,55 @@ select set_config('app.not_an_edit', case when $1::bool then 'on' else 'off' end
 func (q *Queries) NotAnEdit(ctx context.Context, isOn bool) error {
 	_, err := q.db.Exec(ctx, notAnEdit, isOn)
 	return err
+}
+
+const peopleBeforeTransfer = `-- name: PeopleBeforeTransfer :many
+with sees as (
+  select p.id as project_id, pe.id as user_id from projects p cross join people pe left join project_members pm on pm.project_id = p.id and pm.user_id = pe.id
+  where p.id = any($2::uuid[] || $1::uuid) and pe.removed_at is null and (pm.user_id is not null or p.visibility = 'workspace' and pe.role <> 'guest')
+), named as (
+  select regexp_matches(x.text, '\[@\]\(user:([0-9a-f-]{36})\)', 'g') as id from (
+    select t.description as text from tasks t where t.id = any($3::uuid[]) union all select c.body from comments c where c.task_id = any($3::uuid[])) x
+), concerned as (
+  select t.assignee_id::text as id from tasks t where t.id = any($3::uuid[])
+  union select w.user_id::text from task_watchers w where w.task_id = any($3::uuid[]) and not w.stopped
+  union select n.id[1] from named n
+)
+select l.user_id::uuid as user_id, exists (select from concerned c where c.id = l.user_id::text) as concerned
+from (select a.user_id from sees a where a.project_id <> $1::uuid except select b.user_id from sees b where b.project_id = $1::uuid) l order by 2 desc, 1
+`
+
+type PeopleBeforeTransferParams struct {
+	Project uuid.UUID
+	Froms   []uuid.UUID
+	Tasks   []uuid.UUID
+}
+
+type PeopleBeforeTransferRow struct {
+	UserID    uuid.UUID
+	Concerned bool
+}
+
+// Those who see one of these projects and not the other one, and whether the tasks concern them: they are assigned to one,
+// watch it, or are named in a text of it.
+func (q *Queries) PeopleBeforeTransfer(ctx context.Context, arg PeopleBeforeTransferParams) ([]PeopleBeforeTransferRow, error) {
+	rows, err := q.db.Query(ctx, peopleBeforeTransfer, arg.Project, arg.Froms, arg.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleBeforeTransferRow
+	for rows.Next() {
+		var i PeopleBeforeTransferRow
+		if err := rows.Scan(&i.UserID, &i.Concerned); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const placeOf = `-- name: PlaceOf :one
@@ -336,6 +453,22 @@ select app.take_task_numbers($1, 1)::int
 
 func (q *Queries) TakeTaskNumber(ctx context.Context, project uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, takeTaskNumber, project)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const takeTaskNumbers = `-- name: TakeTaskNumbers :one
+select app.take_task_numbers($1, $2)::int
+`
+
+type TakeTaskNumbersParams struct {
+	Project uuid.UUID
+	HowMany int32
+}
+
+func (q *Queries) TakeTaskNumbers(ctx context.Context, arg TakeTaskNumbersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, takeTaskNumbers, arg.Project, arg.HowMany)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -647,6 +780,106 @@ func (q *Queries) TasksToChange(ctx context.Context, ids []uuid.UUID) ([]TasksTo
 			&i.ParentID,
 			&i.Key,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksToTransfer = `-- name: TasksToTransfer :many
+with recursive down as (
+  select t.id from tasks t where t.id = $2 and t.project_id = $1
+  union all
+  select t.id from down join tasks t on t.project_id = $1 and t.parent_id = down.id
+)
+select t.id, t.status_id, t.parent_id, ((select p.key from projects p where p.id = $1) || '-' || t.number)::text as key
+from tasks t where t.id in (select id from down) order by t.rank, t.id for update of t
+`
+
+type TasksToTransferParams struct {
+	Project uuid.UUID
+	ID      uuid.UUID
+}
+
+type TasksToTransferRow struct {
+	ID       uuid.UUID
+	StatusID uuid.UUID
+	ParentID *uuid.UUID
+	Key      string
+}
+
+// For moving to another project. Those in the bin go along, because a task cannot have its parent in another project.
+func (q *Queries) TasksToTransfer(ctx context.Context, arg TasksToTransferParams) ([]TasksToTransferRow, error) {
+	rows, err := q.db.Query(ctx, tasksToTransfer, arg.Project, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TasksToTransferRow
+	for rows.Next() {
+		var i TasksToTransferRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StatusID,
+			&i.ParentID,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const transferTasks = `-- name: TransferTasks :many
+with moved as (
+  update tasks t set project_id = $1, number = n.number, status_id = n.status, rank = n.rank, parent_id = case when t.id <> $2 then t.parent_id end
+  from (select unnest($3::uuid[]) as id, unnest($4::int[]) as number, unnest($5::uuid[]) as status, unnest($6::text[]) as rank) n
+  where t.id = n.id returning t.id, t.version, t.number
+)
+select m.id, m.version, ((select p.key from projects p where p.id = $1) || '-' || m.number)::text as key from moved m
+`
+
+type TransferTasksParams struct {
+	Project  uuid.UUID
+	Root     uuid.UUID
+	Ids      []uuid.UUID
+	Numbers  []int32
+	Statuses []uuid.UUID
+	Ranks    []string
+}
+
+type TransferTasksRow struct {
+	ID      uuid.UUID
+	Version int32
+	Key     string
+}
+
+// One statement, because a task and its subtasks are never in two projects. Comments, files, labels and links follow by themselves.
+func (q *Queries) TransferTasks(ctx context.Context, arg TransferTasksParams) ([]TransferTasksRow, error) {
+	rows, err := q.db.Query(ctx, transferTasks,
+		arg.Project,
+		arg.Root,
+		arg.Ids,
+		arg.Numbers,
+		arg.Statuses,
+		arg.Ranks,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TransferTasksRow
+	for rows.Next() {
+		var i TransferTasksRow
+		if err := rows.Scan(&i.ID, &i.Version, &i.Key); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

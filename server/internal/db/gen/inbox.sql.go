@@ -66,8 +66,9 @@ func (q *Queries) CountUnread(ctx context.Context) (int64, error) {
 
 const eventsToTell = `-- name: EventsToTell :many
 
-select seq, kind, created_at, actor_id, project_id, task_id, person_id, data from events
-where workspace_id = $1 and seq between $2 and $3 order by seq
+select e.seq, e.kind, e.created_at, e.actor_id, e.project_id, t.project_id as now_in, e.task_id, e.person_id, e.data
+from events e left join tasks t on t.id = e.task_id
+where e.workspace_id = $1 and e.seq between $2 and $3 order by e.seq
 `
 
 type EventsToTellParams struct {
@@ -82,12 +83,14 @@ type EventsToTellRow struct {
 	CreatedAt time.Time
 	ActorID   *uuid.UUID
 	ProjectID *uuid.UUID
+	NowIn     *uuid.UUID
 	TaskID    *uuid.UUID
 	PersonID  *uuid.UUID
 	Data      []byte
 }
 
 // For the job fan_out.
+// Whoever is told must see the project in which the task is now, which can be another one than that of the event.
 func (q *Queries) EventsToTell(ctx context.Context, arg EventsToTellParams) ([]EventsToTellRow, error) {
 	rows, err := q.db.Query(ctx, eventsToTell, arg.Workspace, arg.First, arg.Last)
 	if err != nil {
@@ -103,6 +106,7 @@ func (q *Queries) EventsToTell(ctx context.Context, arg EventsToTellParams) ([]E
 			&i.CreatedAt,
 			&i.ActorID,
 			&i.ProjectID,
+			&i.NowIn,
 			&i.TaskID,
 			&i.PersonID,
 			&i.Data,

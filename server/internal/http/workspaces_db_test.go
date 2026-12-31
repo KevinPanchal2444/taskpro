@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -387,6 +388,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /tasks/read":                  {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
 		"POST /tasks/bulk": {path: "/tasks/bulk", body: `{"tasks":[{"id":"TASK"}],"changes":{"priority":3}}`, status: 200, second: `{"tasks":[{"id":"TASK"}],"in_bin":true}`,
 			undo: "delete from events where task_id is not null; alter table tasks disable trigger user; update tasks set version = 1, priority = 0, deleted_at = null, deleted_by = null where workspace_id = '" + dbtest.One + "'; alter table tasks enable trigger user"},
+		"POST /tasks/{id}/transfer":               {path: "/transfer", body: `{"project_id":"PROJECT"}`, second: `{"project_id":"PROJECT"}`, status: 200}, // TestTransferRights has two projects
+		"POST /tasks/transfer/preview":            {path: "/tasks/transfer/preview", body: `{"project_id":"PROJECT","task_ids":["TASK"]}`, second: `{"project_id":"PROJECT","task_ids":["TASK"]}`, status: 200},
 		"GET /task-keys/{key}":                    {path: "/task-keys/NAME", status: 200},
 		"POST /tasks/{id}/move":                   {path: "/move", body: `{"status_id":"OTHER"}`, status: 200, undo: undoStatuses},
 		"GET /tasks/{id}":                         {status: 200},
@@ -493,6 +496,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 					if i > 0 {
 						body = e.second
 					}
+					moves := strings.Contains(path, "/transfer")
+					if path == "/tasks/bulk" && permission == access.TasksCreate {
+						moves, body = true, `{"tasks":[{"id":"TASK"}],"transfer":{"project_id":"PROJECT"}}`
+					}
 					for _, project := range places {
 						at := inside + dbtest.One + e.path
 						switch {
@@ -518,6 +525,9 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							expected := dbtest.Expected(who, permission, project)
 							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" {
 								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
+							}
+							if expected == nil && moves { // it needs both
+								expected = cmp.Or(dbtest.Expected(who, access.TasksEdit, project), dbtest.Expected(who, access.TasksCreate, project))
 							}
 							if expected == nil && strings.Contains(path, "/watchers/") && dbtest.Projects[project].Archived {
 								expected = access.ErrForbidden // nothing happens there of which one could hear

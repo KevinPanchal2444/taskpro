@@ -48,9 +48,11 @@ where workspace_id = app.workspace_id() and user_id = app.user_id() and read_at 
 
 -- For the job fan_out.
 
+-- Whoever is told must see the project in which the task is now, which can be another one than that of the event.
 -- name: EventsToTell :many
-select seq, kind, created_at, actor_id, project_id, task_id, person_id, data from events
-where workspace_id = @workspace and seq between @first and @last order by seq;
+select e.seq, e.kind, e.created_at, e.actor_id, e.project_id, t.project_id as now_in, e.task_id, e.person_id, e.data
+from events e left join tasks t on t.id = e.task_id
+where e.workspace_id = @workspace and e.seq between @first and @last order by e.seq;
 
 -- Two jobs about one task take turns. Otherwise both could tell the same person at the same moment.
 -- name: LockTelling :exec

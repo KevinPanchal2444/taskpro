@@ -32,7 +32,12 @@ func (s *Server) taskEndpoints() {
 	}) (*task, error) {
 		return showTask(ctx, tx, in.ID)
 	})
-	endpointAsking(s, "POST", "/tasks/bulk", "", []access.Permission{access.TasksEdit, access.TasksDelete}, s.changing(), place(s.changeTasks), s.changeTasks)
+	endpointAsking(s, "POST", "/tasks/bulk", "", []access.Permission{access.TasksEdit, access.TasksDelete, access.TasksCreate}, s.changing(), place(s.changeTasks), s.changeTasks)
+	moving := []access.Permission{access.TasksEdit, access.TasksCreate} // the first one here and the second one there
+	endpointAsking(s, "POST", "/tasks/{id}/transfer", access.TasksEdit, moving, s.changing(), place(s.transferTask), s.transferTask)
+	const preview = "/tasks/transfer/preview"
+	s.withoutEvent["POST "+inWorkspace+preview] = "it only reads"
+	endpointAsking(s, "POST", preview, "", moving, s.DB.Read, place(beforeTransfer), beforeTransfer)
 	change(s, "PATCH", "/tasks/{id}", access.TasksEdit, s.changeTask)
 	change(s, "POST", "/tasks/{id}/move", access.TasksEdit, s.moveTask)
 	change(s, "DELETE", "/tasks/{id}", access.TasksDelete, s.deleteTask)

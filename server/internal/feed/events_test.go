@@ -35,6 +35,8 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		TaskDeleted{id, id, 9, &id},
 		TaskRestored{id, id, 10, &id},
 		TaskPurged{id, id, "OPS-12"},
+		TaskMovedOut{id, id, id, &id},
+		TaskMovedIn{id, id, 11, "OPS-12", "NET-3", map[string][2]any{"status_id": {id, id}, "parent_id": {id, nil}}},
 		ProjectCreated{id},
 		ProjectUpdated{id, &[2]string{"Old", "New"}, &[2]string{"workspace", "private"}, &[2]string{"contributor", "viewer"}, true},
 		ProjectAccessChanged{id},

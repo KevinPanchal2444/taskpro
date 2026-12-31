@@ -28,6 +28,11 @@ func (t *teller) Work(ctx context.Context, job *river.Job[feed.FanOut]) error {
 		if err != nil {
 			return err
 		}
+		for i, e := range events {
+			if e.NowIn != nil {
+				events[i].ProjectID = e.NowIn
+			}
+		}
 		told := telling{Tx: tx, workspace: job.Args.Workspace, sees: map[[2]uuid.UUID]bool{}}
 		if job.Args.Many {
 			err = told.ofMany(ctx, events)

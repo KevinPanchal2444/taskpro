@@ -20,12 +20,19 @@ func (s *Server) changeTasks(ctx context.Context, tx *db.Tx, in *struct {
 		Changes *struct {
 			SharedFields
 			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50"`
-		} `json:"changes,omitempty" doc:"The same for all of them. Either this or in_bin"`
-		InBin *bool `json:"in_bin,omitempty" doc:"true puts them into the bin with everything below them, false takes them out again"`
+		} `json:"changes,omitempty" doc:"The same for all of them. Send one of changes, transfer and in_bin"`
+		Transfer *transferTo `json:"transfer,omitempty" doc:"Moves them to another project"`
+		InBin    *bool       `json:"in_bin,omitempty" doc:"true puts them into the bin with everything below them, false takes them out again"`
 	}
 }) (*taskList, error) {
-	if (in.Body.Changes == nil) == (in.Body.InBin == nil) {
-		return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{"changes", "required", "Send either changes or in_bin"}}}
+	sent := 0
+	for _, is := range []bool{in.Body.Changes != nil, in.Body.Transfer != nil, in.Body.InBin != nil} {
+		if is {
+			sent++
+		}
+	}
+	if sent != 1 {
+		return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{"changes", "required", "Send one of changes, transfer and in_bin"}}}
 	}
 	many := make([]tasks.One, len(in.Body.Tasks))
 	for i, one := range in.Body.Tasks {
@@ -42,6 +49,8 @@ func (s *Server) changeTasks(ctx context.Context, tx *db.Tx, in *struct {
 		}
 		c.RemoveLabels = in.Body.Changes.LabelsRemove
 		ids, events, err = tasks.ChangeMany(ctx, tx, many, c)
+	case in.Body.Transfer != nil:
+		ids, events, err = tasks.Transfer(ctx, tx, many, in.Body.Transfer.destination())
 	case *in.Body.InBin:
 		ids, events, err = tasks.DeleteMany(ctx, tx, many)
 	default:

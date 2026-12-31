@@ -249,6 +249,11 @@ export type Item = {
   /** With it the task is left out if it is gone or has another version by now. Without it nothing is changed if one is gone */
   version?: number
 }
+export type Item1 = {
+  /** Assigned to one of the tasks, watching it, or named in it */
+  concerned: boolean
+  user_id: string
+}
 export type LabelItem = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   id: string
@@ -381,6 +386,10 @@ export type MemberItem = {
   joined_at: string
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
+}
+export type NewStatus = {
+  from: string
+  to: string
 }
 export type NewTaskBody = {
   /** Somebody who can see the project */
@@ -557,11 +566,13 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest = {
   project_id: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksBulkRequest = {
-  /** The same for all of them. Either this or in_bin */
+  /** The same for all of them. Send one of changes, transfer and in_bin */
   changes?: ChangesStruct
   /** true puts them into the bin with everything below them, false takes them out again */
   in_bin?: boolean
   tasks: Array<Item>
+  /** Moves them to another project */
+  transfer?: TransferTo
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest = {
   /** Markdown, 50,000 characters at most */
@@ -599,6 +610,10 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksReadRequest = {
   ids: Array<string>
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksTransferPreviewRequest = {
+  project_id: string
+  task_ids: Array<string>
 }
 export type PostApiV1WorkspacesByWorkspaceIdViewsRequest = {
   layout: 'list' | 'board' | 'calendar'
@@ -963,6 +978,21 @@ export type TaskTypeListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type TransferPreviewBody = {
+  /** Extra fields with a value that the project does not use. The values stay, and are seen again when the task comes back */
+  hidden_fields: Array<string>
+  /** Who sees the tasks now and cannot see the project */
+  lose_access: Array<Item1>
+  /** The status that a task with each of these gets, if the request does not say another one */
+  statuses: Array<NewStatus>
+  /** How many tasks move, with all below them. Those that are in the project already do not count */
+  tasks: number
+}
+export type TransferTo = {
+  project_id: string
+  /** What is missing here gets the status with the same name, or else the first one of the same category */
+  statuses?: Array<NewStatus>
+}
 export type UnreadCountBody = {
   /** Number of the newest event */
   seq: number
@@ -1114,6 +1144,7 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/bulk': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBulkRequest; answer: TaskListBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
   'POST /workspaces/{workspace_id}/tasks/read': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksReadRequest; answer: TaskListBody }
+  'POST /workspaces/{workspace_id}/tasks/transfer/preview': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksTransferPreviewRequest; answer: TransferPreviewBody }
   'DELETE /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: DeletedTasksBody }
   'GET /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; answer: TaskBody }
   'PATCH /workspaces/{workspace_id}/tasks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest; answer: TaskBody }
@@ -1125,6 +1156,7 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks/{id}/restore': { path: { workspace_id: string; id: string }; answer: TaskBody }
+  'POST /workspaces/{workspace_id}/tasks/{id}/transfer': { path: { workspace_id: string; id: string }; body: TransferTo; answer: TaskBody }
   'DELETE /workspaces/{workspace_id}/tasks/{id}/watchers/me': { path: { workspace_id: string; id: string }; answer: undefined }
   'PUT /workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}': { path: { workspace_id: string; id: string; user_id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/views': { path: { workspace_id: string }; answer: ViewListBody }

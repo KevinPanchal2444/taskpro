@@ -27,6 +27,9 @@ func Move(ctx context.Context, tx *db.Tx, id uuid.UUID, to Place) ([]feed.Kind, 
 	if err := tx.LockProject(ctx, project); err != nil {
 		return nil, err
 	}
+	if err := stayed(ctx, tx, id, project); err != nil {
+		return nil, err
+	}
 	was, err := tx.TaskToChange(ctx, id)
 	if err != nil {
 		return nil, db.Found(err)

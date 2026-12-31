@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
@@ -26,14 +27,9 @@ type One struct {
 // ChangeMany gives all of these tasks the same values, or none of them if one cannot get them. The ids of the answer are
 // those of the tasks that changed. The caller adds the events, as with Create.
 func ChangeMany(ctx context.Context, tx *db.Tx, many []One, c Change) ([]uuid.UUID, []feed.Kind, error) {
-	return each(ctx, tx, many, access.TasksEdit, func(one One) ([]feed.Kind, error) {
-		was, err := tx.TaskToChange(ctx, one.ID)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows) && one.Version == 0:
-			return nil, access.ErrHidden
-		case errors.Is(err, pgx.ErrNoRows), err == nil && one.Version != 0 && one.Version != was.Version:
-			return nil, feed.ErrUnchanged
-		case err != nil:
+	return each(ctx, tx, many, access.TasksEdit, nil, func(one One) ([]feed.Kind, error) {
+		was, err := one.toChange(ctx, tx)
+		if err != nil {
 			return nil, err
 		}
 		event, err := edit(ctx, tx, one.ID, was, was.Version, c)
@@ -41,18 +37,30 @@ func ChangeMany(ctx context.Context, tx *db.Tx, many []One, c Change) ([]uuid.UU
 	})
 }
 
+func (one One) toChange(ctx context.Context, tx *db.Tx) (row, error) {
+	was, err := tx.TaskToChange(ctx, one.ID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) && one.Version == 0:
+		return was, access.ErrHidden
+	case errors.Is(err, pgx.ErrNoRows), err == nil && one.Version != 0 && one.Version != was.Version:
+		return was, feed.ErrUnchanged
+	}
+	return was, err
+}
+
 // DeleteMany puts these tasks into the bin with everything below them. RestoreMany takes them out again.
 func DeleteMany(ctx context.Context, tx *db.Tx, many []One) ([]uuid.UUID, []feed.Kind, error) {
-	return each(ctx, tx, many, access.TasksDelete, func(one One) ([]feed.Kind, error) { return Delete(ctx, tx, one.ID) })
+	return each(ctx, tx, many, access.TasksDelete, nil, func(one One) ([]feed.Kind, error) { return Delete(ctx, tx, one.ID) })
 }
 
 func RestoreMany(ctx context.Context, tx *db.Tx, many []One) ([]uuid.UUID, []feed.Kind, error) {
-	return each(ctx, tx, many, access.TasksDelete, func(one One) ([]feed.Kind, error) { return Restore(ctx, tx, one.ID) })
+	return each(ctx, tx, many, access.TasksDelete, nil, func(one One) ([]feed.Kind, error) { return Restore(ctx, tx, one.ID) })
 }
 
 // each does one after the other, in the order of their ids but parents first: a task that came back before its parent
-// would lose it. All projects are locked before the first task, so that two such requests never wait for each other.
-func each(ctx context.Context, tx *db.Tx, many []One, needs access.Permission, do func(One) ([]feed.Kind, error)) (changed []uuid.UUID, events []feed.Kind, err error) {
+// would lose it. All projects are locked before the first task, so that two such requests never wait for each other. also is
+// one more, if the tasks go there.
+func each(ctx context.Context, tx *db.Tx, many []One, needs access.Permission, also *uuid.UUID, do func(One) ([]feed.Kind, error)) (changed []uuid.UUID, events []feed.Kind, err error) {
 	ids := make([]uuid.UUID, len(many))
 	versions := map[uuid.UUID]int32{}
 	for i, one := range many {
@@ -80,6 +88,14 @@ func each(ctx context.Context, tx *db.Tx, many []One, needs access.Permission, d
 			return nil, nil, err
 		}
 	}
+	if also != nil {
+		if err := tx.May(ctx, access.TasksCreate, *also); err != nil {
+			return nil, nil, err
+		}
+		projects = append(projects, *also)
+		slices.SortFunc(projects, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+		projects = slices.Compact(projects)
+	}
 	// Longer than the usual 5 seconds, because the others may change just as many.
 	if _, err := tx.Exec(ctx, "set local lock_timeout = '15s'"); err != nil {
 		return nil, nil, err
@@ -88,6 +104,11 @@ func each(ctx context.Context, tx *db.Tx, many []One, needs access.Permission, d
 		if err := tx.LockProject(ctx, project); err != nil {
 			return nil, nil, err
 		}
+	}
+	if now, err := tx.TasksToChange(ctx, ids); err != nil {
+		return nil, nil, err
+	} else if !slices.EqualFunc(found, now, func(a, b gen.TasksToChangeRow) bool { return a.ID == b.ID && a.ProjectID == b.ProjectID }) {
+		return nil, nil, fmt.Errorf("%w: one of the tasks has just moved to another project", db.ErrBusy)
 	}
 
 	seen := map[uuid.UUID]bool{}

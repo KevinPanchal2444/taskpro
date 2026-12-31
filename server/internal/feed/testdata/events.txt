@@ -10,6 +10,8 @@ invitation.cancelled | admins | yes | subject_id | {}
 task.deleted | project | no | project_id task_id | {"parent_id":"0198f3c1-0000-7000-8000-000000000001"}
 task.restored | project | no | project_id task_id | {"changes":{"parent_id":["0198f3c1-0000-7000-8000-000000000001",null]}}
 task.purged | project | yes | project_id task_id | {"key":"OPS-12"}
+task.moved_out | project | no | project_id task_id | {"to_project_id":"0198f3c1-0000-7000-8000-000000000001","parent_id":"0198f3c1-0000-7000-8000-000000000001"}
+task.moved_in | project | no | project_id task_id | {"old_key":"OPS-12","new_key":"NET-3","changes":{"parent_id":["0198f3c1-0000-7000-8000-000000000001",null],"status_id":["0198f3c1-0000-7000-8000-000000000001","0198f3c1-0000-7000-8000-000000000001"]}}
 project.created | workspace | yes | project_id | {}
 project.updated | project | yes | project_id | {"changes":{"name":["Old","New"],"visibility":["workspace","private"],"default_role":["contributor","viewer"]},"description_changed":true}
 project.access_changed | workspace | no | project_id | {}

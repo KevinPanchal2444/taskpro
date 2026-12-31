@@ -30,6 +30,9 @@ func AttachFiles(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID,
 	if len(attached) != len(files) {
 		return access.ErrHidden
 	}
+	if err := stayed(ctx, tx, task, project); err != nil {
+		return err
+	}
 	var events []feed.Kind
 	for _, file := range attached {
 		events = append(events, feed.FileAdded{Project: project, Task: task, File: file})
@@ -54,6 +57,9 @@ func RemoveFile(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid.UU
 		return done(err)
 	} else if n == 0 {
 		return access.ErrHidden
+	}
+	if err := stayed(ctx, tx, *was.TaskID, *was.ProjectID); err != nil {
+		return err
 	}
 	return feed.Add(ctx, tx, by, feed.FileRemoved{Project: *was.ProjectID, Task: *was.TaskID, File: id})
 }

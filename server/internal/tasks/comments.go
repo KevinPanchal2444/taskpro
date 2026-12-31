@@ -48,6 +48,9 @@ func AddComment(ctx context.Context, tx *db.Tx, by feed.Origin, task uuid.UUID, 
 	if err := tx.WatchAsMyself(ctx, task); err != nil {
 		return c, done(err)
 	}
+	if err := stayed(ctx, tx, task, project); err != nil {
+		return c, err
+	}
 	return c, feed.Add(ctx, tx, by, feed.CommentCreated{Project: project, Task: task, Comment: c.ID, Mentioned: mentioned("", body)})
 }
 
@@ -73,6 +76,9 @@ func ChangeComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	c, err := tx.ChangeComment(ctx, gen.ChangeCommentParams{ID: id, Body: body})
 	if err != nil {
 		return gen.ShowCommentRow{}, done(db.Found(err))
+	}
+	if err := stayed(ctx, tx, was.TaskID, was.ProjectID); err != nil {
+		return gen.ShowCommentRow{}, err
 	}
 	return gen.ShowCommentRow(c), feed.Add(ctx, tx, by, feed.CommentUpdated{Project: was.ProjectID, Task: was.TaskID, Comment: id, Mentioned: mentioned(was.Body, body)})
 }
@@ -103,6 +109,9 @@ func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 		return done(err)
 	} else if n == 0 {
 		return access.ErrHidden
+	}
+	if err := stayed(ctx, tx, was.TaskID, was.ProjectID); err != nil {
+		return err
 	}
 	return feed.Add(ctx, tx, by, feed.CommentDeleted{Project: was.ProjectID, Task: was.TaskID, Comment: id})
 }
