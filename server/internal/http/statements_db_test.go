@@ -73,7 +73,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /imports/{id}/problems":   "GET /imports/" + dbtest.ID("import one") + "/problems",
 		"GET /views":                   "GET /views",
 		"POST /tasks/board":            `POST /tasks/board {"project_id":"PROJECT"}`,
-		"POST /tasks/query":            `POST /tasks/query {"limit":200,"count":true}`,
+		"POST /tasks/query":            `POST /tasks/query {"limit":200}`, // the number of all is one statement more, and only when they do not fit on the page
 		"POST /tasks/read":             `POST /tasks/read {"ids":[IDS]}`,
 		"POST /tasks/transfer/preview": `POST /tasks/transfer/preview {"project_id":"` + dbtest.ID("look") + `","task_ids":[IDS]}`,
 	} {

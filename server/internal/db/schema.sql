@@ -200,25 +200,7 @@ ALTER FUNCTION app.deletion_time() OWNER TO taskpro_owner;
 
 CREATE FUNCTION app.fixed_role(role text) RETURNS text[]
     LANGUAGE sql IMMUTABLE
-    SET search_path TO ''
-    AS $$ select case role
-    when 'owner'       then array['workspace.read', 'members.read', 'views.own', 'labels.create', 'projects.create',
-                        'labels.manage', 'types.manage', 'fields.manage', 'invitations.manage', 'members.manage',
-                        'roles.manage', 'projects.manage_open', 'projects.join', 'imports.run', 'workspace.export',
-                        'webhooks.manage', 'audit.read', 'workspace.manage', 'owners.manage', 'workspace.delete']
-    when 'admin'       then array['workspace.read', 'members.read', 'views.own', 'labels.create', 'projects.create',
-                        'labels.manage', 'types.manage', 'fields.manage', 'invitations.manage', 'members.manage',
-                        'roles.manage', 'projects.manage_open', 'projects.join', 'imports.run', 'workspace.export',
-                        'webhooks.manage', 'audit.read', 'workspace.manage']
-    when 'member'      then array['workspace.read', 'members.read', 'views.own', 'labels.create']
-    when 'guest'       then array['workspace.read', 'views.own']
-    when 'manager'     then array['project.read', 'comments.write', 'files.write', 'tasks.create', 'tasks.edit',
-                        'tasks.delete', 'comments.moderate', 'tasks.purge', 'project.export', 'project.members',
-                        'project.manage', 'project.delete']
-    when 'contributor' then array['project.read', 'comments.write', 'files.write', 'tasks.create', 'tasks.edit', 'tasks.delete']
-    when 'commenter'   then array['project.read', 'comments.write', 'files.write']
-    when 'viewer'      then array['project.read']
-    else '{}' end $$;
+    RETURN CASE role WHEN 'owner'::text THEN ARRAY['workspace.read'::text, 'members.read'::text, 'views.own'::text, 'labels.create'::text, 'projects.create'::text, 'labels.manage'::text, 'types.manage'::text, 'fields.manage'::text, 'invitations.manage'::text, 'members.manage'::text, 'roles.manage'::text, 'projects.manage_open'::text, 'projects.join'::text, 'imports.run'::text, 'workspace.export'::text, 'webhooks.manage'::text, 'audit.read'::text, 'workspace.manage'::text, 'owners.manage'::text, 'workspace.delete'::text] WHEN 'admin'::text THEN ARRAY['workspace.read'::text, 'members.read'::text, 'views.own'::text, 'labels.create'::text, 'projects.create'::text, 'labels.manage'::text, 'types.manage'::text, 'fields.manage'::text, 'invitations.manage'::text, 'members.manage'::text, 'roles.manage'::text, 'projects.manage_open'::text, 'projects.join'::text, 'imports.run'::text, 'workspace.export'::text, 'webhooks.manage'::text, 'audit.read'::text, 'workspace.manage'::text] WHEN 'member'::text THEN ARRAY['workspace.read'::text, 'members.read'::text, 'views.own'::text, 'labels.create'::text] WHEN 'guest'::text THEN ARRAY['workspace.read'::text, 'views.own'::text] WHEN 'manager'::text THEN ARRAY['project.read'::text, 'comments.write'::text, 'files.write'::text, 'tasks.create'::text, 'tasks.edit'::text, 'tasks.delete'::text, 'comments.moderate'::text, 'tasks.purge'::text, 'project.export'::text, 'project.members'::text, 'project.manage'::text, 'project.delete'::text] WHEN 'contributor'::text THEN ARRAY['project.read'::text, 'comments.write'::text, 'files.write'::text, 'tasks.create'::text, 'tasks.edit'::text, 'tasks.delete'::text] WHEN 'commenter'::text THEN ARRAY['project.read'::text, 'comments.write'::text, 'files.write'::text] WHEN 'viewer'::text THEN ARRAY['project.read'::text] ELSE '{}'::text[] END;
 
 
 ALTER FUNCTION app.fixed_role(role text) OWNER TO taskpro_owner;

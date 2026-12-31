@@ -13,18 +13,27 @@ limit 1;
 -- name: TasksByID :many
 select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id, t.title, t.priority, t.assignee_id, t.start_date, t.due_date, t.rank,
   t.version, t.created_by, t.external_author, t.created_at, t.updated_at, t.completed_at, t.deleted_at,
-  -- Values of fields that the project no longer uses, or that are archived, stay stored and are not shown.
-  case when t.custom = '{}' then t.custom else (select coalesce(jsonb_object_agg(f.id, t.custom -> f.id::text), '{}')
-    from project_fields pf join custom_fields f on f.id = pf.field_id where pf.project_id = t.project_id and f.archived_at is null and t.custom ? f.id::text) end::jsonb as custom,
+  -- Values of fields that the project no longer uses, or that are archived, stay stored and are not shown. Mostly there are none, and nothing has to be put together.
+  case when t.custom - shown.ids = '{}' then t.custom
+    else (select coalesce(jsonb_object_agg(v.key, v.value), '{}') from jsonb_each(t.custom) v where v.key = any(shown.ids)) end::jsonb as custom,
   array(select l.label_id from task_labels l where l.task_id = t.id order by l.label_id)::uuid[] as label_ids,
   (select count(*) from comments c where c.task_id = t.id) as comments,
   (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
-  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null) as subtasks,
-  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null and s.completed_at is not null) as subtasks_done,
-  array(select l.from_task_id from task_links l where l.to_task_id = t.id and l.kind = 'blocks' order by l.from_task_id)::uuid[] as blocked_by,
-  exists (select from task_links l join tasks b on b.id = l.from_task_id where l.to_task_id = t.id and l.kind = 'blocks' and b.deleted_at is null and b.completed_at is null) as blocked
-from tasks t join projects p on p.id = t.project_id
-where t.id = any(@ids::uuid[]) order by array_position(@ids::uuid[], t.id);
+  below.all_of_them as subtasks, below.done as subtasks_done, blocking.ids::uuid[] as blocked_by, blocking.open::bool as blocked
+-- Beginning with the ids. With "id = any" the database sometimes searched for them in every project, one after the other.
+from unnest(@ids::uuid[]) with ordinality as asked (id, place) join tasks t on t.id = asked.id join projects p on p.id = t.project_id
+cross join lateral (
+  select coalesce(array_agg(f.id::text), '{}') as ids from project_fields pf join custom_fields f on f.id = pf.field_id
+  where pf.project_id = t.project_id and f.archived_at is null
+) shown
+cross join lateral (
+  select count(*) as all_of_them, count(s.completed_at) as done from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null
+) below
+cross join lateral (
+  select coalesce(array_agg(l.from_task_id order by l.from_task_id), '{}') as ids, coalesce(bool_or(b.id is not null and b.deleted_at is null and b.completed_at is null), false) as open
+  from task_links l left join tasks b on b.id = l.from_task_id where l.to_task_id = t.id and l.kind = 'blocks'
+) blocking
+order by asked.place;
 
 -- name: DescriptionOf :one
 select description from tasks where id = @id;

@@ -57,9 +57,11 @@ func listTasks(ctx context.Context, tx *db.Tx, in *struct {
 		out.Body.NextCursor = &page.Next
 	}
 	if b.Count {
-		n, err := filter.Count(ctx, tx, b.Filter, who)
-		if err != nil {
-			return nil, err
+		n := len(page.IDs)
+		if b.Cursor != "" || page.Next != "" { // otherwise this page has them all
+			if n, err = filter.Count(ctx, tx, b.Filter, who); err != nil {
+				return nil, err
+			}
 		}
 		out.Body.Count = &n
 	}

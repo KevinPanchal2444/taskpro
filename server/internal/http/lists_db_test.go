@@ -71,6 +71,9 @@ func TestListOfTasks(t *testing.T) {
 	} {
 		member.want("POST", inside+dbtest.One+"/tasks/query", c.body, c.status, c.part)
 	}
+	if last := listOf(t, member, fmt.Sprintf(`{"count":true,"limit":3,"cursor":%q}`, *listOf(t, member, `{"limit":3}`).Next)); *last.Count != 4 || len(last.Items) != 1 {
+		t.Errorf("the last page has %d tasks and says %d, want 1 and 4", len(last.Items), *last.Count)
+	}
 
 	// The board: every status, also an empty one, the first 50 cards, and the way on through the list.
 	if _, err := conn.Exec(t.Context(), `insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by, priority)
