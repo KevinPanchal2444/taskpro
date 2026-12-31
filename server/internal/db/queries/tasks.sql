@@ -21,7 +21,7 @@ select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id,
   (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
   below.all_of_them as subtasks, below.done as subtasks_done, blocking.ids::uuid[] as blocked_by, blocking.open::bool as blocked
 -- Beginning with the ids. With "id = any" the database sometimes searched for them in every project, one after the other.
-from unnest(@ids::uuid[]) with ordinality as asked (id, place) join tasks t on t.id = asked.id join projects p on p.id = t.project_id
+from (select id, min(place) as place from unnest(@ids::uuid[]) with ordinality as asked (id, place) group by id) asked join tasks t on t.id = asked.id join projects p on p.id = t.project_id
 cross join lateral (
   select coalesce(array_agg(f.id::text), '{}') as ids from project_fields pf join custom_fields f on f.id = pf.field_id
   where pf.project_id = t.project_id and f.archived_at is null

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 )
@@ -173,6 +174,10 @@ func (p place) value(s string) (value any, ok bool) {
 	return value, err == nil
 }
 
+// With this every list is planned for its own values, which takes about a millisecond. Otherwise the database makes one plan
+// for all values after the fifth time, and a list with three conditions took 85 ms instead of 31 from then on.
+const forItsValues = pgx.QueryExecModeCacheDescribe
+
 const from = " from tasks t join projects p on p.id = t.project_id where "
 
 // Page is a part of a list: the ids of its tasks, and where the next page begins, "" for nowhere.
@@ -204,7 +209,7 @@ func List(ctx context.Context, tx gen.DBTX, filter []Condition, sort []Sort, rea
 		columns, by = append(columns, p.asText()), append(by, p.orderBy())
 	}
 	rows, err := tx.Query(ctx, "-- name: ListTasks\nselect t.id, array["+strings.Join(columns, ", ")+"]"+from+strings.Join(q.where, " and ")+
-		" order by "+strings.Join(by, ", ")+" limit "+q.arg(limit+1), q.args...)
+		" order by "+strings.Join(by, ", ")+" limit "+q.arg(limit+1), append([]any{forItsValues}, q.args...)...)
 	if err != nil {
 		return page, err
 	}
@@ -238,7 +243,7 @@ func Count(ctx context.Context, tx gen.DBTX, filter []Condition, reader Reader) 
 	if err != nil {
 		return 0, err
 	}
-	err = tx.QueryRow(ctx, "-- name: CountTasks\nselect count(*) from (select 1"+from+strings.Join(q.where, " and ")+" limit "+q.arg(MostCounted+1)+") found", q.args...).Scan(&n)
+	err = tx.QueryRow(ctx, "-- name: CountTasks\nselect count(*) from (select 1"+from+strings.Join(q.where, " and ")+" limit "+q.arg(MostCounted+1)+") found", append([]any{forItsValues}, q.args...)...).Scan(&n)
 	return n, err
 }
 

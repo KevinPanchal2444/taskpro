@@ -40,6 +40,10 @@ func TestTasks(t *testing.T) {
 	body := func(fields string) string { return fmt.Sprintf(`{"project_id":%q,"title":"New"%s}`, project, fields) }
 	key := value[string](t, conn, "select key from projects where id = $1", project)
 
+	if twice := pcon.want("POST", path+"/read", fmt.Sprintf(`{"ids":[%[1]q,%[1]q]}`, dbtest.ID("topen")), 200, "").Body.String(); strings.Count(twice, `"version":`) != 1 {
+		t.Errorf("a task that is asked for twice comes twice: %s", twice)
+	}
+
 	// Every wrong field has its own message, and nothing is made.
 	for _, c := range []struct{ fields, part string }{
 		{`,"title":" "`, `"field":"title","code":"required"`},
