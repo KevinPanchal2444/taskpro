@@ -108,7 +108,8 @@ test('watching, letting others watch, stopping, and everything read at once with
   expect(await watchers(bob).innerText()).not.toContain('Bob Ray')
   await bob.press('Escape')
   await comment('And it leaks')
-  await expect.poll(() => server.ask(`select count(*)::text from river.river_job where kind = 'fan_out' and state <> 'completed'`)).toBe('0')
+  // The server looks for jobs once a second.
+  await expect.poll(() => server.ask(`select coalesce(string_agg(state::text, ' '), 'all done') from river.river_job where kind = 'fan_out' and state <> 'completed'`), patient).toBe('all done')
   expect(await server.ask(`select count(*)::text from notifications n join tasks t on t.id = n.task_id where t.number = 2`)).toBe('1')
   expect([...ann.faults, ...bob.faults]).toEqual([])
 })
