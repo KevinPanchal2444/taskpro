@@ -90,7 +90,8 @@ func startShared(t *testing.T) {
 			return
 		}
 		// The data lies in memory and is gone with the container, so it need not survive a power cut.
-		shared, startErr = start([]string{"-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql"}, "-c", "fsync=off")
+		shared, startErr = start([]string{"-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql"}, "-c", "fsync=off",
+			"-c", "max_connections=200") // four servers of the browser tests share it, each with up to 33
 	})
 	if startErr != nil {
 		t.Fatal(startErr)
