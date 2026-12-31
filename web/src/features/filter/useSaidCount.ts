@@ -3,7 +3,7 @@ import { useIntl } from 'react-intl'
 import type { Condition } from '../../api/gen/types'
 import { announce } from '../../ui/messages'
 
-/** The list says that it cannot count further. */
+/** Beyond this the server only says that there are more. */
 export const most = 1000
 
 /** Tells a screen reader how many tasks there are after another filter. Others see it, and the focus stays in the filter. */
