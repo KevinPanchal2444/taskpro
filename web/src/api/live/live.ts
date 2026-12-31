@@ -288,6 +288,10 @@ export class Live {
         const { changes, parent_id } = (data ?? {}) as Data
         this.#wantParent(changes?.parent_id?.[0] as string | null, seq)
         if (kind === 'task.deleted') this.#wantParent(parent_id, seq)
+        if (opensOrCloses(kind, changes)) {
+          const blocked = this.#lists().flatMap(list => list.state.data!.sections.flatMap(s => s.items.filter(t => t.blocked_by.includes(id))))
+          for (const task of new Set(blocked.map(t => t.id))) this.#wantNumbers(task, seq)
+        }
       }
     }
   }
@@ -433,6 +437,15 @@ export class Live {
     if (id && this.#isKnown(id)) this.#wantNumbers(id, seq)
   }
 
+  /** One that blocks these tasks may have been finished while they were on their way, and no list had them yet to show it. */
+  #lookAtBlocking(tasks: TaskItem[], seq: number) {
+    const since = this.#after(seq).filter(e => opensOrCloses(e.kind, ((e.data ?? {}) as Data).changes))
+    for (const t of tasks) {
+      const last = since.findLast(e => t.blocked_by.includes(e.task_id!))
+      if (last && this.#isKnown(t.id)) this.#wantNumbers(t.id, last.seq)
+    }
+  }
+
   #wantNumbers(id: string, seq: number) {
     this.#want(id, new Map(this.#lists().map(list => [list, { first: seq, seq, fields: new Set() }])))
   }
@@ -454,6 +467,7 @@ export class Live {
         await this.#reach(seq)
         this.#note(items, seq)
         if (life === this.#life) for (const [id, hints] of [...this.#reading]) this.#settle(id, items.find(t => t.id === id && !t.deleted_at) ?? null, hints)
+        this.#lookAtBlocking(items, seq)
       } catch (fault) {
         this.#isSignedOut ||= fault instanceof RequestFault && fault.code === 'not_signed_in'
         if (life === this.#life) for (const [id, hints] of [...this.#reading]) this.#want(id, hints)
@@ -499,6 +513,7 @@ export class Live {
       if (area === 'member') for (const list of ['members', 'people', 'invitations']) stale(list)
       if (area === 'invitation') stale('invitations')
       if (area === 'label') stale('labels')
+      if (area === 'type') stale('types')
       if (area === 'view') stale('views')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
       if (area === 'status') stale('project', project!)
@@ -514,7 +529,7 @@ export class Live {
         else stale('task', task, 'history')
         for (const parent of [parent_id, ...((changes.parent_id ?? []) as (string | null)[])]) if (parent) stale('task', parent)
         for (const [key, shows] of this.client.getQueriesData<TaskBody>({ queryKey: ['workspace', this.id, 'task'] }))
-          if (shows?.subtasks?.some(s => s.id === task)) stale('task', key[3] as string)
+          if (shows?.subtasks?.some(s => s.id === task) || shows?.links?.some(l => l.task.id === task)) stale('task', key[3] as string)
         if (/^(deleted|restored|purged)$/.test(what)) stale('bin', project!)
       }
     }
@@ -565,7 +580,9 @@ export class Live {
       if (data !== list.state.data) this.#set(list, data)
       if (isUnsure) this.#askAgain(list)
     }
-    if (seq) this.release(task.id, task)
+    if (!seq) return
+    this.release(task.id, task)
+    this.#lookAtBlocking([task], seq)
   }
 
   /** This person has just changed something, so there is something new. */
@@ -582,11 +599,14 @@ export class Live {
   }
 }
 
+/** Tasks that this one blocks look different afterwards. */
+const opensOrCloses = (kind: string, changes?: Changes) => !!changes?.status_id || /^task\.(deleted|restored)$/.test(kind)
+
 /** The project whose tasks an event changes or hides without naming them, null for all, undefined for none. */
 function changesTasksOf({ kind, project_id, data }: Event): string | null | undefined {
-  if (kind === 'label.deleted' || kind === 'field.changed') return null
-  const isSome = /^(status\.deleted|project\.(reordered|access_changed|archived|unarchived|deleted|restored))$/.test(kind)
-  return isSome || (kind === 'status.updated' && (data as Data).changes?.category) ? project_id : undefined
+  // Tasks of other projects show whether one of this project blocks them.
+  if (/^(label\.deleted|field\.changed|status\.deleted|project\.(access_changed|deleted|restored))$/.test(kind) || (kind === 'status.updated' && (data as Data).changes?.category)) return null
+  return /^project\.(reordered|archived|unarchived)$/.test(kind) ? project_id : undefined
 }
 
 function hintOf(events: Event[], isCounted: boolean): Hint {

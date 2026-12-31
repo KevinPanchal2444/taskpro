@@ -32,6 +32,10 @@ export type AddressRequestBody = {
 }
 export type BinItem = {
   assignee_id: string | null
+  /** At least one of them is still open. It prevents nothing */
+  blocked: boolean
+  /** The tasks that block this one, finished ones too, as far as the person can see them */
+  blocked_by: Array<string>
   completed_at: string | null
   counts: BinItemCountsStruct
   created_at: string
@@ -238,6 +242,13 @@ export type LabelListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type LinkItem = {
+  id: string
+  /** As this task sees it */
+  kind: 'blocks' | 'blocked_by' | 'relates' | 'duplicates' | 'duplicated_by'
+  /** The other one */
+  task: TaskItem
+}
 export type LinkRequestBody = {
   /** What stands after # in the mailed link */
   token: string
@@ -393,6 +404,17 @@ export type PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest = {
   color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   name?: string
 }
+export type PatchApiV1WorkspacesByWorkspaceIdTaskTypesByIdRequest = {
+  /** Not for the default */
+  archived?: boolean
+  color?: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  icon?: 'bug' | 'lightbulb' | 'flag' | 'wrench' | 'rocket' | 'target' | 'file-text' | 'book-open' | 'question' | 'shield-check' | 'phone' | 'truck' | 'shopping-cart' | 'paint-brush' | 'flask' | 'check' | 'star' | 'chat-circle' | 'warning' | 'lock-simple' | 'gear' | 'users-three' | 'envelope-simple' | 'calendar-blank'
+  /** Only true: the default is replaced by another one */
+  is_default?: boolean
+  name?: string
+  /** Its place among those that are not archived. The others make room */
+  position?: number
+}
 export type PatchApiV1WorkspacesByWorkspaceIdTasksByIdRequest = {
   /** The version that the person had before them */
   base_version: number
@@ -462,6 +484,11 @@ export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
   name: string
   visibility?: 'workspace' | 'private'
 }
+export type PostApiV1WorkspacesByWorkspaceIdTaskTypesRequest = {
+  color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  icon: 'bug' | 'lightbulb' | 'flag' | 'wrench' | 'rocket' | 'target' | 'file-text' | 'book-open' | 'question' | 'shield-check' | 'phone' | 'truck' | 'shopping-cart' | 'paint-brush' | 'flask' | 'check' | 'star' | 'chat-circle' | 'warning' | 'lock-simple' | 'gear' | 'users-three' | 'envelope-simple' | 'calendar-blank'
+  name: string
+}
 export type PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest = {
   /** Without one for projects, because a board shows one */
   filter?: Array<Condition>
@@ -476,6 +503,12 @@ export type PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest = {
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdFilesRequest = {
   /** Files that this person has uploaded within the last 24 hours and not attached yet. All or none */
   file_ids: Array<string>
+}
+export type PostApiV1WorkspacesByWorkspaceIdTasksByIdLinksRequest = {
+  /** As the task of the path sees it */
+  kind: 'blocks' | 'blocked_by' | 'relates' | 'duplicates' | 'duplicated_by'
+  /** The other one, in any project that the person can see */
+  task_id: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest = {
   /** The task above. It decides if both are sent and are no longer next to each other */
@@ -622,6 +655,10 @@ export type SearchAnswerBody = {
 }
 export type SearchHit = {
   assignee_id: string | null
+  /** At least one of them is still open. It prevents nothing */
+  blocked: boolean
+  /** The tasks that block this one, finished ones too, as far as the person can see them */
+  blocked_by: Array<string>
   /** The comment from which the passage comes. null: it comes from the description */
   comment_id: string | null
   completed_at: string | null
@@ -731,6 +768,10 @@ export type StatusItem = {
 }
 export type TaskBody = {
   assignee_id: string | null
+  /** At least one of them is still open. It prevents nothing */
+  blocked: boolean
+  /** The tasks that block this one, finished ones too, as far as the person can see them */
+  blocked_by: Array<string>
   completed_at: string | null
   counts: TaskBodyCountsStruct
   created_at: string
@@ -749,6 +790,8 @@ export type TaskBody = {
   id: string
   key: string
   label_ids: Array<string>
+  /** Those of which the person can see both tasks */
+  links: Array<LinkItem>
   number: number
   parent_id: string | null
   /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
@@ -775,6 +818,10 @@ export type TaskBodyCountsStruct = {
 }
 export type TaskItem = {
   assignee_id: string | null
+  /** At least one of them is still open. It prevents nothing */
+  blocked: boolean
+  /** The tasks that block this one, finished ones too, as far as the person can see them */
+  blocked_by: Array<string>
   completed_at: string | null
   counts: TaskItemCountsStruct
   created_at: string
@@ -945,6 +992,7 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}/labels/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/labels/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdLabelsByIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/leave': { path: { workspace_id: string }; answer: undefined }
+  'DELETE /workspaces/{workspace_id}/links/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
   'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; body: RoleChangeBody; answer: undefined }
@@ -973,6 +1021,8 @@ export type Endpoints = {
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/task-keys/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'GET /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; answer: TaskTypeListBody }
+  'POST /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTaskTypesRequest; answer: TaskTypeItem }
+  'PATCH /workspaces/{workspace_id}/task-types/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdTaskTypesByIdRequest; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks': { path: { workspace_id: string }; body: NewTaskBody; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/board': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksBoardRequest; answer: BoardAnswerBody }
   'POST /workspaces/{workspace_id}/tasks/query': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksQueryRequest; answer: TaskPageBody }
@@ -984,6 +1034,7 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/tasks/{id}/comments': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdCommentsRequest; answer: CommentItem }
   'POST /workspaces/{workspace_id}/tasks/{id}/files': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdFilesRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/tasks/{id}/history': { path: { workspace_id: string; id: string }; query?: { limit?: number; cursor?: string }; answer: ListEvent }
+  'POST /workspaces/{workspace_id}/tasks/{id}/links': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdLinksRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/move': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdTasksByIdMoveRequest; answer: TaskBody }
   'POST /workspaces/{workspace_id}/tasks/{id}/purge': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/tasks/{id}/restore': { path: { workspace_id: string; id: string }; answer: TaskBody }

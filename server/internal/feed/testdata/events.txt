@@ -30,6 +30,9 @@ project.reordered | project | no | project_id | {}
 label.created | workspace | no | subject_id | {}
 label.updated | workspace | no | subject_id | {}
 label.deleted | workspace | no | subject_id | {}
+type.changed | workspace | no | subject_id | {}
+task.linked | project | no | project_id task_id subject_id | {"kind":"blocked_by","other_task_id":"0198f3c1-0000-7000-8000-000000000001","other_key":"OPS-12"}
+task.unlinked | project | no | project_id task_id subject_id | {"kind":"relates","other_task_id":"0198f3c1-0000-7000-8000-000000000001","other_key":"OPS-12"}
 field.changed | workspace | no | subject_id | {}
 comment.created | project | no | project_id task_id subject_id | {}
 comment.updated | project | no | project_id task_id subject_id | {}

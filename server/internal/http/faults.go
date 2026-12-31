@@ -21,6 +21,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/filter"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
+	"github.com/KevinPanchal2444/taskpro/server/internal/tasks"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
@@ -171,6 +172,10 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"key", "taken", "This key is taken, perhaps by a project that was deleted or that you cannot see"}}}, true
 	case errors.Is(err, workspaces.ErrLabelTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a label with this name already"}}}, true
+	case errors.Is(err, workspaces.ErrTypeTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a type with this name already"}}}, true
+	case errors.Is(err, tasks.ErrLinked):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"task_id", "taken", "These two tasks are linked like this already, in one direction or the other"}}}, true
 	case errors.Is(err, workspaces.ErrFieldTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a field with this name already"}}}, true
 	case errors.Is(err, projects.ErrStatusTaken):

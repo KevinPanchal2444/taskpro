@@ -126,6 +126,10 @@ var changing = map[string]changer{
 	"DELETE " + inWorkspace + "/comments/{id}":                   {"pman", "/comments/" + dbtest.ID("cpriv"), "", "", "comment.deleted"},
 	"DELETE " + inWorkspace + "/tasks/{id}":                      {"pcon", "/tasks/" + dbtest.ID("tpriv"), "", "", "task.deleted"},
 	"POST " + inWorkspace + "/tasks/{id}/restore":                {"pcon", "/tasks/" + dbtest.ID("tpriv") + "/restore", "", "", "task.restored"},
+	"POST " + inWorkspace + "/task-types":                        {"admin", "/task-types", `{"name":"New","icon":"flag","color":"red"}`, "", "type.changed"},
+	"PATCH " + inWorkspace + "/task-types/{id}":                  {"admin", "/task-types/" + dbtest.ID("type one"), `{"name":"New"}`, "", "type.changed"},
+	"POST " + inWorkspace + "/tasks/{id}/links":                  {"pman", "/tasks/" + dbtest.ID("topen") + "/links", `{"kind":"duplicates","task_id":"` + dbtest.ID("tpriv") + `"}`, "", "task.linked task.linked"},
+	"DELETE " + inWorkspace + "/links/{id}":                      {"pman", "/links/LINK", "", "", "task.unlinked task.unlinked"},
 	"POST " + inWorkspace + "/fields":                            {"admin", "/fields", `{"name":"New","kind":"text"}`, "", "field.changed"},
 	"PATCH " + inWorkspace + "/fields/{id}":                      {"admin", "/fields/" + dbtest.ID("field one"), `{"name":"Other"}`, "", "field.changed"},
 	"PUT " + inWorkspace + "/projects/{id}/fields/{field_id}":    {"owner", "/projects/" + dbtest.ID("open") + "/fields/" + dbtest.ID("field one"), `{"position":5,"required":true}`, "", "field.changed"},
@@ -183,7 +187,8 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if a := ask(e.who, strings.Fields(pattern)[0], e.path, e.body); a.Code >= 300 {
+			link := value[string](t, conn, "select id::text from task_links where kind = 'relates'") // the one between the open and the private project
+			if a := ask(e.who, strings.Fields(pattern)[0], strings.Replace(e.path, "LINK", link, 1), e.body); a.Code >= 300 {
 				t.Errorf("%s: %d %s", pattern, a.Code, a.Body)
 			}
 			var kinds string
@@ -192,7 +197,7 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 				t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
 			}
 			project := dbtest.ID("open")
-			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) || strings.Contains(e.path, dbtest.ID("cpriv")) || strings.Contains(e.path, dbtest.ID("fpriv")) {
+			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) || strings.Contains(e.path, dbtest.ID("cpriv")) || strings.Contains(e.path, dbtest.ID("fpriv")) || strings.Contains(e.events, "linked") {
 				project = dbtest.ID("priv")
 			}
 			for _, reader := range []string{"owner", "admin", "auditor", "member", "member2", "guest", "pman", "pcom"} {

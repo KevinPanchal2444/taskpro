@@ -330,6 +330,33 @@ func (e LabelDeleted) row() row {
 	return row{Kind: "label.deleted", Audience: "workspace", SubjectID: &e.Label}
 }
 
+// TypeChanged means that a type of tasks was made or changed.
+type TypeChanged struct{ Type uuid.UUID }
+
+func (e TypeChanged) row() row {
+	return row{Kind: "type.changed", Audience: "workspace", SubjectID: &e.Type}
+}
+
+// TaskLinked is written once for each end. The database shows it only to those who see the other task too.
+type TaskLinked struct {
+	Project  uuid.UUID `json:"-"`
+	Task     uuid.UUID `json:"-"`
+	Link     uuid.UUID `json:"-"`
+	Kind     string    `json:"kind"` // as seen from this task
+	Other    uuid.UUID `json:"other_task_id"`
+	OtherKey string    `json:"other_key"`
+}
+
+func (e TaskLinked) row() row {
+	return row{Kind: "task.linked", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Link, Data: e}
+}
+
+type TaskUnlinked TaskLinked
+
+func (e TaskUnlinked) row() row {
+	return row{Kind: "task.unlinked", Audience: "project", ProjectID: &e.Project, TaskID: &e.Task, SubjectID: &e.Link, Data: e}
+}
+
 // FieldChanged means that an extra field was defined or changed, or that a project uses it otherwise than before. It says
 // no more, because guests get it too, who see only the fields of their projects.
 type FieldChanged struct{ Field uuid.UUID }

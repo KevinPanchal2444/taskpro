@@ -40,7 +40,7 @@ export class PretendServer {
       id: `${project}${String(++p.numbers).padStart(4, '0')}`, key: `${p.key}-${p.numbers}`, project_id: project, number: p.numbers, title: `Task ${p.numbers}`,
       type_id: 'task', status_id: p.statuses[0]!.id, parent_id: null, priority: 0, assignee_id: null, start_date: null, due_date: null, rank: `m${String(p.numbers).padStart(5, '0')}`,
       label_ids: [], custom: {}, version: 1, created_by: 'me', external_author: null, created_at: at, updated_at: at, completed_at: null, deleted_at: null,
-      counts: { comments: 0, files: 0, subtasks: 0, subtasks_done: 0 }, ...fields,
+      counts: { comments: 0, files: 0, subtasks: 0, subtasks_done: 0 }, blocked_by: [], blocked: false, ...fields,
     }
     this.tasks.set(task.id, this.#completed(task, at))
     this.tell('task.created', { project_id: project, task_id: task.id, version: 1, data: { parent_id: task.parent_id } })
@@ -74,6 +74,18 @@ export class PretendServer {
     const now = { ...task, deleted_at: at, version: task.version + 1 }
     this.tasks.set(id, now)
     this.tell(at ? 'task.deleted' : 'task.restored', { project_id: task.project_id, task_id: id, version: now.version, data: at ? { parent_id: task.parent_id } : {} })
+  }
+
+  /** One task blocks another one, or does not any more. */
+  block(id: string, by: string) {
+    const task = this.tasks.get(id)!
+    const isNew = !task.blocked_by.includes(by)
+    this.tasks.set(id, { ...task, blocked_by: isNew ? [...task.blocked_by, by].sort() : task.blocked_by.filter(one => one !== by) })
+    for (const [one, other, kind] of [
+      [by, id, 'blocks'],
+      [id, by, 'blocked_by'],
+    ] as const)
+      this.tell(isNew ? 'task.linked' : 'task.unlinked', { project_id: this.tasks.get(one)!.project_id, task_id: one, subject_id: 'l', data: { kind, other_task_id: other } })
   }
 
   reorder(project: string) {
@@ -114,7 +126,8 @@ export class PretendServer {
 
   shown(task: TaskItem): TaskItem {
     const below = [...this.tasks.values()].filter(t => t.parent_id === task.id && !t.deleted_at)
-    return { ...task, counts: { ...task.counts, subtasks: below.length, subtasks_done: below.filter(t => t.completed_at).length } }
+    const blocked = task.blocked_by.map(id => this.tasks.get(id)!).some(t => !t.deleted_at && !t.completed_at)
+    return { ...task, blocked, counts: { ...task.counts, subtasks: below.length, subtasks_done: below.filter(t => t.completed_at).length } }
   }
 
   #page(all: TaskItem[], limit: number, cursor: string | undefined, filter: Condition[], sort?: Sort[]) {

@@ -506,7 +506,9 @@ select t.id, p.key, t.project_id, t.number, t.type_id, t.status_id, t.parent_id,
   (select count(*) from comments c where c.task_id = t.id) as comments,
   (select count(*) from files f where f.task_id = t.id and f.deleted_at is null) as files,
   (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null) as subtasks,
-  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null and s.completed_at is not null) as subtasks_done
+  (select count(*) from tasks s where s.project_id = t.project_id and s.parent_id = t.id and s.deleted_at is null and s.completed_at is not null) as subtasks_done,
+  array(select l.from_task_id from task_links l where l.to_task_id = t.id and l.kind = 'blocks' order by l.from_task_id)::uuid[] as blocked_by,
+  exists (select from task_links l join tasks b on b.id = l.from_task_id where l.to_task_id = t.id and l.kind = 'blocks' and b.deleted_at is null and b.completed_at is null) as blocked
 from tasks t join projects p on p.id = t.project_id
 where t.id = any($1::uuid[]) order by array_position($1::uuid[], t.id)
 `
@@ -538,6 +540,8 @@ type TasksByIDRow struct {
 	Files          int64
 	Subtasks       int64
 	SubtasksDone   int64
+	BlockedBy      []uuid.UUID
+	Blocked        bool
 }
 
 // The lines of a list and the fields of a single task. Those that the person cannot see are missing.
@@ -577,6 +581,8 @@ func (q *Queries) TasksByID(ctx context.Context, ids []uuid.UUID) ([]TasksByIDRo
 			&i.Files,
 			&i.Subtasks,
 			&i.SubtasksDone,
+			&i.BlockedBy,
+			&i.Blocked,
 		); err != nil {
 			return nil, err
 		}

@@ -106,6 +106,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 				from N, unnest(array['task ', 'child ', 'gone ']) with ordinality k (kind, place)`,
 			`insert into task_labels (workspace_id, project_id, task_id, label_id) select t.id('one'), t.id('open'), task, t.id('label ' || n) from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
 			`insert into project_fields (workspace_id, project_id, field_id, position) select t.id('one'), t.id('open'), t.id('field ' || n), n from N`,
+			`insert into task_links (workspace_id, from_project_id, from_task_id, to_project_id, to_task_id, kind, created_by) select t.id('one'), t.id('open'), t.id('task ' || n), t.id('open'), t.id('topen'), 'blocks', t.id('owner') from N`,
 			`update tasks set custom = jsonb_build_object(t.id('field one'), 'x') where project_id = t.id('open')`,
 			`insert into comments (workspace_id, project_id, task_id, author_id, body) select t.id('one'), t.id('open'), task, t.id('more ' || n), 'Text' from N, unnest(array[t.id('task ' || n), t.id('topen')]) task`,
 			`insert into files (workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('one'), t.id('open'), t.id('topen'), t.id('more ' || n), 'x', 'text/plain', 1, sha256('x'), 'more ' || n from N`,

@@ -379,6 +379,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /tasks/query":                       {path: "/tasks/query", body: `{}`, status: 200},
 		"POST /tasks/board":                       {path: "/tasks/board", body: `{"project_id":"PROJECT"}`, status: 200},
 		"GET /task-types":                         {path: "/task-types", status: 200},
+		"POST /task-types":                        {path: "/task-types", body: `{"name":"New","icon":"flag","color":"red"}`, status: 200, undo: "delete from task_types where name = 'New'"},
+		"PATCH /task-types/{id}":                  {path: "/task-types/" + dbtest.ID("type one"), body: `{"color":"pink"}`, status: 204, undo: "update task_types set color = 'blue'"},
+		"POST /tasks/{id}/links":                  {path: "/links", body: `{"kind":"relates","task_id":"SECOND"}`, status: 200, undo: "delete from task_links where kind = 'relates' and from_project_id = to_project_id"},
+		"DELETE /links/{id}":                      {status: 204, undo: "insert into task_links table was_links on conflict do nothing"},
 		"POST /tasks":                             {path: "/tasks", body: `{"project_id":"PROJECT","title":"New"}`, status: 200, undo: "delete from tasks where title = 'New'"},
 		"POST /tasks/read":                        {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
 		"GET /task-keys/{key}":                    {path: "/task-keys/NAME", status: 200},
@@ -428,7 +432,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				insert into files (id, workspace_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) select t.id('loose file ' || u.name), m.workspace_id, u.id, 'x', 'text/plain', 1, sha256('x'), 'loose file ' || u.name
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
 				insert into views (id, workspace_id, owner_id, name, layout, query) select t.id('view ' || u.name), m.workspace_id, u.id, 'x', 'list', '{}'
-			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s'; create table was_views as select * from views where name = 'x';
+			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s'; create table was_views as select * from views where name = 'x'; create table was_links as table task_links;
 				update auth.users set avatar_key = 'picture', avatar_sha256 = sha256('x');
 				update files set has_thumbnail = true; create table loose_files as select * from files where storage_key like 'loose file %%';
 		create table was_projects as table projects; create table was_members as table project_members;
@@ -487,6 +491,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
 						case strings.HasPrefix(path, "/comments/{id}"):
 							at = inside + dbtest.One + "/comments/COMMENT"
+						case path == "/links/{id}":
+							at = inside + dbtest.One + "/links/" + value[string](t, conn, "select coalesce((select id from was_links where from_task_id = $1 and to_task_id = $2), uuidv7())::text", dbtest.ID("t"+project), dbtest.ID("u"+project))
 						case path == "/files/{id}":
 							at = inside + dbtest.One + "/files/FILE"
 						case strings.HasPrefix(path, "/files/{id}"):
@@ -496,7 +502,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						case project != "" && strings.HasPrefix(path, "/projects/{id}"):
 							at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
 						}
-						fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "NAME", names[project])
+						fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "SECOND", dbtest.ID("u"+project), "NAME", names[project])
 						at, body := fill.Replace(at), fill.Replace(body)
 						for _, who := range everybody {
 							status, code := e.status, ""

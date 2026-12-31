@@ -178,6 +178,28 @@ test('a task that this person moves stays where they put it, while older news of
   expectRight(shown[0]!(), board)
 })
 
+test('a task is blocked as long as one that blocks it is open, also from another project', async () => {
+  setUp()
+  server.create('web')
+  const { shown } = await open(board)
+  const isBlocked = () => shown[0]!().sections.flatMap(s => s.items).find(t => t.id === 'ops0001')!.blocked
+  server.block('ops0001', 'web0001')
+  await seconds(3)
+  expect(isBlocked()).toBe(true)
+  for (const [change, isNow] of [
+    [() => server.change('web0001', { status_id: 'web-2' }), false],
+    [() => server.recategorise('web', 2, 'in_progress'), true],
+    [() => server.delete('web0001'), false],
+    [() => server.delete('web0001', null), true],
+    [() => server.block('ops0001', 'web0001'), false],
+  ] as const) {
+    change()
+    await seconds(3)
+    expect(isBlocked()).toBe(isNow)
+    expectRight(shown[0]!(), board)
+  }
+})
+
 test('a new project, its tasks and an archived one', async () => {
   setUp()
   const all: Asked = { counts: true }
@@ -219,7 +241,7 @@ test('of a whole task the newest answer counts, until the server was restored fr
   const whole = { ...queries.task('w', 'ops0001'), enabled: false }
   const stopWatching = new QueryObserver(client, whole).subscribe(() => undefined)
   const comes = (seq: number, title: string) => {
-    client.setQueryData(whole.queryKey, { ...server.tasks.get('ops0001')!, description: '', files: [], subtasks: [], seq, title })
+    client.setQueryData(whole.queryKey, { ...server.tasks.get('ops0001')!, description: '', files: [], links: [], subtasks: [], seq, title })
     return client.getQueryData(whole.queryKey)!.title
   }
   expect([comes(900, 'New'), comes(899, 'Old')]).toEqual(['New', 'New'])
@@ -373,7 +395,7 @@ const samples = JSON.parse(readFileSync(new URL('../../../../testdata/events.jso
 test.each(samples.cases)('$name', async ({ list, events, after = {}, asks, shows, has = {} }) => {
   const at = '2027-03-01T00:00:00Z'
   const keep = (id: string, sample: Sample) =>
-    server.tasks.set(id, { completed_at: null, deleted_at: null, project_id: 'ops', key: 'OPS-1', number: 1, created_at: at, updated_at: at, ...samples.task, ...server.tasks.get(id), ...sample, id } as TaskItem)
+    server.tasks.set(id, { completed_at: null, deleted_at: null, blocked_by: [], blocked: false, project_id: 'ops', key: 'OPS-1', number: 1, created_at: at, updated_at: at, ...samples.task, ...server.tasks.get(id), ...sample, id } as TaskItem)
   for (const project of ['ops', 'yard']) server.addProject(project, [])
   server.projects[0]!.statuses = Object.entries(samples.statuses).map(([id, category]) => ({ id, category }))
   for (const sample of samples.before) keep(sample.id!, sample)
@@ -455,6 +477,10 @@ test.each(Array.from({ length: last - first + 1 }, (_, i) => first + i))('500 ra
       server.change(child.id, { parent_id: parent.id === child.id ? null : parent.id })
     },
     () => server.comment(one(alive()).id),
+    () => {
+      const [task, by] = [one(alive()), one(alive())]
+      if (task.id !== by.id) server.block(task.id, by.id)
+    },
     () => server.delete(one(alive()).id),
     () => server.delete([...server.tasks.values()].find(t => t.deleted_at)?.id ?? server.create('ops'), null),
     () => live.more(one(lists), one([undefined, 'ops-0', 'ops-1'])).catch(() => undefined),

@@ -18,6 +18,22 @@ delete from labels where id = @id;
 -- name: TaskTypes :many
 select id, name, icon, color, position, is_default, archived_at from task_types order by position, id;
 
+-- name: AddType :one
+insert into task_types (workspace_id, name, icon, color, position) values (app.workspace_id(), @name, @icon, @color, @position) returning id;
+
+-- name: ChangeType :execrows
+update task_types set name = @name, icon = @icon, color = @color, archived_at = case when @archived::boolean then coalesce(archived_at, now()) end where id = @id;
+
+-- The old one first, because there is never more than one.
+-- name: ClearDefaultType :exec
+update task_types set is_default = false where is_default;
+
+-- name: SetDefaultType :exec
+update task_types set is_default = true where id = @id;
+
+-- name: PlaceTypes :exec
+update task_types t set position = o.place from unnest(@ids::uuid[]) with ordinality as o (id, place) where o.id = t.id and t.position <> o.place;
+
 -- name: LabelsOfTask :one
 select array(select label_id from task_labels where task_id = @task order by label_id)::uuid[];
 

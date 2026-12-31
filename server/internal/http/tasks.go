@@ -67,6 +67,8 @@ type TaskItem struct {
 	UpdatedAt      time.Time      `json:"updated_at"`
 	CompletedAt    *time.Time     `json:"completed_at"`
 	DeletedAt      *time.Time     `json:"deleted_at" doc:"It is in the bin"`
+	BlockedBy      []uuid.UUID    `json:"blocked_by" doc:"The tasks that block this one, finished ones too, as far as the person can see them"`
+	Blocked        bool           `json:"blocked" doc:"At least one of them is still open. It prevents nothing"`
 	Counts         struct {
 		Comments     int64 `json:"comments"`
 		Files        int64 `json:"files"`
@@ -86,7 +88,7 @@ func taskItems(ctx context.Context, tx *db.Tx, ids []uuid.UUID) ([]TaskItem, err
 		items[i] = TaskItem{ID: r.ID, Key: r.Key + "-" + strconv.Itoa(int(r.Number)), ProjectID: r.ProjectID, Number: r.Number, TypeID: r.TypeID, StatusID: r.StatusID,
 			ParentID: r.ParentID, Title: r.Title, Priority: r.Priority, AssigneeID: r.AssigneeID, StartDate: feed.DayOf(r.StartDate), DueDate: feed.DayOf(r.DueDate),
 			Rank: r.Rank, LabelIDs: r.LabelIds, Version: r.Version, CreatedBy: r.CreatedBy, ExternalAuthor: r.ExternalAuthor, CreatedAt: r.CreatedAt.UTC(),
-			UpdatedAt: r.UpdatedAt.UTC(), CompletedAt: inUTC(r.CompletedAt), DeletedAt: inUTC(r.DeletedAt)}
+			UpdatedAt: r.UpdatedAt.UTC(), CompletedAt: inUTC(r.CompletedAt), DeletedAt: inUTC(r.DeletedAt), BlockedBy: r.BlockedBy, Blocked: r.Blocked}
 		if err := json.Unmarshal(r.Custom, &items[i].Custom); err != nil {
 			return nil, err
 		}
@@ -100,6 +102,7 @@ type taskBody struct {
 	TaskItem
 	Description string     `json:"description" doc:"Markdown"`
 	Subtasks    []TaskItem `json:"subtasks" doc:"The first 200 of those directly below, in the manual order"`
+	Links       []linkItem `json:"links" doc:"Those of which the person can see both tasks"`
 	Files       []fileItem `json:"files" doc:"The first 500, those of its comments too, in the order of uploading"`
 	Seq         int64      `json:"seq" doc:"Number of the newest event"`
 }
@@ -125,6 +128,9 @@ func showTask(ctx context.Context, tx *db.Tx, id uuid.UUID) (*task, error) {
 		return nil, err
 	}
 	if out.Body.Subtasks, err = taskItems(ctx, tx, below); err != nil {
+		return nil, err
+	}
+	if out.Body.Links, err = linksOf(ctx, tx, id); err != nil {
 		return nil, err
 	}
 	attached, err := tx.FilesOfTask(ctx, &id)

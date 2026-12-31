@@ -3962,6 +3962,15 @@ CREATE POLICY app_change ON public.workspaces FOR UPDATE TO taskpro_app USING ((
 
 
 --
+-- Name: events app_links; Type: POLICY; Schema: public; Owner: taskpro_owner
+--
+
+CREATE POLICY app_links ON public.events AS RESTRICTIVE FOR SELECT TO taskpro_app USING (((kind <> ALL (ARRAY['task.linked'::text, 'task.unlinked'::text])) OR (EXISTS ( SELECT
+   FROM public.tasks t
+  WHERE (t.id = ((events.data ->> 'other_task_id'::text))::uuid)))));
+
+
+--
 -- Name: exports app_own; Type: POLICY; Schema: public; Owner: taskpro_owner
 --
 

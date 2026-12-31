@@ -30,6 +30,9 @@ insert into webhooks (id, workspace_id, project_id, url, secret_sealed, event_ki
 insert into webhook_deliveries (workspace_id, webhook_id, event_seq, state) select workspace_id, t.id('h' || name), 1, 'failed' from t.p;
 insert into notifications (id, workspace_id, user_id, kind, project_id, task_id, dedupe_key) select t.id('n' || name), workspace_id, by, 'assigned', id, t.id('t' || name), 'n' || name from t.p;
 insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via) select workspace_id, n, 'task.created', 'project', id, t.id('t' || name), by, 'web' from t.p;
+insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via, data)   -- each end names the other
+  select workspace_id, 54, 'task.linked', 'project', id, t.id('topen'), by, 'web', jsonb_build_object('other_task_id', t.id('tpriv')) from t.p where name = 'open'
+  union all select workspace_id, 55, 'task.linked', 'project', id, t.id('tpriv'), by, 'web', jsonb_build_object('other_task_id', t.id('topen')) from t.p where name = 'priv';
 
 create view t.w as select w.id, w.slug, m.user_id as owner from workspaces w join workspace_members m on m.workspace_id = w.id and m.user_id in (t.id('owner'), t.id('other'));
 insert into events (workspace_id, seq, kind, audience, is_audit, person_id, actor_id, via)

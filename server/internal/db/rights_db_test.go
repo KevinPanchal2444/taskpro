@@ -436,6 +436,8 @@ func askAboutWorkspace(a asker) {
 	}
 	bothEnds := inProject(a.who, "open")["project.read"] && inProject(a.who, "priv")["project.read"]
 	a.sees("read a link between two projects", bothEnds, "select 1 from task_links where from_project_id <> to_project_id")
+	a.sees("learn from the visible end that there is one", bothEnds, "select 1 from events where seq = 54")
+	a.sees("learn from the other end that there is one", bothEnds, "select 1 from events where seq = 55")
 	removes := 0
 	for name, p := range projects {
 		if inProject(a.who, name)["tasks.edit"] && !p.Archived && !p.Deleted {

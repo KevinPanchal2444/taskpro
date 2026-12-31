@@ -189,6 +189,7 @@ var projectOf = map[string]func(tx *db.Tx, ctx context.Context, id uuid.UUID) (u
 	"/tasks/{id}":    (*db.Tx).ProjectOfTask,
 	"/comments/{id}": (*db.Tx).ProjectOfComment,
 	"/files/{id}":    (*db.Tx).ProjectOfFile,
+	"/links/{id}":    (*db.Tx).ProjectOfLink,
 }
 
 // endpointAsking asks for one permission before fn, and says in the lists which ones the endpoint needs. A permission in a

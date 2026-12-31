@@ -114,6 +114,18 @@
               "null"
             ]
           },
+          "blocked": {
+            "description": "At least one of them is still open. It prevents nothing",
+            "type": "boolean"
+          },
+          "blocked_by": {
+            "description": "The tasks that block this one, finished ones too, as far as the person can see them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "completed_at": {
             "format": "date-time",
             "type": [
@@ -257,6 +269,8 @@
           "updated_at",
           "completed_at",
           "deleted_at",
+          "blocked_by",
+          "blocked",
           "counts"
         ],
         "type": "object"
@@ -1031,6 +1045,36 @@
         ],
         "type": "object"
       },
+      "LinkItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "As this task sees it",
+            "enum": [
+              "blocks",
+              "blocked_by",
+              "relates",
+              "duplicates",
+              "duplicated_by"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskItem",
+            "description": "The other one"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "task"
+        ],
+        "type": "object"
+      },
       "LinkRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -1671,6 +1715,72 @@
         },
         "type": "object"
       },
+      "Patch-api-v1-workspaces-by-workspace-id-task-types-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "description": "Not for the default",
+            "type": "boolean"
+          },
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "icon": {
+            "enum": [
+              "bug",
+              "lightbulb",
+              "flag",
+              "wrench",
+              "rocket",
+              "target",
+              "file-text",
+              "book-open",
+              "question",
+              "shield-check",
+              "phone",
+              "truck",
+              "shopping-cart",
+              "paint-brush",
+              "flask",
+              "check",
+              "star",
+              "chat-circle",
+              "warning",
+              "lock-simple",
+              "gear",
+              "users-three",
+              "envelope-simple",
+              "calendar-blank"
+            ],
+            "type": "string"
+          },
+          "is_default": {
+            "description": "Only true: the default is replaced by another one",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "description": "Its place among those that are not archived. The others make room",
+            "format": "int32",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Patch-api-v1-workspaces-by-workspace-id-tasks-by-idRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1977,6 +2087,62 @@
         ],
         "type": "object"
       },
+      "Post-api-v1-workspaces-by-workspace-id-task-typesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "gray",
+              "blue",
+              "cyan",
+              "green",
+              "amber",
+              "red",
+              "pink",
+              "violet"
+            ],
+            "type": "string"
+          },
+          "icon": {
+            "enum": [
+              "bug",
+              "lightbulb",
+              "flag",
+              "wrench",
+              "rocket",
+              "target",
+              "file-text",
+              "book-open",
+              "question",
+              "shield-check",
+              "phone",
+              "truck",
+              "shopping-cart",
+              "paint-brush",
+              "flask",
+              "check",
+              "star",
+              "chat-circle",
+              "warning",
+              "lock-simple",
+              "gear",
+              "users-three",
+              "envelope-simple",
+              "calendar-blank"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "icon",
+          "color"
+        ],
+        "type": "object"
+      },
       "Post-api-v1-workspaces-by-workspace-id-tasks-boardRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2036,6 +2202,32 @@
         },
         "required": [
           "file_ids"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-tasks-by-id-linksRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "As the task of the path sees it",
+            "enum": [
+              "blocks",
+              "blocked_by",
+              "relates",
+              "duplicates",
+              "duplicated_by"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The other one, in any project that the person can see",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "task_id"
         ],
         "type": "object"
       },
@@ -2682,6 +2874,18 @@
               "null"
             ]
           },
+          "blocked": {
+            "description": "At least one of them is still open. It prevents nothing",
+            "type": "boolean"
+          },
+          "blocked_by": {
+            "description": "The tasks that block this one, finished ones too, as far as the person can see them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "comment_id": {
             "description": "The comment from which the passage comes. null: it comes from the description",
             "format": "uuid",
@@ -2847,6 +3051,8 @@
           "updated_at",
           "completed_at",
           "deleted_at",
+          "blocked_by",
+          "blocked",
           "counts"
         ],
         "type": "object"
@@ -3156,6 +3362,18 @@
               "null"
             ]
           },
+          "blocked": {
+            "description": "At least one of them is still open. It prevents nothing",
+            "type": "boolean"
+          },
+          "blocked_by": {
+            "description": "The tasks that block this one, finished ones too, as far as the person can see them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "completed_at": {
             "format": "date-time",
             "type": [
@@ -3223,6 +3441,13 @@
             "items": {
               "format": "uuid",
               "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "Those of which the person can see both tasks",
+            "items": {
+              "$ref": "#/components/schemas/LinkItem"
             },
             "type": "array"
           },
@@ -3294,6 +3519,7 @@
         "required": [
           "description",
           "subtasks",
+          "links",
           "files",
           "seq",
           "id",
@@ -3318,6 +3544,8 @@
           "updated_at",
           "completed_at",
           "deleted_at",
+          "blocked_by",
+          "blocked",
           "counts"
         ],
         "type": "object"
@@ -3359,6 +3587,18 @@
               "string",
               "null"
             ]
+          },
+          "blocked": {
+            "description": "At least one of them is still open. It prevents nothing",
+            "type": "boolean"
+          },
+          "blocked_by": {
+            "description": "The tasks that block this one, finished ones too, as far as the person can see them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           },
           "completed_at": {
             "format": "date-time",
@@ -3495,6 +3735,8 @@
           "updated_at",
           "completed_at",
           "deleted_at",
+          "blocked_by",
+          "blocked",
           "counts"
         ],
         "type": "object"
@@ -5869,6 +6111,51 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/links/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-links-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/members": {
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-members",
@@ -7494,6 +7781,122 @@
             "cookie": []
           }
         ]
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-task-types",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8 to 100 letters, digits or signs, chosen by the client. The same request with the same key does nothing twice for 24 hours",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 8,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-task-typesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTypeItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/task-types/{id}": {
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-task-types-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-task-types-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks": {
@@ -8130,6 +8533,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListEvent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks/{id}/links": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-by-id-links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-tasks-by-id-linksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskBody"
                 }
               }
             },

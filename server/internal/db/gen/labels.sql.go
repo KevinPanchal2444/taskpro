@@ -43,6 +43,29 @@ func (q *Queries) AddTaskLabels(ctx context.Context, arg AddTaskLabelsParams) er
 	return err
 }
 
+const addType = `-- name: AddType :one
+insert into task_types (workspace_id, name, icon, color, position) values (app.workspace_id(), $1, $2, $3, $4) returning id
+`
+
+type AddTypeParams struct {
+	Name     string
+	Icon     string
+	Color    string
+	Position int32
+}
+
+func (q *Queries) AddType(ctx context.Context, arg AddTypeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addType,
+		arg.Name,
+		arg.Icon,
+		arg.Color,
+		arg.Position,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const changeLabel = `-- name: ChangeLabel :execrows
 update labels set name = coalesce($1, name), color = coalesce($2, color) where id = $3
 `
@@ -59,6 +82,42 @@ func (q *Queries) ChangeLabel(ctx context.Context, arg ChangeLabelParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const changeType = `-- name: ChangeType :execrows
+update task_types set name = $1, icon = $2, color = $3, archived_at = case when $4::boolean then coalesce(archived_at, now()) end where id = $5
+`
+
+type ChangeTypeParams struct {
+	Name     string
+	Icon     string
+	Color    string
+	Archived bool
+	ID       uuid.UUID
+}
+
+func (q *Queries) ChangeType(ctx context.Context, arg ChangeTypeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeType,
+		arg.Name,
+		arg.Icon,
+		arg.Color,
+		arg.Archived,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearDefaultType = `-- name: ClearDefaultType :exec
+update task_types set is_default = false where is_default
+`
+
+// The old one first, because there is never more than one.
+func (q *Queries) ClearDefaultType(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearDefaultType)
+	return err
 }
 
 const countLabels = `-- name: CountLabels :one
@@ -143,6 +202,15 @@ func (q *Queries) LabelsOfTask(ctx context.Context, task uuid.UUID) ([]uuid.UUID
 	return column_1, err
 }
 
+const placeTypes = `-- name: PlaceTypes :exec
+update task_types t set position = o.place from unnest($1::uuid[]) with ordinality as o (id, place) where o.id = t.id and t.position <> o.place
+`
+
+func (q *Queries) PlaceTypes(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, placeTypes, ids)
+	return err
+}
+
 const removeTaskLabels = `-- name: RemoveTaskLabels :exec
 delete from task_labels where task_id = $1 and label_id = any($2::uuid[])
 `
@@ -154,6 +222,15 @@ type RemoveTaskLabelsParams struct {
 
 func (q *Queries) RemoveTaskLabels(ctx context.Context, arg RemoveTaskLabelsParams) error {
 	_, err := q.db.Exec(ctx, removeTaskLabels, arg.Task, arg.Ids)
+	return err
+}
+
+const setDefaultType = `-- name: SetDefaultType :exec
+update task_types set is_default = true where id = $1
+`
+
+func (q *Queries) SetDefaultType(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDefaultType, id)
 	return err
 }
 
