@@ -1,5 +1,8 @@
 import { useEffect } from 'react'
 
+/** The heading that got the focus because nobody else took it. */
+let standIn: Element | undefined
+
 /**
  * When the element with the focus goes away, because another page opened or a form gave way to its result, the browser
  * gives the focus to nothing: keys begin at the top again, and a screen reader falls silent. Then the heading gets it.
@@ -27,6 +30,7 @@ export function useKeptFocus() {
       if (!isLost) return
       heading.tabIndex = -1
       heading.focus({ preventScroll: true })
+      standIn = heading
     }
     // Later, because dialogs, menus and lists that give the focus back themselves do so with a timer.
     const watcher = new MutationObserver(() => (timer ??= setTimeout(look, 100)))
@@ -44,6 +48,7 @@ export function useKeptFocus() {
 /** After a change a row may have moved or gone. Then the focus goes to its button, or to the page, and not to nothing. */
 export const keepFocus = (button: string) =>
   requestAnimationFrame(() => {
-    if (document.activeElement !== document.body) return
+    // The news about a change can come before the answer to it. Then the row was gone early, and the heading stands in.
+    if (document.activeElement !== document.body && document.activeElement !== standIn) return
     ;(document.querySelector<HTMLElement>(button) ?? document.querySelector<HTMLElement>('main'))?.focus()
   })

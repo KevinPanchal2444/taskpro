@@ -9,7 +9,7 @@ import { Choices, PasswordField, TextField } from './fields'
 import { ChoiceMenu } from './Menu'
 import { announce, complain, Messages, say } from './messages'
 import { opens } from './opens'
-import { useKeptFocus } from './useKeptFocus'
+import { keepFocus, useKeptFocus } from './useKeptFocus'
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 const keys = (text: string) => userEvent.keyboard(text)
@@ -83,7 +83,18 @@ test('a lost focus goes to the heading only if nobody gives it back a moment lat
   expect(document.activeElement).toBe(button)
   // Nobody gives it back.
   button!.remove()
-  await expect.poll(() => document.activeElement).toBe(main!.querySelector('h1'))
+  const heading = main!.querySelector('h1')!
+  await expect.poll(() => document.activeElement).toBe(heading)
+  // The answer to a change came later than the news about it, which had already taken the row away. The heading gives the focus on.
+  main!.append(button!)
+  keepFocus('main button')
+  await expect.poll(() => document.activeElement).toBe(button)
+  // Whoever went on meanwhile stays there.
+  main!.append(field!)
+  field!.focus()
+  keepFocus('main button')
+  await after(100)
+  expect(document.activeElement).toBe(field)
 })
 
 test('the appearance changes with the arrow keys', async () => {
