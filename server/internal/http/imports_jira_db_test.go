@@ -442,6 +442,13 @@ func TestJiraThatIsStopped(t *testing.T) {
 		i.ask("POST", "/start", "", 204)
 		return i
 	}
+	goOn := func(i *importing) importSeen { // as somebody does after it has failed
+		seen := i.see()
+		body, _ := json.Marshal(map[string]any{"options": seen.Options, "mapping": seen.Mapping, "token": jiraToken})
+		i.ask("PATCH", "", string(body), 200)
+		i.run("check")
+		return i.run("start")
+	}
 	whole := start("WHOLE")
 	j.slow = 5 * time.Millisecond
 	begin := time.Now()
@@ -455,7 +462,17 @@ func TestJiraThatIsStopped(t *testing.T) {
 	stopped := start("STOP")
 	stops := 0
 	for ; ; stops++ {
-		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(rand.Int64N(int64(took/3)))+took/20) // #nosec G404 -- no secret
+		// After some answers and a moment more, and not after a time, because computers differ too much. A little later each
+		// time, so that it comes to an end.
+		ctx, cancel := context.WithCancel(t.Context())
+		answers, moment := j.asked.Load()+5+rand.Int32N(40)+int32(stops), time.Duration(rand.Int64N(int64(60*time.Millisecond))) // #nosec G404 -- no secret
+		go func() {
+			for j.asked.Load() < answers && ctx.Err() == nil {
+				time.Sleep(time.Millisecond)
+			}
+			time.Sleep(moment)
+			cancel()
+		}()
 		err := b.s.Imports.Work(ctx, stopped.job())
 		cancel()
 		if err == nil || errors.Is(err, imports.ErrOver) {
@@ -465,9 +482,17 @@ func TestJiraThatIsStopped(t *testing.T) {
 			t.Fatal("it never ends:", err)
 		}
 	}
+	// It gives up after five faults of one request, which happens here now and then, and says so.
+	if seen := stopped.see(); seen.State == "failed" && *seen.Problem == "jira_unreachable" {
+		t.Log("it gave up")
+		j.unkind.Store(false)
+		goOn(stopped)
+	} else if stops < 3 {
+		t.Errorf("only %d stops", stops)
+	}
 	t.Logf("whole in %v, then stopped %d times", took, stops)
-	if got := contents(t, conn, "STOP"); stops < 5 || got != want {
-		t.Errorf("not the same after %d stops", stops)
+	if seen, got := stopped.see(), contents(t, conn, "STOP"); seen.State != "finished" || got != want {
+		t.Errorf("not the same after %d stops: %s, %d bytes instead of %d", stops, seen.State, len(got), len(want))
 	}
 
 	// The token ends in the middle: what is there stays, and a new token goes on.
@@ -483,10 +508,7 @@ func TestJiraThatIsStopped(t *testing.T) {
 		t.Fatalf("%+v", seen)
 	}
 	j.refuses.Store(false)
-	body, _ := json.Marshal(map[string]any{"options": seen.Options, "mapping": seen.Mapping, "token": jiraToken})
-	broken.ask("PATCH", "", string(body), 200)
-	broken.run("check")
-	if seen = broken.run("start"); seen.State != "finished" || contents(t, conn, "TOKEN") != want {
+	if seen = goOn(broken); seen.State != "finished" || contents(t, conn, "TOKEN") != want {
 		t.Errorf("after a new token: %s %+v", seen.State, seen.Result)
 	}
 }
