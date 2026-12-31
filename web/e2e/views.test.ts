@@ -120,7 +120,7 @@ test('a view across all projects, and what it names is gone', { timeout: 90_000 
   await only(ann, 'Project', ['Project YARD'])
   await expect.poll(() => rows(ann)).toBe(4)
   await only(ann, 'Labels', ['Roof'])
-  await page.getByText('No task matches.').waitFor()
+  await page.getByRole('main').getByText('No task matches.').waitFor()
   await ann.button('Save as view')
   await page.getByRole('dialog').waitFor()
   await page.keyboard.type('Roofs')

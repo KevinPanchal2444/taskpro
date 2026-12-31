@@ -103,7 +103,7 @@ test('a board without tasks says how to begin', { timeout: 60_000 }, async () =>
   await page.getByLabel('Title of a new task in To do').waitFor()
   expect(await page.getByText('This board has no tasks.').count()).toBe(0)
   await open(`${w}/p/OPS?filter=${encodeURIComponent('[{"field":"text","op":"contains","values":["nowhere"]}]')}`)
-  await page.getByText('No task matches.').waitFor()
+  await page.getByRole('main').getByText('No task matches.').waitFor()
 })
 
 test('on a phone "late" stands first below the title', { timeout: 60_000 }, async () => {
