@@ -97,7 +97,9 @@ func (w *reminder) remind(ctx context.Context, all []gen.RemindersRow, now time.
 		if err := tx.ActAsNobody(ctx); err != nil {
 			return err
 		}
+		// One event for each person, however much they are reminded of: an open page that misses too many loads everything again.
 		var events []feed.Kind
+		var last uuid.UUID
 		for _, r := range all {
 			if !sees[[2]uuid.UUID{r.UserID, r.ProjectID}] {
 				continue
@@ -106,8 +108,9 @@ func (w *reminder) remind(ctx context.Context, all []gen.RemindersRow, now time.
 			if err != nil {
 				return err
 			}
-			for _, id := range told {
-				events = append(events, feed.NotificationCreated{Person: r.UserID, Notification: id})
+			if len(told) > 0 && r.UserID != last { // they come sorted by person
+				last = r.UserID
+				events = append(events, feed.NotificationCreated{Person: r.UserID, Notification: told[0]})
 			}
 		}
 		if len(events) == 0 {

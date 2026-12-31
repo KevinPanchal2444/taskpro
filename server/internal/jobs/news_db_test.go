@@ -223,6 +223,15 @@ func TestReminders(t *testing.T) {
 	if got := c.text("select concat_ws(' ', count(*), count(distinct subject_id)) from events where kind = 'notification.created'"); got != "4 4" {
 		t.Errorf("events %s", got)
 	}
+	// An open page that misses too many events loads everything again, so many reminders of one person are one event.
+	c.exec(`update projects set archived_at = null where id = t.id('open');
+		insert into tasks (workspace_id, project_id, number, type_id, status_id, title, rank, created_by, assignee_id, due_date)
+		select workspace_id, project_id, 1000 + n, type_id, status_id, 'one of many', 'x' || n || 'x', created_by, t.id('member2'), '2027-04-02' from tasks, generate_series(1, 20) n where id = t.id('topen')`)
+	c.now = time.Date(2027, 4, 1, 7, 0, 0, 0, time.UTC)
+	c.remind()
+	if got := c.text("select concat_ws(' ', count(*) filter (where t.title = 'one of many'), (select count(*) - 4 from events where kind = 'notification.created')) from notifications n join tasks t on t.id = n.task_id"); got != "20 1" {
+		t.Errorf("reminders and events of one morning: %s", got)
+	}
 }
 
 // Fifty people for a week in which summer time begins in Berlin. A model that knows nothing of the database says for each
