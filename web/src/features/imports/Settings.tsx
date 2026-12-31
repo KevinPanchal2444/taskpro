@@ -207,7 +207,7 @@ function Typed({ value, onDone, ...rest }: { label: string; help?: string; value
 export function IntoStatuses({ from = '', ...props }: Props & { from?: string }) {
   const into = props.data.mapping.projects?.find(p => p.from === from)?.id
   return (
-    <MarginPart margin={<FormattedMessage id={from ? 'import.statuses.from' : 'import.statuses'} values={{ key: from }} />}>
+    <MarginPart margin={<FormattedMessage id={from ? 'import.statuses.from' : 'import.statuses'} values={{ key: from }} />} as="div">
       <Area failed={<FormattedMessage id="import.statuses" />}>{into ? <StatusesThere {...props} from={from} project={into} /> : <Statuses {...props} from={from} />}</Area>
     </MarginPart>
   )
@@ -224,7 +224,7 @@ function Statuses({ workspace, data: { id, mapping }, from: project, there }: Pr
   const settle = useSettle(workspace, id)
   const change = (from: string, part: Partial<IntoStatus>) =>
     settle(now => ({ mapping: { ...now.mapping, statuses: now.mapping.statuses?.map(s => (s.from === from && s.project === project ? { ...s, ...part } : s)) } }))
-  return (mapping.statuses ?? []).filter(s => s.project === project).map(({ from, to, category }) => (
+  const entries = (mapping.statuses ?? []).filter(s => s.project === project).map(({ from, to, category }) => (
     <Into key={from} name={from} value={(there ? to : category) ?? ''} onChange={value => change(from, there ? { to: value } : { category: value as IntoStatus['category'] })}>
       {there
         ? there.map(s => (
@@ -239,6 +239,7 @@ function Statuses({ workspace, data: { id, mapping }, from: project, there }: Pr
           ))}
     </Into>
   ))
+  return <ul>{entries}</ul>
 }
 
 export function IntoPeople({ workspace, data: { id, mapping, source } }: Props) {
