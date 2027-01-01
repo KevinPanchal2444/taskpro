@@ -23,6 +23,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
 	"github.com/KevinPanchal2444/taskpro/server/internal/tasks"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webhooks"
 	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
@@ -178,6 +179,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a type with this name already"}}}, true
 	case errors.Is(err, tasks.ErrLinked):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"task_id", "taken", "These two tasks are linked like this already, in one direction or the other"}}}, true
+	case errors.Is(err, webhooks.ErrOff):
+		return Fault{Code: Conflict, Detail: "The webhook is switched off. Switch it on first"}, true
 	case errors.Is(err, imports.ErrRunning):
 		return Fault{Code: StillInUse, Fields: []FieldFault{{"state", "running", "This import is running. Wait for its end, or cancel it"}}}, true
 	case errors.Is(err, workspaces.ErrFieldTaken):

@@ -698,6 +698,93 @@
         ],
         "type": "object"
       },
+      "DeliveriesAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The newest 50",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Delivery": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "event_kind": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The header webhook-id of the message",
+            "format": "uuid",
+            "type": "string"
+          },
+          "next_at": {
+            "description": "When a waiting message is sent, or sent again",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, off (the webhook is switched off) or hidden (it may no longer hear of this event)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_status": {
+            "description": "What the receiver answered last",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "sent",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_kind",
+          "state",
+          "attempts",
+          "response_status",
+          "problem",
+          "created_at",
+          "finished_at",
+          "next_at"
+        ],
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": false,
         "properties": {
@@ -2387,6 +2474,19 @@
         ],
         "type": "object"
       },
+      "NewSecretBody": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "description": "It is never shown again. For one day each message has a signature of the old one too",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "type": "object"
+      },
       "NewStatus": {
         "additionalProperties": false,
         "properties": {
@@ -2492,6 +2592,24 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "NewWebhookBody": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "secret": {
+            "description": "With it the receiver checks that a message is from here. It is never shown again",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "secret"
         ],
         "type": "object"
       },
@@ -2962,6 +3080,25 @@
           },
           "shared": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Patch-api-v1-workspaces-by-workspace-id-webhooks-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "event_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -3637,6 +3774,35 @@
           "name",
           "layout",
           "query"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-webhooksRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "event_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "project_id": {
+            "description": "Without it: all projects that are open to the workspace",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Where the messages go. https, unless the administrator has allowed an internal network",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "event_kinds"
         ],
         "type": "object"
       },
@@ -5943,6 +6109,77 @@
           "filter",
           "sort",
           "columns"
+        ],
+        "type": "object"
+      },
+      "WebhookItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "event_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failing_since": {
+            "description": "Nothing has arrived since then. After three days the webhook is switched off",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "null: all projects that are open to the workspace",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "url",
+          "event_kinds",
+          "enabled",
+          "failing_since",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "WebhooksAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -13266,6 +13503,460 @@
           }
         ],
         "summary": "Change a saved view"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-webhooks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Without it: the webhooks for the whole workspace",
+            "explode": false,
+            "in": "query",
+            "name": "project_id",
+            "schema": {
+              "description": "Without it: the webhooks for the whole workspace",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhooksAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The webhooks of a project, or those for the whole workspace"
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-webhooks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-webhooksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewWebhookBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Add a webhook. The answer shows its secret once"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-webhooks-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Delete a webhook"
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-webhooks-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-webhooks-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Change a webhook, or switch it on or off"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-webhooks-by-id-deliveries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveriesAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The newest 50 messages of a webhook, and what became of them"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries/{delivery_id}/retry": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-webhooks-by-id-deliveries-by-delivery-id-retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Send a message again"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/secret": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-webhooks-by-id-secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSecretBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Make a new secret. The old one is used beside it for one day"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/test": {
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-webhooks-by-id-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Send a test message"
       }
     }
   }

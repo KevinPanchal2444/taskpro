@@ -211,8 +211,11 @@ func TestTransactions(t *testing.T) {
 		return func(ctx context.Context, fn func(*db.Tx) error) error { return run(ctx, ann, fn) }
 	}
 	for want, run := range map[string]func(context.Context, func(*db.Tx) error) error{
-		"taskpro_app, repeatable read, read only on":    person(d.Read),
-		"taskpro_app, read committed, read only off":    person(d.Change),
+		"taskpro_app, repeatable read, read only on": person(d.Read),
+		"taskpro_app, read committed, read only off": person(d.Change),
+		"taskpro_app, read committed, read only on": func(ctx context.Context, fn func(*db.Tx) error) error { // an API token that only reads
+			return d.Change(ctx, db.Who{User: ann.User, Workspace: ann.Workspace, OnlyReads: true}, fn)
+		},
 		"taskpro_auth, read committed, read only off":   d.Auth,
 		"taskpro_worker, read committed, read only off": d.Work,
 	} {

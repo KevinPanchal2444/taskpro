@@ -90,5 +90,13 @@
   "POST /api/v1/workspaces/{workspace_id}/imports/{id}/cancel": "Stop an import",
   "GET /api/v1/workspaces/{workspace_id}/exports": "The exports that the person has asked for",
   "POST /api/v1/workspaces/{workspace_id}/exports": "Ask for an export of a project, the workspace or the audit log",
-  "GET /api/v1/workspaces/{workspace_id}/exports/{id}/content": "Download a finished export"
+  "GET /api/v1/workspaces/{workspace_id}/exports/{id}/content": "Download a finished export",
+  "GET /api/v1/workspaces/{workspace_id}/webhooks": "The webhooks of a project, or those for the whole workspace",
+  "POST /api/v1/workspaces/{workspace_id}/webhooks": "Add a webhook. The answer shows its secret once",
+  "PATCH /api/v1/workspaces/{workspace_id}/webhooks/{id}": "Change a webhook, or switch it on or off",
+  "DELETE /api/v1/workspaces/{workspace_id}/webhooks/{id}": "Delete a webhook",
+  "POST /api/v1/workspaces/{workspace_id}/webhooks/{id}/secret": "Make a new secret. The old one is used beside it for one day",
+  "POST /api/v1/workspaces/{workspace_id}/webhooks/{id}/test": "Send a test message",
+  "GET /api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries": "The newest 50 messages of a webhook, and what became of them",
+  "POST /api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries/{delivery_id}/retry": "Send a message again"
 }

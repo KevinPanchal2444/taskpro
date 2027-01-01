@@ -320,6 +320,18 @@ CREATE FUNCTION app.guard_tasks() RETURNS trigger
 ALTER FUNCTION app.guard_tasks() OWNER TO taskpro_owner;
 
 --
+-- Name: has_webhooks(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.has_webhooks(workspace uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$ select exists (select 1 from public.webhooks w where w.workspace_id = workspace and w.enabled) $$;
+
+
+ALTER FUNCTION app.has_webhooks(workspace uuid) OWNER TO taskpro_owner;
+
+--
 -- Name: is_full_member(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -565,6 +577,25 @@ CREATE FUNCTION app.next_event_number(target uuid, how_many integer) RETURNS big
 
 
 ALTER FUNCTION app.next_event_number(target uuid, how_many integer) OWNER TO taskpro_owner;
+
+--
+-- Name: note_deliveries(uuid, bigint, bigint); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    insert into public.webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state)
+    select e.workspace_id, w.id, e.seq, e.kind, 'waiting'
+    from public.events e join public.webhooks w on w.workspace_id = e.workspace_id
+    where e.workspace_id = workspace and e.seq between first and last and e.created_at = now()   -- only what this transaction has written
+      and (e.kind = 'webhook.tested' or w.enabled and e.kind = any (w.event_kinds)) and app.webhook_hears(w.id, w.project_id, e)
+    on conflict do nothing
+  $$;
+
+
+ALTER FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) OWNER TO taskpro_owner;
 
 --
 -- Name: notification_workspace(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -853,6 +884,76 @@ CREATE FUNCTION app.user_id() RETURNS uuid
 
 ALTER FUNCTION app.user_id() OWNER TO taskpro_owner;
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: events; Type: TABLE; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TABLE public.events (
+    workspace_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    kind text NOT NULL,
+    audience text NOT NULL,
+    is_audit boolean DEFAULT false NOT NULL,
+    project_id uuid,
+    task_id uuid,
+    person_id uuid,
+    actor_id uuid,
+    via text NOT NULL,
+    subject_id uuid,
+    subject_version integer,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    request_id uuid,
+    ip inet,
+    CONSTRAINT events_audience_check CHECK ((audience = ANY (ARRAY['project'::text, 'workspace'::text, 'members'::text, 'person'::text, 'admins'::text]))),
+    CONSTRAINT events_check CHECK (((audience <> 'project'::text) OR (project_id IS NOT NULL))),
+    CONSTRAINT events_check1 CHECK (((audience <> 'person'::text) OR (person_id IS NOT NULL))),
+    CONSTRAINT events_check2 CHECK (((audience <> 'admins'::text) OR is_audit)),
+    CONSTRAINT events_via_check CHECK ((via = ANY (ARRAY['web'::text, 'app'::text, 'token'::text, 'import'::text, 'system'::text])))
+);
+
+
+ALTER TABLE public.events OWNER TO taskpro_owner;
+
+--
+-- Name: webhook_hears(uuid, uuid, public.events); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.webhook_hears(hook uuid, hook_project uuid, e public.events) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select case
+      when e.kind = 'webhook.tested' then e.subject_id = hook
+      when e.kind like 'member.%' then hook_project is null
+      -- a link names a second task, which has to be as visible as the first
+      when e.kind in ('task.linked', 'task.unlinked') then app.webhook_sees(hook_project, e.project_id) and exists (select 1 from public.tasks t
+        where t.id = (e.data ->> 'other_task_id')::uuid and app.webhook_sees(hook_project, t.project_id))
+      else e.audience = 'project' and app.webhook_sees(hook_project, e.project_id) end
+  $$;
+
+
+ALTER FUNCTION app.webhook_hears(hook uuid, hook_project uuid, e public.events) OWNER TO taskpro_owner;
+
+--
+-- Name: webhook_sees(uuid, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.webhook_sees(hook_project uuid, project uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select exists (select 1 from public.projects p where p.id = project and p.deleted_at is null
+      and case when hook_project is null then p.visibility = 'workspace' else p.id = hook_project end)
+  $$;
+
+
+ALTER FUNCTION app.webhook_sees(hook_project uuid, project uuid) OWNER TO taskpro_owner;
+
 --
 -- Name: workspace_id(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
@@ -913,10 +1014,6 @@ $$;
 
 
 ALTER FUNCTION river.river_job_state_in_bitmask(bitmask bit, state river.river_job_state) OWNER TO taskpro_owner;
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
 
 --
 -- Name: api_tokens; Type: TABLE; Schema: auth; Owner: taskpro_owner
@@ -1245,37 +1342,6 @@ CREATE TABLE public.custom_fields (
 
 
 ALTER TABLE public.custom_fields OWNER TO taskpro_owner;
-
---
--- Name: events; Type: TABLE; Schema: public; Owner: taskpro_owner
---
-
-CREATE TABLE public.events (
-    workspace_id uuid NOT NULL,
-    seq bigint NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    kind text NOT NULL,
-    audience text NOT NULL,
-    is_audit boolean DEFAULT false NOT NULL,
-    project_id uuid,
-    task_id uuid,
-    person_id uuid,
-    actor_id uuid,
-    via text NOT NULL,
-    subject_id uuid,
-    subject_version integer,
-    data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    request_id uuid,
-    ip inet,
-    CONSTRAINT events_audience_check CHECK ((audience = ANY (ARRAY['project'::text, 'workspace'::text, 'members'::text, 'person'::text, 'admins'::text]))),
-    CONSTRAINT events_check CHECK (((audience <> 'project'::text) OR (project_id IS NOT NULL))),
-    CONSTRAINT events_check1 CHECK (((audience <> 'person'::text) OR (person_id IS NOT NULL))),
-    CONSTRAINT events_check2 CHECK (((audience <> 'admins'::text) OR is_audit)),
-    CONSTRAINT events_via_check CHECK ((via = ANY (ARRAY['web'::text, 'app'::text, 'token'::text, 'import'::text, 'system'::text])))
-);
-
-
-ALTER TABLE public.events OWNER TO taskpro_owner;
 
 --
 -- Name: exports; Type: TABLE; Schema: public; Owner: taskpro_owner
@@ -1832,6 +1898,8 @@ CREATE TABLE public.webhook_deliveries (
     problem text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     finished_at timestamp with time zone,
+    event_kind text DEFAULT ''::text NOT NULL,
+    next_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT webhook_deliveries_state_check CHECK ((state = ANY (ARRAY['waiting'::text, 'sent'::text, 'failed'::text])))
 );
 
@@ -2918,6 +2986,20 @@ CREATE INDEX tasks_updated ON public.tasks USING btree (project_id, updated_at D
 --
 
 CREATE INDEX views_workspace ON public.views USING btree (workspace_id, project_id);
+
+
+--
+-- Name: webhook_deliveries_due; Type: INDEX; Schema: public; Owner: taskpro_owner
+--
+
+CREATE INDEX webhook_deliveries_due ON public.webhook_deliveries USING btree (webhook_id, next_at) WHERE (state = 'waiting'::text);
+
+
+--
+-- Name: webhook_deliveries_newest; Type: INDEX; Schema: public; Owner: taskpro_owner
+--
+
+CREATE INDEX webhook_deliveries_newest ON public.webhook_deliveries USING btree (webhook_id, created_at DESC);
 
 
 --
@@ -4917,6 +4999,16 @@ GRANT ALL ON FUNCTION app.guard_tasks() TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION has_webhooks(workspace uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.has_webhooks(workspace uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_app;
+GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_auth;
+GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_worker;
+
+
+--
 -- Name: FUNCTION is_full_member(); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -5033,6 +5125,16 @@ REVOKE ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) FROM
 GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_app;
 GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_worker;
 GRANT ALL ON FUNCTION app.next_event_number(target uuid, how_many integer) TO taskpro_auth;
+
+
+--
+-- Name: FUNCTION note_deliveries(workspace uuid, first bigint, last bigint); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) TO taskpro_app;
+GRANT ALL ON FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) TO taskpro_auth;
+GRANT ALL ON FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) TO taskpro_worker;
 
 
 --
@@ -5160,6 +5262,143 @@ REVOKE ALL ON FUNCTION app.user_id() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.user_id() TO taskpro_app;
 GRANT ALL ON FUNCTION app.user_id() TO taskpro_worker;
 GRANT ALL ON FUNCTION app.user_id() TO taskpro_auth;
+
+
+--
+-- Name: TABLE events; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT ON TABLE public.events TO taskpro_auth;
+GRANT SELECT,INSERT,DELETE ON TABLE public.events TO taskpro_worker;
+
+
+--
+-- Name: COLUMN events.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(workspace_id),INSERT(workspace_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.seq; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(seq),INSERT(seq) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.created_at; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(created_at) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.kind; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(kind),INSERT(kind) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.audience; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(audience),INSERT(audience) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.is_audit; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(is_audit),INSERT(is_audit) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(project_id),INSERT(project_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.task_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(task_id),INSERT(task_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.person_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(person_id),INSERT(person_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.actor_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(actor_id),INSERT(actor_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.via; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(via),INSERT(via) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.subject_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(subject_id),INSERT(subject_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.subject_version; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(subject_version),INSERT(subject_version) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.data; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(data),INSERT(data) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.request_id; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT SELECT(request_id),INSERT(request_id) ON TABLE public.events TO taskpro_app;
+
+
+--
+-- Name: COLUMN events.ip; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT INSERT(ip) ON TABLE public.events TO taskpro_app;
+GRANT UPDATE(ip) ON TABLE public.events TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION webhook_hears(hook uuid, hook_project uuid, e public.events); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.webhook_hears(hook uuid, hook_project uuid, e public.events) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.webhook_hears(hook uuid, hook_project uuid, e public.events) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION webhook_sees(hook_project uuid, project uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.webhook_sees(hook_project uuid, project uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.webhook_sees(hook_project uuid, project uuid) TO taskpro_worker;
 
 
 --
@@ -5449,127 +5688,6 @@ GRANT INSERT(body),UPDATE(body) ON TABLE public.comments TO taskpro_app;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.custom_fields TO taskpro_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.custom_fields TO taskpro_worker;
-
-
---
--- Name: TABLE events; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT INSERT ON TABLE public.events TO taskpro_auth;
-GRANT SELECT,INSERT,DELETE ON TABLE public.events TO taskpro_worker;
-
-
---
--- Name: COLUMN events.workspace_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(workspace_id),INSERT(workspace_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.seq; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(seq),INSERT(seq) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.created_at; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(created_at) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.kind; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(kind),INSERT(kind) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.audience; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(audience),INSERT(audience) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.is_audit; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(is_audit),INSERT(is_audit) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.project_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(project_id),INSERT(project_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.task_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(task_id),INSERT(task_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.person_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(person_id),INSERT(person_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.actor_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(actor_id),INSERT(actor_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.via; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(via),INSERT(via) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.subject_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(subject_id),INSERT(subject_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.subject_version; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(subject_version),INSERT(subject_version) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.data; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(data),INSERT(data) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.request_id; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT SELECT(request_id),INSERT(request_id) ON TABLE public.events TO taskpro_app;
-
-
---
--- Name: COLUMN events.ip; Type: ACL; Schema: public; Owner: taskpro_owner
---
-
-GRANT INSERT(ip) ON TABLE public.events TO taskpro_app;
-GRANT UPDATE(ip) ON TABLE public.events TO taskpro_worker;
 
 
 --
@@ -6326,6 +6444,13 @@ GRANT UPDATE(state) ON TABLE public.webhook_deliveries TO taskpro_app;
 --
 
 GRANT UPDATE(finished_at) ON TABLE public.webhook_deliveries TO taskpro_app;
+
+
+--
+-- Name: COLUMN webhook_deliveries.next_at; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT UPDATE(next_at) ON TABLE public.webhook_deliveries TO taskpro_app;
 
 
 --

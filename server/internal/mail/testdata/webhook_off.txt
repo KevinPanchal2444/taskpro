@@ -1,0 +1,10 @@
+Subject: A webhook in Blue Door Studio was switched off
+
+For three days no message has arrived at hooks.​example.​com, so the webhook is switched off. What happens now is no longer sent there.
+
+On the page of the webhooks you see what went wrong. When the receiver works again, switch the webhook on and send again what is missing.
+
+Open the webhooks:
+https://tasks.example.com/w/blue-door/p/OPS/settings/webhooks
+
+You get this mail because you made this webhook at tasks.example.com.

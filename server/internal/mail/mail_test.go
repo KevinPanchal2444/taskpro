@@ -25,7 +25,10 @@ var installation = &url.URL{Scheme: "https", Host: "tasks.example.com"}
 
 func sample(kind Kind) Mail {
 	m := Mail{Kind: kind, ID: "0198f3c1-7a52-7c11-9d0e-2b8f4c6a1e90", To: "ann@example.com", Language: "en", Token: token,
-		Person: "Tom Weber", Workspace: "Blue Door Studio", Project: "Website"}
+		Person: "Tom Weber", Workspace: "Blue Door Studio", Project: "Website", Receiver: "hooks.example.com"}
+	if kind == WebhookOff {
+		m.Slug = "blue-door/p/OPS"
+	}
 	if kind == Unread {
 		m.Slug, m.More = "blue-door", true
 		m.News = []News{

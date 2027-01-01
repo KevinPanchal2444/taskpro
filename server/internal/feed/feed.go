@@ -104,11 +104,16 @@ func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 		job.Mentioned = append(job.Mentioned, rows[i].Mentioned...)
 	}
 	for some := range slices.Chunk(rows, maxNumbers) {
-		seq, err := add(ctx, tx, from.Workspace, some...)
+		seq, hasWebhooks, err := insert(ctx, tx, from.Workspace, some...)
 		if err != nil {
 			return err
 		}
 		tx.NewestEvent = seq
+		if hasWebhooks || some[0].Kind == (WebhookTested{}).row().Kind { // one can be tried before it is switched on
+			if err := tx.NoteDeliveries(ctx, gen.NoteDeliveriesParams{WorkspaceID: from.Workspace, First: seq - int64(len(some)) + 1, Last: seq}); err != nil {
+				return err
+			}
+		}
 	}
 	if !tells {
 		return nil
@@ -117,10 +122,9 @@ func Add(ctx context.Context, tx *db.Tx, from Origin, events ...Kind) error {
 	return tx.Queue(ctx, job)
 }
 
-// add answers the number of the last event.
-func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (int64, error) {
-	var seq int64
-	err := tx.QueryRow(ctx, `-- name: AddEvents
+// insert answers the number of the last event, and whether a webhook of the workspace may have to be told.
+func insert(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (seq int64, hasWebhooks bool, err error) {
+	err = tx.QueryRow(ctx, `-- name: AddEvents
 		with counter as materialized (
 			select app.next_event_number($1, $2) as last_seq
 		), added as (
@@ -130,8 +134,8 @@ func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (
 				subject_version int, is_audit boolean, via text, ip inet, data jsonb)) with ordinality
 				as e (kind, audience, project_id, task_id, person_id, subject_id, subject_version, is_audit, via, ip, data, place)
 		)
-		select last_seq from counter`, workspace, len(events), events).Scan(&seq)
-	return seq, err
+		select last_seq, app.has_webhooks($1) from counter`, workspace, len(events), events).Scan(&seq, &hasWebhooks)
+	return seq, hasWebhooks, err
 }
 
 // Since answers the events after a number, as far as the person of the transaction may see them. If the workspace does

@@ -90,6 +90,12 @@ DELETE /views/{id} is open to the scope manage
 DELETE /views/{id} is open to the scope write
 DELETE /views/{id} takes path id: string uuid
 DELETE /views/{id} takes path workspace_id: string uuid
+DELETE /webhooks/{id}
+DELETE /webhooks/{id} demands path id
+DELETE /webhooks/{id} demands path workspace_id
+DELETE /webhooks/{id} is open to the scope manage
+DELETE /webhooks/{id} takes path id: string uuid
+DELETE /webhooks/{id} takes path workspace_id: string uuid
 GET
 GET /changes
 GET /changes answers epoch: string uuid
@@ -1010,6 +1016,43 @@ GET /views is open to the scope manage
 GET /views is open to the scope read
 GET /views is open to the scope write
 GET /views takes path workspace_id: string uuid
+GET /webhooks
+GET /webhooks answers items: array
+GET /webhooks answers items[].created_at: string date-time
+GET /webhooks answers items[].created_by: string uuid
+GET /webhooks answers items[].enabled: boolean
+GET /webhooks answers items[].event_kinds: array
+GET /webhooks answers items[].event_kinds[]: string
+GET /webhooks answers items[].failing_since: string null date-time
+GET /webhooks answers items[].id: string uuid
+GET /webhooks answers items[].project_id: string null uuid
+GET /webhooks answers items[].url: string
+GET /webhooks answers items[]: object
+GET /webhooks demands path workspace_id
+GET /webhooks is open to the scope manage
+GET /webhooks is open to the scope read
+GET /webhooks is open to the scope write
+GET /webhooks takes path workspace_id: string uuid
+GET /webhooks takes query project_id: string uuid
+GET /webhooks/{id}/deliveries
+GET /webhooks/{id}/deliveries answers items: array
+GET /webhooks/{id}/deliveries answers items[].attempts: integer int32
+GET /webhooks/{id}/deliveries answers items[].created_at: string date-time
+GET /webhooks/{id}/deliveries answers items[].event_kind: string
+GET /webhooks/{id}/deliveries answers items[].finished_at: string null date-time
+GET /webhooks/{id}/deliveries answers items[].id: string uuid
+GET /webhooks/{id}/deliveries answers items[].next_at: string null date-time
+GET /webhooks/{id}/deliveries answers items[].problem: string null
+GET /webhooks/{id}/deliveries answers items[].response_status: integer null int32
+GET /webhooks/{id}/deliveries answers items[].state: string
+GET /webhooks/{id}/deliveries answers items[]: object
+GET /webhooks/{id}/deliveries demands path id
+GET /webhooks/{id}/deliveries demands path workspace_id
+GET /webhooks/{id}/deliveries is open to the scope manage
+GET /webhooks/{id}/deliveries is open to the scope read
+GET /webhooks/{id}/deliveries is open to the scope write
+GET /webhooks/{id}/deliveries takes path id: string uuid
+GET /webhooks/{id}/deliveries takes path workspace_id: string uuid
 GET answers id: string uuid
 GET answers members_create_projects: boolean
 GET answers members_create_tokens: boolean
@@ -1548,6 +1591,16 @@ PATCH /views/{id} takes query.sort[].field: string
 PATCH /views/{id} takes query.sort[]: object
 PATCH /views/{id} takes query: object
 PATCH /views/{id} takes shared: boolean
+PATCH /webhooks/{id}
+PATCH /webhooks/{id} demands path id
+PATCH /webhooks/{id} demands path workspace_id
+PATCH /webhooks/{id} is open to the scope manage
+PATCH /webhooks/{id} takes enabled: boolean
+PATCH /webhooks/{id} takes event_kinds: array
+PATCH /webhooks/{id} takes event_kinds[]: string
+PATCH /webhooks/{id} takes path id: string uuid
+PATCH /webhooks/{id} takes path workspace_id: string uuid
+PATCH /webhooks/{id} takes url: string
 PATCH answers id: string uuid
 PATCH answers members_create_projects: boolean
 PATCH answers members_create_tokens: boolean
@@ -2926,6 +2979,39 @@ POST /views takes query.sort[].field: string
 POST /views takes query.sort[]: object
 POST /views takes query: object
 POST /views takes shared: boolean
+POST /webhooks
+POST /webhooks answers id: string uuid
+POST /webhooks answers secret: string
+POST /webhooks demands event_kinds
+POST /webhooks demands path workspace_id
+POST /webhooks demands url
+POST /webhooks is open to the scope manage
+POST /webhooks takes event_kinds: array
+POST /webhooks takes event_kinds[]: string
+POST /webhooks takes path workspace_id: string uuid
+POST /webhooks takes project_id: string null uuid
+POST /webhooks takes url: string
+POST /webhooks/{id}/deliveries/{delivery_id}/retry
+POST /webhooks/{id}/deliveries/{delivery_id}/retry demands path delivery_id
+POST /webhooks/{id}/deliveries/{delivery_id}/retry demands path id
+POST /webhooks/{id}/deliveries/{delivery_id}/retry demands path workspace_id
+POST /webhooks/{id}/deliveries/{delivery_id}/retry is open to the scope manage
+POST /webhooks/{id}/deliveries/{delivery_id}/retry takes path delivery_id: string uuid
+POST /webhooks/{id}/deliveries/{delivery_id}/retry takes path id: string uuid
+POST /webhooks/{id}/deliveries/{delivery_id}/retry takes path workspace_id: string uuid
+POST /webhooks/{id}/secret
+POST /webhooks/{id}/secret answers secret: string
+POST /webhooks/{id}/secret demands path id
+POST /webhooks/{id}/secret demands path workspace_id
+POST /webhooks/{id}/secret is open to the scope manage
+POST /webhooks/{id}/secret takes path id: string uuid
+POST /webhooks/{id}/secret takes path workspace_id: string uuid
+POST /webhooks/{id}/test
+POST /webhooks/{id}/test demands path id
+POST /webhooks/{id}/test demands path workspace_id
+POST /webhooks/{id}/test is open to the scope manage
+POST /webhooks/{id}/test takes path id: string uuid
+POST /webhooks/{id}/test takes path workspace_id: string uuid
 PUT /imports/{id}/content
 PUT /imports/{id}/content demands header Content-Disposition
 PUT /imports/{id}/content demands path id

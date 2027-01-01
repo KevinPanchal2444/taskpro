@@ -18,16 +18,18 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/outbound"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webhooks"
 )
 
 // Parts is what the server needs besides HTTP.
 type Parts struct {
-	Checks  []http.Check // all must pass before /readyz says yes
-	DB      *db.DB
-	Files   storage.Store
-	Imports *imports.Service
-	Exports *exports.Service
-	Close   func() // called after the last request
+	Checks   []http.Check // all must pass before /readyz says yes
+	DB       *db.DB
+	Files    storage.Store
+	Imports  *imports.Service
+	Exports  *exports.Service
+	Webhooks *webhooks.Service
+	Close    func() // called after the last request
 }
 
 var version string // the image sets it when it is built
@@ -72,7 +74,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	accounts := identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal()))
 	accounts.Outside, accounts.URL = outbound.NewClient(settings.PrivateNets), settings.URL
 	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: accounts, Mails: settings.SMTPURL.Reveal() != "",
-		Files: parts.Files, Imports: parts.Imports, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+		Files: parts.Files, Imports: parts.Imports, Webhooks: parts.Webhooks, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}

@@ -531,3 +531,41 @@ type TokenRevoked struct{ Token uuid.UUID }
 func (e TokenRevoked) row() row {
 	return row{Kind: "token.revoked", Audience: "admins", Audit: true, SubjectID: &e.Token}
 }
+
+// AboutWebhook is what the audit log says about a webhook. Its whole address can hold a secret.
+type AboutWebhook struct {
+	Webhook uuid.UUID  `json:"-"`
+	Project *uuid.UUID `json:"-"` // nil: for the whole workspace
+	Host    string     `json:"host"`
+	Kinds   []string   `json:"event_kinds"`
+}
+
+func (e AboutWebhook) as(kind string) row {
+	return row{Kind: kind, Audience: "admins", Audit: true, ProjectID: e.Project, SubjectID: &e.Webhook, Data: e}
+}
+
+type WebhookCreated struct{ AboutWebhook }
+
+func (e WebhookCreated) row() row { return e.as("webhook.created") }
+
+type WebhookUpdated struct{ AboutWebhook }
+
+func (e WebhookUpdated) row() row { return e.as("webhook.updated") }
+
+type WebhookDeleted struct{ AboutWebhook }
+
+func (e WebhookDeleted) row() row { return e.as("webhook.deleted") }
+
+// WebhookTested is the only event of this kind that is sent to a webhook: to the one that it names.
+type WebhookTested struct{ AboutWebhook }
+
+func (e WebhookTested) row() row { return e.as("webhook.tested") }
+
+// ForWebhooks are the kinds that somebody can choose for a webhook: what happens in a project, and who comes and goes. The
+// last ones only if it is for the whole workspace.
+var ForWebhooks = []string{
+	"task.created", "task.updated", "task.deleted", "task.restored", "task.purged", "task.moved_out", "task.moved_in", "task.linked", "task.unlinked", "tasks.imported",
+	"comment.created", "comment.updated", "comment.deleted", "file.added", "file.removed", "status.created", "status.updated", "status.deleted",
+	"project.updated", "project.archived", "project.unarchived", "project.joined", "project.member_added", "project.member_changed", "project.member_removed",
+	"member.joined", "member.role_changed", "member.removed",
+}

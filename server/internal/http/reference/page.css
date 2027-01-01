@@ -105,3 +105,6 @@ dd {
     border: 1px solid var(--line);
   }
 }
+.kinds {
+  columns: 14rem;
+}

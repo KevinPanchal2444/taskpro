@@ -109,6 +109,12 @@ func begin(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID) (pgx.Tx, e
 	return tx, nil
 }
 
+// add is insert without what it says about webhooks.
+func add(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, events ...row) (int64, error) {
+	seq, _, err := insert(ctx, tx, workspace, events...)
+	return seq, err
+}
+
 // writer writes an event; the tests that damage a rule bring their own.
 type writer func(context.Context, gen.DBTX, uuid.UUID, ...row) (int64, error)
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -108,6 +109,16 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 		case mail.PasswordStopped, mail.ProviderConnected, mail.SecondStepOn, mail.SecondStepOff, mail.Test:
 			row, err := tx.MailForUser(ctx, job.ID)
 			m.To, m.Language = row.Email, row.Locale
+			return needed(row.NotNeeded, err)
+		case mail.WebhookOff:
+			row, err := tx.MailForWebhook(ctx, job.ID)
+			m.To, m.Language, m.Workspace, m.Slug = row.Email, row.Locale, row.Workspace, row.Slug
+			if row.ProjectKey != "" {
+				m.Slug += "/p/" + row.ProjectKey
+			}
+			if u, err := url.Parse(row.Url); err == nil {
+				m.Receiver = u.Host
+			}
 			return needed(row.NotNeeded, err)
 		case mail.Unread:
 			row, err := tx.MailForNews(ctx, job.ID)

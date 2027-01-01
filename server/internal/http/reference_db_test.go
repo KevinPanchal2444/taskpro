@@ -1,14 +1,23 @@
 package http
 
 import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	programs "os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	standard "github.com/standard-webhooks/standard-webhooks/libraries/go"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
@@ -141,5 +150,87 @@ func TestExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// The receiver of the page takes what is signed, also with two signatures, and nothing else.
+func TestExampleReceiver(t *testing.T) {
+	python := "python3"
+	if _, err := programs.LookPath(python); err != nil {
+		python = "python"
+	}
+	if _, err := programs.LookPath(python); err != nil && os.Getenv("CI") == "" {
+		t.Skip(err)
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String()
+	_ = free.Close()
+	secret := "whsec_" + base64.StdEncoding.EncodeToString([]byte("a secret that only this test uses"))
+	other := "whsec_" + base64.StdEncoding.EncodeToString([]byte("the old secret of this test"))
+	_, port, _ := strings.Cut(address, ":")
+	var out bytes.Buffer
+	command := programs.Command(python, "reference/examples/receive.py")
+	command.Env = append(os.Environ(), "SECRET="+secret, "PORT="+port)
+	command.Stdout, command.Stderr = &out, &out
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stop := sync.OnceFunc(func() { _ = command.Process.Kill(); _ = command.Wait() })
+	t.Cleanup(stop)
+	body := `{"type":"task.created","data":{"task":{"key":"OPS-1"}}}`
+	ask := func(id, body, signature string, at time.Time) int {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			r, err := http.NewRequestWithContext(t.Context(), "POST", "http://"+address, strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Header = http.Header{"Webhook-Id": {id}, "Webhook-Timestamp": {fmt.Sprint(at.Unix())}, "Webhook-Signature": {signature}}
+			a, err := http.DefaultClient.Do(r)
+			if err == nil {
+				_ = a.Body.Close()
+				return a.StatusCode
+			}
+			if time.Now().After(end) {
+				t.Fatal(err, out.String())
+			}
+		}
+	}
+	sign := func(secret, id string, at time.Time) string {
+		w, err := standard.NewWebhook(secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signature, err := w.Sign(id, at, []byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signature
+	}
+	now := time.Now()
+	for _, c := range []struct {
+		what, id, body, signature string
+		at                        time.Time
+		want                      int
+	}{
+		{"a message", "a", body, sign(secret, "a", now), now, 204},
+		{"the same again", "a", body, sign(secret, "a", now), now, 204},
+		{"two signatures", "b", body, sign(other, "b", now) + " " + sign(secret, "b", now), now, 204},
+		{"another secret", "c", body, sign(other, "c", now), now, 401},
+		{"another body", "d", body + " ", sign(secret, "d", now), now, 401},
+		{"another id", "e", body, sign(secret, "a", now), now, 401},
+		{"an old message", "f", body, sign(secret, "f", now.Add(-time.Hour)), now.Add(-time.Hour), 401},
+		{"no signature", "g", body, "", now, 401},
+	} {
+		if got := ask(c.id, c.body, c.signature, c.at); got != c.want {
+			t.Errorf("%s: %d, want %d", c.what, got, c.want)
+		}
+	}
+	stop()
+	if got := strings.Count(out.String(), `task.created {"key": "OPS-1"}`); got != 2 {
+		t.Errorf("it told of %d messages, want 2:\n%s", got, out.String())
 	}
 }

@@ -32,6 +32,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webhooks"
 )
 
 // Parts is what the endpoints work with.
@@ -49,6 +50,7 @@ type Parts struct {
 	HasRoom  func(int64) bool // whether so many bytes still fit; nil: nobody knows
 	Imports  *imports.Service
 	Exports  *exports.Service
+	Webhooks *webhooks.Service
 	// Session finds the session of a cookie. The error is identity.ErrRefused if there is none that is alive. New takes
 	// the one of Accounts if it is nil.
 	Session func(ctx context.Context, token string) (Session, error)

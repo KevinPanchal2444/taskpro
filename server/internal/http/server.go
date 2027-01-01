@@ -107,6 +107,7 @@ func New(parts Parts) (*Server, error) {
 	s.fileEndpoints()
 	s.importEndpoints()
 	s.exportEndpoints()
+	s.webhookEndpoints()
 	s.streamEndpoint()
 	s.referencePages()
 	return s, nil

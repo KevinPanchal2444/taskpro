@@ -1,5 +1,5 @@
 {
-  "about": "One file for each language, named like the language. Keep the places in curly brackets: {person}, {workspace} and {project} are names that people typed, {host} is the address of the installation. In \"news\", {task} is the key and the title of a task, {count} a number of tasks from 2, and {status} the name of a status. The subject is also the heading of the mail. \"why\" says why the person gets the mail and what to do if they did not expect it.",
+  "about": "One file for each language, named like the language. Keep the places in curly brackets: {person}, {workspace} and {project} are names that people typed, {receiver} is the address of another server, {host} is the address of the installation. In \"news\", {task} is the key and the title of a task, {count} a number of tasks from 2, and {status} the name of a status. The subject is also the heading of the mail. \"why\" says why the person gets the mail and what to do if they did not expect it.",
   "link": "If the button does not work, open this link in your browser:",
   "choose": "Here you choose which news come by mail:",
   "somebody": "Somebody",
@@ -100,6 +100,16 @@
       ],
       "button": "See how you sign in",
       "why": "You get this mail because this address belongs to your account at {host}. If it was not you, set a new password, sign out everywhere else and tell your administrator."
+    },
+    "webhook_off": {
+      "note": "To the person who made a webhook, when Taskpro has switched it off because nothing has arrived there for three days",
+      "subject": "A webhook in {workspace} was switched off",
+      "text": [
+        "For three days no message has arrived at {receiver}, so the webhook is switched off. What happens now is no longer sent there.",
+        "On the page of the webhooks you see what went wrong. When the receiver works again, switch the webhook on and send again what is missing."
+      ],
+      "button": "Open the webhooks",
+      "why": "You get this mail because you made this webhook at {host}."
     },
     "test": {
       "note": "An administrator checks whether mail works",

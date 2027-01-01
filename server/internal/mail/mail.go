@@ -41,7 +41,8 @@ const (
 	SecondStepOn      Kind = "second_step_on"
 	SecondStepOff     Kind = "second_step_off"
 	Test              Kind = "test"
-	Unread            Kind = "unread" // everything that somebody has not read in the inbox of a workspace
+	WebhookOff        Kind = "webhook_off" // nothing has arrived there for days
+	Unread            Kind = "unread"      // everything that somebody has not read in the inbox of a workspace
 )
 
 var pages = map[Kind]struct {
@@ -59,12 +60,13 @@ var pages = map[Kind]struct {
 	SecondStepOff:     {"/account/security", false},
 	Test:              {"/", false},
 	Unread:            {"/w/", false}, // and the workspace
+	WebhookOff:        {"/w/", false}, // and where the webhook is
 }
 
 // Job asks for one mail. The worker finds the recipient, the names and the link with the id when it sends.
 type Job struct {
 	Mail Kind      `json:"mail"`
-	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, of the newest entry of an inbox for Unread, or of the person
+	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, of the newest entry of an inbox for Unread, of a webhook, or of the person
 }
 
 func (Job) Kind() string  { return "send_mail" }
@@ -88,8 +90,10 @@ type Mail struct {
 	// Typed by strangers. Needed only by the mails that mention them.
 	Person, Workspace, Project string
 
+	Receiver string // only for WebhookOff: the host of its address
+	Slug     string // of the workspace, for Unread and WebhookOff, which adds /p/ and the key of its project
+
 	// Only for Unread.
-	Slug string // of the workspace
 	News []News
 	More bool // there is more than News says
 }
@@ -181,11 +185,14 @@ func render(m Mail, installation *url.URL) (rendered, error) {
 	if m.Kind == Unread {
 		link += m.Slug + "/inbox"
 	}
+	if m.Kind == WebhookOff {
+		link += m.Slug + "/settings/webhooks"
+	}
 
 	places := []string{"{host}", installation.Host}
 	safe := []string{"{host}", html.EscapeString(installation.Host)}
 	mentioned := w.Subject + strings.Join(w.Text, "") + w.Why
-	for _, p := range [][2]string{{"{person}", m.Person}, {"{workspace}", m.Workspace}, {"{project}", m.Project}} {
+	for _, p := range [][2]string{{"{person}", m.Person}, {"{workspace}", m.Workspace}, {"{project}", m.Project}, {"{receiver}", m.Receiver}} {
 		if p[1] == "" && strings.Contains(mentioned, p[0]) {
 			return rendered{}, fmt.Errorf("%w: %s needs %s", ErrNever, m.Kind, p[0])
 		}

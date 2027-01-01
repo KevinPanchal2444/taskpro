@@ -143,6 +143,11 @@ var changing = map[string]changer{
 	"POST " + inWorkspace + "/views":                             {"guest", "/views", `{"name":"Mine","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, "guest", "view.changed"},
 	"PATCH " + inWorkspace + "/views/{id}":                       {"owner", "/views/" + dbtest.ID("private open"), `{"name":"New"}`, "owner", "view.changed"},
 	"DELETE " + inWorkspace + "/views/{id}":                      {"owner", "/views/" + dbtest.ID("private open"), "", "owner", "view.changed"},
+	"POST " + inWorkspace + "/webhooks":                          {"admin", "/webhooks", `{"url":"https://x.test","event_kinds":["task.created"]}`, "", "webhook.created"},
+	"PATCH " + inWorkspace + "/webhooks/{id}":                    {"admin", "/webhooks/" + dbtest.ID("hook one"), `{"enabled":false}`, "", "webhook.updated"},
+	"DELETE " + inWorkspace + "/webhooks/{id}":                   {"admin", "/webhooks/" + dbtest.ID("hook one"), "", "", "webhook.deleted"},
+	"POST " + inWorkspace + "/webhooks/{id}/secret":              {"pman", "/webhooks/" + dbtest.ID("hopen") + "/secret", "", "", "webhook.updated"},
+	"POST " + inWorkspace + "/webhooks/{id}/test":                {"pman", "/webhooks/" + dbtest.ID("hpriv") + "/test", "", "", "webhook.tested"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 

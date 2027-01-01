@@ -71,6 +71,10 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		NotificationCreated{id, id},
 		TokenCreated{id, []string{"write"}, time.Date(2027, 3, 1, 9, 30, 0, 0, time.UTC)},
 		TokenRevoked{id},
+		WebhookCreated{AboutWebhook{id, &id, "example.com", []string{"task.created"}}},
+		WebhookUpdated{AboutWebhook{id, nil, "example.com", []string{"task.created"}}},
+		WebhookDeleted{AboutWebhook{id, nil, "example.com", []string{"task.created"}}},
+		WebhookTested{AboutWebhook{id, nil, "example.com", []string{"task.created"}}},
 		NotificationRead{id, []uuid.UUID{id}},
 		ImportStarted{id, "csv"},
 		ImportFinished{id, "finished", 40, 2, 1},
@@ -101,6 +105,11 @@ func TestKindsAreWrittenDown(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		t.Errorf("this test does not know the kinds %v", missing)
+	}
+	for _, kind := range ForWebhooks {
+		if !strings.Contains("\n"+text, "\n"+kind+" | project |") && !strings.HasPrefix(kind, "member.") {
+			t.Errorf("a webhook can be made for %s, which goes to no project", kind)
+		}
 	}
 	if written, err := os.ReadFile("testdata/events.txt"); err != nil || string(written) != text {
 		t.Errorf("testdata/events.txt is not what events.go makes (%v). If that is meant, compare it with the page of the API and write:\n%s", err, text)

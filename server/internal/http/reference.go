@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 )
 
 // The page for people who write scripts: made from the same description that the tests compare with the endpoints, so it
@@ -38,6 +39,7 @@ var examples = []struct{ File, Title string }{
 	{"one_task.sh", "Create one task (Bash and curl)"},
 	{"from_table.py", "Create tasks from a table (Python)"},
 	{"from_table.ps1", "Create tasks from a table (PowerShell)"},
+	{"receive.py", "Receive the messages of a webhook (Python)"},
 }
 
 func (s *Server) referencePages() {
@@ -199,7 +201,8 @@ func referencePage(source []byte, server, version string) ([]byte, error) {
 		Groups          []*group
 		Objects         []object
 		Examples        []struct{ Title, Text string }
-	}{Server: server, Version: version, PerMinute: perMinuteOfToken, Groups: slices.SortedFunc(maps.Values(groups), func(a, b *group) int { return strings.Compare(a.Name, b.Name) })}
+		Kinds           []string // of events
+	}{Server: server, Version: version, PerMinute: perMinuteOfToken, Kinds: feed.ForWebhooks, Groups: slices.SortedFunc(maps.Values(groups), func(a, b *group) int { return strings.Compare(a.Name, b.Name) })}
 	for i := 0; i < len(b.waiting); i++ { // describing one can bring others
 		data.Objects = append(data.Objects, object{b.waiting[i], b.properties(b.schemas[b.waiting[i]])})
 	}

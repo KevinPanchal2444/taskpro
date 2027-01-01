@@ -13,6 +13,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webhooks"
 )
 
 func TestReady(t *testing.T) {
@@ -280,6 +283,7 @@ func newServer(checks ...Check) (*Server, *lines) {
 
 func newServerWith(parts Parts) *Server {
 	parts.URL = "https://example.com"
+	parts.Webhooks = &webhooks.Service{DB: parts.DB, SecretKey: dbtest.Key}
 	s, err := New(parts)
 	if err != nil {
 		panic(err)

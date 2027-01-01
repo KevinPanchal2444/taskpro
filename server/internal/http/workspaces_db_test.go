@@ -336,6 +336,7 @@ const (
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
 	undoViews    = "delete from views where id in (select id from was_views); insert into views table was_views"
+	undoWebhooks = "delete from webhooks; insert into webhooks table was_webhooks; insert into webhook_deliveries table was_deliveries"
 	undoImports  = "update imports set state = 'draft', is_trial = false, content_key = null"
 	undoFiles    = "delete from files where id in (select id from loose_files); insert into files table loose_files"
 	undoMembers  = `delete from project_members p where not exists (select 1 from was_members w where (w.project_id, w.user_id) = (p.project_id, p.user_id));
@@ -389,57 +390,65 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"POST /tasks/read":                  {path: "/tasks/read", body: `{"ids":["TASK"]}`, status: 200},
 		"POST /tasks/bulk": {path: "/tasks/bulk", body: `{"tasks":[{"id":"TASK"}],"changes":{"priority":3}}`, status: 200, second: `{"tasks":[{"id":"TASK"}],"in_bin":true}`,
 			undo: "delete from events where task_id is not null; alter table tasks disable trigger user; update tasks set version = 1, priority = 0, deleted_at = null, deleted_by = null where workspace_id = '" + dbtest.One + "'; alter table tasks enable trigger user"},
-		"POST /tasks/{id}/transfer":               {path: "/transfer", body: `{"project_id":"PROJECT"}`, second: `{"project_id":"PROJECT"}`, status: 200}, // TestTransferRights has two projects
-		"POST /tasks/transfer/preview":            {path: "/tasks/transfer/preview", body: `{"project_id":"PROJECT","task_ids":["TASK"]}`, second: `{"project_id":"PROJECT","task_ids":["TASK"]}`, status: 200},
-		"GET /task-keys/{key}":                    {path: "/task-keys/NAME", status: 200},
-		"POST /tasks/{id}/move":                   {path: "/move", body: `{"status_id":"OTHER"}`, status: 200, undo: undoStatuses},
-		"GET /tasks/{id}":                         {status: 200},
-		"PATCH /tasks/{id}":                       {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
-		"GET /tasks/{id}/comments":                {path: "/comments", status: 200},
-		"POST /tasks/{id}/comments":               {path: "/comments", body: `{"body":"New"}`, status: 200, undo: undoFiles, second: `{"body":"New","file_ids":["LOOSE"]}`},
-		"POST /files":                             {path: "/files?project_id=PROJECT", body: "x", status: 200},
-		"POST /tasks/{id}/files":                  {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
-		"GET /files/{id}/content":                 {path: "/content", status: 200},
-		"GET /imports":                            {path: "/imports", status: 200},
-		"POST /imports":                           {path: "/imports", body: `{"source":"csv"}`, status: 200},
-		"GET /imports/{id}":                       {path: "/imports/IMPORT", status: 200},
-		"PUT /imports/{id}/content":               {path: "/imports/IMPORT/content", body: "Title", status: 204, undo: undoImports},
-		"PATCH /imports/{id}":                     {path: "/imports/IMPORT", body: `{"options":{},"mapping":{}}`, status: 422}, // it has no file
-		"POST /imports/{id}/check":                {path: "/imports/IMPORT/check", status: 204, undo: undoImports},
-		"POST /imports/{id}/start":                {path: "/imports/IMPORT/start", status: 422}, // it was not checked
-		"POST /imports/{id}/cancel":               {path: "/imports/IMPORT/cancel", status: 204},
-		"GET /imports/{id}/problems":              {path: "/imports/IMPORT/problems", status: 200},
-		"GET /exports":                            {path: "/exports", status: 200},
-		"POST /exports":                           {path: "/exports", body: `{"kind":"project","project_id":"PROJECT"}`, status: 204, undo: "delete from exports"},
-		"GET /exports/{id}/content":               {path: "/exports/" + dbtest.ID("no export") + "/content", status: 404}, // see TestExport
-		"GET /fields":                             {path: "/fields", status: 200},
-		"POST /fields":                            {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
-		"PATCH /fields/{id}":                      {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
-		"PUT /projects/{id}/fields/{field_id}":    {path: "/fields/" + dbtest.ID("field one"), body: `{"position":2,"required":false}`, status: 204, undo: "update project_fields set position = 1"}, // guests see only the fields of their projects
-		"DELETE /projects/{id}/fields/{field_id}": {path: "/fields/" + dbtest.ID("field one"), status: 204, undo: "insert into project_fields (workspace_id, project_id, field_id, position) select workspace_id, id, '" + dbtest.ID("field one") + "', 1 from projects where workspace_id = '" + dbtest.One + "' on conflict do nothing"},
-		"PUT /tasks/{id}/watchers/{user_id}":      {path: "/watchers/WATCHER", status: 204, undo: "truncate task_watchers"},
-		"DELETE /tasks/{id}/watchers/me":          {path: "/watchers/me", status: 204, undo: "truncate task_watchers"},
-		"GET /notifications":                      {path: "/notifications", status: 200},
-		"GET /notification-settings":              {path: "/notification-settings", status: 200},
-		"PUT /notification-settings":              {path: "/notification-settings", body: `{"mail":{"mentioned":true,"assigned":true,"commented":true,"status_changed":false,"reminders":true,"added_to_project":true}}`, status: 204},
-		"GET /notifications/count":                {path: "/notifications/count", status: 200},
-		"POST /notifications/read":                {path: "/notifications/read", body: `{"all":true}`, status: 200},
-		"GET /views":                              {path: "/views", status: 200},
-		"POST /views":                             {path: "/views", body: `{"name":"New","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, status: 200, undo: "delete from views where name = 'New'"},
-		"PATCH /views/{id}":                       {path: "/views/VIEW", body: `{"layout":"calendar"}`, status: 204, undo: undoViews},
-		"DELETE /views/{id}":                      {path: "/views/VIEW", status: 204, undo: undoViews},
-		"GET /files/{id}/thumbnail":               {path: "/thumbnail", status: 200},
-		"DELETE /files/{id}":                      {status: 204, undo: "update files set deleted_at = null where deleted_at is not null"},
-		"GET /tasks/{id}/history":                 {path: "/history", status: 200},
-		"PATCH /comments/{id}":                    {body: `{"body":"Other"}`, status: 200},
-		"DELETE /comments/{id}":                   {status: 204, undo: undoComments},
-		"DELETE /tasks/{id}":                      {status: 200, undo: "update tasks set deleted_at = null where deleted_at is not null"},
-		"POST /tasks/{id}/restore":                {path: "/restore", status: 200},
-		"POST /tasks/{id}/purge":                  {path: "/purge", status: 422},
-		"GET /projects/{id}/bin":                  {path: "/bin", status: 200},
-		"GET /projects/{id}/members":              {path: "/members", status: 200},
-		"PUT /projects/{id}/members/{user_id}":    {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
-		"DELETE /projects/{id}/members/{user_id}": {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
+		"POST /tasks/{id}/transfer":                          {path: "/transfer", body: `{"project_id":"PROJECT"}`, second: `{"project_id":"PROJECT"}`, status: 200}, // TestTransferRights has two projects
+		"POST /tasks/transfer/preview":                       {path: "/tasks/transfer/preview", body: `{"project_id":"PROJECT","task_ids":["TASK"]}`, second: `{"project_id":"PROJECT","task_ids":["TASK"]}`, status: 200},
+		"GET /task-keys/{key}":                               {path: "/task-keys/NAME", status: 200},
+		"POST /tasks/{id}/move":                              {path: "/move", body: `{"status_id":"OTHER"}`, status: 200, undo: undoStatuses},
+		"GET /tasks/{id}":                                    {status: 200},
+		"PATCH /tasks/{id}":                                  {body: `{"base_version":1,"changes":{"title":"Other"}}`, status: 200, undo: "delete from events where task_id is not null; update tasks set title = 'T' where title = 'Other'; alter table tasks disable trigger user; update tasks set version = 1; alter table tasks enable trigger user"},
+		"GET /tasks/{id}/comments":                           {path: "/comments", status: 200},
+		"POST /tasks/{id}/comments":                          {path: "/comments", body: `{"body":"New"}`, status: 200, undo: undoFiles, second: `{"body":"New","file_ids":["LOOSE"]}`},
+		"POST /files":                                        {path: "/files?project_id=PROJECT", body: "x", status: 200},
+		"POST /tasks/{id}/files":                             {path: "/files", body: `{"file_ids":["LOOSE"]}`, status: 204, undo: undoFiles},
+		"GET /files/{id}/content":                            {path: "/content", status: 200},
+		"GET /imports":                                       {path: "/imports", status: 200},
+		"POST /imports":                                      {path: "/imports", body: `{"source":"csv"}`, status: 200},
+		"GET /imports/{id}":                                  {path: "/imports/IMPORT", status: 200},
+		"PUT /imports/{id}/content":                          {path: "/imports/IMPORT/content", body: "Title", status: 204, undo: undoImports},
+		"PATCH /imports/{id}":                                {path: "/imports/IMPORT", body: `{"options":{},"mapping":{}}`, status: 422}, // it has no file
+		"POST /imports/{id}/check":                           {path: "/imports/IMPORT/check", status: 204, undo: undoImports},
+		"POST /imports/{id}/start":                           {path: "/imports/IMPORT/start", status: 422}, // it was not checked
+		"POST /imports/{id}/cancel":                          {path: "/imports/IMPORT/cancel", status: 204},
+		"GET /imports/{id}/problems":                         {path: "/imports/IMPORT/problems", status: 200},
+		"GET /webhooks":                                      {path: "/webhooks?project_id=PROJECT", status: 200},
+		"POST /webhooks":                                     {path: "/webhooks", body: `{"url":"https://new.test","event_kinds":["task.created"]}`, second: `{"project_id":"PROJECT","url":"https://new.test","event_kinds":["task.created"]}`, status: 200, undo: "delete from webhooks where url = 'https://new.test'"},
+		"PATCH /webhooks/{id}":                               {path: "/webhooks/HOOK", body: `{"enabled":false}`, second: `{"enabled":false}`, status: 204, undo: undoWebhooks},
+		"DELETE /webhooks/{id}":                              {path: "/webhooks/HOOK", status: 204, undo: undoWebhooks},
+		"POST /webhooks/{id}/secret":                         {path: "/webhooks/HOOK/secret", status: 200},
+		"POST /webhooks/{id}/test":                           {path: "/webhooks/HOOK/test", status: 204},
+		"GET /webhooks/{id}/deliveries":                      {path: "/webhooks/HOOK/deliveries", status: 200},
+		"POST /webhooks/{id}/deliveries/{delivery_id}/retry": {path: "/webhooks/HOOK/deliveries/AGAIN/retry", status: 204, undo: undoWebhooks},
+		"GET /exports":                                       {path: "/exports", status: 200},
+		"POST /exports":                                      {path: "/exports", body: `{"kind":"project","project_id":"PROJECT"}`, status: 204, undo: "delete from exports"},
+		"GET /exports/{id}/content":                          {path: "/exports/" + dbtest.ID("no export") + "/content", status: 404}, // see TestExport
+		"GET /fields":                                        {path: "/fields", status: 200},
+		"POST /fields":                                       {path: "/fields", body: `{"name":"New","kind":"text"}`, status: 200, undo: "delete from custom_fields where name = 'New'"},
+		"PATCH /fields/{id}":                                 {path: "/fields/" + dbtest.ID("spare field one"), body: `{"archived":true}`, status: 204, undo: "update custom_fields set archived_at = null"},
+		"PUT /projects/{id}/fields/{field_id}":               {path: "/fields/" + dbtest.ID("field one"), body: `{"position":2,"required":false}`, status: 204, undo: "update project_fields set position = 1"}, // guests see only the fields of their projects
+		"DELETE /projects/{id}/fields/{field_id}":            {path: "/fields/" + dbtest.ID("field one"), status: 204, undo: "insert into project_fields (workspace_id, project_id, field_id, position) select workspace_id, id, '" + dbtest.ID("field one") + "', 1 from projects where workspace_id = '" + dbtest.One + "' on conflict do nothing"},
+		"PUT /tasks/{id}/watchers/{user_id}":                 {path: "/watchers/WATCHER", status: 204, undo: "truncate task_watchers"},
+		"DELETE /tasks/{id}/watchers/me":                     {path: "/watchers/me", status: 204, undo: "truncate task_watchers"},
+		"GET /notifications":                                 {path: "/notifications", status: 200},
+		"GET /notification-settings":                         {path: "/notification-settings", status: 200},
+		"PUT /notification-settings":                         {path: "/notification-settings", body: `{"mail":{"mentioned":true,"assigned":true,"commented":true,"status_changed":false,"reminders":true,"added_to_project":true}}`, status: 204},
+		"GET /notifications/count":                           {path: "/notifications/count", status: 200},
+		"POST /notifications/read":                           {path: "/notifications/read", body: `{"all":true}`, status: 200},
+		"GET /views":                                         {path: "/views", status: 200},
+		"POST /views":                                        {path: "/views", body: `{"name":"New","layout":"list","query":{"filter":[],"sort":[],"columns":[]}}`, status: 200, undo: "delete from views where name = 'New'"},
+		"PATCH /views/{id}":                                  {path: "/views/VIEW", body: `{"layout":"calendar"}`, status: 204, undo: undoViews},
+		"DELETE /views/{id}":                                 {path: "/views/VIEW", status: 204, undo: undoViews},
+		"GET /files/{id}/thumbnail":                          {path: "/thumbnail", status: 200},
+		"DELETE /files/{id}":                                 {status: 204, undo: "update files set deleted_at = null where deleted_at is not null"},
+		"GET /tasks/{id}/history":                            {path: "/history", status: 200},
+		"PATCH /comments/{id}":                               {body: `{"body":"Other"}`, status: 200},
+		"DELETE /comments/{id}":                              {status: 204, undo: undoComments},
+		"DELETE /tasks/{id}":                                 {status: 200, undo: "update tasks set deleted_at = null where deleted_at is not null"},
+		"POST /tasks/{id}/restore":                           {path: "/restore", status: 200},
+		"POST /tasks/{id}/purge":                             {path: "/purge", status: 422},
+		"GET /projects/{id}/bin":                             {path: "/bin", status: 200},
+		"GET /projects/{id}/members":                         {path: "/members", status: 200},
+		"PUT /projects/{id}/members/{user_id}":               {path: "/members/" + dbtest.ID("extra2"), body: `{"role":"viewer"}`, status: 204, undo: undoMembers},
+		"DELETE /projects/{id}/members/{user_id}":            {path: "/members/" + dbtest.ID("extra"), status: 204, undo: undoMembers},
 	}
 	const parts = 3 // side by side, each with its own database, because this is the slowest test
 	for part := range parts {
@@ -460,6 +469,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s';
 				insert into views (id, workspace_id, owner_id, name, layout, query) select t.id('view ' || u.name), m.workspace_id, u.id, 'x', 'list', '{}'
 			from workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = '%[2]s'; create table was_views as select * from views where name = 'x'; create table was_links as table task_links;
+				insert into webhook_deliveries (id, workspace_id, webhook_id, event_seq, event_kind, state) select t.id('again ' || id), workspace_id, id, 2, 'a', 'failed' from webhooks;
+				create table was_webhooks as table webhooks; create table was_deliveries as table webhook_deliveries;
 				update auth.users set avatar_key = 'picture', avatar_sha256 = sha256('x');
 				update files set has_thumbnail = true; create table loose_files as select * from files where storage_key like 'loose file %%';
 		create table was_projects as table projects; create table was_members as table project_members;
@@ -525,7 +536,10 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						moves, body = true, `{"tasks":[{"id":"TASK"}],"transfer":{"project_id":"PROJECT"}}`
 					}
 					for _, project := range places {
-						at := inside + dbtest.One + e.path
+						at, hook := inside+dbtest.One+e.path, dbtest.ID("h"+project)
+						if project == "" {
+							at, hook = strings.TrimSuffix(at, "?project_id=PROJECT"), dbtest.ID("hook one")
+						}
 						switch {
 						case strings.HasPrefix(path, "/statuses/{id}"):
 							at = inside + dbtest.One + "/statuses/" + dbtest.ID("s"+project) + e.path
@@ -542,13 +556,16 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 						case project != "" && strings.HasPrefix(path, "/projects/{id}"):
 							at = inside + dbtest.One + "/projects/" + dbtest.ID(project) + e.path
 						}
-						fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "SECOND", dbtest.ID("u"+project), "NAME", names[project])
+						fill := strings.NewReplacer("STATUS", dbtest.ID("s"+project), "OTHER", dbtest.ID("d"+project), "PROJECT", dbtest.ID(project), "TASK", dbtest.ID("t"+project), "SECOND", dbtest.ID("u"+project), "HOOK", hook, "AGAIN", dbtest.ID("again "+hook), "NAME", names[project])
 						at, body := fill.Replace(at), fill.Replace(body)
 						for _, who := range everybody {
 							status, code := e.status, ""
 							expected := dbtest.Expected(who, permission, project)
-							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" && path != "/exports" {
+							if dbtest.Projects[project].Deleted && !strings.HasPrefix(path, "/projects/") && path != "/tasks" && path != "/tasks/board" && path != "/files" && path != "/exports" && path != "/webhooks" {
 								expected = access.ErrHidden // what is in a deleted project is out of sight, even for those who may restore it
+							}
+							if expected != nil && strings.HasPrefix(path, "/webhooks/") {
+								expected = access.ErrHidden // who may not change a webhook does not see it either
 							}
 							if expected == nil && moves { // it needs both
 								expected = cmp.Or(dbtest.Expected(who, access.TasksEdit, project), dbtest.Expected(who, access.TasksCreate, project))
