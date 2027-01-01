@@ -9,7 +9,7 @@ Most installations need only the address, the key and the mail server.
 | Setting | Meaning |
 |---|---|
 | `TASKPRO_URL` | The address as people type it, such as `https://tasks.example.com`, without a path. `http://` is allowed only for `localhost` |
-| `TASKPRO_SECRET_KEY` | 32 random bytes, on which the protection of links in mails, of stored tokens and of the accounts of the database rests. Keep it in a second place, and do not change it |
+| `TASKPRO_SECRET_KEY` | 32 random bytes, on which the protection of links in mails, of stored tokens and secrets, of the second step and of the accounts of the database rests. Keep it in a second place, and do not change it |
 | `TASKPRO_DB` | The database, without a name and password |
 | `TASKPRO_DB_OWNER` | Stands in `owner.env`, because the server must not know it. Only `migrate` and `backup` read it |
 

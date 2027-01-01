@@ -67,6 +67,7 @@ Ctrl+C stops everything and removes it, also what you have changed.
 - **Search.** In titles, descriptions and comments, from anywhere with Ctrl+K.
 - **Keyboard.** Single keys create, open, move and change tasks.
 - **People and rights.** Workspace and project roles, guests, and private projects. [Who may do what](docs/admin/en/permissions.md)
+- **Second step.** Signing in can ask for a code from an authenticator app too, with recovery codes for a lost phone. [How it works](docs/admin/en/security.md#second-step)
 - **Single sign-on** with OpenID Connect. [How to connect it](docs/admin/en/sign-in.md). It is tested with Keycloak. Nobody has tried it with Entra ID, Google or Okta yet.
 - **Moving in and out.** From a CSV table or [Jira Data Center](docs/admin/en/import.md), with a check before anything is written. [Everything can be taken out again](docs/admin/en/export.md) as a ZIP file in open formats.
 - **A bin.** Deleted tasks can be restored for 30 days.

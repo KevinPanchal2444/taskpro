@@ -26,7 +26,7 @@ Once a week the container loads the newest backup into an empty database beside 
 
 One right now: `docker compose exec backup taskpro backup`
 
-**Not in the backup:** `taskpro.env`, `owner.env`, `db.env` and certificates. Keep `taskpro.env` in another place: without its secret key, links in mails stop working, and so does the stored token of an import from Jira that has not ended.
+**Not in the backup:** `taskpro.env`, `owner.env`, `db.env` and certificates. Keep `taskpro.env` in another place: without its secret key, links in mails stop working, and so do the stored token of an import from Jira that has not ended, the secrets of [providers for single sign-on](sign-in.md), and the codes of the [second step](security.md#second-step).
 
 If the [uploaded files are in an S3 storage](files.md), they are not in the backup either.
 

@@ -35,6 +35,9 @@ They are fixed in the program, and there is no setting that switches them off. A
 | Wrong passwords for one address from one network | After the 5th a wait of 1 minute. Each further wrong one doubles it, up to 15 minutes. Forgotten 24 hours after the last wrong one or the last wait |
 | Wrong passwords from one network, for all addresses together | 30 in 15 minutes |
 | Wrong passwords for one address in a row, from anywhere | 100. Then the password stops working |
+| Wrong codes of the second step after one password | 5. Then the password is asked for again. Each also counts as a wrong password |
+| Wrong codes of the second step for one account, from anywhere | 20 in a day. Then only recovery codes work until the day is over. A new password does not change this |
+| From the password to the code | 10 minutes |
 | "Forgot password" | 3 for one address and 20 from one network in an hour |
 | Links of invitations that do not work | 20 from one network in an hour |
 | Mails for one invitation after the first: sent again, or to prove the address | 3 in an hour |
@@ -64,6 +67,23 @@ Limits on passwords, links and mails are in the database and outlive a restart. 
 **Your part:** behind a proxy, name it in `TASKPRO_TRUSTED_PROXIES`, as [Behind a proxy](proxy.md) says. Otherwise all people look like one network and share its limits.
 
 People see wrong tries on their account under "Security" in their account.
+
+## Second step
+
+With it, a password alone lets nobody in: signing in also asks for a code from an authenticator app. Everybody can switch it on under **Account**, **Security**, and gets ten recovery codes. Each of those works once, for the day on which the phone is lost.
+
+- A code works once, and for about a minute, because clocks differ a little. So the clock of the server must be right.
+- A new password does not replace the code.
+- It belongs to the password. Whoever signs in through a [provider](sign-in.md) is not asked here. Demand the second step there.
+- The server keeps the secret of the app encrypted with its secret key, and of the recovery codes only a fingerprint. After a restore with another secret key, codes of the app no longer work. People then sign in with a recovery code, switch the second step off and set it up again.
+
+Somebody who has lost the phone and the recovery codes asks you. Be sure that it is really them, and then:
+
+```
+docker compose exec server taskpro admin reset-totp ann@example.com
+```
+
+After that the password alone is enough. They get a mail about it.
 
 ## Holes in libraries
 
