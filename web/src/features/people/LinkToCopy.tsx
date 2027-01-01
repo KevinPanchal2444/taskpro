@@ -22,7 +22,10 @@ export function LinkToCopy({ address, link }: { address: string; link: string })
         help={formatMessage({ id: 'invite.link.help' })}
         readOnly
         value={link}
-        onFocus={e => e.target.select()}
+        onFocus={e => {
+          e.target.select()
+          e.target.scrollIntoView({ block: 'nearest' }) // WebKit does not do it by itself any more once the text is marked
+        }}
       />
       <IconButton icon="link-simple" name={formatMessage({ id: 'invite.copy' }, { address })} onClick={copy} />
     </div>
