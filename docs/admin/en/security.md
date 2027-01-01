@@ -22,6 +22,7 @@ The server checks everything itself, whatever the page in the browser has checke
 | Filters | 20 conditions with up to 100 values each |
 | Pages of a list | 1 to 200 entries |
 | Links from mails | Made and signed by this server, for this purpose. A new password: once, within 1 hour. A new address: once, within 24 hours. An invitation: once, within 7 days. The address for the set-up: until the set-up is complete |
+| Answers of a provider for single sign-on | At most 1 MB. Signed with a key that the provider publishes, for this server, for this one sign-in, and not ended. A sign-in takes 10 minutes at most |
 | Every request | JSON, without unknown fields. At most 1 MB, and 16 KB from somebody who is not signed in |
 | Your settings | All are checked at the start, and a wrong or unknown one stops it |
 
@@ -43,6 +44,7 @@ They are fixed in the program, and there is no setting that switches them off. A
 | Uploads and downloads of one person | 3 at the same moment; more wait |
 | Open live connections of one person, such as tabs | 10 |
 | Requests from one network without signing in | 600 in a minute |
+| Questions to providers for [single sign-on](sign-in.md), for all people together | 16 at the same moment, 10 seconds each |
 
 Limits on passwords, links and mails are in the database and outlive a restart. An address without an account meets the same limits and gets the same answers, so nobody learns who has one.
 

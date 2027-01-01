@@ -99,14 +99,14 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 
 ## V9 Tokens that carry their content
 
-Only mailed links and the address for the set-up are of this kind. Sessions are not.
+Mailed links, the address for the set-up, the cookie of a sign-in through a provider, and what such a provider says are of this kind. Sessions are not.
 
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
-| V9.1.1 | Signature | Met by checking an HMAC before anything else happens with a link | `server/internal/crypto/crypto.go` | `server/internal/crypto: TestLinks` |
-| V9.1.2 | Allowed algorithms | Met by exactly one, HMAC with SHA-256. A link cannot name another | `server/internal/crypto/crypto.go` | `server/internal/crypto: TestLinks` |
-| V9.1.3 | Keys from trusted places | Met by one key for each purpose, worked out from the secret key of the server. A link cannot name one | `server/internal/crypto/crypto.go` | `server/internal/crypto: TestLinks`, `server/internal/crypto: TestKeysStayTheSame` |
-| V9.2.1 | Time inside a token | Not applicable because a link holds no time: its end stands in the database and is checked there. Begins with P4-01 (single sign-on) | `server/internal/identity/links.go` | `server/internal/identity: TestLinks` |
+| V9.1.1 | Signature | Met by checking an HMAC before anything else happens with a link, and the signature of a provider before its words count | `server/internal/crypto/crypto.go`, `server/internal/identity/signon.go` | `server/internal/crypto: TestLinks`, `server/internal/identity: TestTamperedAnswers` |
+| V9.1.2 | Allowed algorithms | Met by exactly one, HMAC with SHA-256. A link cannot name another. A provider may use only signatures with a public key | `server/internal/crypto/crypto.go`, `server/internal/identity/signon.go` | `server/internal/crypto: TestLinks`, `server/internal/identity: TestTamperedAnswers` |
+| V9.1.3 | Keys from trusted places | Met by one key for each purpose, worked out from the secret key of the server. A link cannot name one. Those of a provider come only from the address that it describes itself, over HTTPS | `server/internal/crypto/crypto.go`, `server/internal/identity/signon.go` | `server/internal/crypto: TestLinks`, `server/internal/crypto: TestKeysStayTheSame`, `server/internal/identity: TestTamperedAnswers` |
+| V9.2.1 | Time inside a token | Met by refusing what a provider has signed after its end. A link holds no time: its end stands in the database and is checked there | `server/internal/identity/signon.go`, `server/internal/identity/links.go` | `server/internal/identity: TestTamperedAnswers`, `server/internal/identity: TestLinks` |
 
 ## V10 Signing in of apps
 

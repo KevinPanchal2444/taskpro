@@ -67,6 +67,7 @@ Ctrl+C stops everything and removes it, also what you have changed.
 - **Search.** In titles, descriptions and comments, from anywhere with Ctrl+K.
 - **Keyboard.** Single keys create, open, move and change tasks.
 - **People and rights.** Workspace and project roles, guests, and private projects. [Who may do what](docs/admin/en/permissions.md)
+- **Single sign-on** with OpenID Connect. [How to connect it](docs/admin/en/sign-in.md). It is tested with Keycloak. Nobody has tried it with Entra ID, Google or Okta yet.
 - **Moving in and out.** From a CSV table or [Jira Data Center](docs/admin/en/import.md), with a check before anything is written. [Everything can be taken out again](docs/admin/en/export.md) as a ZIP file in open formats.
 - **A bin.** Deleted tasks can be restored for 30 days.
 - **For everybody.** Every page works with the keyboard alone, at 400% zoom and with letters of twice the size. Nobody who uses a screen reader every day has tried it yet.
@@ -97,6 +98,7 @@ Only `server` can be reached from outside. The guide for administrators:
 | [Moving from another tool](docs/admin/en/import.md) | How to bring tasks in from a table, from an export or from Jira Data Center |
 | [Taking everything out](docs/admin/en/export.md) | What an export holds, how its files are written, and how it comes in again |
 | [Settings](docs/admin/en/settings.md) | Every line that `taskpro.env` can hold |
+| [Single sign-on](docs/admin/en/sign-in.md) | How people sign in with Entra ID, Google Workspace, Okta or Keycloak |
 | [Uploaded files](docs/admin/en/files.md) | How to keep files in an S3 storage instead |
 | [Behind a proxy](docs/admin/en/proxy.md) | How to use nginx, Caddy or Traefik in front, or a certificate of your own |
 | [Watching the server](docs/admin/en/watching.md) | Whether everything is all right: `taskpro doctor`, metrics and alerts |
