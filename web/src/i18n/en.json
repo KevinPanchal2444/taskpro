@@ -953,7 +953,7 @@
   "projects.to_join": "Private, without you",
   "reset.action": "Set password",
   "reset.again": "Send a new link",
-  "reset.done": "Your new password works. You were signed out everywhere, so sign in again.",
+  "reset.done": "Your new password works. You were signed out everywhere, so sign in again. If you also sign in with your organisation, connect it again under “Account”, “Security”.",
   "reset.title": "Set a new password",
   "role.admin": "Admin",
   "role.admin.may": "Runs the workspace: people, projects, settings.",

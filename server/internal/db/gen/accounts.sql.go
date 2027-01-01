@@ -336,6 +336,7 @@ const personOfLink = `-- name: PersonOfLink :one
 select u.id, u.email, u.name, t.new_email from auth.email_tokens t join auth.users u on u.id = t.user_id
 where t.id = $1 and t.purpose = $2 and t.used_at is null and t.expires_at > $3
   and u.deactivated_at is null and u.deleted_at is null
+  and (t.purpose <> 'reset_password' or u.is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)) -- as PasswordOf
 for no key update of u
 `
 

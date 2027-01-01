@@ -312,6 +312,10 @@ func (a *Accounts) EndSession(ctx context.Context, c Client, s Session, id uuid.
 func (a *Accounts) EndOtherSessions(ctx context.Context, c Client, s Session) error {
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
+		// Otherwise a change of the password, which ends them too, could wait for this and this for it.
+		if _, err := tx.LockPerson(ctx, s.UserID); err != nil {
+			return err
+		}
 		n, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now})
 		if err != nil || n == 0 {
 			return err

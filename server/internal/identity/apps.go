@@ -119,7 +119,7 @@ func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string)
 		if subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(secret[:])), []byte(challenge)) != 1 || address != redirectURI {
 			return ErrRefused
 		}
-		// Whoever ends all sessions at this moment ends this one too, or comes first.
+		// Whoever ends all sessions at this moment does not miss one that is just beginning.
 		if _, err := tx.LockPerson(ctx, user); err != nil {
 			return err
 		}

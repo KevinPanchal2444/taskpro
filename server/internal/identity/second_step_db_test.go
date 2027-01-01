@@ -664,3 +664,47 @@ func TestResettingWhileEnteringACode(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Both end sessions of the same person, and must not take them in different orders.
+func TestEndingSessionsWhileChangingThePassword(t *testing.T) {
+	a := people(t, "ending_changing")
+	keepToken, keep := a.enter(here)
+	_, _ = a.enter("198.51.100.1")
+	changingToken, changing := a.enter("198.51.100.2")
+	if _, err := a.PasswordLink(t.Context(), "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	a.exec("begin") // holds ChangePassword between its own session and the others: at the links
+	a.exec("select 1 from auth.email_tokens for update")
+	change, end := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, err := a.ChangePassword(t.Context(), with(changingToken), changing, password, nextPassword)
+		change <- err
+	}()
+	time.Sleep(700 * time.Millisecond)
+	go func() { end <- a.EndOtherSessions(t.Context(), with(keepToken), keep) }()
+	time.Sleep(700 * time.Millisecond)
+	a.exec("commit")
+	if err := <-change; err != nil {
+		t.Errorf("changing the password: %v", err)
+	}
+	if err := <-end; err != nil && !errors.Is(err, ErrRefused) {
+		t.Errorf("ending the others: %v", err)
+	}
+}
+
+// Otherwise it would set a password that does not count, and take the providers away, which are the only way in by then.
+func TestLinkAfterPasswordsWereSwitchedOff(t *testing.T) {
+	c := withProvider(t, "link_switched_off").connected()
+	link, err := c.PasswordLink(t.Context(), "ann@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.exec("insert into auth.instance_settings (password_sign_in) values (false) on conflict (only_row) do update set password_sign_in = false")
+	if err := c.ResetPassword(t.Context(), from(here), link, nextPassword); err == nil {
+		t.Error("the link still works")
+	}
+	if n := c.count("select count(*) from auth.user_identities where user_id = $1", c.user); n != 1 {
+		t.Errorf("%d connected accounts, want the one from before", n)
+	}
+}
