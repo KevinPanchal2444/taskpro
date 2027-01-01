@@ -77,19 +77,25 @@ func Same(a, b feed.Given) bool {
 	return a.Role == b.Role && (a.Own == nil) == (b.Own == nil) && (a.Own == nil || a.Own.ID == b.Own.ID)
 }
 
-// plainLetters are the ones behind which another alphabet hides a letter of a fixed name.
-var plainLetters = strings.NewReplacer("а", "a", "α", "a", "в", "b", "β", "b", "с", "c", "ϲ", "c", "ԁ", "d", "е", "e", "ε", "e", "і", "i", "ι", "i", "м", "m", "μ", "m",
-	"ո", "n", "ν", "n", "п", "n", "о", "o", "ο", "o", "г", "r", "ѕ", "s", "т", "t", "τ", "t", "ԝ", "w", "ɡ", "g", "ı", "i")
+// plainLetters are the ones behind which another alphabet hides a letter of a fixed name. Some look different as a capital.
+var plainLetters = strings.NewReplacer(
+	"А", "a", "Α", "a", "а", "a", "α", "a", "ɑ", "a", "ᴀ", "a", "В", "b", "Β", "b", "ʙ", "b", "С", "c", "с", "c", "ϲ", "c", "Ϲ", "c", "ᴄ", "c",
+	"ԁ", "d", "ɖ", "d", "ᴅ", "d", "Е", "e", "Ε", "e", "е", "e", "ᴇ", "e", "ɡ", "g", "Ԍ", "g", "ɢ", "g",
+	"І", "i", "Ι", "i", "і", "i", "ι", "i", "ɩ", "i", "ı", "i", "ɪ", "i", "М", "m", "Μ", "m", "м", "m", "ᴍ", "m",
+	"Ν", "n", "ո", "n", "п", "n", "ɴ", "n", "О", "o", "Ο", "o", "о", "o", "ο", "o", "օ", "o", "ᴏ", "o", "г", "r", "ʀ", "r",
+	"Ѕ", "s", "ѕ", "s", "ꜱ", "s", "Т", "t", "Τ", "t", "т", "t", "τ", "t", "ᴛ", "t", "υ", "u", "ս", "u", "ʋ", "u", "ᴜ", "u",
+	"Ѵ", "v", "ѵ", "v", "ν", "v", "ᴠ", "v", "Ԝ", "w", "ԝ", "w", "ᴡ", "w")
 
-// looksLike is a name as the eye reads it: without what cannot be seen, and in plain small letters.
+// looksLike is a name as the eye reads it: without what cannot be seen and without marks, and in plain small letters.
+// It knows the usual tricks, not every one, and that is enough: the name of a role gives nobody a right.
 func looksLike(name string) string {
 	seen := strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || unicode.In(r, unicode.Cf, unicode.Mn, unicode.Other_Default_Ignorable_Code_Point) {
+		if r == '\u2800' || unicode.IsSpace(r) || unicode.In(r, unicode.Cf, unicode.Mn, unicode.Other_Default_Ignorable_Code_Point) {
 			return -1
 		}
-		return unicode.ToLower(r)
-	}, norm.NFKC.String(name))
-	return plainLetters.Replace(seen)
+		return r
+	}, norm.NFKD.String(name))
+	return strings.ToLower(plainLetters.Replace(seen))
 }
 
 // fixedNames are what the fixed roles are called. An own role with such a name would be taken for one of them, in lists and
@@ -118,8 +124,11 @@ func checkRole(scope string, name *string, permissions *[]string) error {
 }
 
 func roleDone(rows int64, err error) error {
-	if _, constraint := db.Refused(err); constraint == "roles_name" {
+	switch _, constraint := db.Refused(err); constraint {
+	case "roles_name":
 		return ErrRoleTaken
+	case "role_held":
+		return identity.Invalid{{Field: "permissions", Code: "held", Message: "You have this role in a project yourself, and there it would allow you more than now. Join that project first. A deleted one counts for 30 days"}}
 	}
 	return done(rows, err)
 }

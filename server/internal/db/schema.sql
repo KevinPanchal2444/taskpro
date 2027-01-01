@@ -320,10 +320,9 @@ CREATE FUNCTION app.guard_change() RETURNS trigger
     elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
       allowed := exists (select 1 from app.project_access() a
                          where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
-                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions)
-                           -- Administrators are managers only where a project is open.
-                           and (old.visibility = 'private'
-                                or app.fixed_role(case when new.visibility = 'private' then 'manager' else old.default_role end) <@ a.permissions));
+                           and case when new.visibility is distinct from old.visibility then app.fixed_role('manager') <@ a.permissions
+                                    when new.visibility = 'private' then true
+                                    else app.fixed_role(new.default_role) <@ a.permissions and app.fixed_role(old.default_role) <@ a.permissions end);
     elsif tg_table_name = 'projects' then
       allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else
@@ -346,8 +345,10 @@ CREATE FUNCTION app.guard_role() RETURNS trigger
     SET search_path TO ''
     AS $$
   begin
-    if current_user = 'taskpro_app' and not app.may_grow(new.id, new.permissions) then
-      raise exception 'this role would give the person more than they have in a project' using errcode = '42501';
+    if current_user = 'taskpro_app' then
+      if not app.may_grow(new.id, new.permissions) then
+        raise exception 'this role would give the person more than they have in a project' using errcode = '42501', constraint = 'role_held';
+      end if;
     end if;
     return new;
   end $$;

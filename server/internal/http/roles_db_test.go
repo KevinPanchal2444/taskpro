@@ -495,6 +495,9 @@ func TestOwnRolesTakeAndGrow(t *testing.T) {
 	for _, body := range []string{`{"default_role":"viewer"}`, `{"visibility":"private"}`} {
 		as("guest").want("PATCH", open, body, 403, "")
 	}
+	// Opening is the same: administrators become managers there. And nobody opens what they could not close again.
+	as("xpeople").want("PATCH", priv, `{"default_role":"viewer"}`, 200, "")
+	as("xpeople").want("PATCH", priv, `{"visibility":"workspace"}`, 403, "")
 	as("pman").want("PATCH", open, `{"default_role":"viewer"}`, 200, "")
 	as("guest").want("PATCH", open, `{"default_role":"commenter"}`, 403, "") // it holds files.write, which the role does not
 	as("pman").want("PATCH", open, `{"default_role":"contributor"}`, 200, "")
@@ -502,7 +505,7 @@ func TestOwnRolesTakeAndGrow(t *testing.T) {
 	// Joining tells the project. A role that one has in it already is no other way to become its manager.
 	hold("priv", "admin", "role requester")
 	all := `{"permissions":["` + strings.Join(access.All().Project["manager"], `","`) + `"]}`
-	admin.want("PATCH", in+"/roles/"+dbtest.ID("role requester"), all, 403, "")
+	admin.want("PATCH", in+"/roles/"+dbtest.ID("role requester"), all, 422, `"field":"permissions","code":"held"`)
 	admin.want("PATCH", in+"/roles/"+dbtest.ID("role requester"), `{"name":"Asker","permissions":["project.read"]}`, 204, "") // smaller it may become
 	as("admin2").want("PATCH", in+"/roles/"+dbtest.ID("role requester"), `{"permissions":["project.read","comments.write"]}`, 204, "")
 	admin.want("POST", in+"/projects/"+dbtest.ID("priv")+"/join", "", 204, "")
@@ -511,10 +514,10 @@ func TestOwnRolesTakeAndGrow(t *testing.T) {
 		"admin access.changed person admin web")
 
 	// Nothing that looks like one of the fixed names.
-	for _, name := range []string{"Admin", " OWNER ", "Admin\u200b", "Ad\u200dmin", "Ad\u00admin", "\u0410dmin", "\uff21dmin", "Owner\u2060", "Owner\u3164", "\u039fwner", "Mem ber", "Gu\u0435st"} {
+	for _, name := range []string{"Admin", " OWNER ", "Admin\u200b", "Ad\u200dmin", "Ad\u00admin", "\u0410dmin", "\uff21dmin", "Owner\u2060", "Owner\u3164", "\u039fwner", "Mem ber", "Gu\u0435st", "Owner\u2800", "\u03bdiewer", "\u0475iewer", "G\u03c5est", "\u0251dmin", "\u1d00dmin", "Adm\u0269n", "Admin\u0331", "\u039canager\u200b", "OW\u039dER"} {
 		owner.want("POST", in+"/roles", roleBody("workspace", name, []string{"workspace.read"}), 422, `"field":"name"`)
 	}
-	for _, name := range []string{"Администратор", "β-Tester", "Administration", "Gäste"} {
+	for _, name := range []string{"Администратор", "β-Tester", "Administration", "Gäste", "Мастер", "管理者", "Members", "Νότος"} {
 		owner.want("POST", in+"/roles", roleBody("workspace", name, []string{"workspace.read"}), 200, "")
 	}
 

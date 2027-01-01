@@ -47,7 +47,7 @@ func TestProjects(t *testing.T) {
 	wantEvents(t, conn, `member project.created workspace audit 192.0.2.7 web`)
 
 	one := path + "/" + made.ID
-	member.want("GET", path, "", 200, `"key":"OPS","name":"Operations","visibility":"workspace","default_role":"contributor","role":"manager","archived_at":null,"deleted_at":null`)
+	member.want("GET", path, "", 200, `"key":"OPS","name":"Operations","visibility":"workspace","default_role":"contributor","role":"manager","creates_tasks":true,"archived_at":null,"deleted_at":null`)
 	as("member2").want("GET", path, "", 200, `"key":"OPS","name":"Operations","visibility":"workspace","default_role":"contributor","role":"contributor"`)
 	if list := as("guest").want("GET", path, "", 200, "").Body.String(); strings.Contains(list, `"OPS"`) {
 		t.Errorf("a guest sees a project that nobody gave them: %s", list)

@@ -8,6 +8,7 @@ import { useChange } from '../../api/useChange'
 import { Dialog } from '../../ui/Dialog'
 import { SelectField } from '../../ui/fields'
 import { say } from '../../ui/messages'
+import { rightsOverAccess } from './rightsOverPerson'
 import { VisibilityChoices } from './VisibilityChoices'
 
 type Props = { workspace: WorkspaceBody; project: ProjectBody; open: boolean; onClose: () => void }
@@ -20,7 +21,9 @@ export function Access({ open, onClose, ...rest }: Props) {
   )
 }
 
-function Fields({ workspace, project: { id, visibility, default_role }, onClose }: Omit<Props, 'open'>) {
+function Fields({ workspace, project, onClose }: Omit<Props, 'open'>) {
+  const { id, visibility, default_role } = project
+  const may = rightsOverAccess(project)
   const { formatMessage } = useIntl()
   const client = useQueryClient()
   const { form, typed } = useSettings({ visibility, default_role })
@@ -36,10 +39,10 @@ function Fields({ workspace, project: { id, visibility, default_role }, onClose 
   })
   return (
     <Form form={form} onSend={values => save.mutateAsync(typed(values))} onCancel={onClose} action={<FormattedMessage id="project.access.save" />}>
-      <VisibilityChoices workspace={workspace} {...fieldOf(form, 'visibility')} />
+      {may.visibility && <VisibilityChoices workspace={workspace} {...fieldOf(form, 'visibility')} />}
       {form.watch('visibility') === 'workspace' && (
         <SelectField label={formatMessage({ id: 'project.default_role' })} {...fieldOf(form, 'default_role')}>
-          {(['contributor', 'commenter', 'viewer'] as const).map(role => (
+          {may.roles.map(role => (
             <option key={role} value={role}>
               {formatMessage({ id: `project.default_role.${role}` })}
             </option>

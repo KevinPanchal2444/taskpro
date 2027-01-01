@@ -112,9 +112,18 @@ test('a role is made, given, explained, changed and deleted, and the log tells i
   await bob.reload()
   await bob.getByText('Nothing here fits.').waitFor() // the filter stands in the address
   await bob.getByLabel('Person').selectOption('Everybody')
-  await bob.getByLabel('To').fill('2020-01-01')
+  // Typed key by key, as people do. Before the year is whole it is one like 0002.
+  await bob.getByLabel('To').focus()
+  await bob.keyboard.type('01012020', { delay: 60 })
+  expect(await bob.getByLabel('To').inputValue()).toBe('2020-01-01')
   await bob.getByText('Nothing here fits.').waitFor()
   await bob.getByLabel('To').fill('')
+  await expect.poll(entries).toEqual(['role.updated', 'role.created'])
+  await bob.goto('/w/blue-door/settings/audit?person=0198f3c1-0000-7000-8000-000000000001')
+  await bob.getByText('Nothing here fits.').waitFor()
+  expect(await bob.getByLabel('Person').evaluate((e: HTMLSelectElement) => e.selectedOptions[0]?.text)).toBe('Somebody else')
+  await bob.getByLabel('Person').selectOption('Everybody')
+  await bob.getByLabel('About').selectOption('Roles')
 
   // A role for projects.
   await button(page, 'New role for projects').click()
@@ -151,6 +160,32 @@ test('a role is made, given, explained, changed and deleted, and the log tells i
   await dialog.getByRole('button', { name: 'Add people' }).click()
   await page.getByText('Dan Hill is added').waitFor()
   await expect.poll(() => groups(page)).toContain('Requester: Cleo Fox: Dan Hill')
+  // Who manages the people only, is not offered what the server would refuse.
+  await server.ask(count(`insert into roles (workspace_id, scope, name, permissions) select id, 'project', 'Host', '{project.read,project.members}' from workspaces`))
+  await server.ask(count(`update project_members set role_id = (select id from roles where name = 'Host') where user_id = (select id from auth.users where name = 'Cleo Fox')`))
+  await server.ask(count(`update projects set default_role = 'viewer'`))
+  const cleo = (await server.signIn('cle@example.com', '/w/blue-door/p/OPS/settings/people')).page
+  await button(cleo, 'Change who can see it').click()
+  await cleo.getByRole('dialog').getByRole('combobox').waitFor()
+  expect(await cleo.getByRole('dialog').getByRole('radio').count()).toBe(0)
+  expect(await cleo.getByRole('dialog').getByRole('option').count()).toBe(1)
+  await server.ask(count(`update projects set default_role = 'contributor'`))
+  await cleo.reload()
+  await button(cleo, 'Add people').waitFor()
+  expect(await button(cleo, 'Change who can see it').count()).toBe(0)
+  await server.ask(count(`update project_members set role_id = (select id from roles where name = 'Requester') where user_id = (select id from auth.users where name = 'Cleo Fox')`))
+
   await page.goto('/w/blue-door/settings/roles')
   await page.getByText('2 people in 1 project').waitFor()
+
+  // Who may change roles but not people, deletes only a role that nobody has.
+  await server.ask(count(`insert into roles (workspace_id, scope, name, permissions) select id, 'workspace', n, '{workspace.read,members.read,roles.manage}' from workspaces, unnest(array['Maker', 'Spare']) n`))
+  await server.ask(count(`update workspace_members set role_id = (select id from roles where name = 'Maker') where user_id = (select id from auth.users where name = 'Cleo Fox')`))
+  await cleo.goto('/w/blue-door/settings/roles')
+  await cleo.getByText('Spare', { exact: true }).click()
+  await button(cleo, 'Delete role').waitFor()
+  await cleo.getByText('Spare', { exact: true }).click()
+  await cleo.getByText('Maker', { exact: true }).click()
+  await button(cleo, 'Change role').waitFor()
+  expect(await button(cleo, 'Delete role').count()).toBe(0)
 })

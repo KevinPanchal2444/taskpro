@@ -24,7 +24,7 @@ type Said =
   | `invitation.${'workspace' | 'project'}`
   | `project.${'name' | 'visibility' | 'default_role' | 'description' | 'updated'}`
   | `project.member.${'added' | 'role' | 'left' | 'removed'}`
-  | 'task.purged'
+  | `task.purged${'' | '.hidden'}`
   | `webhook.${'created' | 'updated' | 'deleted' | 'tested'}`
   | `role.${'created' | 'renamed' | 'added' | 'removed' | 'deleted' | 'replaced'}`
   | `import.${'started' | 'finished' | 'failed' | 'cancelled'}`
@@ -98,7 +98,7 @@ export function sentencesOf({ kind, data, project }: Pick<AuditEntry, 'kind' | '
     case 'project.member_removed':
       return [say(d.left ? 'project.member.left' : 'project.member.removed')]
     case 'task.purged':
-      return [say('task.purged', { key: d.key })]
+      return [d.key ? say('task.purged', { key: d.key }) : say('task.purged.hidden')]
     case 'role.created':
       return [say('role.created', { name: d.name }, { permissions: d.permissions })]
     case 'role.updated':

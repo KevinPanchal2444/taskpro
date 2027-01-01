@@ -46,16 +46,19 @@ create function app.guard_role() returns trigger
   language plpgsql set search_path = ''
   as $$
   begin
-    if current_user = 'taskpro_app' and not app.may_grow(new.id, new.permissions) then
-      raise exception 'this role would give the person more than they have in a project' using errcode = '42501';
+    if current_user = 'taskpro_app' then
+      if not app.may_grow(new.id, new.permissions) then
+        raise exception 'this role would give the person more than they have in a project' using errcode = '42501', constraint = 'role_held';
+      end if;
     end if;
     return new;
   end $$;
 create trigger guard_role before update on roles for each row
   when (new.scope = 'project' and new.permissions is distinct from old.permissions) execute function app.guard_role();
 
--- As in 0001, and in the branch project.members also: nobody takes from everybody what they do not have themselves. Until
--- there were own roles, whoever had project.members had everything else too.
+-- As in 0001, and in the branch project.members also: nobody takes from everybody what they do not have themselves.
+-- Administrators are managers where a project is open, so opening gives them that and closing takes it. Until there were own
+-- roles, whoever had project.members had everything else too.
 create or replace function app.guard_change() returns trigger
   language plpgsql set search_path = ''
   as $$
@@ -69,10 +72,9 @@ create or replace function app.guard_change() returns trigger
     elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
       allowed := exists (select 1 from app.project_access() a
                          where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
-                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions)
-                           -- Administrators are managers only where a project is open.
-                           and (old.visibility = 'private'
-                                or app.fixed_role(case when new.visibility = 'private' then 'manager' else old.default_role end) <@ a.permissions));
+                           and case when new.visibility is distinct from old.visibility then app.fixed_role('manager') <@ a.permissions
+                                    when new.visibility = 'private' then true
+                                    else app.fixed_role(new.default_role) <@ a.permissions and app.fixed_role(old.default_role) <@ a.permissions end);
     elsif tg_table_name = 'projects' then
       allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else

@@ -28,6 +28,8 @@ export function Roles({ workspace }: { workspace: WorkspaceBody }) {
   const onClose = () => setOpened(old => old && { ...old, open: false })
   // A role for projects counts in the projects of others too, so it takes the rights over all of them.
   const mayMake = (scope: Scope) => scope === 'workspace' || isWithin(['projects.manage_open', 'projects.join'], workspace.permissions)
+  // Whoever has the role gets another one, and that is changing people.
+  const mayDelete = (r: RoleItem) => r.scope === 'project' || !r.people || workspace.permissions.includes('members.manage')
   const isOpen = (what: Opened['what']) => !!opened?.open && opened.what === what
   return (
     <>
@@ -48,9 +50,11 @@ export function Roles({ workspace }: { workspace: WorkspaceBody }) {
                       <Button onClick={() => begin('edit', scope, r)}>
                         <FormattedMessage id="roles.change" />
                       </Button>
-                      <Button onClick={() => begin('delete', scope, r)}>
-                        <FormattedMessage id="roles.delete" />
-                      </Button>
+                      {mayDelete(r) && (
+                        <Button onClick={() => begin('delete', scope, r)}>
+                          <FormattedMessage id="roles.delete" />
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <p className="text-muted">

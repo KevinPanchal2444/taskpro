@@ -21,7 +21,7 @@ import { HeadButton } from '../navigation'
 import { loadInvite, parts } from '../people'
 import { nameClass, noteClass, rowButtonClass, rowClass, wordsClass } from './looks'
 import { projectRoles, type ProjectRole } from './rights'
-import { rightsOverPerson } from './rightsOverPerson'
+import { rightsOverAccess, rightsOverPerson } from './rightsOverPerson'
 import { SettingsHead } from './SettingsHead'
 import { WhoSees } from './WhoSees'
 
@@ -58,9 +58,11 @@ export function ProjectPeople({ workspace, project }: Props) {
             </p>
             {manages && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button working={access.isLoading} onClick={begin('access', access)}>
-                  <FormattedMessage id="project.access.change" />
-                </Button>
+                {rightsOverAccess(project).any && (
+                  <Button working={access.isLoading} onClick={begin('access', access)}>
+                    <FormattedMessage id="project.access.change" />
+                  </Button>
+                )}
                 {workspace.permissions.includes('invitations.manage') && (
                   <Button working={invite.isLoading} onClick={begin('invite', invite)}>
                     <FormattedMessage id="project.invite" />

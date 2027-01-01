@@ -50,6 +50,8 @@ test.each<[string, unknown, string[]]>([
   ['role.deleted', { scope: 'workspace', name: 'Checker', moved_to: { role: 'member', custom_role: { id: '4', name: 'Personnel' } } }, ['Ann deleted the role “Checker”. Whoever had it has the role “Personnel” now.']],
   ['role.updated', { scope: 'project', name: 'Checker', added: ['tasks.create', 'later.thing'], removed: ['tasks.purge'] }, ['Ann changed the role “Checker”. It also allows now: Create tasks and later.thing.', 'Ann changed the role “Checker”. It no longer allows: Delete tasks in the bin for good.']],
   ['import.finished', { state: 'failed', created: 3, changed: 0, left_out: 1 }, ['An import of Ann failed: 3 new, 0 changed, 1 left out']],
+  // The server leaves out the key if the reader cannot know the project.
+  ['task.purged', {}, ['Ann deleted a task in Operations for good']],
   ['role.vanished', {}, ['Ann did something for which this page has no words: role.vanished']],
 ])('%s %j', (kind, data, sentences) => expect(read(entry(kind, data))).toEqual(sentences))
 
@@ -60,6 +62,7 @@ test('who and where are told even if their names are not', () => {
 test('both days of the filter belong to it, and nonsense in the address counts for nothing', () => {
   const { since, until } = queryOf({ from: '2027-01-31', to: '2027-01-31' })
   expect([new Date(since!), new Date(until!)]).toEqual([new Date(2027, 0, 31), new Date(2027, 1, 1)])
+  expect(queryOf({ to: '9999-12-31' })).toEqual({}) // there is no day after it
   expect(readFilter({ person: 'x', kind: 'nothing', from: '2027-02-30', to: 7 })).toEqual({})
   expect(readFilter({ kind: 'role', to: '2027-02-28' })).toEqual({ kind: 'role', to: '2027-02-28' })
 })

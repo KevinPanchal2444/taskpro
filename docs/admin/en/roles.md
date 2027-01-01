@@ -14,6 +14,7 @@ Who may do what follows from roles. Eight of them are always there, four in the 
 - Nobody gives more than they have. What you may not do yourself cannot be ticked.
 - A role for projects counts in all projects. So only somebody who manages all open projects, and can join the private ones, may make or change one.
 - A role for projects that you have yourself in a project cannot get more than you have there. Join the project instead, which it then hears of.
+- Opening a project to the workspace, or closing it, takes everything that a manager has, because administrators are managers in every open project. Somebody whose role only allows deciding who takes part adds and removes people, but does not do this.
 - A change counts at once for everybody who has the role. Before you save, the page says how many that are.
 - No own role can make owners or delete the workspace. That stays with the owners.
 - In a project that is open to the workspace, somebody with a role of their own there also has what the project lets every member do. To allow less, give every member less there: **Settings** of the project, **People**, **Change who can see it**.
@@ -36,7 +37,7 @@ Press an entry for the exact time and everything that is stored about it. Ordina
 
 Nobody can change or delete an entry, not even the owner of the workspace. Somebody who runs the database could. If that matters to you, keep a copy in another system, as below.
 
-The address of the internet from which a change came is deleted after a year. Everything else stays as long as the workspace. An entry names a private project only to those who can see it.
+The address of the internet from which a change came is deleted after a year. Everything else stays as long as the workspace. An entry names a private project only to those who can see it or may join it.
 
 ### A copy in another system
 

@@ -3,7 +3,7 @@ import '../../i18n/people'
 import '../../i18n/roles'
 import { infiniteQueryOptions, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useDeferredValue } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
@@ -14,7 +14,7 @@ import { Empty } from '../../ui/Empty'
 import { SelectField, TextField } from '../../ui/fields'
 import { Day } from '../../ui/Moment'
 import { MarginPart } from '../../ui/small'
-import { areas, dayOf, queryOf, type AuditFilter } from './filters'
+import { areas, dayOf, lastDay, queryOf, type AuditFilter } from './filters'
 import { Says } from './Says'
 import { sentencesOf } from './sentences'
 
@@ -53,6 +53,7 @@ function Filter({ workspace, filter }: { workspace: WorkspaceBody; filter: Audit
       <div className="flex flex-wrap gap-x-4 px-2 *:min-w-[11rem] max-medium:px-4">
         <SelectField label={formatMessage({ id: 'audit.person' })} value={filter.person ?? ''} onChange={e => set({ person: e.target.value || undefined })}>
           <option value="">{formatMessage({ id: 'audit.person.all' })}</option>
+          {filter.person && !people.some(p => p.id === filter.person) && <option value={filter.person}>{formatMessage({ id: 'audit.person.other' })}</option>}
           {people
             .toSorted((a, b) => a.name.localeCompare(b.name))
             .map(p => (
@@ -69,11 +70,21 @@ function Filter({ workspace, filter }: { workspace: WorkspaceBody; filter: Audit
             </option>
           ))}
         </SelectField>
-        <TextField type="date" max="9999-12-31" label={formatMessage({ id: 'audit.from' })} value={filter.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} />
-        <TextField type="date" max="9999-12-31" label={formatMessage({ id: 'audit.to' })} value={filter.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} />
+        <DayField label={formatMessage({ id: 'audit.from' })} day={filter.from} onDay={from => set({ from })} />
+        <DayField label={formatMessage({ id: 'audit.to' })} day={filter.to} onDay={to => set({ to })} />
       </div>
     </MarginPart>
   )
+}
+
+/** Keeps what is typed: until the year is whole it is one like 0002, with which the field would be emptied. */
+function DayField({ label, day = '', onDay }: { label: string; day?: string; onDay: (day?: string) => void }) {
+  const [typed, setTyped] = useState(day)
+  const type = (value: string) => {
+    setTyped(value)
+    if (!value || value >= '1000') onDay(value || undefined)
+  }
+  return <TextField type="date" max={lastDay} label={label} value={typed} onChange={e => type(e.target.value)} />
 }
 
 function Entries({ workspace, filter }: { workspace: string; filter: AuditFilter }) {
