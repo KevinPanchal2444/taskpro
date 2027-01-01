@@ -254,7 +254,7 @@ func register[I, O any](s *Server, method, path string, needs []access.Permissio
 			panic(fmt.Sprintf("%s %s: huma leaves out the fields of %s, because a type is embedded with a small letter", method, path, hidden))
 		}
 	}
-	op := huma.Operation{Method: method, Path: path, OperationID: huma.GenerateOperationID(method, path, (*O)(nil)), Metadata: map[string]any{"permissions": needs}}
+	op := huma.Operation{Method: method, Path: path, Summary: summaries[method+" "+path], OperationID: huma.GenerateOperationID(method, path, (*O)(nil)), Metadata: map[string]any{"permissions": needs}}
 	if strings.Contains(path, "{workspace_id}") {
 		op.Parameters = []*huma.Param{{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}}
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
@@ -49,6 +50,17 @@ func (s *Server) changes(ctx context.Context, tx *db.Tx, in *changesRequest) (*c
 		return nil, Fault{Code: FeedExpired}
 	}
 	return &out, nil
+}
+
+func (s *Server) streamEndpoint() {
+	pattern := "GET " + inWorkspace + "/stream"
+	s.api.OpenAPI().AddOperation(&huma.Operation{Method: "GET", Path: inWorkspace + "/stream", OperationID: huma.GenerateOperationID("GET", inWorkspace+"/stream", (*struct{})(nil)),
+		Summary: summaries[pattern], Security: security(pattern),
+		Parameters: []*huma.Param{{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}},
+		Responses: map[string]*huma.Response{"200": {Description: "OK", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: "string",
+			Description: `Lines such as data: {"seq": 1042}, the number of the newest event. The connection ends after half an hour; then open another one`}}}}},
+	})
+	s.handle(pattern, s.stream, access.WorkspaceRead)
 }
 
 // stream keeps a connection open that only says "something is new". It takes a place among the requests in progress just

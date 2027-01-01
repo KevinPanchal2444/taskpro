@@ -1,0 +1,145 @@
+package http
+
+import (
+	"log/slog"
+	"net/http/httptest"
+	"os"
+	programs "os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
+)
+
+func TestReferencePage(t *testing.T) {
+	s, _ := newServer()
+	a := get(s, "/api/docs")
+	page := a.Body.String()
+	if a.Code != 200 || a.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatal(a.Code, a.Header(), page)
+	}
+	for endpoint := range access.All().Endpoints {
+		method, path, _ := strings.Cut(endpoint, " ")
+		short, ours := strings.CutPrefix(path, inWorkspace)
+		shown := strings.Contains(page, "<code>"+method+" "+short+"</code>")
+		reached := access.All().ScopeOfToken(endpoint) != ""
+		if ours && shown != reached {
+			t.Errorf("%s: a token reaches it: %v, the page shows it: %v", endpoint, reached, shown)
+		}
+		if reached && summaries[endpoint] == "" {
+			t.Errorf("reference/summaries.json has no sentence for %s", endpoint)
+		}
+	}
+	for endpoint := range summaries {
+		if access.All().ScopeOfToken(endpoint) == "" || access.All().Endpoints[endpoint] == nil {
+			t.Errorf("reference/summaries.json has a sentence for %s, which no token reaches", endpoint)
+		}
+	}
+	ids := map[string]bool{}
+	for _, id := range regexp.MustCompile(` id="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+		if ids[id[1]] {
+			t.Errorf("two places have the name %q", id[1])
+		}
+		ids[id[1]] = true
+	}
+	for _, to := range regexp.MustCompile(`href="#([^"]+)"`).FindAllStringSubmatch(page, -1) {
+		if !ids[to[1]] {
+			t.Errorf("a link leads to %q, which is not on the page", to[1])
+		}
+	}
+	if len(ids) < 100 || strings.Contains(page, "<no value>") || strings.Contains(page, "ZgotmplZ") || !strings.Contains(page, `<a href="#TaskItem">TaskItem</a>`) {
+		t.Errorf("%d places, and the page looks broken", len(ids))
+	}
+	for path, part := range map[string]string{"/api/docs.css": "color-scheme", "/api/v1/openapi.json": `"openapi":"3.1`} {
+		if a := get(s, path); a.Code != 200 || !strings.Contains(a.Body.String(), part) {
+			t.Errorf("%s: %d %.200s", path, a.Code, a.Body)
+		}
+	}
+	r := httptest.NewRequest("GET", "/api/docs", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	if a := send(s, r); a.Header().Get("Content-Encoding") != "gzip" || a.Body.Len() > len(page)/4 {
+		t.Errorf("packed: %d of %d bytes", a.Body.Len(), len(page))
+	}
+}
+
+// Every example on the page runs here against a real server, as somebody would run it.
+func TestExamples(t *testing.T) {
+	d, admin := dbtest.Open(t, "http_examples")
+	dbtest.Fill(t, admin)
+	conn := dbtest.Connect(t, admin)
+	s, err := New(Parts{Log: slog.New(slog.DiscardHandler), DB: d, Accounts: identity.NewAccounts(d, dbtest.Key), URL: "http://127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(s)
+	t.Cleanup(server.Close)
+	const token = identity.TokenMark + "example"
+	if _, err := conn.Exec(t.Context(), `insert into auth.api_tokens (user_id, workspace_id, name, token_hash, scopes, expires_at)
+		values ($1, $2, 'x', sha256(convert_to($3, 'UTF8')), '{write}', now() + interval '1 hour')`, dbtest.ID("owner"), dbtest.One, token); err != nil {
+		t.Fatal(err)
+	}
+	key := value[string](t, conn, "select key from projects where id = $1", dbtest.ID("open"))
+	made := func() string {
+		return value[string](t, conn, `select coalesce(string_agg(concat_ws('|', title, due_date, priority), ', ' order by number), '') from tasks where title like 'Replace the%' or title like 'Öl%'`)
+	}
+	const table = "\ufefftitle,due_date,priority\r\n\"Replace the filter, and clean it\",2027-03-01,3\r\nÖl wechseln,,\r\n"
+	const both = "Replace the filter, and clean it|2027-03-01|3, Öl wechseln|0"
+	powershell := "pwsh"
+	if _, err := programs.LookPath(powershell); err != nil {
+		powershell = "powershell"
+	}
+	for _, e := range []struct {
+		file, want string
+		twice      string // what is there after a second run
+		command    []string
+	}{
+		{"one_task.sh", "Replace the water filter|2027-03-01|0", "", []string{"bash"}},
+		{"from_table.py", both, both, []string{"python3"}},
+		{"from_table.ps1", both, "", []string{powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"}},
+	} {
+		t.Run(e.file, func(t *testing.T) {
+			if _, err := programs.LookPath(e.command[0]); err != nil && e.command[0] == "python3" {
+				e.command[0] = "python"
+			}
+			if _, err := programs.LookPath(e.command[0]); err != nil {
+				if os.Getenv("CI") != "" {
+					t.Fatal(err)
+				}
+				t.Skip(err)
+			}
+			place := t.TempDir()
+			if err := os.WriteFile(filepath.Join(place, "tasks.csv"), []byte(table), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			file, err := filepath.Abs("reference/examples/" + e.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := func(token string) (string, error) {
+				command := programs.CommandContext(t.Context(), e.command[0], append(e.command[1:], filepath.ToSlash(file))...)
+				command.Dir = place
+				command.Env = append(os.Environ(), "SERVER="+server.URL, "WORKSPACE="+dbtest.One, "TOKEN="+token, "PROJECT="+key, "PYTHONIOENCODING=utf-8")
+				out, err := command.CombinedOutput()
+				return string(out), err
+			}
+			if out, err := run(token); err != nil || made() != e.want || !strings.Contains(out, key+"-") {
+				t.Errorf("made %q, want %q: %v\n%s", made(), e.want, err, out)
+			}
+			if e.twice != "" {
+				if out, err := run(token); err != nil || made() != e.twice {
+					t.Errorf("the second run made %q: %v\n%s", made(), err, out)
+				}
+			}
+			if out, err := run("tp_wrong"); err == nil {
+				t.Errorf("with a wrong token it says that all is well:\n%s", out)
+			}
+			if _, err := conn.Exec(t.Context(), "delete from tasks where title like 'Replace the%' or title like 'Öl%'"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

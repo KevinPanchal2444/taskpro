@@ -1,0 +1,2998 @@
+# What scripts can rely on. TestPromise compares it. Written with every release: go test ./server/internal/http -run TestPromise -promise
+DELETE /comments/{id}
+DELETE /comments/{id} demands path id
+DELETE /comments/{id} demands path workspace_id
+DELETE /comments/{id} is open to the scope manage
+DELETE /comments/{id} is open to the scope write
+DELETE /comments/{id} takes path id: string uuid
+DELETE /comments/{id} takes path workspace_id: string uuid
+DELETE /files/{id}
+DELETE /files/{id} demands path id
+DELETE /files/{id} demands path workspace_id
+DELETE /files/{id} is open to the scope manage
+DELETE /files/{id} is open to the scope write
+DELETE /files/{id} takes path id: string uuid
+DELETE /files/{id} takes path workspace_id: string uuid
+DELETE /invitations/{id}
+DELETE /invitations/{id} demands path id
+DELETE /invitations/{id} demands path workspace_id
+DELETE /invitations/{id} is open to the scope manage
+DELETE /invitations/{id} takes path id: string uuid
+DELETE /invitations/{id} takes path workspace_id: string uuid
+DELETE /labels/{id}
+DELETE /labels/{id} demands path id
+DELETE /labels/{id} demands path workspace_id
+DELETE /labels/{id} is open to the scope manage
+DELETE /labels/{id} is open to the scope write
+DELETE /labels/{id} takes path id: string uuid
+DELETE /labels/{id} takes path workspace_id: string uuid
+DELETE /links/{id}
+DELETE /links/{id} demands path id
+DELETE /links/{id} demands path workspace_id
+DELETE /links/{id} is open to the scope manage
+DELETE /links/{id} is open to the scope write
+DELETE /links/{id} takes path id: string uuid
+DELETE /links/{id} takes path workspace_id: string uuid
+DELETE /members/{user_id}
+DELETE /members/{user_id} demands path user_id
+DELETE /members/{user_id} demands path workspace_id
+DELETE /members/{user_id} is open to the scope manage
+DELETE /members/{user_id} takes path user_id: string uuid
+DELETE /members/{user_id} takes path workspace_id: string uuid
+DELETE /projects/{id}
+DELETE /projects/{id} demands path id
+DELETE /projects/{id} demands path workspace_id
+DELETE /projects/{id} is open to the scope manage
+DELETE /projects/{id} takes path id: string uuid
+DELETE /projects/{id} takes path workspace_id: string uuid
+DELETE /projects/{id}/fields/{field_id}
+DELETE /projects/{id}/fields/{field_id} demands path field_id
+DELETE /projects/{id}/fields/{field_id} demands path id
+DELETE /projects/{id}/fields/{field_id} demands path workspace_id
+DELETE /projects/{id}/fields/{field_id} is open to the scope manage
+DELETE /projects/{id}/fields/{field_id} takes path field_id: string uuid
+DELETE /projects/{id}/fields/{field_id} takes path id: string uuid
+DELETE /projects/{id}/fields/{field_id} takes path workspace_id: string uuid
+DELETE /projects/{id}/members/{user_id}
+DELETE /projects/{id}/members/{user_id} demands path id
+DELETE /projects/{id}/members/{user_id} demands path user_id
+DELETE /projects/{id}/members/{user_id} demands path workspace_id
+DELETE /projects/{id}/members/{user_id} is open to the scope manage
+DELETE /projects/{id}/members/{user_id} takes path id: string uuid
+DELETE /projects/{id}/members/{user_id} takes path user_id: string uuid
+DELETE /projects/{id}/members/{user_id} takes path workspace_id: string uuid
+DELETE /statuses/{id}
+DELETE /statuses/{id} demands path id
+DELETE /statuses/{id} demands path workspace_id
+DELETE /statuses/{id} is open to the scope manage
+DELETE /statuses/{id} takes path id: string uuid
+DELETE /statuses/{id} takes path workspace_id: string uuid
+DELETE /statuses/{id} takes query move_to: string uuid
+DELETE /tasks/{id}
+DELETE /tasks/{id} answers count: integer int64
+DELETE /tasks/{id} demands path id
+DELETE /tasks/{id} demands path workspace_id
+DELETE /tasks/{id} is open to the scope manage
+DELETE /tasks/{id} is open to the scope write
+DELETE /tasks/{id} takes path id: string uuid
+DELETE /tasks/{id} takes path workspace_id: string uuid
+DELETE /tasks/{id}/watchers/me
+DELETE /tasks/{id}/watchers/me demands path id
+DELETE /tasks/{id}/watchers/me demands path workspace_id
+DELETE /tasks/{id}/watchers/me is open to the scope manage
+DELETE /tasks/{id}/watchers/me is open to the scope write
+DELETE /tasks/{id}/watchers/me takes path id: string uuid
+DELETE /tasks/{id}/watchers/me takes path workspace_id: string uuid
+DELETE /views/{id}
+DELETE /views/{id} demands path id
+DELETE /views/{id} demands path workspace_id
+DELETE /views/{id} is open to the scope manage
+DELETE /views/{id} is open to the scope write
+DELETE /views/{id} takes path id: string uuid
+DELETE /views/{id} takes path workspace_id: string uuid
+GET
+GET /changes
+GET /changes answers epoch: string uuid
+GET /changes answers events: array
+GET /changes answers events[].actor_id: string null uuid
+GET /changes answers events[].at: string date-time
+GET /changes answers events[].data: anything
+GET /changes answers events[].kind: string
+GET /changes answers events[].person_id: string null uuid
+GET /changes answers events[].project_id: string null uuid
+GET /changes answers events[].seq: integer int64
+GET /changes answers events[].subject_id: string null uuid
+GET /changes answers events[].task_id: string null uuid
+GET /changes answers events[].version: integer null int32
+GET /changes answers events[].via: string
+GET /changes answers events[]: object
+GET /changes answers more: boolean
+GET /changes answers seq: integer int64
+GET /changes demands path workspace_id
+GET /changes demands query since
+GET /changes is open to the scope manage
+GET /changes is open to the scope read
+GET /changes is open to the scope write
+GET /changes takes path workspace_id: string uuid
+GET /changes takes query epoch: string uuid
+GET /changes takes query since: integer int64
+GET /exports
+GET /exports answers items: array
+GET /exports answers items[].created_at: string date-time
+GET /exports answers items[].expires_at: string date-time
+GET /exports answers items[].id: string uuid
+GET /exports answers items[].kind: string
+GET /exports answers items[].problem: string null
+GET /exports answers items[].project_id: string null uuid
+GET /exports answers items[].size_bytes: integer null int64
+GET /exports answers items[].state: string
+GET /exports answers items[]: object
+GET /exports answers seq: integer int64
+GET /exports demands path workspace_id
+GET /exports is open to the scope manage
+GET /exports is open to the scope read
+GET /exports is open to the scope write
+GET /exports takes path workspace_id: string uuid
+GET /exports/{id}/content
+GET /exports/{id}/content demands path id
+GET /exports/{id}/content demands path workspace_id
+GET /exports/{id}/content is open to the scope manage
+GET /exports/{id}/content is open to the scope read
+GET /exports/{id}/content is open to the scope write
+GET /exports/{id}/content takes path id: string uuid
+GET /exports/{id}/content takes path workspace_id: string uuid
+GET /fields
+GET /fields answers items: array
+GET /fields answers items[].archived_at: string null date-time
+GET /fields answers items[].id: string uuid
+GET /fields answers items[].kind: string
+GET /fields answers items[].name: string
+GET /fields answers items[].options: array
+GET /fields answers items[].options[].archived: boolean
+GET /fields answers items[].options[].color: string
+GET /fields answers items[].options[].id: string
+GET /fields answers items[].options[].name: string
+GET /fields answers items[].options[]: object
+GET /fields answers items[]: object
+GET /fields answers seq: integer int64
+GET /fields demands path workspace_id
+GET /fields is open to the scope manage
+GET /fields is open to the scope read
+GET /fields is open to the scope write
+GET /fields takes path workspace_id: string uuid
+GET /files/{id}/content
+GET /files/{id}/content demands path id
+GET /files/{id}/content demands path workspace_id
+GET /files/{id}/content is open to the scope manage
+GET /files/{id}/content is open to the scope read
+GET /files/{id}/content is open to the scope write
+GET /files/{id}/content takes path id: string uuid
+GET /files/{id}/content takes path workspace_id: string uuid
+GET /files/{id}/thumbnail
+GET /files/{id}/thumbnail demands path id
+GET /files/{id}/thumbnail demands path workspace_id
+GET /files/{id}/thumbnail is open to the scope manage
+GET /files/{id}/thumbnail is open to the scope read
+GET /files/{id}/thumbnail is open to the scope write
+GET /files/{id}/thumbnail takes path id: string uuid
+GET /files/{id}/thumbnail takes path workspace_id: string uuid
+GET /imports
+GET /imports answers items: array
+GET /imports answers items[].created_at: string date-time
+GET /imports answers items[].created_by: string uuid
+GET /imports answers items[].done: integer int32
+GET /imports answers items[].file_name: string null
+GET /imports answers items[].finished_at: string null date-time
+GET /imports answers items[].id: string uuid
+GET /imports answers items[].is_trial: boolean
+GET /imports answers items[].problem: string null
+GET /imports answers items[].result.changed: integer int64
+GET /imports answers items[].result.comments: integer int64
+GET /imports answers items[].result.created: integer int64
+GET /imports answers items[].result.files: integer int64
+GET /imports answers items[].result.left_out: integer int64
+GET /imports answers items[].result.links: integer int64
+GET /imports answers items[].result.unchanged: integer int64
+GET /imports answers items[].result: object
+GET /imports answers items[].source: string
+GET /imports answers items[].state: string
+GET /imports answers items[].total: integer null int32
+GET /imports answers items[]: object
+GET /imports answers seq: integer int64
+GET /imports demands path workspace_id
+GET /imports is open to the scope manage
+GET /imports is open to the scope read
+GET /imports is open to the scope write
+GET /imports takes path workspace_id: string uuid
+GET /imports/{id}
+GET /imports/{id} answers created_at: string date-time
+GET /imports/{id} answers created_by: string uuid
+GET /imports/{id} answers done: integer int32
+GET /imports/{id} answers file_name: string null
+GET /imports/{id} answers finished_at: string null date-time
+GET /imports/{id} answers found.columns: array
+GET /imports/{id} answers found.columns[]: string
+GET /imports/{id} answers found.dates_unsure: boolean
+GET /imports/{id} answers found.not_taken: array
+GET /imports/{id} answers found.not_taken[].count: integer int64
+GET /imports/{id} answers found.not_taken[].name: string
+GET /imports/{id} answers found.not_taken[].what: string
+GET /imports/{id} answers found.not_taken[]: object
+GET /imports/{id} answers found.projects: array
+GET /imports/{id} answers found.projects[].key: string
+GET /imports/{id} answers found.projects[].name: string
+GET /imports/{id} answers found.projects[].private: boolean
+GET /imports/{id} answers found.projects[].tasks: integer int64
+GET /imports/{id} answers found.projects[]: object
+GET /imports/{id} answers found.rows: array
+GET /imports/{id} answers found.rows[]: array
+GET /imports/{id} answers found.rows[][]: string
+GET /imports/{id} answers found.tasks: integer int64
+GET /imports/{id} answers found: object
+GET /imports/{id} answers has_token: boolean
+GET /imports/{id} answers id: string uuid
+GET /imports/{id} answers is_trial: boolean
+GET /imports/{id} answers mapping.people: array
+GET /imports/{id} answers mapping.people[].from: string
+GET /imports/{id} answers mapping.people[].name: string
+GET /imports/{id} answers mapping.people[].user_id: string null uuid
+GET /imports/{id} answers mapping.people[]: object
+GET /imports/{id} answers mapping.priorities: array
+GET /imports/{id} answers mapping.priorities[].from: string
+GET /imports/{id} answers mapping.priorities[].to: integer int32
+GET /imports/{id} answers mapping.priorities[]: object
+GET /imports/{id} answers mapping.projects: array
+GET /imports/{id} answers mapping.projects[].from: string
+GET /imports/{id} answers mapping.projects[].id: string null uuid
+GET /imports/{id} answers mapping.projects[].key: string
+GET /imports/{id} answers mapping.projects[].made: boolean
+GET /imports/{id} answers mapping.projects[].name: string
+GET /imports/{id} answers mapping.projects[]: object
+GET /imports/{id} answers mapping.statuses: array
+GET /imports/{id} answers mapping.statuses[].category: string
+GET /imports/{id} answers mapping.statuses[].from: string
+GET /imports/{id} answers mapping.statuses[].project: string
+GET /imports/{id} answers mapping.statuses[].to: string null uuid
+GET /imports/{id} answers mapping.statuses[]: object
+GET /imports/{id} answers mapping: object
+GET /imports/{id} answers options.address: string
+GET /imports/{id} answers options.charset: string
+GET /imports/{id} answers options.columns: array
+GET /imports/{id} answers options.columns[]: string
+GET /imports/{id} answers options.dates: string
+GET /imports/{id} answers options.fields: array
+GET /imports/{id} answers options.fields[].as: string
+GET /imports/{id} answers options.fields[].id: string
+GET /imports/{id} answers options.fields[].kind: string
+GET /imports/{id} answers options.fields[].name: string
+GET /imports/{id} answers options.fields[]: object
+GET /imports/{id} answers options.projects: array
+GET /imports/{id} answers options.projects[]: string
+GET /imports/{id} answers options.separator: string
+GET /imports/{id} answers options: object
+GET /imports/{id} answers problem: string null
+GET /imports/{id} answers result.changed: integer int64
+GET /imports/{id} answers result.comments: integer int64
+GET /imports/{id} answers result.created: integer int64
+GET /imports/{id} answers result.files: integer int64
+GET /imports/{id} answers result.left_out: integer int64
+GET /imports/{id} answers result.links: integer int64
+GET /imports/{id} answers result.unchanged: integer int64
+GET /imports/{id} answers result: object
+GET /imports/{id} answers seq: integer int64
+GET /imports/{id} answers source: string
+GET /imports/{id} answers state: string
+GET /imports/{id} answers total: integer null int32
+GET /imports/{id} demands path id
+GET /imports/{id} demands path workspace_id
+GET /imports/{id} is open to the scope manage
+GET /imports/{id} is open to the scope read
+GET /imports/{id} is open to the scope write
+GET /imports/{id} takes path id: string uuid
+GET /imports/{id} takes path workspace_id: string uuid
+GET /imports/{id}/problems
+GET /imports/{id}/problems answers items: array
+GET /imports/{id}/problems answers items[].code: string
+GET /imports/{id}/problems answers items[].field: string
+GET /imports/{id}/problems answers items[].left_out: boolean
+GET /imports/{id}/problems answers items[].line: integer int64
+GET /imports/{id}/problems answers items[].name: string
+GET /imports/{id}/problems answers items[].value: string
+GET /imports/{id}/problems answers items[]: object
+GET /imports/{id}/problems answers next_cursor: string null
+GET /imports/{id}/problems demands path id
+GET /imports/{id}/problems demands path workspace_id
+GET /imports/{id}/problems is open to the scope manage
+GET /imports/{id}/problems is open to the scope read
+GET /imports/{id}/problems is open to the scope write
+GET /imports/{id}/problems takes path id: string uuid
+GET /imports/{id}/problems takes path workspace_id: string uuid
+GET /imports/{id}/problems takes query cursor: string
+GET /invitations
+GET /invitations answers items: array
+GET /invitations answers items[].email: string
+GET /invitations answers items[].expires_at: string date-time
+GET /invitations answers items[].id: string uuid
+GET /invitations answers items[].invited_by: string uuid
+GET /invitations answers items[].last_sent_at: string null date-time
+GET /invitations answers items[].project_id: string null uuid
+GET /invitations answers items[].project_role: string null
+GET /invitations answers items[].role: string
+GET /invitations answers items[]: object
+GET /invitations answers next_cursor: string null
+GET /invitations answers seq: integer int64
+GET /invitations demands path workspace_id
+GET /invitations is open to the scope manage
+GET /invitations is open to the scope read
+GET /invitations is open to the scope write
+GET /invitations takes path workspace_id: string uuid
+GET /invitations takes query cursor: string
+GET /invitations takes query limit: integer int32
+GET /labels
+GET /labels answers items: array
+GET /labels answers items[].color: string
+GET /labels answers items[].id: string uuid
+GET /labels answers items[].name: string
+GET /labels answers items[]: object
+GET /labels answers seq: integer int64
+GET /labels demands path workspace_id
+GET /labels is open to the scope manage
+GET /labels is open to the scope read
+GET /labels is open to the scope write
+GET /labels takes path workspace_id: string uuid
+GET /members
+GET /members answers items: array
+GET /members answers items[].avatar: string null
+GET /members answers items[].email: string
+GET /members answers items[].id: string uuid
+GET /members answers items[].joined_at: string date-time
+GET /members answers items[].name: string
+GET /members answers items[].role: string
+GET /members answers items[]: object
+GET /members answers next_cursor: string null
+GET /members answers seq: integer int64
+GET /members demands path workspace_id
+GET /members is open to the scope manage
+GET /members is open to the scope read
+GET /members is open to the scope write
+GET /members takes path workspace_id: string uuid
+GET /members takes query cursor: string
+GET /members takes query limit: integer int32
+GET /notification-settings
+GET /notification-settings answers mail.added_to_project: boolean
+GET /notification-settings answers mail.assigned: boolean
+GET /notification-settings answers mail.commented: boolean
+GET /notification-settings answers mail.mentioned: boolean
+GET /notification-settings answers mail.reminders: boolean
+GET /notification-settings answers mail.status_changed: boolean
+GET /notification-settings answers mail: object
+GET /notification-settings demands path workspace_id
+GET /notification-settings is open to the scope manage
+GET /notification-settings is open to the scope read
+GET /notification-settings is open to the scope write
+GET /notification-settings takes path workspace_id: string uuid
+GET /notifications
+GET /notifications answers items: array
+GET /notifications answers items[].actor_id: string null uuid
+GET /notifications answers items[].comment_id: string null uuid
+GET /notifications answers items[].created_at: string date-time
+GET /notifications answers items[].id: string uuid
+GET /notifications answers items[].kind: string
+GET /notifications answers items[].project_id: string null uuid
+GET /notifications answers items[].quote: string
+GET /notifications answers items[].read_at: string null date-time
+GET /notifications answers items[].task.assignee_id: string null uuid
+GET /notifications answers items[].task.blocked: boolean
+GET /notifications answers items[].task.blocked_by: array
+GET /notifications answers items[].task.blocked_by[]: string uuid
+GET /notifications answers items[].task.completed_at: string null date-time
+GET /notifications answers items[].task.counts.comments: integer int64
+GET /notifications answers items[].task.counts.files: integer int64
+GET /notifications answers items[].task.counts.subtasks: integer int64
+GET /notifications answers items[].task.counts.subtasks_done: integer int64
+GET /notifications answers items[].task.counts: object
+GET /notifications answers items[].task.created_at: string date-time
+GET /notifications answers items[].task.created_by: string uuid
+GET /notifications answers items[].task.custom: object
+GET /notifications answers items[].task.deleted_at: string null date-time
+GET /notifications answers items[].task.due_date: string null date
+GET /notifications answers items[].task.external_author: string null
+GET /notifications answers items[].task.id: string uuid
+GET /notifications answers items[].task.key: string
+GET /notifications answers items[].task.label_ids: array
+GET /notifications answers items[].task.label_ids[]: string uuid
+GET /notifications answers items[].task.number: integer int32
+GET /notifications answers items[].task.parent_id: string null uuid
+GET /notifications answers items[].task.priority: integer int32
+GET /notifications answers items[].task.project_id: string uuid
+GET /notifications answers items[].task.rank: string
+GET /notifications answers items[].task.start_date: string null date
+GET /notifications answers items[].task.status_id: string uuid
+GET /notifications answers items[].task.title: string
+GET /notifications answers items[].task.type_id: string uuid
+GET /notifications answers items[].task.updated_at: string date-time
+GET /notifications answers items[].task.version: integer int32
+GET /notifications answers items[].task: object
+GET /notifications answers items[].tasks: integer int32
+GET /notifications answers items[]: object
+GET /notifications answers next_cursor: string null
+GET /notifications answers seq: integer int64
+GET /notifications demands path workspace_id
+GET /notifications is open to the scope manage
+GET /notifications is open to the scope read
+GET /notifications is open to the scope write
+GET /notifications takes path workspace_id: string uuid
+GET /notifications takes query cursor: string
+GET /notifications takes query limit: integer int32
+GET /notifications takes query unread: boolean
+GET /notifications/count
+GET /notifications/count answers seq: integer int64
+GET /notifications/count answers unread: integer int64
+GET /notifications/count demands path workspace_id
+GET /notifications/count is open to the scope manage
+GET /notifications/count is open to the scope read
+GET /notifications/count is open to the scope write
+GET /notifications/count takes path workspace_id: string uuid
+GET /people
+GET /people answers items: array
+GET /people answers items[].active: boolean
+GET /people answers items[].avatar: string null
+GET /people answers items[].email: string null
+GET /people answers items[].id: string uuid
+GET /people answers items[].name: string
+GET /people answers items[]: object
+GET /people answers next_cursor: string null
+GET /people answers seq: integer int64
+GET /people demands path workspace_id
+GET /people is open to the scope manage
+GET /people is open to the scope read
+GET /people is open to the scope write
+GET /people takes path workspace_id: string uuid
+GET /people takes query cursor: string
+GET /people takes query limit: integer int32
+GET /people/{user_id}/avatar
+GET /people/{user_id}/avatar demands path user_id
+GET /people/{user_id}/avatar demands path workspace_id
+GET /people/{user_id}/avatar is open to the scope manage
+GET /people/{user_id}/avatar is open to the scope read
+GET /people/{user_id}/avatar is open to the scope write
+GET /people/{user_id}/avatar takes path user_id: string uuid
+GET /people/{user_id}/avatar takes path workspace_id: string uuid
+GET /projects
+GET /projects answers items: array
+GET /projects answers items[].archived_at: string null date-time
+GET /projects answers items[].default_role: string
+GET /projects answers items[].deleted_at: string null date-time
+GET /projects answers items[].id: string uuid
+GET /projects answers items[].key: string
+GET /projects answers items[].name: string
+GET /projects answers items[].role: string
+GET /projects answers items[].visibility: string
+GET /projects answers items[]: object
+GET /projects answers next_cursor: string null
+GET /projects answers seq: integer int64
+GET /projects demands path workspace_id
+GET /projects is open to the scope manage
+GET /projects is open to the scope read
+GET /projects is open to the scope write
+GET /projects takes path workspace_id: string uuid
+GET /projects takes query cursor: string
+GET /projects takes query limit: integer int32
+GET /projects takes query state: "active"
+GET /projects takes query state: "archived"
+GET /projects takes query state: "deleted"
+GET /projects takes query state: string
+GET /projects/private
+GET /projects/private answers items: array
+GET /projects/private answers items[].id: string uuid
+GET /projects/private answers items[].key: string
+GET /projects/private answers items[].managers: array
+GET /projects/private answers items[].managers[]: string uuid
+GET /projects/private answers items[].name: string
+GET /projects/private answers items[]: object
+GET /projects/private answers next_cursor: string null
+GET /projects/private answers seq: integer int64
+GET /projects/private demands path workspace_id
+GET /projects/private is open to the scope manage
+GET /projects/private is open to the scope read
+GET /projects/private is open to the scope write
+GET /projects/private takes path workspace_id: string uuid
+GET /projects/private takes query cursor: string
+GET /projects/private takes query limit: integer int32
+GET /projects/{id}
+GET /projects/{id} answers archived_at: string null date-time
+GET /projects/{id} answers default_role: string
+GET /projects/{id} answers deleted_at: string null date-time
+GET /projects/{id} answers description: string
+GET /projects/{id} answers fields: array
+GET /projects/{id} answers fields[].archived_at: string null date-time
+GET /projects/{id} answers fields[].id: string uuid
+GET /projects/{id} answers fields[].kind: string
+GET /projects/{id} answers fields[].name: string
+GET /projects/{id} answers fields[].options: array
+GET /projects/{id} answers fields[].options[].archived: boolean
+GET /projects/{id} answers fields[].options[].color: string
+GET /projects/{id} answers fields[].options[].id: string
+GET /projects/{id} answers fields[].options[].name: string
+GET /projects/{id} answers fields[].options[]: object
+GET /projects/{id} answers fields[].position: integer int32
+GET /projects/{id} answers fields[].required: boolean
+GET /projects/{id} answers fields[]: object
+GET /projects/{id} answers id: string uuid
+GET /projects/{id} answers key: string
+GET /projects/{id} answers name: string
+GET /projects/{id} answers permissions: array
+GET /projects/{id} answers permissions[]: string
+GET /projects/{id} answers role: string
+GET /projects/{id} answers seq: integer int64
+GET /projects/{id} answers statuses: array
+GET /projects/{id} answers statuses[].category: string
+GET /projects/{id} answers statuses[].color: string
+GET /projects/{id} answers statuses[].id: string uuid
+GET /projects/{id} answers statuses[].name: string
+GET /projects/{id} answers statuses[].position: integer int32
+GET /projects/{id} answers statuses[]: object
+GET /projects/{id} answers visibility: string
+GET /projects/{id} demands path id
+GET /projects/{id} demands path workspace_id
+GET /projects/{id} is open to the scope manage
+GET /projects/{id} is open to the scope read
+GET /projects/{id} is open to the scope write
+GET /projects/{id} takes path id: string uuid
+GET /projects/{id} takes path workspace_id: string uuid
+GET /projects/{id}/bin
+GET /projects/{id}/bin answers items: array
+GET /projects/{id}/bin answers items[].assignee_id: string null uuid
+GET /projects/{id}/bin answers items[].blocked: boolean
+GET /projects/{id}/bin answers items[].blocked_by: array
+GET /projects/{id}/bin answers items[].blocked_by[]: string uuid
+GET /projects/{id}/bin answers items[].completed_at: string null date-time
+GET /projects/{id}/bin answers items[].counts.comments: integer int64
+GET /projects/{id}/bin answers items[].counts.files: integer int64
+GET /projects/{id}/bin answers items[].counts.subtasks: integer int64
+GET /projects/{id}/bin answers items[].counts.subtasks_done: integer int64
+GET /projects/{id}/bin answers items[].counts: object
+GET /projects/{id}/bin answers items[].created_at: string date-time
+GET /projects/{id}/bin answers items[].created_by: string uuid
+GET /projects/{id}/bin answers items[].custom: object
+GET /projects/{id}/bin answers items[].deleted_at: string null date-time
+GET /projects/{id}/bin answers items[].deleted_by: string null uuid
+GET /projects/{id}/bin answers items[].due_date: string null date
+GET /projects/{id}/bin answers items[].external_author: string null
+GET /projects/{id}/bin answers items[].id: string uuid
+GET /projects/{id}/bin answers items[].key: string
+GET /projects/{id}/bin answers items[].label_ids: array
+GET /projects/{id}/bin answers items[].label_ids[]: string uuid
+GET /projects/{id}/bin answers items[].number: integer int32
+GET /projects/{id}/bin answers items[].parent_id: string null uuid
+GET /projects/{id}/bin answers items[].priority: integer int32
+GET /projects/{id}/bin answers items[].project_id: string uuid
+GET /projects/{id}/bin answers items[].rank: string
+GET /projects/{id}/bin answers items[].start_date: string null date
+GET /projects/{id}/bin answers items[].status_id: string uuid
+GET /projects/{id}/bin answers items[].title: string
+GET /projects/{id}/bin answers items[].type_id: string uuid
+GET /projects/{id}/bin answers items[].updated_at: string date-time
+GET /projects/{id}/bin answers items[].version: integer int32
+GET /projects/{id}/bin answers items[]: object
+GET /projects/{id}/bin answers next_cursor: string null
+GET /projects/{id}/bin answers seq: integer int64
+GET /projects/{id}/bin demands path id
+GET /projects/{id}/bin demands path workspace_id
+GET /projects/{id}/bin is open to the scope manage
+GET /projects/{id}/bin is open to the scope read
+GET /projects/{id}/bin is open to the scope write
+GET /projects/{id}/bin takes path id: string uuid
+GET /projects/{id}/bin takes path workspace_id: string uuid
+GET /projects/{id}/bin takes query cursor: string
+GET /projects/{id}/bin takes query limit: integer int32
+GET /projects/{id}/members
+GET /projects/{id}/members answers items: array
+GET /projects/{id}/members answers items[].avatar: string null
+GET /projects/{id}/members answers items[].id: string uuid
+GET /projects/{id}/members answers items[].name: string
+GET /projects/{id}/members answers items[].own_role: string null
+GET /projects/{id}/members answers items[].role: string
+GET /projects/{id}/members answers items[]: object
+GET /projects/{id}/members answers next_cursor: string null
+GET /projects/{id}/members answers seq: integer int64
+GET /projects/{id}/members demands path id
+GET /projects/{id}/members demands path workspace_id
+GET /projects/{id}/members is open to the scope manage
+GET /projects/{id}/members is open to the scope read
+GET /projects/{id}/members is open to the scope write
+GET /projects/{id}/members takes path id: string uuid
+GET /projects/{id}/members takes path workspace_id: string uuid
+GET /projects/{id}/members takes query cursor: string
+GET /projects/{id}/members takes query limit: integer int32
+GET /search
+GET /search answers items: array
+GET /search answers items[].assignee_id: string null uuid
+GET /search answers items[].blocked: boolean
+GET /search answers items[].blocked_by: array
+GET /search answers items[].blocked_by[]: string uuid
+GET /search answers items[].comment_id: string null uuid
+GET /search answers items[].completed_at: string null date-time
+GET /search answers items[].counts.comments: integer int64
+GET /search answers items[].counts.files: integer int64
+GET /search answers items[].counts.subtasks: integer int64
+GET /search answers items[].counts.subtasks_done: integer int64
+GET /search answers items[].counts: object
+GET /search answers items[].created_at: string date-time
+GET /search answers items[].created_by: string uuid
+GET /search answers items[].custom: object
+GET /search answers items[].deleted_at: string null date-time
+GET /search answers items[].due_date: string null date
+GET /search answers items[].external_author: string null
+GET /search answers items[].id: string uuid
+GET /search answers items[].key: string
+GET /search answers items[].label_ids: array
+GET /search answers items[].label_ids[]: string uuid
+GET /search answers items[].number: integer int32
+GET /search answers items[].parent_id: string null uuid
+GET /search answers items[].passage: string
+GET /search answers items[].passage_marks: array
+GET /search answers items[].passage_marks[].end: integer int64
+GET /search answers items[].passage_marks[].start: integer int64
+GET /search answers items[].passage_marks[]: object
+GET /search answers items[].priority: integer int32
+GET /search answers items[].project_id: string uuid
+GET /search answers items[].rank: string
+GET /search answers items[].start_date: string null date
+GET /search answers items[].status_id: string uuid
+GET /search answers items[].title: string
+GET /search answers items[].title_marks: array
+GET /search answers items[].title_marks[].end: integer int64
+GET /search answers items[].title_marks[].start: integer int64
+GET /search answers items[].title_marks[]: object
+GET /search answers items[].type_id: string uuid
+GET /search answers items[].updated_at: string date-time
+GET /search answers items[].version: integer int32
+GET /search answers items[]: object
+GET /search answers meant: string null
+GET /search answers only_newest: boolean
+GET /search demands path workspace_id
+GET /search is open to the scope manage
+GET /search is open to the scope read
+GET /search is open to the scope write
+GET /search takes path workspace_id: string uuid
+GET /search takes query assignee_id: string uuid
+GET /search takes query project_id: string uuid
+GET /search takes query q: string
+GET /search takes query status_category: "backlog"
+GET /search takes query status_category: "cancelled"
+GET /search takes query status_category: "done"
+GET /search takes query status_category: "in_progress"
+GET /search takes query status_category: "todo"
+GET /search takes query status_category: string
+GET /stream
+GET /stream demands path workspace_id
+GET /stream is open to the scope manage
+GET /stream is open to the scope read
+GET /stream is open to the scope write
+GET /stream takes path workspace_id: string uuid
+GET /task-keys/{key}
+GET /task-keys/{key} answers assignee_id: string null uuid
+GET /task-keys/{key} answers blocked: boolean
+GET /task-keys/{key} answers blocked_by: array
+GET /task-keys/{key} answers blocked_by[]: string uuid
+GET /task-keys/{key} answers completed_at: string null date-time
+GET /task-keys/{key} answers counts.comments: integer int64
+GET /task-keys/{key} answers counts.files: integer int64
+GET /task-keys/{key} answers counts.subtasks: integer int64
+GET /task-keys/{key} answers counts.subtasks_done: integer int64
+GET /task-keys/{key} answers counts: object
+GET /task-keys/{key} answers created_at: string date-time
+GET /task-keys/{key} answers created_by: string uuid
+GET /task-keys/{key} answers custom: object
+GET /task-keys/{key} answers deleted_at: string null date-time
+GET /task-keys/{key} answers description: string
+GET /task-keys/{key} answers due_date: string null date
+GET /task-keys/{key} answers external_author: string null
+GET /task-keys/{key} answers files: array
+GET /task-keys/{key} answers files[].comment_id: string null uuid
+GET /task-keys/{key} answers files[].content_type: string
+GET /task-keys/{key} answers files[].created_at: string date-time
+GET /task-keys/{key} answers files[].has_thumbnail: boolean
+GET /task-keys/{key} answers files[].height: integer null int32
+GET /task-keys/{key} answers files[].id: string uuid
+GET /task-keys/{key} answers files[].name: string
+GET /task-keys/{key} answers files[].size_bytes: integer int64
+GET /task-keys/{key} answers files[].uploaded_by: string uuid
+GET /task-keys/{key} answers files[].width: integer null int32
+GET /task-keys/{key} answers files[]: object
+GET /task-keys/{key} answers id: string uuid
+GET /task-keys/{key} answers key: string
+GET /task-keys/{key} answers label_ids: array
+GET /task-keys/{key} answers label_ids[]: string uuid
+GET /task-keys/{key} answers links: array
+GET /task-keys/{key} answers links[].id: string uuid
+GET /task-keys/{key} answers links[].kind: string
+GET /task-keys/{key} answers links[].task.assignee_id: string null uuid
+GET /task-keys/{key} answers links[].task.blocked: boolean
+GET /task-keys/{key} answers links[].task.blocked_by: array
+GET /task-keys/{key} answers links[].task.blocked_by[]: string uuid
+GET /task-keys/{key} answers links[].task.completed_at: string null date-time
+GET /task-keys/{key} answers links[].task.counts.comments: integer int64
+GET /task-keys/{key} answers links[].task.counts.files: integer int64
+GET /task-keys/{key} answers links[].task.counts.subtasks: integer int64
+GET /task-keys/{key} answers links[].task.counts.subtasks_done: integer int64
+GET /task-keys/{key} answers links[].task.counts: object
+GET /task-keys/{key} answers links[].task.created_at: string date-time
+GET /task-keys/{key} answers links[].task.created_by: string uuid
+GET /task-keys/{key} answers links[].task.custom: object
+GET /task-keys/{key} answers links[].task.deleted_at: string null date-time
+GET /task-keys/{key} answers links[].task.due_date: string null date
+GET /task-keys/{key} answers links[].task.external_author: string null
+GET /task-keys/{key} answers links[].task.id: string uuid
+GET /task-keys/{key} answers links[].task.key: string
+GET /task-keys/{key} answers links[].task.label_ids: array
+GET /task-keys/{key} answers links[].task.label_ids[]: string uuid
+GET /task-keys/{key} answers links[].task.number: integer int32
+GET /task-keys/{key} answers links[].task.parent_id: string null uuid
+GET /task-keys/{key} answers links[].task.priority: integer int32
+GET /task-keys/{key} answers links[].task.project_id: string uuid
+GET /task-keys/{key} answers links[].task.rank: string
+GET /task-keys/{key} answers links[].task.start_date: string null date
+GET /task-keys/{key} answers links[].task.status_id: string uuid
+GET /task-keys/{key} answers links[].task.title: string
+GET /task-keys/{key} answers links[].task.type_id: string uuid
+GET /task-keys/{key} answers links[].task.updated_at: string date-time
+GET /task-keys/{key} answers links[].task.version: integer int32
+GET /task-keys/{key} answers links[].task: object
+GET /task-keys/{key} answers links[]: object
+GET /task-keys/{key} answers number: integer int32
+GET /task-keys/{key} answers parent_id: string null uuid
+GET /task-keys/{key} answers priority: integer int32
+GET /task-keys/{key} answers project_id: string uuid
+GET /task-keys/{key} answers rank: string
+GET /task-keys/{key} answers seq: integer int64
+GET /task-keys/{key} answers start_date: string null date
+GET /task-keys/{key} answers status_id: string uuid
+GET /task-keys/{key} answers subtasks: array
+GET /task-keys/{key} answers subtasks[].assignee_id: string null uuid
+GET /task-keys/{key} answers subtasks[].blocked: boolean
+GET /task-keys/{key} answers subtasks[].blocked_by: array
+GET /task-keys/{key} answers subtasks[].blocked_by[]: string uuid
+GET /task-keys/{key} answers subtasks[].completed_at: string null date-time
+GET /task-keys/{key} answers subtasks[].counts.comments: integer int64
+GET /task-keys/{key} answers subtasks[].counts.files: integer int64
+GET /task-keys/{key} answers subtasks[].counts.subtasks: integer int64
+GET /task-keys/{key} answers subtasks[].counts.subtasks_done: integer int64
+GET /task-keys/{key} answers subtasks[].counts: object
+GET /task-keys/{key} answers subtasks[].created_at: string date-time
+GET /task-keys/{key} answers subtasks[].created_by: string uuid
+GET /task-keys/{key} answers subtasks[].custom: object
+GET /task-keys/{key} answers subtasks[].deleted_at: string null date-time
+GET /task-keys/{key} answers subtasks[].due_date: string null date
+GET /task-keys/{key} answers subtasks[].external_author: string null
+GET /task-keys/{key} answers subtasks[].id: string uuid
+GET /task-keys/{key} answers subtasks[].key: string
+GET /task-keys/{key} answers subtasks[].label_ids: array
+GET /task-keys/{key} answers subtasks[].label_ids[]: string uuid
+GET /task-keys/{key} answers subtasks[].number: integer int32
+GET /task-keys/{key} answers subtasks[].parent_id: string null uuid
+GET /task-keys/{key} answers subtasks[].priority: integer int32
+GET /task-keys/{key} answers subtasks[].project_id: string uuid
+GET /task-keys/{key} answers subtasks[].rank: string
+GET /task-keys/{key} answers subtasks[].start_date: string null date
+GET /task-keys/{key} answers subtasks[].status_id: string uuid
+GET /task-keys/{key} answers subtasks[].title: string
+GET /task-keys/{key} answers subtasks[].type_id: string uuid
+GET /task-keys/{key} answers subtasks[].updated_at: string date-time
+GET /task-keys/{key} answers subtasks[].version: integer int32
+GET /task-keys/{key} answers subtasks[]: object
+GET /task-keys/{key} answers title: string
+GET /task-keys/{key} answers type_id: string uuid
+GET /task-keys/{key} answers updated_at: string date-time
+GET /task-keys/{key} answers version: integer int32
+GET /task-keys/{key} answers watcher_ids: array
+GET /task-keys/{key} answers watcher_ids[]: string uuid
+GET /task-keys/{key} demands path key
+GET /task-keys/{key} demands path workspace_id
+GET /task-keys/{key} is open to the scope manage
+GET /task-keys/{key} is open to the scope read
+GET /task-keys/{key} is open to the scope write
+GET /task-keys/{key} takes path key: string
+GET /task-keys/{key} takes path workspace_id: string uuid
+GET /task-types
+GET /task-types answers items: array
+GET /task-types answers items[].archived_at: string null date-time
+GET /task-types answers items[].color: string
+GET /task-types answers items[].icon: string
+GET /task-types answers items[].id: string uuid
+GET /task-types answers items[].is_default: boolean
+GET /task-types answers items[].name: string
+GET /task-types answers items[].position: integer int32
+GET /task-types answers items[]: object
+GET /task-types answers seq: integer int64
+GET /task-types demands path workspace_id
+GET /task-types is open to the scope manage
+GET /task-types is open to the scope read
+GET /task-types is open to the scope write
+GET /task-types takes path workspace_id: string uuid
+GET /tasks/{id}
+GET /tasks/{id} answers assignee_id: string null uuid
+GET /tasks/{id} answers blocked: boolean
+GET /tasks/{id} answers blocked_by: array
+GET /tasks/{id} answers blocked_by[]: string uuid
+GET /tasks/{id} answers completed_at: string null date-time
+GET /tasks/{id} answers counts.comments: integer int64
+GET /tasks/{id} answers counts.files: integer int64
+GET /tasks/{id} answers counts.subtasks: integer int64
+GET /tasks/{id} answers counts.subtasks_done: integer int64
+GET /tasks/{id} answers counts: object
+GET /tasks/{id} answers created_at: string date-time
+GET /tasks/{id} answers created_by: string uuid
+GET /tasks/{id} answers custom: object
+GET /tasks/{id} answers deleted_at: string null date-time
+GET /tasks/{id} answers description: string
+GET /tasks/{id} answers due_date: string null date
+GET /tasks/{id} answers external_author: string null
+GET /tasks/{id} answers files: array
+GET /tasks/{id} answers files[].comment_id: string null uuid
+GET /tasks/{id} answers files[].content_type: string
+GET /tasks/{id} answers files[].created_at: string date-time
+GET /tasks/{id} answers files[].has_thumbnail: boolean
+GET /tasks/{id} answers files[].height: integer null int32
+GET /tasks/{id} answers files[].id: string uuid
+GET /tasks/{id} answers files[].name: string
+GET /tasks/{id} answers files[].size_bytes: integer int64
+GET /tasks/{id} answers files[].uploaded_by: string uuid
+GET /tasks/{id} answers files[].width: integer null int32
+GET /tasks/{id} answers files[]: object
+GET /tasks/{id} answers id: string uuid
+GET /tasks/{id} answers key: string
+GET /tasks/{id} answers label_ids: array
+GET /tasks/{id} answers label_ids[]: string uuid
+GET /tasks/{id} answers links: array
+GET /tasks/{id} answers links[].id: string uuid
+GET /tasks/{id} answers links[].kind: string
+GET /tasks/{id} answers links[].task.assignee_id: string null uuid
+GET /tasks/{id} answers links[].task.blocked: boolean
+GET /tasks/{id} answers links[].task.blocked_by: array
+GET /tasks/{id} answers links[].task.blocked_by[]: string uuid
+GET /tasks/{id} answers links[].task.completed_at: string null date-time
+GET /tasks/{id} answers links[].task.counts.comments: integer int64
+GET /tasks/{id} answers links[].task.counts.files: integer int64
+GET /tasks/{id} answers links[].task.counts.subtasks: integer int64
+GET /tasks/{id} answers links[].task.counts.subtasks_done: integer int64
+GET /tasks/{id} answers links[].task.counts: object
+GET /tasks/{id} answers links[].task.created_at: string date-time
+GET /tasks/{id} answers links[].task.created_by: string uuid
+GET /tasks/{id} answers links[].task.custom: object
+GET /tasks/{id} answers links[].task.deleted_at: string null date-time
+GET /tasks/{id} answers links[].task.due_date: string null date
+GET /tasks/{id} answers links[].task.external_author: string null
+GET /tasks/{id} answers links[].task.id: string uuid
+GET /tasks/{id} answers links[].task.key: string
+GET /tasks/{id} answers links[].task.label_ids: array
+GET /tasks/{id} answers links[].task.label_ids[]: string uuid
+GET /tasks/{id} answers links[].task.number: integer int32
+GET /tasks/{id} answers links[].task.parent_id: string null uuid
+GET /tasks/{id} answers links[].task.priority: integer int32
+GET /tasks/{id} answers links[].task.project_id: string uuid
+GET /tasks/{id} answers links[].task.rank: string
+GET /tasks/{id} answers links[].task.start_date: string null date
+GET /tasks/{id} answers links[].task.status_id: string uuid
+GET /tasks/{id} answers links[].task.title: string
+GET /tasks/{id} answers links[].task.type_id: string uuid
+GET /tasks/{id} answers links[].task.updated_at: string date-time
+GET /tasks/{id} answers links[].task.version: integer int32
+GET /tasks/{id} answers links[].task: object
+GET /tasks/{id} answers links[]: object
+GET /tasks/{id} answers number: integer int32
+GET /tasks/{id} answers parent_id: string null uuid
+GET /tasks/{id} answers priority: integer int32
+GET /tasks/{id} answers project_id: string uuid
+GET /tasks/{id} answers rank: string
+GET /tasks/{id} answers seq: integer int64
+GET /tasks/{id} answers start_date: string null date
+GET /tasks/{id} answers status_id: string uuid
+GET /tasks/{id} answers subtasks: array
+GET /tasks/{id} answers subtasks[].assignee_id: string null uuid
+GET /tasks/{id} answers subtasks[].blocked: boolean
+GET /tasks/{id} answers subtasks[].blocked_by: array
+GET /tasks/{id} answers subtasks[].blocked_by[]: string uuid
+GET /tasks/{id} answers subtasks[].completed_at: string null date-time
+GET /tasks/{id} answers subtasks[].counts.comments: integer int64
+GET /tasks/{id} answers subtasks[].counts.files: integer int64
+GET /tasks/{id} answers subtasks[].counts.subtasks: integer int64
+GET /tasks/{id} answers subtasks[].counts.subtasks_done: integer int64
+GET /tasks/{id} answers subtasks[].counts: object
+GET /tasks/{id} answers subtasks[].created_at: string date-time
+GET /tasks/{id} answers subtasks[].created_by: string uuid
+GET /tasks/{id} answers subtasks[].custom: object
+GET /tasks/{id} answers subtasks[].deleted_at: string null date-time
+GET /tasks/{id} answers subtasks[].due_date: string null date
+GET /tasks/{id} answers subtasks[].external_author: string null
+GET /tasks/{id} answers subtasks[].id: string uuid
+GET /tasks/{id} answers subtasks[].key: string
+GET /tasks/{id} answers subtasks[].label_ids: array
+GET /tasks/{id} answers subtasks[].label_ids[]: string uuid
+GET /tasks/{id} answers subtasks[].number: integer int32
+GET /tasks/{id} answers subtasks[].parent_id: string null uuid
+GET /tasks/{id} answers subtasks[].priority: integer int32
+GET /tasks/{id} answers subtasks[].project_id: string uuid
+GET /tasks/{id} answers subtasks[].rank: string
+GET /tasks/{id} answers subtasks[].start_date: string null date
+GET /tasks/{id} answers subtasks[].status_id: string uuid
+GET /tasks/{id} answers subtasks[].title: string
+GET /tasks/{id} answers subtasks[].type_id: string uuid
+GET /tasks/{id} answers subtasks[].updated_at: string date-time
+GET /tasks/{id} answers subtasks[].version: integer int32
+GET /tasks/{id} answers subtasks[]: object
+GET /tasks/{id} answers title: string
+GET /tasks/{id} answers type_id: string uuid
+GET /tasks/{id} answers updated_at: string date-time
+GET /tasks/{id} answers version: integer int32
+GET /tasks/{id} answers watcher_ids: array
+GET /tasks/{id} answers watcher_ids[]: string uuid
+GET /tasks/{id} demands path id
+GET /tasks/{id} demands path workspace_id
+GET /tasks/{id} is open to the scope manage
+GET /tasks/{id} is open to the scope read
+GET /tasks/{id} is open to the scope write
+GET /tasks/{id} takes path id: string uuid
+GET /tasks/{id} takes path workspace_id: string uuid
+GET /tasks/{id}/comments
+GET /tasks/{id}/comments answers items: array
+GET /tasks/{id}/comments answers items[].author_id: string uuid
+GET /tasks/{id}/comments answers items[].body: string
+GET /tasks/{id}/comments answers items[].created_at: string date-time
+GET /tasks/{id}/comments answers items[].edited_at: string null date-time
+GET /tasks/{id}/comments answers items[].external_author: string null
+GET /tasks/{id}/comments answers items[].id: string uuid
+GET /tasks/{id}/comments answers items[].task_id: string uuid
+GET /tasks/{id}/comments answers items[]: object
+GET /tasks/{id}/comments answers next_cursor: string null
+GET /tasks/{id}/comments answers seq: integer int64
+GET /tasks/{id}/comments demands path id
+GET /tasks/{id}/comments demands path workspace_id
+GET /tasks/{id}/comments is open to the scope manage
+GET /tasks/{id}/comments is open to the scope read
+GET /tasks/{id}/comments is open to the scope write
+GET /tasks/{id}/comments takes path id: string uuid
+GET /tasks/{id}/comments takes path workspace_id: string uuid
+GET /tasks/{id}/comments takes query cursor: string
+GET /tasks/{id}/comments takes query limit: integer int32
+GET /tasks/{id}/history
+GET /tasks/{id}/history answers items: array
+GET /tasks/{id}/history answers items[].actor_id: string null uuid
+GET /tasks/{id}/history answers items[].at: string date-time
+GET /tasks/{id}/history answers items[].data: anything
+GET /tasks/{id}/history answers items[].kind: string
+GET /tasks/{id}/history answers items[].person_id: string null uuid
+GET /tasks/{id}/history answers items[].project_id: string null uuid
+GET /tasks/{id}/history answers items[].seq: integer int64
+GET /tasks/{id}/history answers items[].subject_id: string null uuid
+GET /tasks/{id}/history answers items[].task_id: string null uuid
+GET /tasks/{id}/history answers items[].version: integer null int32
+GET /tasks/{id}/history answers items[].via: string
+GET /tasks/{id}/history answers items[]: object
+GET /tasks/{id}/history answers next_cursor: string null
+GET /tasks/{id}/history answers seq: integer int64
+GET /tasks/{id}/history demands path id
+GET /tasks/{id}/history demands path workspace_id
+GET /tasks/{id}/history is open to the scope manage
+GET /tasks/{id}/history is open to the scope read
+GET /tasks/{id}/history is open to the scope write
+GET /tasks/{id}/history takes path id: string uuid
+GET /tasks/{id}/history takes path workspace_id: string uuid
+GET /tasks/{id}/history takes query cursor: string
+GET /tasks/{id}/history takes query limit: integer int32
+GET /views
+GET /views answers items: array
+GET /views answers items[].id: string uuid
+GET /views answers items[].layout: string
+GET /views answers items[].name: string
+GET /views answers items[].owner_id: string uuid
+GET /views answers items[].project_id: string null uuid
+GET /views answers items[].query.columns: array
+GET /views answers items[].query.columns[]: string
+GET /views answers items[].query.filter: array
+GET /views answers items[].query.filter[].field: string
+GET /views answers items[].query.filter[].op: string
+GET /views answers items[].query.filter[].values: array
+GET /views answers items[].query.filter[].values[]: anything
+GET /views answers items[].query.filter[]: object
+GET /views answers items[].query.finished: boolean
+GET /views answers items[].query.sort: array
+GET /views answers items[].query.sort[].direction: string
+GET /views answers items[].query.sort[].field: string
+GET /views answers items[].query.sort[]: object
+GET /views answers items[].query: object
+GET /views answers items[].shared: boolean
+GET /views answers items[]: object
+GET /views answers seq: integer int64
+GET /views demands path workspace_id
+GET /views is open to the scope manage
+GET /views is open to the scope read
+GET /views is open to the scope write
+GET /views takes path workspace_id: string uuid
+GET answers id: string uuid
+GET answers members_create_projects: boolean
+GET answers members_create_tokens: boolean
+GET answers name: string
+GET answers permissions: array
+GET answers permissions[]: string
+GET answers role: string
+GET answers seq: integer int64
+GET answers slug: string
+GET demands path workspace_id
+GET is open to the scope manage
+GET is open to the scope read
+GET is open to the scope write
+GET takes path workspace_id: string uuid
+PATCH
+PATCH /comments/{id}
+PATCH /comments/{id} answers author_id: string uuid
+PATCH /comments/{id} answers body: string
+PATCH /comments/{id} answers created_at: string date-time
+PATCH /comments/{id} answers edited_at: string null date-time
+PATCH /comments/{id} answers external_author: string null
+PATCH /comments/{id} answers id: string uuid
+PATCH /comments/{id} answers task_id: string uuid
+PATCH /comments/{id} demands body
+PATCH /comments/{id} demands path id
+PATCH /comments/{id} demands path workspace_id
+PATCH /comments/{id} is open to the scope manage
+PATCH /comments/{id} is open to the scope write
+PATCH /comments/{id} takes body: string
+PATCH /comments/{id} takes path id: string uuid
+PATCH /comments/{id} takes path workspace_id: string uuid
+PATCH /fields/{id}
+PATCH /fields/{id} demands options[].color
+PATCH /fields/{id} demands options[].name
+PATCH /fields/{id} demands path id
+PATCH /fields/{id} demands path workspace_id
+PATCH /fields/{id} is open to the scope manage
+PATCH /fields/{id} takes archived: boolean
+PATCH /fields/{id} takes name: string
+PATCH /fields/{id} takes options: array
+PATCH /fields/{id} takes options[].archived: boolean
+PATCH /fields/{id} takes options[].color: "amber"
+PATCH /fields/{id} takes options[].color: "blue"
+PATCH /fields/{id} takes options[].color: "cyan"
+PATCH /fields/{id} takes options[].color: "gray"
+PATCH /fields/{id} takes options[].color: "green"
+PATCH /fields/{id} takes options[].color: "pink"
+PATCH /fields/{id} takes options[].color: "red"
+PATCH /fields/{id} takes options[].color: "violet"
+PATCH /fields/{id} takes options[].color: string
+PATCH /fields/{id} takes options[].id: string
+PATCH /fields/{id} takes options[].name: string
+PATCH /fields/{id} takes options[]: object
+PATCH /fields/{id} takes path id: string uuid
+PATCH /fields/{id} takes path workspace_id: string uuid
+PATCH /imports/{id}
+PATCH /imports/{id} answers created_at: string date-time
+PATCH /imports/{id} answers created_by: string uuid
+PATCH /imports/{id} answers done: integer int32
+PATCH /imports/{id} answers file_name: string null
+PATCH /imports/{id} answers finished_at: string null date-time
+PATCH /imports/{id} answers found.columns: array
+PATCH /imports/{id} answers found.columns[]: string
+PATCH /imports/{id} answers found.dates_unsure: boolean
+PATCH /imports/{id} answers found.not_taken: array
+PATCH /imports/{id} answers found.not_taken[].count: integer int64
+PATCH /imports/{id} answers found.not_taken[].name: string
+PATCH /imports/{id} answers found.not_taken[].what: string
+PATCH /imports/{id} answers found.not_taken[]: object
+PATCH /imports/{id} answers found.projects: array
+PATCH /imports/{id} answers found.projects[].key: string
+PATCH /imports/{id} answers found.projects[].name: string
+PATCH /imports/{id} answers found.projects[].private: boolean
+PATCH /imports/{id} answers found.projects[].tasks: integer int64
+PATCH /imports/{id} answers found.projects[]: object
+PATCH /imports/{id} answers found.rows: array
+PATCH /imports/{id} answers found.rows[]: array
+PATCH /imports/{id} answers found.rows[][]: string
+PATCH /imports/{id} answers found.tasks: integer int64
+PATCH /imports/{id} answers found: object
+PATCH /imports/{id} answers has_token: boolean
+PATCH /imports/{id} answers id: string uuid
+PATCH /imports/{id} answers is_trial: boolean
+PATCH /imports/{id} answers mapping.people: array
+PATCH /imports/{id} answers mapping.people[].from: string
+PATCH /imports/{id} answers mapping.people[].name: string
+PATCH /imports/{id} answers mapping.people[].user_id: string null uuid
+PATCH /imports/{id} answers mapping.people[]: object
+PATCH /imports/{id} answers mapping.priorities: array
+PATCH /imports/{id} answers mapping.priorities[].from: string
+PATCH /imports/{id} answers mapping.priorities[].to: integer int32
+PATCH /imports/{id} answers mapping.priorities[]: object
+PATCH /imports/{id} answers mapping.projects: array
+PATCH /imports/{id} answers mapping.projects[].from: string
+PATCH /imports/{id} answers mapping.projects[].id: string null uuid
+PATCH /imports/{id} answers mapping.projects[].key: string
+PATCH /imports/{id} answers mapping.projects[].made: boolean
+PATCH /imports/{id} answers mapping.projects[].name: string
+PATCH /imports/{id} answers mapping.projects[]: object
+PATCH /imports/{id} answers mapping.statuses: array
+PATCH /imports/{id} answers mapping.statuses[].category: string
+PATCH /imports/{id} answers mapping.statuses[].from: string
+PATCH /imports/{id} answers mapping.statuses[].project: string
+PATCH /imports/{id} answers mapping.statuses[].to: string null uuid
+PATCH /imports/{id} answers mapping.statuses[]: object
+PATCH /imports/{id} answers mapping: object
+PATCH /imports/{id} answers options.address: string
+PATCH /imports/{id} answers options.charset: string
+PATCH /imports/{id} answers options.columns: array
+PATCH /imports/{id} answers options.columns[]: string
+PATCH /imports/{id} answers options.dates: string
+PATCH /imports/{id} answers options.fields: array
+PATCH /imports/{id} answers options.fields[].as: string
+PATCH /imports/{id} answers options.fields[].id: string
+PATCH /imports/{id} answers options.fields[].kind: string
+PATCH /imports/{id} answers options.fields[].name: string
+PATCH /imports/{id} answers options.fields[]: object
+PATCH /imports/{id} answers options.projects: array
+PATCH /imports/{id} answers options.projects[]: string
+PATCH /imports/{id} answers options.separator: string
+PATCH /imports/{id} answers options: object
+PATCH /imports/{id} answers problem: string null
+PATCH /imports/{id} answers result.changed: integer int64
+PATCH /imports/{id} answers result.comments: integer int64
+PATCH /imports/{id} answers result.created: integer int64
+PATCH /imports/{id} answers result.files: integer int64
+PATCH /imports/{id} answers result.left_out: integer int64
+PATCH /imports/{id} answers result.links: integer int64
+PATCH /imports/{id} answers result.unchanged: integer int64
+PATCH /imports/{id} answers result: object
+PATCH /imports/{id} answers seq: integer int64
+PATCH /imports/{id} answers source: string
+PATCH /imports/{id} answers state: string
+PATCH /imports/{id} answers total: integer null int32
+PATCH /imports/{id} demands mapping
+PATCH /imports/{id} demands mapping.people[].from
+PATCH /imports/{id} demands mapping.people[].user_id
+PATCH /imports/{id} demands mapping.priorities[].from
+PATCH /imports/{id} demands mapping.priorities[].to
+PATCH /imports/{id} demands mapping.projects[].from
+PATCH /imports/{id} demands mapping.statuses[].from
+PATCH /imports/{id} demands mapping.statuses[].project
+PATCH /imports/{id} demands options
+PATCH /imports/{id} demands options.fields[].as
+PATCH /imports/{id} demands options.fields[].id
+PATCH /imports/{id} demands options.fields[].kind
+PATCH /imports/{id} demands options.fields[].name
+PATCH /imports/{id} demands path id
+PATCH /imports/{id} demands path workspace_id
+PATCH /imports/{id} is open to the scope manage
+PATCH /imports/{id} takes mapping.people: array
+PATCH /imports/{id} takes mapping.people[].from: string
+PATCH /imports/{id} takes mapping.people[].name: string
+PATCH /imports/{id} takes mapping.people[].user_id: string null uuid
+PATCH /imports/{id} takes mapping.people[]: object
+PATCH /imports/{id} takes mapping.priorities: array
+PATCH /imports/{id} takes mapping.priorities[].from: string
+PATCH /imports/{id} takes mapping.priorities[].to: integer int32
+PATCH /imports/{id} takes mapping.priorities[]: object
+PATCH /imports/{id} takes mapping.projects: array
+PATCH /imports/{id} takes mapping.projects[].from: string
+PATCH /imports/{id} takes mapping.projects[].id: string null uuid
+PATCH /imports/{id} takes mapping.projects[].key: string
+PATCH /imports/{id} takes mapping.projects[].made: boolean
+PATCH /imports/{id} takes mapping.projects[].name: string
+PATCH /imports/{id} takes mapping.projects[]: object
+PATCH /imports/{id} takes mapping.statuses: array
+PATCH /imports/{id} takes mapping.statuses[].category: "backlog"
+PATCH /imports/{id} takes mapping.statuses[].category: "cancelled"
+PATCH /imports/{id} takes mapping.statuses[].category: "done"
+PATCH /imports/{id} takes mapping.statuses[].category: "in_progress"
+PATCH /imports/{id} takes mapping.statuses[].category: "todo"
+PATCH /imports/{id} takes mapping.statuses[].category: string
+PATCH /imports/{id} takes mapping.statuses[].from: string
+PATCH /imports/{id} takes mapping.statuses[].project: string
+PATCH /imports/{id} takes mapping.statuses[].to: string null uuid
+PATCH /imports/{id} takes mapping.statuses[]: object
+PATCH /imports/{id} takes mapping: object
+PATCH /imports/{id} takes options.address: string
+PATCH /imports/{id} takes options.charset: "utf-16be"
+PATCH /imports/{id} takes options.charset: "utf-16le"
+PATCH /imports/{id} takes options.charset: "utf-8"
+PATCH /imports/{id} takes options.charset: "windows-1250"
+PATCH /imports/{id} takes options.charset: "windows-1251"
+PATCH /imports/{id} takes options.charset: "windows-1252"
+PATCH /imports/{id} takes options.charset: "windows-1254"
+PATCH /imports/{id} takes options.charset: string
+PATCH /imports/{id} takes options.columns: array
+PATCH /imports/{id} takes options.columns[]: string
+PATCH /imports/{id} takes options.dates: "dmy"
+PATCH /imports/{id} takes options.dates: "mdy"
+PATCH /imports/{id} takes options.dates: "ymd"
+PATCH /imports/{id} takes options.dates: string
+PATCH /imports/{id} takes options.fields: array
+PATCH /imports/{id} takes options.fields[].as: string
+PATCH /imports/{id} takes options.fields[].id: string
+PATCH /imports/{id} takes options.fields[].kind: "checkbox"
+PATCH /imports/{id} takes options.fields[].kind: "date"
+PATCH /imports/{id} takes options.fields[].kind: "multi_select"
+PATCH /imports/{id} takes options.fields[].kind: "number"
+PATCH /imports/{id} takes options.fields[].kind: "person"
+PATCH /imports/{id} takes options.fields[].kind: "select"
+PATCH /imports/{id} takes options.fields[].kind: "text"
+PATCH /imports/{id} takes options.fields[].kind: "url"
+PATCH /imports/{id} takes options.fields[].kind: string
+PATCH /imports/{id} takes options.fields[].name: string
+PATCH /imports/{id} takes options.fields[]: object
+PATCH /imports/{id} takes options.projects: array
+PATCH /imports/{id} takes options.projects[]: string
+PATCH /imports/{id} takes options.separator: "comma"
+PATCH /imports/{id} takes options.separator: "pipe"
+PATCH /imports/{id} takes options.separator: "semicolon"
+PATCH /imports/{id} takes options.separator: "tab"
+PATCH /imports/{id} takes options.separator: string
+PATCH /imports/{id} takes options: object
+PATCH /imports/{id} takes path id: string uuid
+PATCH /imports/{id} takes path workspace_id: string uuid
+PATCH /imports/{id} takes token: string
+PATCH /labels/{id}
+PATCH /labels/{id} demands path id
+PATCH /labels/{id} demands path workspace_id
+PATCH /labels/{id} is open to the scope manage
+PATCH /labels/{id} is open to the scope write
+PATCH /labels/{id} takes color: "amber"
+PATCH /labels/{id} takes color: "blue"
+PATCH /labels/{id} takes color: "cyan"
+PATCH /labels/{id} takes color: "gray"
+PATCH /labels/{id} takes color: "green"
+PATCH /labels/{id} takes color: "pink"
+PATCH /labels/{id} takes color: "red"
+PATCH /labels/{id} takes color: "violet"
+PATCH /labels/{id} takes color: string
+PATCH /labels/{id} takes name: string
+PATCH /labels/{id} takes path id: string uuid
+PATCH /labels/{id} takes path workspace_id: string uuid
+PATCH /members/{user_id}
+PATCH /members/{user_id} demands path user_id
+PATCH /members/{user_id} demands path workspace_id
+PATCH /members/{user_id} demands role
+PATCH /members/{user_id} is open to the scope manage
+PATCH /members/{user_id} takes path user_id: string uuid
+PATCH /members/{user_id} takes path workspace_id: string uuid
+PATCH /members/{user_id} takes role: "admin"
+PATCH /members/{user_id} takes role: "guest"
+PATCH /members/{user_id} takes role: "member"
+PATCH /members/{user_id} takes role: string
+PATCH /projects/{id}
+PATCH /projects/{id} answers archived_at: string null date-time
+PATCH /projects/{id} answers default_role: string
+PATCH /projects/{id} answers deleted_at: string null date-time
+PATCH /projects/{id} answers description: string
+PATCH /projects/{id} answers fields: array
+PATCH /projects/{id} answers fields[].archived_at: string null date-time
+PATCH /projects/{id} answers fields[].id: string uuid
+PATCH /projects/{id} answers fields[].kind: string
+PATCH /projects/{id} answers fields[].name: string
+PATCH /projects/{id} answers fields[].options: array
+PATCH /projects/{id} answers fields[].options[].archived: boolean
+PATCH /projects/{id} answers fields[].options[].color: string
+PATCH /projects/{id} answers fields[].options[].id: string
+PATCH /projects/{id} answers fields[].options[].name: string
+PATCH /projects/{id} answers fields[].options[]: object
+PATCH /projects/{id} answers fields[].position: integer int32
+PATCH /projects/{id} answers fields[].required: boolean
+PATCH /projects/{id} answers fields[]: object
+PATCH /projects/{id} answers id: string uuid
+PATCH /projects/{id} answers key: string
+PATCH /projects/{id} answers name: string
+PATCH /projects/{id} answers permissions: array
+PATCH /projects/{id} answers permissions[]: string
+PATCH /projects/{id} answers role: string
+PATCH /projects/{id} answers seq: integer int64
+PATCH /projects/{id} answers statuses: array
+PATCH /projects/{id} answers statuses[].category: string
+PATCH /projects/{id} answers statuses[].color: string
+PATCH /projects/{id} answers statuses[].id: string uuid
+PATCH /projects/{id} answers statuses[].name: string
+PATCH /projects/{id} answers statuses[].position: integer int32
+PATCH /projects/{id} answers statuses[]: object
+PATCH /projects/{id} answers visibility: string
+PATCH /projects/{id} demands path id
+PATCH /projects/{id} demands path workspace_id
+PATCH /projects/{id} is open to the scope manage
+PATCH /projects/{id} takes archived: boolean
+PATCH /projects/{id} takes default_role: "commenter"
+PATCH /projects/{id} takes default_role: "contributor"
+PATCH /projects/{id} takes default_role: "viewer"
+PATCH /projects/{id} takes default_role: string
+PATCH /projects/{id} takes description: string
+PATCH /projects/{id} takes name: string
+PATCH /projects/{id} takes path id: string uuid
+PATCH /projects/{id} takes path workspace_id: string uuid
+PATCH /projects/{id} takes visibility: "private"
+PATCH /projects/{id} takes visibility: "workspace"
+PATCH /projects/{id} takes visibility: string
+PATCH /statuses/{id}
+PATCH /statuses/{id} demands path id
+PATCH /statuses/{id} demands path workspace_id
+PATCH /statuses/{id} is open to the scope manage
+PATCH /statuses/{id} takes category: "backlog"
+PATCH /statuses/{id} takes category: "cancelled"
+PATCH /statuses/{id} takes category: "done"
+PATCH /statuses/{id} takes category: "in_progress"
+PATCH /statuses/{id} takes category: "todo"
+PATCH /statuses/{id} takes category: string
+PATCH /statuses/{id} takes color: "amber"
+PATCH /statuses/{id} takes color: "blue"
+PATCH /statuses/{id} takes color: "cyan"
+PATCH /statuses/{id} takes color: "gray"
+PATCH /statuses/{id} takes color: "green"
+PATCH /statuses/{id} takes color: "pink"
+PATCH /statuses/{id} takes color: "red"
+PATCH /statuses/{id} takes color: "violet"
+PATCH /statuses/{id} takes color: string
+PATCH /statuses/{id} takes name: string
+PATCH /statuses/{id} takes path id: string uuid
+PATCH /statuses/{id} takes path workspace_id: string uuid
+PATCH /task-types/{id}
+PATCH /task-types/{id} demands path id
+PATCH /task-types/{id} demands path workspace_id
+PATCH /task-types/{id} is open to the scope manage
+PATCH /task-types/{id} takes archived: boolean
+PATCH /task-types/{id} takes color: "amber"
+PATCH /task-types/{id} takes color: "blue"
+PATCH /task-types/{id} takes color: "cyan"
+PATCH /task-types/{id} takes color: "gray"
+PATCH /task-types/{id} takes color: "green"
+PATCH /task-types/{id} takes color: "pink"
+PATCH /task-types/{id} takes color: "red"
+PATCH /task-types/{id} takes color: "violet"
+PATCH /task-types/{id} takes color: string
+PATCH /task-types/{id} takes icon: "book-open"
+PATCH /task-types/{id} takes icon: "bug"
+PATCH /task-types/{id} takes icon: "calendar-blank"
+PATCH /task-types/{id} takes icon: "chat-circle"
+PATCH /task-types/{id} takes icon: "check"
+PATCH /task-types/{id} takes icon: "envelope-simple"
+PATCH /task-types/{id} takes icon: "file-text"
+PATCH /task-types/{id} takes icon: "flag"
+PATCH /task-types/{id} takes icon: "flask"
+PATCH /task-types/{id} takes icon: "gear"
+PATCH /task-types/{id} takes icon: "lightbulb"
+PATCH /task-types/{id} takes icon: "lock-simple"
+PATCH /task-types/{id} takes icon: "paint-brush"
+PATCH /task-types/{id} takes icon: "phone"
+PATCH /task-types/{id} takes icon: "question"
+PATCH /task-types/{id} takes icon: "rocket"
+PATCH /task-types/{id} takes icon: "shield-check"
+PATCH /task-types/{id} takes icon: "shopping-cart"
+PATCH /task-types/{id} takes icon: "star"
+PATCH /task-types/{id} takes icon: "target"
+PATCH /task-types/{id} takes icon: "truck"
+PATCH /task-types/{id} takes icon: "users-three"
+PATCH /task-types/{id} takes icon: "warning"
+PATCH /task-types/{id} takes icon: "wrench"
+PATCH /task-types/{id} takes icon: string
+PATCH /task-types/{id} takes is_default: boolean
+PATCH /task-types/{id} takes name: string
+PATCH /task-types/{id} takes path id: string uuid
+PATCH /task-types/{id} takes path workspace_id: string uuid
+PATCH /task-types/{id} takes position: integer int32
+PATCH /tasks/{id}
+PATCH /tasks/{id} answers assignee_id: string null uuid
+PATCH /tasks/{id} answers blocked: boolean
+PATCH /tasks/{id} answers blocked_by: array
+PATCH /tasks/{id} answers blocked_by[]: string uuid
+PATCH /tasks/{id} answers completed_at: string null date-time
+PATCH /tasks/{id} answers counts.comments: integer int64
+PATCH /tasks/{id} answers counts.files: integer int64
+PATCH /tasks/{id} answers counts.subtasks: integer int64
+PATCH /tasks/{id} answers counts.subtasks_done: integer int64
+PATCH /tasks/{id} answers counts: object
+PATCH /tasks/{id} answers created_at: string date-time
+PATCH /tasks/{id} answers created_by: string uuid
+PATCH /tasks/{id} answers custom: object
+PATCH /tasks/{id} answers deleted_at: string null date-time
+PATCH /tasks/{id} answers description: string
+PATCH /tasks/{id} answers due_date: string null date
+PATCH /tasks/{id} answers external_author: string null
+PATCH /tasks/{id} answers files: array
+PATCH /tasks/{id} answers files[].comment_id: string null uuid
+PATCH /tasks/{id} answers files[].content_type: string
+PATCH /tasks/{id} answers files[].created_at: string date-time
+PATCH /tasks/{id} answers files[].has_thumbnail: boolean
+PATCH /tasks/{id} answers files[].height: integer null int32
+PATCH /tasks/{id} answers files[].id: string uuid
+PATCH /tasks/{id} answers files[].name: string
+PATCH /tasks/{id} answers files[].size_bytes: integer int64
+PATCH /tasks/{id} answers files[].uploaded_by: string uuid
+PATCH /tasks/{id} answers files[].width: integer null int32
+PATCH /tasks/{id} answers files[]: object
+PATCH /tasks/{id} answers id: string uuid
+PATCH /tasks/{id} answers key: string
+PATCH /tasks/{id} answers label_ids: array
+PATCH /tasks/{id} answers label_ids[]: string uuid
+PATCH /tasks/{id} answers links: array
+PATCH /tasks/{id} answers links[].id: string uuid
+PATCH /tasks/{id} answers links[].kind: string
+PATCH /tasks/{id} answers links[].task.assignee_id: string null uuid
+PATCH /tasks/{id} answers links[].task.blocked: boolean
+PATCH /tasks/{id} answers links[].task.blocked_by: array
+PATCH /tasks/{id} answers links[].task.blocked_by[]: string uuid
+PATCH /tasks/{id} answers links[].task.completed_at: string null date-time
+PATCH /tasks/{id} answers links[].task.counts.comments: integer int64
+PATCH /tasks/{id} answers links[].task.counts.files: integer int64
+PATCH /tasks/{id} answers links[].task.counts.subtasks: integer int64
+PATCH /tasks/{id} answers links[].task.counts.subtasks_done: integer int64
+PATCH /tasks/{id} answers links[].task.counts: object
+PATCH /tasks/{id} answers links[].task.created_at: string date-time
+PATCH /tasks/{id} answers links[].task.created_by: string uuid
+PATCH /tasks/{id} answers links[].task.custom: object
+PATCH /tasks/{id} answers links[].task.deleted_at: string null date-time
+PATCH /tasks/{id} answers links[].task.due_date: string null date
+PATCH /tasks/{id} answers links[].task.external_author: string null
+PATCH /tasks/{id} answers links[].task.id: string uuid
+PATCH /tasks/{id} answers links[].task.key: string
+PATCH /tasks/{id} answers links[].task.label_ids: array
+PATCH /tasks/{id} answers links[].task.label_ids[]: string uuid
+PATCH /tasks/{id} answers links[].task.number: integer int32
+PATCH /tasks/{id} answers links[].task.parent_id: string null uuid
+PATCH /tasks/{id} answers links[].task.priority: integer int32
+PATCH /tasks/{id} answers links[].task.project_id: string uuid
+PATCH /tasks/{id} answers links[].task.rank: string
+PATCH /tasks/{id} answers links[].task.start_date: string null date
+PATCH /tasks/{id} answers links[].task.status_id: string uuid
+PATCH /tasks/{id} answers links[].task.title: string
+PATCH /tasks/{id} answers links[].task.type_id: string uuid
+PATCH /tasks/{id} answers links[].task.updated_at: string date-time
+PATCH /tasks/{id} answers links[].task.version: integer int32
+PATCH /tasks/{id} answers links[].task: object
+PATCH /tasks/{id} answers links[]: object
+PATCH /tasks/{id} answers number: integer int32
+PATCH /tasks/{id} answers parent_id: string null uuid
+PATCH /tasks/{id} answers priority: integer int32
+PATCH /tasks/{id} answers project_id: string uuid
+PATCH /tasks/{id} answers rank: string
+PATCH /tasks/{id} answers seq: integer int64
+PATCH /tasks/{id} answers start_date: string null date
+PATCH /tasks/{id} answers status_id: string uuid
+PATCH /tasks/{id} answers subtasks: array
+PATCH /tasks/{id} answers subtasks[].assignee_id: string null uuid
+PATCH /tasks/{id} answers subtasks[].blocked: boolean
+PATCH /tasks/{id} answers subtasks[].blocked_by: array
+PATCH /tasks/{id} answers subtasks[].blocked_by[]: string uuid
+PATCH /tasks/{id} answers subtasks[].completed_at: string null date-time
+PATCH /tasks/{id} answers subtasks[].counts.comments: integer int64
+PATCH /tasks/{id} answers subtasks[].counts.files: integer int64
+PATCH /tasks/{id} answers subtasks[].counts.subtasks: integer int64
+PATCH /tasks/{id} answers subtasks[].counts.subtasks_done: integer int64
+PATCH /tasks/{id} answers subtasks[].counts: object
+PATCH /tasks/{id} answers subtasks[].created_at: string date-time
+PATCH /tasks/{id} answers subtasks[].created_by: string uuid
+PATCH /tasks/{id} answers subtasks[].custom: object
+PATCH /tasks/{id} answers subtasks[].deleted_at: string null date-time
+PATCH /tasks/{id} answers subtasks[].due_date: string null date
+PATCH /tasks/{id} answers subtasks[].external_author: string null
+PATCH /tasks/{id} answers subtasks[].id: string uuid
+PATCH /tasks/{id} answers subtasks[].key: string
+PATCH /tasks/{id} answers subtasks[].label_ids: array
+PATCH /tasks/{id} answers subtasks[].label_ids[]: string uuid
+PATCH /tasks/{id} answers subtasks[].number: integer int32
+PATCH /tasks/{id} answers subtasks[].parent_id: string null uuid
+PATCH /tasks/{id} answers subtasks[].priority: integer int32
+PATCH /tasks/{id} answers subtasks[].project_id: string uuid
+PATCH /tasks/{id} answers subtasks[].rank: string
+PATCH /tasks/{id} answers subtasks[].start_date: string null date
+PATCH /tasks/{id} answers subtasks[].status_id: string uuid
+PATCH /tasks/{id} answers subtasks[].title: string
+PATCH /tasks/{id} answers subtasks[].type_id: string uuid
+PATCH /tasks/{id} answers subtasks[].updated_at: string date-time
+PATCH /tasks/{id} answers subtasks[].version: integer int32
+PATCH /tasks/{id} answers subtasks[]: object
+PATCH /tasks/{id} answers title: string
+PATCH /tasks/{id} answers type_id: string uuid
+PATCH /tasks/{id} answers updated_at: string date-time
+PATCH /tasks/{id} answers version: integer int32
+PATCH /tasks/{id} answers watcher_ids: array
+PATCH /tasks/{id} answers watcher_ids[]: string uuid
+PATCH /tasks/{id} demands base_version
+PATCH /tasks/{id} demands changes
+PATCH /tasks/{id} demands path id
+PATCH /tasks/{id} demands path workspace_id
+PATCH /tasks/{id} is open to the scope manage
+PATCH /tasks/{id} is open to the scope write
+PATCH /tasks/{id} takes base_version: integer int32
+PATCH /tasks/{id} takes changes.assignee_id: string null uuid
+PATCH /tasks/{id} takes changes.custom: object
+PATCH /tasks/{id} takes changes.description: string
+PATCH /tasks/{id} takes changes.due_date: string null date
+PATCH /tasks/{id} takes changes.labels_add: array
+PATCH /tasks/{id} takes changes.labels_add[]: string uuid
+PATCH /tasks/{id} takes changes.labels_remove: array
+PATCH /tasks/{id} takes changes.labels_remove[]: string uuid
+PATCH /tasks/{id} takes changes.parent_id: string null uuid
+PATCH /tasks/{id} takes changes.priority: integer int32
+PATCH /tasks/{id} takes changes.start_date: string null date
+PATCH /tasks/{id} takes changes.status_id: string uuid
+PATCH /tasks/{id} takes changes.title: string
+PATCH /tasks/{id} takes changes.type_id: string uuid
+PATCH /tasks/{id} takes changes: object
+PATCH /tasks/{id} takes path id: string uuid
+PATCH /tasks/{id} takes path workspace_id: string uuid
+PATCH /views/{id}
+PATCH /views/{id} demands path id
+PATCH /views/{id} demands path workspace_id
+PATCH /views/{id} demands query.columns
+PATCH /views/{id} demands query.filter
+PATCH /views/{id} demands query.filter[].field
+PATCH /views/{id} demands query.filter[].op
+PATCH /views/{id} demands query.sort
+PATCH /views/{id} demands query.sort[].direction
+PATCH /views/{id} demands query.sort[].field
+PATCH /views/{id} is open to the scope manage
+PATCH /views/{id} is open to the scope write
+PATCH /views/{id} takes layout: "board"
+PATCH /views/{id} takes layout: "calendar"
+PATCH /views/{id} takes layout: "list"
+PATCH /views/{id} takes layout: string
+PATCH /views/{id} takes name: string
+PATCH /views/{id} takes path id: string uuid
+PATCH /views/{id} takes path workspace_id: string uuid
+PATCH /views/{id} takes query.columns: array
+PATCH /views/{id} takes query.columns[]: string
+PATCH /views/{id} takes query.filter: array
+PATCH /views/{id} takes query.filter[].field: string
+PATCH /views/{id} takes query.filter[].op: string
+PATCH /views/{id} takes query.filter[].values: array
+PATCH /views/{id} takes query.filter[].values[]: anything
+PATCH /views/{id} takes query.filter[]: object
+PATCH /views/{id} takes query.finished: boolean
+PATCH /views/{id} takes query.sort: array
+PATCH /views/{id} takes query.sort[].direction: "asc"
+PATCH /views/{id} takes query.sort[].direction: "desc"
+PATCH /views/{id} takes query.sort[].direction: string
+PATCH /views/{id} takes query.sort[].field: string
+PATCH /views/{id} takes query.sort[]: object
+PATCH /views/{id} takes query: object
+PATCH /views/{id} takes shared: boolean
+PATCH answers id: string uuid
+PATCH answers members_create_projects: boolean
+PATCH answers members_create_tokens: boolean
+PATCH answers name: string
+PATCH answers permissions: array
+PATCH answers permissions[]: string
+PATCH answers role: string
+PATCH answers seq: integer int64
+PATCH answers slug: string
+PATCH demands path workspace_id
+PATCH is open to the scope manage
+PATCH takes members_create_projects: boolean
+PATCH takes members_create_tokens: boolean
+PATCH takes name: string
+PATCH takes path workspace_id: string uuid
+PATCH takes slug: string
+POST /exports
+POST /exports demands kind
+POST /exports demands path workspace_id
+POST /exports is open to the scope manage
+POST /exports takes kind: "audit"
+POST /exports takes kind: "project"
+POST /exports takes kind: "workspace"
+POST /exports takes kind: string
+POST /exports takes path workspace_id: string uuid
+POST /exports takes project_id: string null uuid
+POST /fields
+POST /fields answers archived_at: string null date-time
+POST /fields answers id: string uuid
+POST /fields answers kind: string
+POST /fields answers name: string
+POST /fields answers options: array
+POST /fields answers options[].archived: boolean
+POST /fields answers options[].color: string
+POST /fields answers options[].id: string
+POST /fields answers options[].name: string
+POST /fields answers options[]: object
+POST /fields demands kind
+POST /fields demands name
+POST /fields demands options[].color
+POST /fields demands options[].name
+POST /fields demands path workspace_id
+POST /fields is open to the scope manage
+POST /fields takes header Idempotency-Key: string
+POST /fields takes kind: "checkbox"
+POST /fields takes kind: "date"
+POST /fields takes kind: "multi_select"
+POST /fields takes kind: "number"
+POST /fields takes kind: "person"
+POST /fields takes kind: "select"
+POST /fields takes kind: "text"
+POST /fields takes kind: "url"
+POST /fields takes kind: string
+POST /fields takes name: string
+POST /fields takes options: array
+POST /fields takes options[].archived: boolean
+POST /fields takes options[].color: "amber"
+POST /fields takes options[].color: "blue"
+POST /fields takes options[].color: "cyan"
+POST /fields takes options[].color: "gray"
+POST /fields takes options[].color: "green"
+POST /fields takes options[].color: "pink"
+POST /fields takes options[].color: "red"
+POST /fields takes options[].color: "violet"
+POST /fields takes options[].color: string
+POST /fields takes options[].id: string
+POST /fields takes options[].name: string
+POST /fields takes options[]: object
+POST /fields takes path workspace_id: string uuid
+POST /files
+POST /files answers comment_id: string null uuid
+POST /files answers content_type: string
+POST /files answers created_at: string date-time
+POST /files answers has_thumbnail: boolean
+POST /files answers height: integer null int32
+POST /files answers id: string uuid
+POST /files answers name: string
+POST /files answers size_bytes: integer int64
+POST /files answers uploaded_by: string uuid
+POST /files answers width: integer null int32
+POST /files demands header Content-Disposition
+POST /files demands path workspace_id
+POST /files demands query project_id
+POST /files is open to the scope manage
+POST /files is open to the scope write
+POST /files takes header Content-Disposition: string
+POST /files takes path workspace_id: string uuid
+POST /files takes query project_id: string uuid
+POST /imports
+POST /imports answers created_at: string date-time
+POST /imports answers created_by: string uuid
+POST /imports answers done: integer int32
+POST /imports answers file_name: string null
+POST /imports answers finished_at: string null date-time
+POST /imports answers found.columns: array
+POST /imports answers found.columns[]: string
+POST /imports answers found.dates_unsure: boolean
+POST /imports answers found.not_taken: array
+POST /imports answers found.not_taken[].count: integer int64
+POST /imports answers found.not_taken[].name: string
+POST /imports answers found.not_taken[].what: string
+POST /imports answers found.not_taken[]: object
+POST /imports answers found.projects: array
+POST /imports answers found.projects[].key: string
+POST /imports answers found.projects[].name: string
+POST /imports answers found.projects[].private: boolean
+POST /imports answers found.projects[].tasks: integer int64
+POST /imports answers found.projects[]: object
+POST /imports answers found.rows: array
+POST /imports answers found.rows[]: array
+POST /imports answers found.rows[][]: string
+POST /imports answers found.tasks: integer int64
+POST /imports answers found: object
+POST /imports answers has_token: boolean
+POST /imports answers id: string uuid
+POST /imports answers is_trial: boolean
+POST /imports answers mapping.people: array
+POST /imports answers mapping.people[].from: string
+POST /imports answers mapping.people[].name: string
+POST /imports answers mapping.people[].user_id: string null uuid
+POST /imports answers mapping.people[]: object
+POST /imports answers mapping.priorities: array
+POST /imports answers mapping.priorities[].from: string
+POST /imports answers mapping.priorities[].to: integer int32
+POST /imports answers mapping.priorities[]: object
+POST /imports answers mapping.projects: array
+POST /imports answers mapping.projects[].from: string
+POST /imports answers mapping.projects[].id: string null uuid
+POST /imports answers mapping.projects[].key: string
+POST /imports answers mapping.projects[].made: boolean
+POST /imports answers mapping.projects[].name: string
+POST /imports answers mapping.projects[]: object
+POST /imports answers mapping.statuses: array
+POST /imports answers mapping.statuses[].category: string
+POST /imports answers mapping.statuses[].from: string
+POST /imports answers mapping.statuses[].project: string
+POST /imports answers mapping.statuses[].to: string null uuid
+POST /imports answers mapping.statuses[]: object
+POST /imports answers mapping: object
+POST /imports answers options.address: string
+POST /imports answers options.charset: string
+POST /imports answers options.columns: array
+POST /imports answers options.columns[]: string
+POST /imports answers options.dates: string
+POST /imports answers options.fields: array
+POST /imports answers options.fields[].as: string
+POST /imports answers options.fields[].id: string
+POST /imports answers options.fields[].kind: string
+POST /imports answers options.fields[].name: string
+POST /imports answers options.fields[]: object
+POST /imports answers options.projects: array
+POST /imports answers options.projects[]: string
+POST /imports answers options.separator: string
+POST /imports answers options: object
+POST /imports answers problem: string null
+POST /imports answers result.changed: integer int64
+POST /imports answers result.comments: integer int64
+POST /imports answers result.created: integer int64
+POST /imports answers result.files: integer int64
+POST /imports answers result.left_out: integer int64
+POST /imports answers result.links: integer int64
+POST /imports answers result.unchanged: integer int64
+POST /imports answers result: object
+POST /imports answers seq: integer int64
+POST /imports answers source: string
+POST /imports answers state: string
+POST /imports answers total: integer null int32
+POST /imports demands path workspace_id
+POST /imports demands source
+POST /imports is open to the scope manage
+POST /imports takes path workspace_id: string uuid
+POST /imports takes source: "csv"
+POST /imports takes source: "jira"
+POST /imports takes source: "taskpro"
+POST /imports takes source: string
+POST /imports/{id}/cancel
+POST /imports/{id}/cancel demands path id
+POST /imports/{id}/cancel demands path workspace_id
+POST /imports/{id}/cancel is open to the scope manage
+POST /imports/{id}/cancel takes path id: string uuid
+POST /imports/{id}/cancel takes path workspace_id: string uuid
+POST /imports/{id}/check
+POST /imports/{id}/check demands path id
+POST /imports/{id}/check demands path workspace_id
+POST /imports/{id}/check is open to the scope manage
+POST /imports/{id}/check takes path id: string uuid
+POST /imports/{id}/check takes path workspace_id: string uuid
+POST /imports/{id}/start
+POST /imports/{id}/start demands path id
+POST /imports/{id}/start demands path workspace_id
+POST /imports/{id}/start is open to the scope manage
+POST /imports/{id}/start takes path id: string uuid
+POST /imports/{id}/start takes path workspace_id: string uuid
+POST /invitations
+POST /invitations answers items: array
+POST /invitations answers items[].email: string
+POST /invitations answers items[].invitation.expires_at: string date-time
+POST /invitations answers items[].invitation.id: string uuid
+POST /invitations answers items[].invitation.link: string null
+POST /invitations answers items[].invitation: anything
+POST /invitations answers items[].invitation: null
+POST /invitations answers items[].invitation: object
+POST /invitations answers items[].result: string
+POST /invitations answers items[]: object
+POST /invitations demands emails
+POST /invitations demands path workspace_id
+POST /invitations demands role
+POST /invitations is open to the scope manage
+POST /invitations takes emails: array
+POST /invitations takes emails[]: string
+POST /invitations takes path workspace_id: string uuid
+POST /invitations takes project_id: string uuid
+POST /invitations takes project_role: "commenter"
+POST /invitations takes project_role: "contributor"
+POST /invitations takes project_role: "manager"
+POST /invitations takes project_role: "viewer"
+POST /invitations takes project_role: string
+POST /invitations takes role: "admin"
+POST /invitations takes role: "guest"
+POST /invitations takes role: "member"
+POST /invitations takes role: string
+POST /invitations/{id}/resend
+POST /invitations/{id}/resend answers expires_at: string date-time
+POST /invitations/{id}/resend answers id: string uuid
+POST /invitations/{id}/resend answers link: string null
+POST /invitations/{id}/resend demands path id
+POST /invitations/{id}/resend demands path workspace_id
+POST /invitations/{id}/resend is open to the scope manage
+POST /invitations/{id}/resend takes path id: string uuid
+POST /invitations/{id}/resend takes path workspace_id: string uuid
+POST /labels
+POST /labels answers color: string
+POST /labels answers id: string uuid
+POST /labels answers name: string
+POST /labels demands color
+POST /labels demands name
+POST /labels demands path workspace_id
+POST /labels is open to the scope manage
+POST /labels is open to the scope write
+POST /labels takes color: "amber"
+POST /labels takes color: "blue"
+POST /labels takes color: "cyan"
+POST /labels takes color: "gray"
+POST /labels takes color: "green"
+POST /labels takes color: "pink"
+POST /labels takes color: "red"
+POST /labels takes color: "violet"
+POST /labels takes color: string
+POST /labels takes header Idempotency-Key: string
+POST /labels takes name: string
+POST /labels takes path workspace_id: string uuid
+POST /leave
+POST /leave demands path workspace_id
+POST /leave is open to the scope manage
+POST /leave takes path workspace_id: string uuid
+POST /notifications/read
+POST /notifications/read answers at: string null date-time
+POST /notifications/read demands path workspace_id
+POST /notifications/read is open to the scope manage
+POST /notifications/read takes all: boolean
+POST /notifications/read takes ids: array
+POST /notifications/read takes ids[]: string uuid
+POST /notifications/read takes path workspace_id: string uuid
+POST /notifications/read takes task_id: string uuid
+POST /notifications/read takes undo: string date-time
+POST /projects
+POST /projects answers archived_at: string null date-time
+POST /projects answers default_role: string
+POST /projects answers deleted_at: string null date-time
+POST /projects answers description: string
+POST /projects answers fields: array
+POST /projects answers fields[].archived_at: string null date-time
+POST /projects answers fields[].id: string uuid
+POST /projects answers fields[].kind: string
+POST /projects answers fields[].name: string
+POST /projects answers fields[].options: array
+POST /projects answers fields[].options[].archived: boolean
+POST /projects answers fields[].options[].color: string
+POST /projects answers fields[].options[].id: string
+POST /projects answers fields[].options[].name: string
+POST /projects answers fields[].options[]: object
+POST /projects answers fields[].position: integer int32
+POST /projects answers fields[].required: boolean
+POST /projects answers fields[]: object
+POST /projects answers id: string uuid
+POST /projects answers key: string
+POST /projects answers name: string
+POST /projects answers permissions: array
+POST /projects answers permissions[]: string
+POST /projects answers role: string
+POST /projects answers seq: integer int64
+POST /projects answers statuses: array
+POST /projects answers statuses[].category: string
+POST /projects answers statuses[].color: string
+POST /projects answers statuses[].id: string uuid
+POST /projects answers statuses[].name: string
+POST /projects answers statuses[].position: integer int32
+POST /projects answers statuses[]: object
+POST /projects answers visibility: string
+POST /projects demands key
+POST /projects demands name
+POST /projects demands path workspace_id
+POST /projects is open to the scope manage
+POST /projects takes default_role: "commenter"
+POST /projects takes default_role: "contributor"
+POST /projects takes default_role: "viewer"
+POST /projects takes default_role: string
+POST /projects takes header Idempotency-Key: string
+POST /projects takes key: string
+POST /projects takes name: string
+POST /projects takes path workspace_id: string uuid
+POST /projects takes visibility: "private"
+POST /projects takes visibility: "workspace"
+POST /projects takes visibility: string
+POST /projects/{id}/join
+POST /projects/{id}/join demands path id
+POST /projects/{id}/join demands path workspace_id
+POST /projects/{id}/join is open to the scope manage
+POST /projects/{id}/join takes path id: string uuid
+POST /projects/{id}/join takes path workspace_id: string uuid
+POST /projects/{id}/restore
+POST /projects/{id}/restore demands path id
+POST /projects/{id}/restore demands path workspace_id
+POST /projects/{id}/restore is open to the scope manage
+POST /projects/{id}/restore takes path id: string uuid
+POST /projects/{id}/restore takes path workspace_id: string uuid
+POST /projects/{id}/statuses
+POST /projects/{id}/statuses answers category: string
+POST /projects/{id}/statuses answers color: string
+POST /projects/{id}/statuses answers id: string uuid
+POST /projects/{id}/statuses answers name: string
+POST /projects/{id}/statuses answers position: integer int32
+POST /projects/{id}/statuses demands category
+POST /projects/{id}/statuses demands color
+POST /projects/{id}/statuses demands name
+POST /projects/{id}/statuses demands path id
+POST /projects/{id}/statuses demands path workspace_id
+POST /projects/{id}/statuses is open to the scope manage
+POST /projects/{id}/statuses takes category: "backlog"
+POST /projects/{id}/statuses takes category: "cancelled"
+POST /projects/{id}/statuses takes category: "done"
+POST /projects/{id}/statuses takes category: "in_progress"
+POST /projects/{id}/statuses takes category: "todo"
+POST /projects/{id}/statuses takes category: string
+POST /projects/{id}/statuses takes color: "amber"
+POST /projects/{id}/statuses takes color: "blue"
+POST /projects/{id}/statuses takes color: "cyan"
+POST /projects/{id}/statuses takes color: "gray"
+POST /projects/{id}/statuses takes color: "green"
+POST /projects/{id}/statuses takes color: "pink"
+POST /projects/{id}/statuses takes color: "red"
+POST /projects/{id}/statuses takes color: "violet"
+POST /projects/{id}/statuses takes color: string
+POST /projects/{id}/statuses takes header Idempotency-Key: string
+POST /projects/{id}/statuses takes name: string
+POST /projects/{id}/statuses takes path id: string uuid
+POST /projects/{id}/statuses takes path workspace_id: string uuid
+POST /task-types
+POST /task-types answers archived_at: string null date-time
+POST /task-types answers color: string
+POST /task-types answers icon: string
+POST /task-types answers id: string uuid
+POST /task-types answers is_default: boolean
+POST /task-types answers name: string
+POST /task-types answers position: integer int32
+POST /task-types demands color
+POST /task-types demands icon
+POST /task-types demands name
+POST /task-types demands path workspace_id
+POST /task-types is open to the scope manage
+POST /task-types takes color: "amber"
+POST /task-types takes color: "blue"
+POST /task-types takes color: "cyan"
+POST /task-types takes color: "gray"
+POST /task-types takes color: "green"
+POST /task-types takes color: "pink"
+POST /task-types takes color: "red"
+POST /task-types takes color: "violet"
+POST /task-types takes color: string
+POST /task-types takes header Idempotency-Key: string
+POST /task-types takes icon: "book-open"
+POST /task-types takes icon: "bug"
+POST /task-types takes icon: "calendar-blank"
+POST /task-types takes icon: "chat-circle"
+POST /task-types takes icon: "check"
+POST /task-types takes icon: "envelope-simple"
+POST /task-types takes icon: "file-text"
+POST /task-types takes icon: "flag"
+POST /task-types takes icon: "flask"
+POST /task-types takes icon: "gear"
+POST /task-types takes icon: "lightbulb"
+POST /task-types takes icon: "lock-simple"
+POST /task-types takes icon: "paint-brush"
+POST /task-types takes icon: "phone"
+POST /task-types takes icon: "question"
+POST /task-types takes icon: "rocket"
+POST /task-types takes icon: "shield-check"
+POST /task-types takes icon: "shopping-cart"
+POST /task-types takes icon: "star"
+POST /task-types takes icon: "target"
+POST /task-types takes icon: "truck"
+POST /task-types takes icon: "users-three"
+POST /task-types takes icon: "warning"
+POST /task-types takes icon: "wrench"
+POST /task-types takes icon: string
+POST /task-types takes name: string
+POST /task-types takes path workspace_id: string uuid
+POST /tasks
+POST /tasks answers assignee_id: string null uuid
+POST /tasks answers blocked: boolean
+POST /tasks answers blocked_by: array
+POST /tasks answers blocked_by[]: string uuid
+POST /tasks answers completed_at: string null date-time
+POST /tasks answers counts.comments: integer int64
+POST /tasks answers counts.files: integer int64
+POST /tasks answers counts.subtasks: integer int64
+POST /tasks answers counts.subtasks_done: integer int64
+POST /tasks answers counts: object
+POST /tasks answers created_at: string date-time
+POST /tasks answers created_by: string uuid
+POST /tasks answers custom: object
+POST /tasks answers deleted_at: string null date-time
+POST /tasks answers description: string
+POST /tasks answers due_date: string null date
+POST /tasks answers external_author: string null
+POST /tasks answers files: array
+POST /tasks answers files[].comment_id: string null uuid
+POST /tasks answers files[].content_type: string
+POST /tasks answers files[].created_at: string date-time
+POST /tasks answers files[].has_thumbnail: boolean
+POST /tasks answers files[].height: integer null int32
+POST /tasks answers files[].id: string uuid
+POST /tasks answers files[].name: string
+POST /tasks answers files[].size_bytes: integer int64
+POST /tasks answers files[].uploaded_by: string uuid
+POST /tasks answers files[].width: integer null int32
+POST /tasks answers files[]: object
+POST /tasks answers id: string uuid
+POST /tasks answers key: string
+POST /tasks answers label_ids: array
+POST /tasks answers label_ids[]: string uuid
+POST /tasks answers links: array
+POST /tasks answers links[].id: string uuid
+POST /tasks answers links[].kind: string
+POST /tasks answers links[].task.assignee_id: string null uuid
+POST /tasks answers links[].task.blocked: boolean
+POST /tasks answers links[].task.blocked_by: array
+POST /tasks answers links[].task.blocked_by[]: string uuid
+POST /tasks answers links[].task.completed_at: string null date-time
+POST /tasks answers links[].task.counts.comments: integer int64
+POST /tasks answers links[].task.counts.files: integer int64
+POST /tasks answers links[].task.counts.subtasks: integer int64
+POST /tasks answers links[].task.counts.subtasks_done: integer int64
+POST /tasks answers links[].task.counts: object
+POST /tasks answers links[].task.created_at: string date-time
+POST /tasks answers links[].task.created_by: string uuid
+POST /tasks answers links[].task.custom: object
+POST /tasks answers links[].task.deleted_at: string null date-time
+POST /tasks answers links[].task.due_date: string null date
+POST /tasks answers links[].task.external_author: string null
+POST /tasks answers links[].task.id: string uuid
+POST /tasks answers links[].task.key: string
+POST /tasks answers links[].task.label_ids: array
+POST /tasks answers links[].task.label_ids[]: string uuid
+POST /tasks answers links[].task.number: integer int32
+POST /tasks answers links[].task.parent_id: string null uuid
+POST /tasks answers links[].task.priority: integer int32
+POST /tasks answers links[].task.project_id: string uuid
+POST /tasks answers links[].task.rank: string
+POST /tasks answers links[].task.start_date: string null date
+POST /tasks answers links[].task.status_id: string uuid
+POST /tasks answers links[].task.title: string
+POST /tasks answers links[].task.type_id: string uuid
+POST /tasks answers links[].task.updated_at: string date-time
+POST /tasks answers links[].task.version: integer int32
+POST /tasks answers links[].task: object
+POST /tasks answers links[]: object
+POST /tasks answers number: integer int32
+POST /tasks answers parent_id: string null uuid
+POST /tasks answers priority: integer int32
+POST /tasks answers project_id: string uuid
+POST /tasks answers rank: string
+POST /tasks answers seq: integer int64
+POST /tasks answers start_date: string null date
+POST /tasks answers status_id: string uuid
+POST /tasks answers subtasks: array
+POST /tasks answers subtasks[].assignee_id: string null uuid
+POST /tasks answers subtasks[].blocked: boolean
+POST /tasks answers subtasks[].blocked_by: array
+POST /tasks answers subtasks[].blocked_by[]: string uuid
+POST /tasks answers subtasks[].completed_at: string null date-time
+POST /tasks answers subtasks[].counts.comments: integer int64
+POST /tasks answers subtasks[].counts.files: integer int64
+POST /tasks answers subtasks[].counts.subtasks: integer int64
+POST /tasks answers subtasks[].counts.subtasks_done: integer int64
+POST /tasks answers subtasks[].counts: object
+POST /tasks answers subtasks[].created_at: string date-time
+POST /tasks answers subtasks[].created_by: string uuid
+POST /tasks answers subtasks[].custom: object
+POST /tasks answers subtasks[].deleted_at: string null date-time
+POST /tasks answers subtasks[].due_date: string null date
+POST /tasks answers subtasks[].external_author: string null
+POST /tasks answers subtasks[].id: string uuid
+POST /tasks answers subtasks[].key: string
+POST /tasks answers subtasks[].label_ids: array
+POST /tasks answers subtasks[].label_ids[]: string uuid
+POST /tasks answers subtasks[].number: integer int32
+POST /tasks answers subtasks[].parent_id: string null uuid
+POST /tasks answers subtasks[].priority: integer int32
+POST /tasks answers subtasks[].project_id: string uuid
+POST /tasks answers subtasks[].rank: string
+POST /tasks answers subtasks[].start_date: string null date
+POST /tasks answers subtasks[].status_id: string uuid
+POST /tasks answers subtasks[].title: string
+POST /tasks answers subtasks[].type_id: string uuid
+POST /tasks answers subtasks[].updated_at: string date-time
+POST /tasks answers subtasks[].version: integer int32
+POST /tasks answers subtasks[]: object
+POST /tasks answers title: string
+POST /tasks answers type_id: string uuid
+POST /tasks answers updated_at: string date-time
+POST /tasks answers version: integer int32
+POST /tasks answers watcher_ids: array
+POST /tasks answers watcher_ids[]: string uuid
+POST /tasks demands path workspace_id
+POST /tasks demands project_id
+POST /tasks is open to the scope manage
+POST /tasks is open to the scope write
+POST /tasks takes assignee_id: string null uuid
+POST /tasks takes custom: object
+POST /tasks takes description: string
+POST /tasks takes due_date: string null date
+POST /tasks takes header Idempotency-Key: string
+POST /tasks takes labels_add: array
+POST /tasks takes labels_add[]: string uuid
+POST /tasks takes parent_id: string null uuid
+POST /tasks takes path workspace_id: string uuid
+POST /tasks takes priority: integer int32
+POST /tasks takes project_id: string uuid
+POST /tasks takes start_date: string null date
+POST /tasks takes status_id: string uuid
+POST /tasks takes title: string
+POST /tasks takes type_id: string uuid
+POST /tasks/board
+POST /tasks/board answers columns: array
+POST /tasks/board answers columns[].items: array
+POST /tasks/board answers columns[].items[].assignee_id: string null uuid
+POST /tasks/board answers columns[].items[].blocked: boolean
+POST /tasks/board answers columns[].items[].blocked_by: array
+POST /tasks/board answers columns[].items[].blocked_by[]: string uuid
+POST /tasks/board answers columns[].items[].completed_at: string null date-time
+POST /tasks/board answers columns[].items[].counts.comments: integer int64
+POST /tasks/board answers columns[].items[].counts.files: integer int64
+POST /tasks/board answers columns[].items[].counts.subtasks: integer int64
+POST /tasks/board answers columns[].items[].counts.subtasks_done: integer int64
+POST /tasks/board answers columns[].items[].counts: object
+POST /tasks/board answers columns[].items[].created_at: string date-time
+POST /tasks/board answers columns[].items[].created_by: string uuid
+POST /tasks/board answers columns[].items[].custom: object
+POST /tasks/board answers columns[].items[].deleted_at: string null date-time
+POST /tasks/board answers columns[].items[].due_date: string null date
+POST /tasks/board answers columns[].items[].external_author: string null
+POST /tasks/board answers columns[].items[].id: string uuid
+POST /tasks/board answers columns[].items[].key: string
+POST /tasks/board answers columns[].items[].label_ids: array
+POST /tasks/board answers columns[].items[].label_ids[]: string uuid
+POST /tasks/board answers columns[].items[].number: integer int32
+POST /tasks/board answers columns[].items[].parent_id: string null uuid
+POST /tasks/board answers columns[].items[].priority: integer int32
+POST /tasks/board answers columns[].items[].project_id: string uuid
+POST /tasks/board answers columns[].items[].rank: string
+POST /tasks/board answers columns[].items[].start_date: string null date
+POST /tasks/board answers columns[].items[].status_id: string uuid
+POST /tasks/board answers columns[].items[].title: string
+POST /tasks/board answers columns[].items[].type_id: string uuid
+POST /tasks/board answers columns[].items[].updated_at: string date-time
+POST /tasks/board answers columns[].items[].version: integer int32
+POST /tasks/board answers columns[].items[]: object
+POST /tasks/board answers columns[].next_cursor: string null
+POST /tasks/board answers columns[].status_id: string uuid
+POST /tasks/board answers columns[].total: integer int64
+POST /tasks/board answers columns[]: object
+POST /tasks/board answers seq: integer int64
+POST /tasks/board demands filter[].field
+POST /tasks/board demands filter[].op
+POST /tasks/board demands path workspace_id
+POST /tasks/board demands project_id
+POST /tasks/board is open to the scope manage
+POST /tasks/board is open to the scope read
+POST /tasks/board is open to the scope write
+POST /tasks/board takes filter: array
+POST /tasks/board takes filter[].field: string
+POST /tasks/board takes filter[].op: string
+POST /tasks/board takes filter[].values: array
+POST /tasks/board takes filter[].values[]: anything
+POST /tasks/board takes filter[]: object
+POST /tasks/board takes path workspace_id: string uuid
+POST /tasks/board takes project_id: string uuid
+POST /tasks/bulk
+POST /tasks/bulk answers items: array
+POST /tasks/bulk answers items[].assignee_id: string null uuid
+POST /tasks/bulk answers items[].blocked: boolean
+POST /tasks/bulk answers items[].blocked_by: array
+POST /tasks/bulk answers items[].blocked_by[]: string uuid
+POST /tasks/bulk answers items[].completed_at: string null date-time
+POST /tasks/bulk answers items[].counts.comments: integer int64
+POST /tasks/bulk answers items[].counts.files: integer int64
+POST /tasks/bulk answers items[].counts.subtasks: integer int64
+POST /tasks/bulk answers items[].counts.subtasks_done: integer int64
+POST /tasks/bulk answers items[].counts: object
+POST /tasks/bulk answers items[].created_at: string date-time
+POST /tasks/bulk answers items[].created_by: string uuid
+POST /tasks/bulk answers items[].custom: object
+POST /tasks/bulk answers items[].deleted_at: string null date-time
+POST /tasks/bulk answers items[].due_date: string null date
+POST /tasks/bulk answers items[].external_author: string null
+POST /tasks/bulk answers items[].id: string uuid
+POST /tasks/bulk answers items[].key: string
+POST /tasks/bulk answers items[].label_ids: array
+POST /tasks/bulk answers items[].label_ids[]: string uuid
+POST /tasks/bulk answers items[].number: integer int32
+POST /tasks/bulk answers items[].parent_id: string null uuid
+POST /tasks/bulk answers items[].priority: integer int32
+POST /tasks/bulk answers items[].project_id: string uuid
+POST /tasks/bulk answers items[].rank: string
+POST /tasks/bulk answers items[].start_date: string null date
+POST /tasks/bulk answers items[].status_id: string uuid
+POST /tasks/bulk answers items[].title: string
+POST /tasks/bulk answers items[].type_id: string uuid
+POST /tasks/bulk answers items[].updated_at: string date-time
+POST /tasks/bulk answers items[].version: integer int32
+POST /tasks/bulk answers items[]: object
+POST /tasks/bulk answers seq: integer int64
+POST /tasks/bulk demands path workspace_id
+POST /tasks/bulk demands tasks
+POST /tasks/bulk demands tasks[].id
+POST /tasks/bulk demands transfer.project_id
+POST /tasks/bulk demands transfer.statuses[].from
+POST /tasks/bulk demands transfer.statuses[].to
+POST /tasks/bulk is open to the scope manage
+POST /tasks/bulk is open to the scope write
+POST /tasks/bulk takes changes.assignee_id: string null uuid
+POST /tasks/bulk takes changes.custom: object
+POST /tasks/bulk takes changes.due_date: string null date
+POST /tasks/bulk takes changes.labels_add: array
+POST /tasks/bulk takes changes.labels_add[]: string uuid
+POST /tasks/bulk takes changes.labels_remove: array
+POST /tasks/bulk takes changes.labels_remove[]: string uuid
+POST /tasks/bulk takes changes.priority: integer int32
+POST /tasks/bulk takes changes.start_date: string null date
+POST /tasks/bulk takes changes.status_id: string uuid
+POST /tasks/bulk takes changes.type_id: string uuid
+POST /tasks/bulk takes changes: object
+POST /tasks/bulk takes in_bin: boolean
+POST /tasks/bulk takes path workspace_id: string uuid
+POST /tasks/bulk takes tasks: array
+POST /tasks/bulk takes tasks[].id: string uuid
+POST /tasks/bulk takes tasks[].version: integer int32
+POST /tasks/bulk takes tasks[]: object
+POST /tasks/bulk takes transfer.project_id: string uuid
+POST /tasks/bulk takes transfer.statuses: array
+POST /tasks/bulk takes transfer.statuses[].from: string uuid
+POST /tasks/bulk takes transfer.statuses[].to: string uuid
+POST /tasks/bulk takes transfer.statuses[]: object
+POST /tasks/bulk takes transfer: object
+POST /tasks/query
+POST /tasks/query answers count: integer int64
+POST /tasks/query answers items: array
+POST /tasks/query answers items[].assignee_id: string null uuid
+POST /tasks/query answers items[].blocked: boolean
+POST /tasks/query answers items[].blocked_by: array
+POST /tasks/query answers items[].blocked_by[]: string uuid
+POST /tasks/query answers items[].completed_at: string null date-time
+POST /tasks/query answers items[].counts.comments: integer int64
+POST /tasks/query answers items[].counts.files: integer int64
+POST /tasks/query answers items[].counts.subtasks: integer int64
+POST /tasks/query answers items[].counts.subtasks_done: integer int64
+POST /tasks/query answers items[].counts: object
+POST /tasks/query answers items[].created_at: string date-time
+POST /tasks/query answers items[].created_by: string uuid
+POST /tasks/query answers items[].custom: object
+POST /tasks/query answers items[].deleted_at: string null date-time
+POST /tasks/query answers items[].due_date: string null date
+POST /tasks/query answers items[].external_author: string null
+POST /tasks/query answers items[].id: string uuid
+POST /tasks/query answers items[].key: string
+POST /tasks/query answers items[].label_ids: array
+POST /tasks/query answers items[].label_ids[]: string uuid
+POST /tasks/query answers items[].number: integer int32
+POST /tasks/query answers items[].parent_id: string null uuid
+POST /tasks/query answers items[].priority: integer int32
+POST /tasks/query answers items[].project_id: string uuid
+POST /tasks/query answers items[].rank: string
+POST /tasks/query answers items[].start_date: string null date
+POST /tasks/query answers items[].status_id: string uuid
+POST /tasks/query answers items[].title: string
+POST /tasks/query answers items[].type_id: string uuid
+POST /tasks/query answers items[].updated_at: string date-time
+POST /tasks/query answers items[].version: integer int32
+POST /tasks/query answers items[]: object
+POST /tasks/query answers next_cursor: string null
+POST /tasks/query answers seq: integer int64
+POST /tasks/query demands filter[].field
+POST /tasks/query demands filter[].op
+POST /tasks/query demands path workspace_id
+POST /tasks/query demands sort[].direction
+POST /tasks/query demands sort[].field
+POST /tasks/query is open to the scope manage
+POST /tasks/query is open to the scope read
+POST /tasks/query is open to the scope write
+POST /tasks/query takes count: boolean
+POST /tasks/query takes cursor: string
+POST /tasks/query takes filter: array
+POST /tasks/query takes filter[].field: string
+POST /tasks/query takes filter[].op: string
+POST /tasks/query takes filter[].values: array
+POST /tasks/query takes filter[].values[]: anything
+POST /tasks/query takes filter[]: object
+POST /tasks/query takes limit: integer int64
+POST /tasks/query takes path workspace_id: string uuid
+POST /tasks/query takes sort: array
+POST /tasks/query takes sort[].direction: "asc"
+POST /tasks/query takes sort[].direction: "desc"
+POST /tasks/query takes sort[].direction: string
+POST /tasks/query takes sort[].field: string
+POST /tasks/query takes sort[]: object
+POST /tasks/read
+POST /tasks/read answers items: array
+POST /tasks/read answers items[].assignee_id: string null uuid
+POST /tasks/read answers items[].blocked: boolean
+POST /tasks/read answers items[].blocked_by: array
+POST /tasks/read answers items[].blocked_by[]: string uuid
+POST /tasks/read answers items[].completed_at: string null date-time
+POST /tasks/read answers items[].counts.comments: integer int64
+POST /tasks/read answers items[].counts.files: integer int64
+POST /tasks/read answers items[].counts.subtasks: integer int64
+POST /tasks/read answers items[].counts.subtasks_done: integer int64
+POST /tasks/read answers items[].counts: object
+POST /tasks/read answers items[].created_at: string date-time
+POST /tasks/read answers items[].created_by: string uuid
+POST /tasks/read answers items[].custom: object
+POST /tasks/read answers items[].deleted_at: string null date-time
+POST /tasks/read answers items[].due_date: string null date
+POST /tasks/read answers items[].external_author: string null
+POST /tasks/read answers items[].id: string uuid
+POST /tasks/read answers items[].key: string
+POST /tasks/read answers items[].label_ids: array
+POST /tasks/read answers items[].label_ids[]: string uuid
+POST /tasks/read answers items[].number: integer int32
+POST /tasks/read answers items[].parent_id: string null uuid
+POST /tasks/read answers items[].priority: integer int32
+POST /tasks/read answers items[].project_id: string uuid
+POST /tasks/read answers items[].rank: string
+POST /tasks/read answers items[].start_date: string null date
+POST /tasks/read answers items[].status_id: string uuid
+POST /tasks/read answers items[].title: string
+POST /tasks/read answers items[].type_id: string uuid
+POST /tasks/read answers items[].updated_at: string date-time
+POST /tasks/read answers items[].version: integer int32
+POST /tasks/read answers items[]: object
+POST /tasks/read answers seq: integer int64
+POST /tasks/read demands ids
+POST /tasks/read demands path workspace_id
+POST /tasks/read is open to the scope manage
+POST /tasks/read is open to the scope read
+POST /tasks/read is open to the scope write
+POST /tasks/read takes ids: array
+POST /tasks/read takes ids[]: string uuid
+POST /tasks/read takes path workspace_id: string uuid
+POST /tasks/transfer/preview
+POST /tasks/transfer/preview answers hidden_fields: array
+POST /tasks/transfer/preview answers hidden_fields[]: string uuid
+POST /tasks/transfer/preview answers lose_access: array
+POST /tasks/transfer/preview answers lose_access[].concerned: boolean
+POST /tasks/transfer/preview answers lose_access[].user_id: string uuid
+POST /tasks/transfer/preview answers lose_access[]: object
+POST /tasks/transfer/preview answers statuses: array
+POST /tasks/transfer/preview answers statuses[].from: string uuid
+POST /tasks/transfer/preview answers statuses[].to: string uuid
+POST /tasks/transfer/preview answers statuses[]: object
+POST /tasks/transfer/preview answers tasks: integer int64
+POST /tasks/transfer/preview demands path workspace_id
+POST /tasks/transfer/preview demands project_id
+POST /tasks/transfer/preview demands task_ids
+POST /tasks/transfer/preview is open to the scope manage
+POST /tasks/transfer/preview is open to the scope read
+POST /tasks/transfer/preview is open to the scope write
+POST /tasks/transfer/preview takes path workspace_id: string uuid
+POST /tasks/transfer/preview takes project_id: string uuid
+POST /tasks/transfer/preview takes task_ids: array
+POST /tasks/transfer/preview takes task_ids[]: string uuid
+POST /tasks/{id}/comments
+POST /tasks/{id}/comments answers author_id: string uuid
+POST /tasks/{id}/comments answers body: string
+POST /tasks/{id}/comments answers created_at: string date-time
+POST /tasks/{id}/comments answers edited_at: string null date-time
+POST /tasks/{id}/comments answers external_author: string null
+POST /tasks/{id}/comments answers id: string uuid
+POST /tasks/{id}/comments answers task_id: string uuid
+POST /tasks/{id}/comments demands body
+POST /tasks/{id}/comments demands path id
+POST /tasks/{id}/comments demands path workspace_id
+POST /tasks/{id}/comments is open to the scope manage
+POST /tasks/{id}/comments is open to the scope write
+POST /tasks/{id}/comments takes body: string
+POST /tasks/{id}/comments takes file_ids: array
+POST /tasks/{id}/comments takes file_ids[]: string uuid
+POST /tasks/{id}/comments takes header Idempotency-Key: string
+POST /tasks/{id}/comments takes path id: string uuid
+POST /tasks/{id}/comments takes path workspace_id: string uuid
+POST /tasks/{id}/files
+POST /tasks/{id}/files demands file_ids
+POST /tasks/{id}/files demands path id
+POST /tasks/{id}/files demands path workspace_id
+POST /tasks/{id}/files is open to the scope manage
+POST /tasks/{id}/files is open to the scope write
+POST /tasks/{id}/files takes file_ids: array
+POST /tasks/{id}/files takes file_ids[]: string uuid
+POST /tasks/{id}/files takes path id: string uuid
+POST /tasks/{id}/files takes path workspace_id: string uuid
+POST /tasks/{id}/links
+POST /tasks/{id}/links answers assignee_id: string null uuid
+POST /tasks/{id}/links answers blocked: boolean
+POST /tasks/{id}/links answers blocked_by: array
+POST /tasks/{id}/links answers blocked_by[]: string uuid
+POST /tasks/{id}/links answers completed_at: string null date-time
+POST /tasks/{id}/links answers counts.comments: integer int64
+POST /tasks/{id}/links answers counts.files: integer int64
+POST /tasks/{id}/links answers counts.subtasks: integer int64
+POST /tasks/{id}/links answers counts.subtasks_done: integer int64
+POST /tasks/{id}/links answers counts: object
+POST /tasks/{id}/links answers created_at: string date-time
+POST /tasks/{id}/links answers created_by: string uuid
+POST /tasks/{id}/links answers custom: object
+POST /tasks/{id}/links answers deleted_at: string null date-time
+POST /tasks/{id}/links answers description: string
+POST /tasks/{id}/links answers due_date: string null date
+POST /tasks/{id}/links answers external_author: string null
+POST /tasks/{id}/links answers files: array
+POST /tasks/{id}/links answers files[].comment_id: string null uuid
+POST /tasks/{id}/links answers files[].content_type: string
+POST /tasks/{id}/links answers files[].created_at: string date-time
+POST /tasks/{id}/links answers files[].has_thumbnail: boolean
+POST /tasks/{id}/links answers files[].height: integer null int32
+POST /tasks/{id}/links answers files[].id: string uuid
+POST /tasks/{id}/links answers files[].name: string
+POST /tasks/{id}/links answers files[].size_bytes: integer int64
+POST /tasks/{id}/links answers files[].uploaded_by: string uuid
+POST /tasks/{id}/links answers files[].width: integer null int32
+POST /tasks/{id}/links answers files[]: object
+POST /tasks/{id}/links answers id: string uuid
+POST /tasks/{id}/links answers key: string
+POST /tasks/{id}/links answers label_ids: array
+POST /tasks/{id}/links answers label_ids[]: string uuid
+POST /tasks/{id}/links answers links: array
+POST /tasks/{id}/links answers links[].id: string uuid
+POST /tasks/{id}/links answers links[].kind: string
+POST /tasks/{id}/links answers links[].task.assignee_id: string null uuid
+POST /tasks/{id}/links answers links[].task.blocked: boolean
+POST /tasks/{id}/links answers links[].task.blocked_by: array
+POST /tasks/{id}/links answers links[].task.blocked_by[]: string uuid
+POST /tasks/{id}/links answers links[].task.completed_at: string null date-time
+POST /tasks/{id}/links answers links[].task.counts.comments: integer int64
+POST /tasks/{id}/links answers links[].task.counts.files: integer int64
+POST /tasks/{id}/links answers links[].task.counts.subtasks: integer int64
+POST /tasks/{id}/links answers links[].task.counts.subtasks_done: integer int64
+POST /tasks/{id}/links answers links[].task.counts: object
+POST /tasks/{id}/links answers links[].task.created_at: string date-time
+POST /tasks/{id}/links answers links[].task.created_by: string uuid
+POST /tasks/{id}/links answers links[].task.custom: object
+POST /tasks/{id}/links answers links[].task.deleted_at: string null date-time
+POST /tasks/{id}/links answers links[].task.due_date: string null date
+POST /tasks/{id}/links answers links[].task.external_author: string null
+POST /tasks/{id}/links answers links[].task.id: string uuid
+POST /tasks/{id}/links answers links[].task.key: string
+POST /tasks/{id}/links answers links[].task.label_ids: array
+POST /tasks/{id}/links answers links[].task.label_ids[]: string uuid
+POST /tasks/{id}/links answers links[].task.number: integer int32
+POST /tasks/{id}/links answers links[].task.parent_id: string null uuid
+POST /tasks/{id}/links answers links[].task.priority: integer int32
+POST /tasks/{id}/links answers links[].task.project_id: string uuid
+POST /tasks/{id}/links answers links[].task.rank: string
+POST /tasks/{id}/links answers links[].task.start_date: string null date
+POST /tasks/{id}/links answers links[].task.status_id: string uuid
+POST /tasks/{id}/links answers links[].task.title: string
+POST /tasks/{id}/links answers links[].task.type_id: string uuid
+POST /tasks/{id}/links answers links[].task.updated_at: string date-time
+POST /tasks/{id}/links answers links[].task.version: integer int32
+POST /tasks/{id}/links answers links[].task: object
+POST /tasks/{id}/links answers links[]: object
+POST /tasks/{id}/links answers number: integer int32
+POST /tasks/{id}/links answers parent_id: string null uuid
+POST /tasks/{id}/links answers priority: integer int32
+POST /tasks/{id}/links answers project_id: string uuid
+POST /tasks/{id}/links answers rank: string
+POST /tasks/{id}/links answers seq: integer int64
+POST /tasks/{id}/links answers start_date: string null date
+POST /tasks/{id}/links answers status_id: string uuid
+POST /tasks/{id}/links answers subtasks: array
+POST /tasks/{id}/links answers subtasks[].assignee_id: string null uuid
+POST /tasks/{id}/links answers subtasks[].blocked: boolean
+POST /tasks/{id}/links answers subtasks[].blocked_by: array
+POST /tasks/{id}/links answers subtasks[].blocked_by[]: string uuid
+POST /tasks/{id}/links answers subtasks[].completed_at: string null date-time
+POST /tasks/{id}/links answers subtasks[].counts.comments: integer int64
+POST /tasks/{id}/links answers subtasks[].counts.files: integer int64
+POST /tasks/{id}/links answers subtasks[].counts.subtasks: integer int64
+POST /tasks/{id}/links answers subtasks[].counts.subtasks_done: integer int64
+POST /tasks/{id}/links answers subtasks[].counts: object
+POST /tasks/{id}/links answers subtasks[].created_at: string date-time
+POST /tasks/{id}/links answers subtasks[].created_by: string uuid
+POST /tasks/{id}/links answers subtasks[].custom: object
+POST /tasks/{id}/links answers subtasks[].deleted_at: string null date-time
+POST /tasks/{id}/links answers subtasks[].due_date: string null date
+POST /tasks/{id}/links answers subtasks[].external_author: string null
+POST /tasks/{id}/links answers subtasks[].id: string uuid
+POST /tasks/{id}/links answers subtasks[].key: string
+POST /tasks/{id}/links answers subtasks[].label_ids: array
+POST /tasks/{id}/links answers subtasks[].label_ids[]: string uuid
+POST /tasks/{id}/links answers subtasks[].number: integer int32
+POST /tasks/{id}/links answers subtasks[].parent_id: string null uuid
+POST /tasks/{id}/links answers subtasks[].priority: integer int32
+POST /tasks/{id}/links answers subtasks[].project_id: string uuid
+POST /tasks/{id}/links answers subtasks[].rank: string
+POST /tasks/{id}/links answers subtasks[].start_date: string null date
+POST /tasks/{id}/links answers subtasks[].status_id: string uuid
+POST /tasks/{id}/links answers subtasks[].title: string
+POST /tasks/{id}/links answers subtasks[].type_id: string uuid
+POST /tasks/{id}/links answers subtasks[].updated_at: string date-time
+POST /tasks/{id}/links answers subtasks[].version: integer int32
+POST /tasks/{id}/links answers subtasks[]: object
+POST /tasks/{id}/links answers title: string
+POST /tasks/{id}/links answers type_id: string uuid
+POST /tasks/{id}/links answers updated_at: string date-time
+POST /tasks/{id}/links answers version: integer int32
+POST /tasks/{id}/links answers watcher_ids: array
+POST /tasks/{id}/links answers watcher_ids[]: string uuid
+POST /tasks/{id}/links demands kind
+POST /tasks/{id}/links demands path id
+POST /tasks/{id}/links demands path workspace_id
+POST /tasks/{id}/links demands task_id
+POST /tasks/{id}/links is open to the scope manage
+POST /tasks/{id}/links is open to the scope write
+POST /tasks/{id}/links takes kind: "blocked_by"
+POST /tasks/{id}/links takes kind: "blocks"
+POST /tasks/{id}/links takes kind: "duplicated_by"
+POST /tasks/{id}/links takes kind: "duplicates"
+POST /tasks/{id}/links takes kind: "relates"
+POST /tasks/{id}/links takes kind: string
+POST /tasks/{id}/links takes path id: string uuid
+POST /tasks/{id}/links takes path workspace_id: string uuid
+POST /tasks/{id}/links takes task_id: string uuid
+POST /tasks/{id}/move
+POST /tasks/{id}/move answers assignee_id: string null uuid
+POST /tasks/{id}/move answers blocked: boolean
+POST /tasks/{id}/move answers blocked_by: array
+POST /tasks/{id}/move answers blocked_by[]: string uuid
+POST /tasks/{id}/move answers completed_at: string null date-time
+POST /tasks/{id}/move answers counts.comments: integer int64
+POST /tasks/{id}/move answers counts.files: integer int64
+POST /tasks/{id}/move answers counts.subtasks: integer int64
+POST /tasks/{id}/move answers counts.subtasks_done: integer int64
+POST /tasks/{id}/move answers counts: object
+POST /tasks/{id}/move answers created_at: string date-time
+POST /tasks/{id}/move answers created_by: string uuid
+POST /tasks/{id}/move answers custom: object
+POST /tasks/{id}/move answers deleted_at: string null date-time
+POST /tasks/{id}/move answers description: string
+POST /tasks/{id}/move answers due_date: string null date
+POST /tasks/{id}/move answers external_author: string null
+POST /tasks/{id}/move answers files: array
+POST /tasks/{id}/move answers files[].comment_id: string null uuid
+POST /tasks/{id}/move answers files[].content_type: string
+POST /tasks/{id}/move answers files[].created_at: string date-time
+POST /tasks/{id}/move answers files[].has_thumbnail: boolean
+POST /tasks/{id}/move answers files[].height: integer null int32
+POST /tasks/{id}/move answers files[].id: string uuid
+POST /tasks/{id}/move answers files[].name: string
+POST /tasks/{id}/move answers files[].size_bytes: integer int64
+POST /tasks/{id}/move answers files[].uploaded_by: string uuid
+POST /tasks/{id}/move answers files[].width: integer null int32
+POST /tasks/{id}/move answers files[]: object
+POST /tasks/{id}/move answers id: string uuid
+POST /tasks/{id}/move answers key: string
+POST /tasks/{id}/move answers label_ids: array
+POST /tasks/{id}/move answers label_ids[]: string uuid
+POST /tasks/{id}/move answers links: array
+POST /tasks/{id}/move answers links[].id: string uuid
+POST /tasks/{id}/move answers links[].kind: string
+POST /tasks/{id}/move answers links[].task.assignee_id: string null uuid
+POST /tasks/{id}/move answers links[].task.blocked: boolean
+POST /tasks/{id}/move answers links[].task.blocked_by: array
+POST /tasks/{id}/move answers links[].task.blocked_by[]: string uuid
+POST /tasks/{id}/move answers links[].task.completed_at: string null date-time
+POST /tasks/{id}/move answers links[].task.counts.comments: integer int64
+POST /tasks/{id}/move answers links[].task.counts.files: integer int64
+POST /tasks/{id}/move answers links[].task.counts.subtasks: integer int64
+POST /tasks/{id}/move answers links[].task.counts.subtasks_done: integer int64
+POST /tasks/{id}/move answers links[].task.counts: object
+POST /tasks/{id}/move answers links[].task.created_at: string date-time
+POST /tasks/{id}/move answers links[].task.created_by: string uuid
+POST /tasks/{id}/move answers links[].task.custom: object
+POST /tasks/{id}/move answers links[].task.deleted_at: string null date-time
+POST /tasks/{id}/move answers links[].task.due_date: string null date
+POST /tasks/{id}/move answers links[].task.external_author: string null
+POST /tasks/{id}/move answers links[].task.id: string uuid
+POST /tasks/{id}/move answers links[].task.key: string
+POST /tasks/{id}/move answers links[].task.label_ids: array
+POST /tasks/{id}/move answers links[].task.label_ids[]: string uuid
+POST /tasks/{id}/move answers links[].task.number: integer int32
+POST /tasks/{id}/move answers links[].task.parent_id: string null uuid
+POST /tasks/{id}/move answers links[].task.priority: integer int32
+POST /tasks/{id}/move answers links[].task.project_id: string uuid
+POST /tasks/{id}/move answers links[].task.rank: string
+POST /tasks/{id}/move answers links[].task.start_date: string null date
+POST /tasks/{id}/move answers links[].task.status_id: string uuid
+POST /tasks/{id}/move answers links[].task.title: string
+POST /tasks/{id}/move answers links[].task.type_id: string uuid
+POST /tasks/{id}/move answers links[].task.updated_at: string date-time
+POST /tasks/{id}/move answers links[].task.version: integer int32
+POST /tasks/{id}/move answers links[].task: object
+POST /tasks/{id}/move answers links[]: object
+POST /tasks/{id}/move answers number: integer int32
+POST /tasks/{id}/move answers parent_id: string null uuid
+POST /tasks/{id}/move answers priority: integer int32
+POST /tasks/{id}/move answers project_id: string uuid
+POST /tasks/{id}/move answers rank: string
+POST /tasks/{id}/move answers seq: integer int64
+POST /tasks/{id}/move answers start_date: string null date
+POST /tasks/{id}/move answers status_id: string uuid
+POST /tasks/{id}/move answers subtasks: array
+POST /tasks/{id}/move answers subtasks[].assignee_id: string null uuid
+POST /tasks/{id}/move answers subtasks[].blocked: boolean
+POST /tasks/{id}/move answers subtasks[].blocked_by: array
+POST /tasks/{id}/move answers subtasks[].blocked_by[]: string uuid
+POST /tasks/{id}/move answers subtasks[].completed_at: string null date-time
+POST /tasks/{id}/move answers subtasks[].counts.comments: integer int64
+POST /tasks/{id}/move answers subtasks[].counts.files: integer int64
+POST /tasks/{id}/move answers subtasks[].counts.subtasks: integer int64
+POST /tasks/{id}/move answers subtasks[].counts.subtasks_done: integer int64
+POST /tasks/{id}/move answers subtasks[].counts: object
+POST /tasks/{id}/move answers subtasks[].created_at: string date-time
+POST /tasks/{id}/move answers subtasks[].created_by: string uuid
+POST /tasks/{id}/move answers subtasks[].custom: object
+POST /tasks/{id}/move answers subtasks[].deleted_at: string null date-time
+POST /tasks/{id}/move answers subtasks[].due_date: string null date
+POST /tasks/{id}/move answers subtasks[].external_author: string null
+POST /tasks/{id}/move answers subtasks[].id: string uuid
+POST /tasks/{id}/move answers subtasks[].key: string
+POST /tasks/{id}/move answers subtasks[].label_ids: array
+POST /tasks/{id}/move answers subtasks[].label_ids[]: string uuid
+POST /tasks/{id}/move answers subtasks[].number: integer int32
+POST /tasks/{id}/move answers subtasks[].parent_id: string null uuid
+POST /tasks/{id}/move answers subtasks[].priority: integer int32
+POST /tasks/{id}/move answers subtasks[].project_id: string uuid
+POST /tasks/{id}/move answers subtasks[].rank: string
+POST /tasks/{id}/move answers subtasks[].start_date: string null date
+POST /tasks/{id}/move answers subtasks[].status_id: string uuid
+POST /tasks/{id}/move answers subtasks[].title: string
+POST /tasks/{id}/move answers subtasks[].type_id: string uuid
+POST /tasks/{id}/move answers subtasks[].updated_at: string date-time
+POST /tasks/{id}/move answers subtasks[].version: integer int32
+POST /tasks/{id}/move answers subtasks[]: object
+POST /tasks/{id}/move answers title: string
+POST /tasks/{id}/move answers type_id: string uuid
+POST /tasks/{id}/move answers updated_at: string date-time
+POST /tasks/{id}/move answers version: integer int32
+POST /tasks/{id}/move answers watcher_ids: array
+POST /tasks/{id}/move answers watcher_ids[]: string uuid
+POST /tasks/{id}/move demands path id
+POST /tasks/{id}/move demands path workspace_id
+POST /tasks/{id}/move is open to the scope manage
+POST /tasks/{id}/move is open to the scope write
+POST /tasks/{id}/move takes after_id: string uuid
+POST /tasks/{id}/move takes before_id: string uuid
+POST /tasks/{id}/move takes path id: string uuid
+POST /tasks/{id}/move takes path workspace_id: string uuid
+POST /tasks/{id}/move takes status_id: string uuid
+POST /tasks/{id}/purge
+POST /tasks/{id}/purge demands path id
+POST /tasks/{id}/purge demands path workspace_id
+POST /tasks/{id}/purge is open to the scope manage
+POST /tasks/{id}/purge takes path id: string uuid
+POST /tasks/{id}/purge takes path workspace_id: string uuid
+POST /tasks/{id}/restore
+POST /tasks/{id}/restore answers assignee_id: string null uuid
+POST /tasks/{id}/restore answers blocked: boolean
+POST /tasks/{id}/restore answers blocked_by: array
+POST /tasks/{id}/restore answers blocked_by[]: string uuid
+POST /tasks/{id}/restore answers completed_at: string null date-time
+POST /tasks/{id}/restore answers counts.comments: integer int64
+POST /tasks/{id}/restore answers counts.files: integer int64
+POST /tasks/{id}/restore answers counts.subtasks: integer int64
+POST /tasks/{id}/restore answers counts.subtasks_done: integer int64
+POST /tasks/{id}/restore answers counts: object
+POST /tasks/{id}/restore answers created_at: string date-time
+POST /tasks/{id}/restore answers created_by: string uuid
+POST /tasks/{id}/restore answers custom: object
+POST /tasks/{id}/restore answers deleted_at: string null date-time
+POST /tasks/{id}/restore answers description: string
+POST /tasks/{id}/restore answers due_date: string null date
+POST /tasks/{id}/restore answers external_author: string null
+POST /tasks/{id}/restore answers files: array
+POST /tasks/{id}/restore answers files[].comment_id: string null uuid
+POST /tasks/{id}/restore answers files[].content_type: string
+POST /tasks/{id}/restore answers files[].created_at: string date-time
+POST /tasks/{id}/restore answers files[].has_thumbnail: boolean
+POST /tasks/{id}/restore answers files[].height: integer null int32
+POST /tasks/{id}/restore answers files[].id: string uuid
+POST /tasks/{id}/restore answers files[].name: string
+POST /tasks/{id}/restore answers files[].size_bytes: integer int64
+POST /tasks/{id}/restore answers files[].uploaded_by: string uuid
+POST /tasks/{id}/restore answers files[].width: integer null int32
+POST /tasks/{id}/restore answers files[]: object
+POST /tasks/{id}/restore answers id: string uuid
+POST /tasks/{id}/restore answers key: string
+POST /tasks/{id}/restore answers label_ids: array
+POST /tasks/{id}/restore answers label_ids[]: string uuid
+POST /tasks/{id}/restore answers links: array
+POST /tasks/{id}/restore answers links[].id: string uuid
+POST /tasks/{id}/restore answers links[].kind: string
+POST /tasks/{id}/restore answers links[].task.assignee_id: string null uuid
+POST /tasks/{id}/restore answers links[].task.blocked: boolean
+POST /tasks/{id}/restore answers links[].task.blocked_by: array
+POST /tasks/{id}/restore answers links[].task.blocked_by[]: string uuid
+POST /tasks/{id}/restore answers links[].task.completed_at: string null date-time
+POST /tasks/{id}/restore answers links[].task.counts.comments: integer int64
+POST /tasks/{id}/restore answers links[].task.counts.files: integer int64
+POST /tasks/{id}/restore answers links[].task.counts.subtasks: integer int64
+POST /tasks/{id}/restore answers links[].task.counts.subtasks_done: integer int64
+POST /tasks/{id}/restore answers links[].task.counts: object
+POST /tasks/{id}/restore answers links[].task.created_at: string date-time
+POST /tasks/{id}/restore answers links[].task.created_by: string uuid
+POST /tasks/{id}/restore answers links[].task.custom: object
+POST /tasks/{id}/restore answers links[].task.deleted_at: string null date-time
+POST /tasks/{id}/restore answers links[].task.due_date: string null date
+POST /tasks/{id}/restore answers links[].task.external_author: string null
+POST /tasks/{id}/restore answers links[].task.id: string uuid
+POST /tasks/{id}/restore answers links[].task.key: string
+POST /tasks/{id}/restore answers links[].task.label_ids: array
+POST /tasks/{id}/restore answers links[].task.label_ids[]: string uuid
+POST /tasks/{id}/restore answers links[].task.number: integer int32
+POST /tasks/{id}/restore answers links[].task.parent_id: string null uuid
+POST /tasks/{id}/restore answers links[].task.priority: integer int32
+POST /tasks/{id}/restore answers links[].task.project_id: string uuid
+POST /tasks/{id}/restore answers links[].task.rank: string
+POST /tasks/{id}/restore answers links[].task.start_date: string null date
+POST /tasks/{id}/restore answers links[].task.status_id: string uuid
+POST /tasks/{id}/restore answers links[].task.title: string
+POST /tasks/{id}/restore answers links[].task.type_id: string uuid
+POST /tasks/{id}/restore answers links[].task.updated_at: string date-time
+POST /tasks/{id}/restore answers links[].task.version: integer int32
+POST /tasks/{id}/restore answers links[].task: object
+POST /tasks/{id}/restore answers links[]: object
+POST /tasks/{id}/restore answers number: integer int32
+POST /tasks/{id}/restore answers parent_id: string null uuid
+POST /tasks/{id}/restore answers priority: integer int32
+POST /tasks/{id}/restore answers project_id: string uuid
+POST /tasks/{id}/restore answers rank: string
+POST /tasks/{id}/restore answers seq: integer int64
+POST /tasks/{id}/restore answers start_date: string null date
+POST /tasks/{id}/restore answers status_id: string uuid
+POST /tasks/{id}/restore answers subtasks: array
+POST /tasks/{id}/restore answers subtasks[].assignee_id: string null uuid
+POST /tasks/{id}/restore answers subtasks[].blocked: boolean
+POST /tasks/{id}/restore answers subtasks[].blocked_by: array
+POST /tasks/{id}/restore answers subtasks[].blocked_by[]: string uuid
+POST /tasks/{id}/restore answers subtasks[].completed_at: string null date-time
+POST /tasks/{id}/restore answers subtasks[].counts.comments: integer int64
+POST /tasks/{id}/restore answers subtasks[].counts.files: integer int64
+POST /tasks/{id}/restore answers subtasks[].counts.subtasks: integer int64
+POST /tasks/{id}/restore answers subtasks[].counts.subtasks_done: integer int64
+POST /tasks/{id}/restore answers subtasks[].counts: object
+POST /tasks/{id}/restore answers subtasks[].created_at: string date-time
+POST /tasks/{id}/restore answers subtasks[].created_by: string uuid
+POST /tasks/{id}/restore answers subtasks[].custom: object
+POST /tasks/{id}/restore answers subtasks[].deleted_at: string null date-time
+POST /tasks/{id}/restore answers subtasks[].due_date: string null date
+POST /tasks/{id}/restore answers subtasks[].external_author: string null
+POST /tasks/{id}/restore answers subtasks[].id: string uuid
+POST /tasks/{id}/restore answers subtasks[].key: string
+POST /tasks/{id}/restore answers subtasks[].label_ids: array
+POST /tasks/{id}/restore answers subtasks[].label_ids[]: string uuid
+POST /tasks/{id}/restore answers subtasks[].number: integer int32
+POST /tasks/{id}/restore answers subtasks[].parent_id: string null uuid
+POST /tasks/{id}/restore answers subtasks[].priority: integer int32
+POST /tasks/{id}/restore answers subtasks[].project_id: string uuid
+POST /tasks/{id}/restore answers subtasks[].rank: string
+POST /tasks/{id}/restore answers subtasks[].start_date: string null date
+POST /tasks/{id}/restore answers subtasks[].status_id: string uuid
+POST /tasks/{id}/restore answers subtasks[].title: string
+POST /tasks/{id}/restore answers subtasks[].type_id: string uuid
+POST /tasks/{id}/restore answers subtasks[].updated_at: string date-time
+POST /tasks/{id}/restore answers subtasks[].version: integer int32
+POST /tasks/{id}/restore answers subtasks[]: object
+POST /tasks/{id}/restore answers title: string
+POST /tasks/{id}/restore answers type_id: string uuid
+POST /tasks/{id}/restore answers updated_at: string date-time
+POST /tasks/{id}/restore answers version: integer int32
+POST /tasks/{id}/restore answers watcher_ids: array
+POST /tasks/{id}/restore answers watcher_ids[]: string uuid
+POST /tasks/{id}/restore demands path id
+POST /tasks/{id}/restore demands path workspace_id
+POST /tasks/{id}/restore is open to the scope manage
+POST /tasks/{id}/restore is open to the scope write
+POST /tasks/{id}/restore takes path id: string uuid
+POST /tasks/{id}/restore takes path workspace_id: string uuid
+POST /tasks/{id}/transfer
+POST /tasks/{id}/transfer answers assignee_id: string null uuid
+POST /tasks/{id}/transfer answers blocked: boolean
+POST /tasks/{id}/transfer answers blocked_by: array
+POST /tasks/{id}/transfer answers blocked_by[]: string uuid
+POST /tasks/{id}/transfer answers completed_at: string null date-time
+POST /tasks/{id}/transfer answers counts.comments: integer int64
+POST /tasks/{id}/transfer answers counts.files: integer int64
+POST /tasks/{id}/transfer answers counts.subtasks: integer int64
+POST /tasks/{id}/transfer answers counts.subtasks_done: integer int64
+POST /tasks/{id}/transfer answers counts: object
+POST /tasks/{id}/transfer answers created_at: string date-time
+POST /tasks/{id}/transfer answers created_by: string uuid
+POST /tasks/{id}/transfer answers custom: object
+POST /tasks/{id}/transfer answers deleted_at: string null date-time
+POST /tasks/{id}/transfer answers description: string
+POST /tasks/{id}/transfer answers due_date: string null date
+POST /tasks/{id}/transfer answers external_author: string null
+POST /tasks/{id}/transfer answers files: array
+POST /tasks/{id}/transfer answers files[].comment_id: string null uuid
+POST /tasks/{id}/transfer answers files[].content_type: string
+POST /tasks/{id}/transfer answers files[].created_at: string date-time
+POST /tasks/{id}/transfer answers files[].has_thumbnail: boolean
+POST /tasks/{id}/transfer answers files[].height: integer null int32
+POST /tasks/{id}/transfer answers files[].id: string uuid
+POST /tasks/{id}/transfer answers files[].name: string
+POST /tasks/{id}/transfer answers files[].size_bytes: integer int64
+POST /tasks/{id}/transfer answers files[].uploaded_by: string uuid
+POST /tasks/{id}/transfer answers files[].width: integer null int32
+POST /tasks/{id}/transfer answers files[]: object
+POST /tasks/{id}/transfer answers id: string uuid
+POST /tasks/{id}/transfer answers key: string
+POST /tasks/{id}/transfer answers label_ids: array
+POST /tasks/{id}/transfer answers label_ids[]: string uuid
+POST /tasks/{id}/transfer answers links: array
+POST /tasks/{id}/transfer answers links[].id: string uuid
+POST /tasks/{id}/transfer answers links[].kind: string
+POST /tasks/{id}/transfer answers links[].task.assignee_id: string null uuid
+POST /tasks/{id}/transfer answers links[].task.blocked: boolean
+POST /tasks/{id}/transfer answers links[].task.blocked_by: array
+POST /tasks/{id}/transfer answers links[].task.blocked_by[]: string uuid
+POST /tasks/{id}/transfer answers links[].task.completed_at: string null date-time
+POST /tasks/{id}/transfer answers links[].task.counts.comments: integer int64
+POST /tasks/{id}/transfer answers links[].task.counts.files: integer int64
+POST /tasks/{id}/transfer answers links[].task.counts.subtasks: integer int64
+POST /tasks/{id}/transfer answers links[].task.counts.subtasks_done: integer int64
+POST /tasks/{id}/transfer answers links[].task.counts: object
+POST /tasks/{id}/transfer answers links[].task.created_at: string date-time
+POST /tasks/{id}/transfer answers links[].task.created_by: string uuid
+POST /tasks/{id}/transfer answers links[].task.custom: object
+POST /tasks/{id}/transfer answers links[].task.deleted_at: string null date-time
+POST /tasks/{id}/transfer answers links[].task.due_date: string null date
+POST /tasks/{id}/transfer answers links[].task.external_author: string null
+POST /tasks/{id}/transfer answers links[].task.id: string uuid
+POST /tasks/{id}/transfer answers links[].task.key: string
+POST /tasks/{id}/transfer answers links[].task.label_ids: array
+POST /tasks/{id}/transfer answers links[].task.label_ids[]: string uuid
+POST /tasks/{id}/transfer answers links[].task.number: integer int32
+POST /tasks/{id}/transfer answers links[].task.parent_id: string null uuid
+POST /tasks/{id}/transfer answers links[].task.priority: integer int32
+POST /tasks/{id}/transfer answers links[].task.project_id: string uuid
+POST /tasks/{id}/transfer answers links[].task.rank: string
+POST /tasks/{id}/transfer answers links[].task.start_date: string null date
+POST /tasks/{id}/transfer answers links[].task.status_id: string uuid
+POST /tasks/{id}/transfer answers links[].task.title: string
+POST /tasks/{id}/transfer answers links[].task.type_id: string uuid
+POST /tasks/{id}/transfer answers links[].task.updated_at: string date-time
+POST /tasks/{id}/transfer answers links[].task.version: integer int32
+POST /tasks/{id}/transfer answers links[].task: object
+POST /tasks/{id}/transfer answers links[]: object
+POST /tasks/{id}/transfer answers number: integer int32
+POST /tasks/{id}/transfer answers parent_id: string null uuid
+POST /tasks/{id}/transfer answers priority: integer int32
+POST /tasks/{id}/transfer answers project_id: string uuid
+POST /tasks/{id}/transfer answers rank: string
+POST /tasks/{id}/transfer answers seq: integer int64
+POST /tasks/{id}/transfer answers start_date: string null date
+POST /tasks/{id}/transfer answers status_id: string uuid
+POST /tasks/{id}/transfer answers subtasks: array
+POST /tasks/{id}/transfer answers subtasks[].assignee_id: string null uuid
+POST /tasks/{id}/transfer answers subtasks[].blocked: boolean
+POST /tasks/{id}/transfer answers subtasks[].blocked_by: array
+POST /tasks/{id}/transfer answers subtasks[].blocked_by[]: string uuid
+POST /tasks/{id}/transfer answers subtasks[].completed_at: string null date-time
+POST /tasks/{id}/transfer answers subtasks[].counts.comments: integer int64
+POST /tasks/{id}/transfer answers subtasks[].counts.files: integer int64
+POST /tasks/{id}/transfer answers subtasks[].counts.subtasks: integer int64
+POST /tasks/{id}/transfer answers subtasks[].counts.subtasks_done: integer int64
+POST /tasks/{id}/transfer answers subtasks[].counts: object
+POST /tasks/{id}/transfer answers subtasks[].created_at: string date-time
+POST /tasks/{id}/transfer answers subtasks[].created_by: string uuid
+POST /tasks/{id}/transfer answers subtasks[].custom: object
+POST /tasks/{id}/transfer answers subtasks[].deleted_at: string null date-time
+POST /tasks/{id}/transfer answers subtasks[].due_date: string null date
+POST /tasks/{id}/transfer answers subtasks[].external_author: string null
+POST /tasks/{id}/transfer answers subtasks[].id: string uuid
+POST /tasks/{id}/transfer answers subtasks[].key: string
+POST /tasks/{id}/transfer answers subtasks[].label_ids: array
+POST /tasks/{id}/transfer answers subtasks[].label_ids[]: string uuid
+POST /tasks/{id}/transfer answers subtasks[].number: integer int32
+POST /tasks/{id}/transfer answers subtasks[].parent_id: string null uuid
+POST /tasks/{id}/transfer answers subtasks[].priority: integer int32
+POST /tasks/{id}/transfer answers subtasks[].project_id: string uuid
+POST /tasks/{id}/transfer answers subtasks[].rank: string
+POST /tasks/{id}/transfer answers subtasks[].start_date: string null date
+POST /tasks/{id}/transfer answers subtasks[].status_id: string uuid
+POST /tasks/{id}/transfer answers subtasks[].title: string
+POST /tasks/{id}/transfer answers subtasks[].type_id: string uuid
+POST /tasks/{id}/transfer answers subtasks[].updated_at: string date-time
+POST /tasks/{id}/transfer answers subtasks[].version: integer int32
+POST /tasks/{id}/transfer answers subtasks[]: object
+POST /tasks/{id}/transfer answers title: string
+POST /tasks/{id}/transfer answers type_id: string uuid
+POST /tasks/{id}/transfer answers updated_at: string date-time
+POST /tasks/{id}/transfer answers version: integer int32
+POST /tasks/{id}/transfer answers watcher_ids: array
+POST /tasks/{id}/transfer answers watcher_ids[]: string uuid
+POST /tasks/{id}/transfer demands path id
+POST /tasks/{id}/transfer demands path workspace_id
+POST /tasks/{id}/transfer demands project_id
+POST /tasks/{id}/transfer demands statuses[].from
+POST /tasks/{id}/transfer demands statuses[].to
+POST /tasks/{id}/transfer is open to the scope manage
+POST /tasks/{id}/transfer is open to the scope write
+POST /tasks/{id}/transfer takes path id: string uuid
+POST /tasks/{id}/transfer takes path workspace_id: string uuid
+POST /tasks/{id}/transfer takes project_id: string uuid
+POST /tasks/{id}/transfer takes statuses: array
+POST /tasks/{id}/transfer takes statuses[].from: string uuid
+POST /tasks/{id}/transfer takes statuses[].to: string uuid
+POST /tasks/{id}/transfer takes statuses[]: object
+POST /views
+POST /views answers id: string uuid
+POST /views demands layout
+POST /views demands name
+POST /views demands path workspace_id
+POST /views demands query
+POST /views demands query.columns
+POST /views demands query.filter
+POST /views demands query.filter[].field
+POST /views demands query.filter[].op
+POST /views demands query.sort
+POST /views demands query.sort[].direction
+POST /views demands query.sort[].field
+POST /views is open to the scope manage
+POST /views is open to the scope write
+POST /views takes header Idempotency-Key: string
+POST /views takes layout: "board"
+POST /views takes layout: "calendar"
+POST /views takes layout: "list"
+POST /views takes layout: string
+POST /views takes name: string
+POST /views takes path workspace_id: string uuid
+POST /views takes project_id: string uuid
+POST /views takes query.columns: array
+POST /views takes query.columns[]: string
+POST /views takes query.filter: array
+POST /views takes query.filter[].field: string
+POST /views takes query.filter[].op: string
+POST /views takes query.filter[].values: array
+POST /views takes query.filter[].values[]: anything
+POST /views takes query.filter[]: object
+POST /views takes query.finished: boolean
+POST /views takes query.sort: array
+POST /views takes query.sort[].direction: "asc"
+POST /views takes query.sort[].direction: "desc"
+POST /views takes query.sort[].direction: string
+POST /views takes query.sort[].field: string
+POST /views takes query.sort[]: object
+POST /views takes query: object
+POST /views takes shared: boolean
+PUT /imports/{id}/content
+PUT /imports/{id}/content demands header Content-Disposition
+PUT /imports/{id}/content demands path id
+PUT /imports/{id}/content demands path workspace_id
+PUT /imports/{id}/content is open to the scope manage
+PUT /imports/{id}/content takes header Content-Disposition: string
+PUT /imports/{id}/content takes path id: string uuid
+PUT /imports/{id}/content takes path workspace_id: string uuid
+PUT /notification-settings
+PUT /notification-settings demands mail
+PUT /notification-settings demands mail.added_to_project
+PUT /notification-settings demands mail.assigned
+PUT /notification-settings demands mail.commented
+PUT /notification-settings demands mail.mentioned
+PUT /notification-settings demands mail.reminders
+PUT /notification-settings demands mail.status_changed
+PUT /notification-settings demands path workspace_id
+PUT /notification-settings is open to the scope manage
+PUT /notification-settings takes mail.added_to_project: boolean
+PUT /notification-settings takes mail.assigned: boolean
+PUT /notification-settings takes mail.commented: boolean
+PUT /notification-settings takes mail.mentioned: boolean
+PUT /notification-settings takes mail.reminders: boolean
+PUT /notification-settings takes mail.status_changed: boolean
+PUT /notification-settings takes mail: object
+PUT /notification-settings takes path workspace_id: string uuid
+PUT /projects/{id}/fields/{field_id}
+PUT /projects/{id}/fields/{field_id} demands path field_id
+PUT /projects/{id}/fields/{field_id} demands path id
+PUT /projects/{id}/fields/{field_id} demands path workspace_id
+PUT /projects/{id}/fields/{field_id} demands position
+PUT /projects/{id}/fields/{field_id} demands required
+PUT /projects/{id}/fields/{field_id} is open to the scope manage
+PUT /projects/{id}/fields/{field_id} takes path field_id: string uuid
+PUT /projects/{id}/fields/{field_id} takes path id: string uuid
+PUT /projects/{id}/fields/{field_id} takes path workspace_id: string uuid
+PUT /projects/{id}/fields/{field_id} takes position: integer int32
+PUT /projects/{id}/fields/{field_id} takes required: boolean
+PUT /projects/{id}/members/{user_id}
+PUT /projects/{id}/members/{user_id} demands path id
+PUT /projects/{id}/members/{user_id} demands path user_id
+PUT /projects/{id}/members/{user_id} demands path workspace_id
+PUT /projects/{id}/members/{user_id} demands role
+PUT /projects/{id}/members/{user_id} is open to the scope manage
+PUT /projects/{id}/members/{user_id} takes path id: string uuid
+PUT /projects/{id}/members/{user_id} takes path user_id: string uuid
+PUT /projects/{id}/members/{user_id} takes path workspace_id: string uuid
+PUT /projects/{id}/members/{user_id} takes role: "commenter"
+PUT /projects/{id}/members/{user_id} takes role: "contributor"
+PUT /projects/{id}/members/{user_id} takes role: "manager"
+PUT /projects/{id}/members/{user_id} takes role: "viewer"
+PUT /projects/{id}/members/{user_id} takes role: string
+PUT /projects/{id}/statuses/order
+PUT /projects/{id}/statuses/order demands ids
+PUT /projects/{id}/statuses/order demands path id
+PUT /projects/{id}/statuses/order demands path workspace_id
+PUT /projects/{id}/statuses/order is open to the scope manage
+PUT /projects/{id}/statuses/order takes ids: array
+PUT /projects/{id}/statuses/order takes ids[]: string uuid
+PUT /projects/{id}/statuses/order takes path id: string uuid
+PUT /projects/{id}/statuses/order takes path workspace_id: string uuid
+PUT /tasks/{id}/watchers/{user_id}
+PUT /tasks/{id}/watchers/{user_id} demands path id
+PUT /tasks/{id}/watchers/{user_id} demands path user_id
+PUT /tasks/{id}/watchers/{user_id} demands path workspace_id
+PUT /tasks/{id}/watchers/{user_id} is open to the scope manage
+PUT /tasks/{id}/watchers/{user_id} is open to the scope write
+PUT /tasks/{id}/watchers/{user_id} takes path id: string uuid
+PUT /tasks/{id}/watchers/{user_id} takes path user_id: string uuid
+PUT /tasks/{id}/watchers/{user_id} takes path workspace_id: string uuid

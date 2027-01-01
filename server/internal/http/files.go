@@ -67,6 +67,7 @@ func binary() map[string]*huma.MediaType {
 // transfer declares an endpoint for the content of a file. huma would hold it in memory, so here it only gets the description.
 func (s *Server) transfer(method, pattern string, p access.Permission, op *huma.Operation, fn func(http.ResponseWriter, *http.Request, db.Who) error) {
 	op.Method, op.Path, op.OperationID = method, pattern, huma.GenerateOperationID(method, pattern, (*struct{})(nil))
+	op.Summary = summaries[method+" "+pattern]
 	op.Security = security(method + " " + pattern)
 	for _, name := range []string{"user_id", "id", "workspace_id"} {
 		if strings.Contains(pattern, "{"+name+"}") {

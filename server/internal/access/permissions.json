@@ -176,6 +176,9 @@
     "POST /api/v1/workspaces/{workspace_id}/tasks/query": ["workspace.read"],
     "POST /api/v1/workspaces/{workspace_id}/tasks/board": ["project.read"],
     "GET /api/v1/workspaces/{workspace_id}/stream": ["workspace.read"],
+    "GET /api/docs": ["public"],
+    "GET /api/docs.css": ["public"],
+    "GET /api/v1/openapi.json": ["public"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
   },

@@ -1506,6 +1506,7 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/search': { path: { workspace_id: string }; query?: { q?: string; project_id?: string; status_category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'; assignee_id?: string }; answer: SearchAnswerBody }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/stream': { path: { workspace_id: string }; answer: string }
   'GET /workspaces/{workspace_id}/task-keys/{key}': { path: { workspace_id: string; key: string }; answer: TaskBody }
   'GET /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; answer: TaskTypeListBody }
   'POST /workspaces/{workspace_id}/task-types': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdTaskTypesRequest; answer: TaskTypeItem }

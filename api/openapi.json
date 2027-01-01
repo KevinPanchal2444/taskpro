@@ -7618,7 +7618,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The workspace, and what the person may do in it"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id",
@@ -7674,7 +7675,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change the name, the address or the switches of the workspace"
       }
     },
     "/api/v1/workspaces/{workspace_id}/changes": {
@@ -7746,7 +7748,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Everything that has happened after a number that an earlier answer gave as seq. This is how to follow a workspace"
       }
     },
     "/api/v1/workspaces/{workspace_id}/comments/{id}": {
@@ -7796,7 +7799,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a comment"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-comments-by-id",
@@ -7861,7 +7865,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Change a comment of one's own"
       }
     },
     "/api/v1/workspaces/{workspace_id}/exports": {
@@ -7909,7 +7914,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The exports that the person has asked for"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-exports",
@@ -7958,7 +7964,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Ask for an export of a project, the workspace or the audit log"
       }
     },
     "/api/v1/workspaces/{workspace_id}/exports/{id}/content": {
@@ -8017,7 +8024,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Download a finished export"
       }
     },
     "/api/v1/workspaces/{workspace_id}/fields": {
@@ -8065,7 +8073,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The extra fields of the workspace and the projects that use them"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-fields",
@@ -8131,7 +8140,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Define an extra field"
       }
     },
     "/api/v1/workspaces/{workspace_id}/fields/{id}": {
@@ -8191,7 +8201,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change an extra field or its choices"
       }
     },
     "/api/v1/workspaces/{workspace_id}/files": {
@@ -8271,7 +8282,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Upload a file. It belongs to no task until it is attached to one"
       }
     },
     "/api/v1/workspaces/{workspace_id}/files/{id}": {
@@ -8321,7 +8333,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a file"
       }
     },
     "/api/v1/workspaces/{workspace_id}/files/{id}/content": {
@@ -8380,7 +8393,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The content of a file"
       }
     },
     "/api/v1/workspaces/{workspace_id}/files/{id}/thumbnail": {
@@ -8439,7 +8453,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "A small version of a picture"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports": {
@@ -8487,7 +8502,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Imports that were begun here"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-imports",
@@ -8543,7 +8559,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Begin an import: from a table, from an export or from Jira"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}": {
@@ -8600,7 +8617,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The state of an import"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-imports-by-id",
@@ -8665,7 +8683,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Say which column becomes which field"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}/cancel": {
@@ -8715,7 +8734,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Stop an import"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}/check": {
@@ -8765,7 +8785,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Try an import without creating anything"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}/content": {
@@ -8837,7 +8858,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Upload the file of an import"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}/problems": {
@@ -8903,7 +8925,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "What an import could not take over"
       }
     },
     "/api/v1/workspaces/{workspace_id}/imports/{id}/start": {
@@ -8953,7 +8976,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Start an import that was checked"
       }
     },
     "/api/v1/workspaces/{workspace_id}/invitations": {
@@ -9023,7 +9047,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Invitations that nobody has accepted yet"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-invitations",
@@ -9079,7 +9104,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Invite people by mail"
       }
     },
     "/api/v1/workspaces/{workspace_id}/invitations/{id}": {
@@ -9129,7 +9155,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Take an invitation back"
       }
     },
     "/api/v1/workspaces/{workspace_id}/invitations/{id}/resend": {
@@ -9186,7 +9213,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Send an invitation once more"
       }
     },
     "/api/v1/workspaces/{workspace_id}/labels": {
@@ -9234,7 +9262,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The labels of the workspace"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-labels",
@@ -9300,7 +9329,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Add a label"
       }
     },
     "/api/v1/workspaces/{workspace_id}/labels/{id}": {
@@ -9350,7 +9380,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a label and take it off all tasks"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-labels-by-id",
@@ -9408,7 +9439,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Change the name or colour of a label"
       }
     },
     "/api/v1/workspaces/{workspace_id}/leave": {
@@ -9449,7 +9481,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Leave the workspace. The token stops working"
       }
     },
     "/api/v1/workspaces/{workspace_id}/links/{id}": {
@@ -9499,7 +9532,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Remove the link between two tasks"
       }
     },
     "/api/v1/workspaces/{workspace_id}/members": {
@@ -9569,7 +9603,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Who belongs to the workspace, with address and role"
       }
     },
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
@@ -9619,7 +9654,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Remove somebody from the workspace"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-members-by-user-id",
@@ -9677,7 +9713,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change the role of somebody"
       }
     },
     "/api/v1/workspaces/{workspace_id}/notification-settings": {
@@ -9725,7 +9762,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "What the person wants to hear of, in the inbox and by mail"
       },
       "put": {
         "operationId": "put-api-v1-workspaces-by-workspace-id-notification-settings",
@@ -9774,7 +9812,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change what the person wants to hear of"
       }
     },
     "/api/v1/workspaces/{workspace_id}/notifications": {
@@ -9854,7 +9893,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The inbox of the person"
       }
     },
     "/api/v1/workspaces/{workspace_id}/notifications/count": {
@@ -9902,7 +9942,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "How many entries of the inbox are unread"
       }
     },
     "/api/v1/workspaces/{workspace_id}/notifications/read": {
@@ -9960,7 +10001,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Mark entries of the inbox as read"
       }
     },
     "/api/v1/workspaces/{workspace_id}/owners/{user_id}": {
@@ -10118,7 +10160,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The names of everybody who works here, also of those who have left"
       }
     },
     "/api/v1/workspaces/{workspace_id}/people/{user_id}/avatar": {
@@ -10177,7 +10220,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The picture of a person"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects": {
@@ -10263,7 +10307,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The projects that the person sees, with their ids, keys and statuses"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-projects",
@@ -10329,7 +10374,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Create a project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/private": {
@@ -10399,7 +10445,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Private projects that the person could join. Administrators only"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}": {
@@ -10449,7 +10496,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a project. It can be restored for 30 days"
       },
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-projects-by-id",
@@ -10504,7 +10552,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "One project with its settings"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-projects-by-id",
@@ -10569,7 +10618,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change the name or who may see the project, archive it or bring it back"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/bin": {
@@ -10648,7 +10698,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The deleted tasks of a project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/fields/{field_id}": {
@@ -10707,7 +10758,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Stop using an extra field in a project"
       },
       "put": {
         "operationId": "put-api-v1-workspaces-by-workspace-id-projects-by-id-fields-by-field-id",
@@ -10774,7 +10826,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Use an extra field in a project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/join": {
@@ -10824,7 +10877,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Join a private project as its manager. Everybody in it hears of it"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/members": {
@@ -10903,7 +10957,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Who takes part in a project, with their roles"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/members/{user_id}": {
@@ -10962,7 +11017,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Take the role in a project away from somebody"
       },
       "put": {
         "operationId": "put-api-v1-workspaces-by-workspace-id-projects-by-id-members-by-user-id",
@@ -11029,7 +11085,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Give somebody a role in a project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/restore": {
@@ -11079,7 +11136,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Restore a deleted project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/statuses": {
@@ -11156,7 +11214,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Add a status"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{id}/statuses/order": {
@@ -11216,7 +11275,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Put the statuses in another order"
       }
     },
     "/api/v1/workspaces/{workspace_id}/search": {
@@ -11314,7 +11374,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Search for words in titles, descriptions and comments"
       }
     },
     "/api/v1/workspaces/{workspace_id}/statuses/{id}": {
@@ -11375,7 +11436,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a status. Another one takes over its tasks"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-statuses-by-id",
@@ -11433,7 +11495,48 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change the name, colour or category of a status"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/stream": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-stream",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Lines such as data: {\"seq\": 1042}, the number of the newest event. The connection ends after half an hour; then open another one",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A connection that stays open and says when there is something new (Server-Sent Events). Ask for the changes then"
       }
     },
     "/api/v1/workspaces/{workspace_id}/task-keys/{key}": {
@@ -11491,7 +11594,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "One task by its key, such as OPS-12, also by a key that it had before"
       }
     },
     "/api/v1/workspaces/{workspace_id}/task-types": {
@@ -11539,7 +11643,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The types of tasks, such as Task and Bug"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-task-types",
@@ -11605,7 +11710,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Add a type"
       }
     },
     "/api/v1/workspaces/{workspace_id}/task-types/{id}": {
@@ -11665,7 +11771,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Change a type, or archive it"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks": {
@@ -11733,7 +11840,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Create a task"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/board": {
@@ -11791,7 +11899,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The tasks of a project, one list for each status"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/bulk": {
@@ -11849,7 +11958,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Change, delete or move up to 200 tasks at once"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/query": {
@@ -11907,7 +12017,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Find tasks with a filter, sorted and page by page"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/read": {
@@ -11965,7 +12076,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "Up to 200 tasks by their ids"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/transfer/preview": {
@@ -12023,7 +12135,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "What would change if tasks moved to another project. Changes nothing"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}": {
@@ -12080,7 +12193,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Put a task with its subtasks into the bin"
       },
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-tasks-by-id",
@@ -12135,7 +12249,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "One task with its description"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-tasks-by-id",
@@ -12200,7 +12315,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Change a task. What is not sent stays as it is"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/comments": {
@@ -12279,7 +12395,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The comments of a task"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-tasks-by-id-comments",
@@ -12354,7 +12471,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Write a comment. Files that were uploaded before can come along"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/files": {
@@ -12414,7 +12532,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Attach files that were uploaded before"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/history": {
@@ -12493,7 +12612,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "What was changed in a task, when and by whom"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/links": {
@@ -12560,7 +12680,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Link two tasks"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/move": {
@@ -12627,7 +12748,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Put a task between two others, or into another status"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/purge": {
@@ -12677,7 +12799,8 @@
               "manage"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a task from the bin for good"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/restore": {
@@ -12734,7 +12857,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Take a task out of the bin"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/transfer": {
@@ -12801,7 +12925,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Move a task with its subtasks to another project"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/me": {
@@ -12851,7 +12976,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Hear no more of changes to a task"
       }
     },
     "/api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}": {
@@ -12912,7 +13038,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Let somebody hear of changes to a task"
       }
     },
     "/api/v1/workspaces/{workspace_id}/views": {
@@ -12960,7 +13087,8 @@
               "read"
             ]
           }
-        ]
+        ],
+        "summary": "The saved views of the person, and those that others share with them"
       },
       "post": {
         "operationId": "post-api-v1-workspaces-by-workspace-id-views",
@@ -13026,7 +13154,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Save a view"
       }
     },
     "/api/v1/workspaces/{workspace_id}/views/{id}": {
@@ -13076,7 +13205,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Delete a saved view"
       },
       "patch": {
         "operationId": "patch-api-v1-workspaces-by-workspace-id-views-by-id",
@@ -13134,7 +13264,8 @@
               "write"
             ]
           }
-        ]
+        ],
+        "summary": "Change a saved view"
       }
     }
   }

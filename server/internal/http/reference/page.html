@@ -1,0 +1,74 @@
+{{define "fields"}}<dl>{{range .}}
+<div><dt><code>{{.Name}}</code></dt><dd><span class="muted">{{range .Type}}{{if .To}}<a href="#{{.To}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}{{if .Required}}, required{{end}}</span>{{with .About}}<br>{{.}}{{end}}</dd></div>{{end}}
+</dl>{{end -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taskpro for programs</title>
+<link rel="stylesheet" href="/api/docs.css">
+</head>
+<body>
+<main>
+<h1>Taskpro for programs</h1>
+<p>Everything that the web app does, a script can do too. This page describes the server <code>{{.Server}}</code>, version {{.Version}}. For tools there is the same as <a href="/api/v1/openapi.json">OpenAPI</a>.</p>
+<nav aria-label="On this page"><ul>
+<li><a href="#begin">How to begin</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#rules">Rules for all requests</a></li>
+{{range .Groups}}<li><a href="#{{.ID}}">{{.Name}}</a></li>
+{{end}}<li><a href="#objects">Objects</a></li>
+</ul></nav>
+
+<h2 id="begin">How to begin</h2>
+<ol>
+<li>Open <a href="/account/security">your account, “Security”</a>, and make an API token. Taskpro shows it once, together with the id of the workspace.</li>
+<li>Send it with every request: <code>Authorization: Bearer tp_…</code></li>
+<li>Every address below begins with <code>{{.Server}}/api/v1/workspaces/</code> and the id of the workspace.</li>
+</ol>
+<p>A token stands for you, in one workspace. It can do what you can do there, and no more than its scope allows:</p>
+<dl>
+<div><dt><code>read</code></dt><dd>Read everything that you can read</dd></div>
+<div><dt><code>write</code></dt><dd>Also change tasks, comments, files, labels and views</dd></div>
+<div><dt><code>manage</code></dt><dd>Also everything else that you may do in the workspace, except changing owners and deleting the workspace</dd></div>
+</dl>
+<p>Treat a token like a password. Whoever has it can use it. If one was seen by somebody, revoke it on the same page.</p>
+
+<h2 id="examples">Examples</h2>
+{{range .Examples}}<h3>{{.Title}}</h3>
+<pre tabindex="0" aria-label="{{.Title}}"><code>{{.Text}}</code></pre>
+{{end}}
+<h2 id="rules">Rules for all requests</h2>
+<ul>
+<li>Bodies and answers are JSON in UTF-8 (<code>Content-Type: application/json</code>). Files are sent as they are.</li>
+<li>Moments look like <code>2027-03-01T09:30:00Z</code> and are always UTC. Days look like <code>2027-03-01</code>.</li>
+<li>A field that you do not send stays as it is. <code>null</code> empties it.</li>
+<li>Long lists come in pages. Send <code>next_cursor</code> of an answer as <code>cursor</code> to get the next one, until it is <code>null</code>.</li>
+<li>With the header <code>Idempotency-Key</code> you can send the same request again after a lost connection. Within 24 hours it does nothing twice.</li>
+<li>A token can send {{.PerMinute}} requests a minute. After that the answer is 429, and the header <code>Retry-After</code> says how many seconds to wait. Do the same after 503.</li>
+<li>Errors have a field <code>code</code> for programs, and <code>title</code>, <code>detail</code> and <code>errors</code> for people. See <a href="#Problem">Problem</a>. If you ask for help, name the <code>request_id</code>.</li>
+<li>New fields, new kinds of events and new values can come at any time. Ignore what you do not know. Nothing described here goes away without at least 12 months of notice.</li>
+</ul>
+{{range .Groups}}
+<section aria-labelledby="{{.ID}}">
+<h2 id="{{.ID}}">{{.Name}}</h2>
+{{range .Endpoints}}<section aria-labelledby="{{.ID}}">
+<h3 id="{{.ID}}"><code>{{.Method}} {{.Path}}</code></h3>
+<p>{{.Summary}}.</p>
+<p class="muted">Scope <code>{{.Scope}}</code>. Your role needs {{range $i, $p := .Needs}}{{if $i}} or {{end}}<code>{{$p}}</code>{{end}}.</p>
+{{with .Parameters}}<h4>Parameters</h4>
+{{template "fields" .}}{{end}}{{with .Body}}<h4>Body</h4>
+{{template "fields" .}}{{end}}{{with .Answer}}<h4>Answer</h4>
+{{template "fields" .}}{{end}}</section>
+{{end}}</section>
+{{end}}
+<section aria-labelledby="objects">
+<h2 id="objects">Objects</h2>
+{{range .Objects}}<section aria-labelledby="{{.Name}}">
+<h3 id="{{.Name}}">{{.Name}}</h3>
+{{template "fields" .Fields}}</section>
+{{end}}</section>
+</main>
+</body>
+</html>
