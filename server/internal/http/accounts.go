@@ -200,6 +200,10 @@ type profileWorkspace struct {
 	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own, which counts instead of role"`
 }
 
+func (*profileWorkspace) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return orNull(s, "custom_role")
+}
+
 func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
 	_, session := s.from(ctx)
 	p, err := s.Accounts.Profile(ctx, session.UserID)

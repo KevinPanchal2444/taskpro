@@ -44,7 +44,7 @@ export type AccessReason = {
   /** workspace_role: the role in the workspace. setting: what the workspace allows its members. project_role: given to them in this project. open_project: the project is open to the workspace */
   because: 'workspace_role' | 'setting' | 'project_role' | 'open_project'
   /** Its permissions count instead of those of role */
-  custom_role: CustomRole
+  custom_role: CustomRole | null
   permissions: Array<string>
   role: string
 }
@@ -53,7 +53,7 @@ export type AddressRequestBody = {
 }
 export type AuditEntry = {
   /** Who did it; null: the server itself */
-  actor: AuditPerson
+  actor: AuditPerson | null
   /** From which address of the internet it came. Empty: from the server itself, or it is so old that the address was deleted */
   address: string
   at: string
@@ -61,13 +61,13 @@ export type AuditEntry = {
   data: unknown
   kind: string
   /** Whom it concerns */
-  person: AuditPerson
-  project: AuditProject
+  person: AuditPerson | null
+  project: AuditProject | null
   /** Every later entry has a higher number. A copy in another system goes on after the highest one that it has */
   seq: number
   /** The invitation, role, webhook, token, import or export */
-  subject_id: string
-  task_id: string
+  subject_id: string | null
+  task_id: string | null
   via: 'web' | 'app' | 'token' | 'import' | 'system'
 }
 export type AuditPerson = {
@@ -642,7 +642,7 @@ export type MemberItem = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
   /** A role of the workspace's own, which counts instead of role */
-  custom_role: CustomRole
+  custom_role: CustomRole | null
   email: string
   id: string
   joined_at: string
@@ -1028,7 +1028,7 @@ export type ProfileChangeBody = {
 }
 export type ProfileWorkspace = {
   /** A role of the workspace's own, which counts instead of role */
-  custom_role: CustomRole
+  custom_role: CustomRole | null
   id: string
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
@@ -1090,7 +1090,7 @@ export type ProjectPersonItem = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
   /** A role of the workspace's own that was given to them in this project. It counts instead of own_role */
-  custom_role: CustomRole
+  custom_role: CustomRole | null
   id: string
   name: string
   /** Given to them in this project; null: they are here only because it is open */

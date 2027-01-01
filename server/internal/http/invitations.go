@@ -203,10 +203,16 @@ type invitedItem struct {
 	Invitation *sentInvitation `json:"invitation" doc:"null if nothing was sent"`
 }
 
-// TransformSchema says that invitation can be null, which huma cannot say of an object.
 func (*invitedItem) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
-	sent := s.Properties["invitation"]
-	s.Properties["invitation"] = &huma.Schema{AnyOf: []*huma.Schema{{Ref: sent.Ref}, {Type: "null"}}, Description: sent.Description}
+	return orNull(s, "invitation")
+}
+
+// orNull says that fields can be null, which huma cannot say of an object.
+func orNull(s *huma.Schema, fields ...string) *huma.Schema {
+	for _, name := range fields {
+		f := s.Properties[name]
+		s.Properties[name] = &huma.Schema{AnyOf: []*huma.Schema{{Ref: f.Ref}, {Type: "null"}}, Description: f.Description}
+	}
 	return s
 }
 

@@ -511,7 +511,9 @@ export class Live {
       const [area, what] = kind.split('.') as [string, string]
       if (area === 'access') isEverything = true
       if (area === 'workspace') isMe = isEverything = true
-      if (area === 'member') for (const list of ['members', 'people', 'invitations']) stale(list)
+      if (/^(member|role)$/.test(area)) for (const list of ['members', 'people', 'invitations']) stale(list)
+      if (/^(member|role|project)$/.test(area)) for (const list of ['roles', 'access']) stale(list)
+      if (!/^(task|comment|file|status)\.(?!purged)/.test(kind)) stale('audit')
       if (/^(invitation|label|type|view|import|export|webhook)$/.test(area)) stale(area + 's') // the list has the name of what is in it
       if (area === 'notification') stale('inbox')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)

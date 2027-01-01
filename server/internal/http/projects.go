@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
@@ -268,6 +269,10 @@ type projectPersonItem struct {
 	OwnRole *string   `json:"own_role" enum:"manager,contributor,commenter,viewer" doc:"Given to them in this project; null: they are here only because it is open"`
 	// CustomRole counts instead of OwnRole.
 	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own that was given to them in this project. It counts instead of own_role"`
+}
+
+func (*projectPersonItem) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return orNull(s, "custom_role")
 }
 
 func projectPeople(ctx context.Context, tx *db.Tx, in *struct {

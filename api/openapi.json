@@ -161,7 +161,14 @@
             "type": "string"
           },
           "custom_role": {
-            "$ref": "#/components/schemas/CustomRole",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Its permissions count instead of those of role"
           },
           "permissions": {
@@ -198,7 +205,14 @@
         "additionalProperties": false,
         "properties": {
           "actor": {
-            "$ref": "#/components/schemas/AuditPerson",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Who did it; null: the server itself"
           },
           "address": {
@@ -216,11 +230,25 @@
             "type": "string"
           },
           "person": {
-            "$ref": "#/components/schemas/AuditPerson",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Whom it concerns"
           },
           "project": {
-            "$ref": "#/components/schemas/AuditProject"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditProject"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "seq": {
             "description": "Every later entry has a higher number. A copy in another system goes on after the highest one that it has",
@@ -230,11 +258,17 @@
           "subject_id": {
             "description": "The invitation, role, webhook, token, import or export",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "task_id": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "via": {
             "enum": [
@@ -2674,7 +2708,14 @@
             ]
           },
           "custom_role": {
-            "$ref": "#/components/schemas/CustomRole",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "A role of the workspace's own, which counts instead of role"
           },
           "email": {
@@ -4347,7 +4388,14 @@
         "additionalProperties": false,
         "properties": {
           "custom_role": {
-            "$ref": "#/components/schemas/CustomRole",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "A role of the workspace's own, which counts instead of role"
           },
           "id": {
@@ -4606,7 +4654,14 @@
             ]
           },
           "custom_role": {
-            "$ref": "#/components/schemas/CustomRole",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "A role of the workspace's own that was given to them in this project. It counts instead of own_role"
           },
           "id": {

@@ -1,6 +1,6 @@
 # Security rules
 
-What Taskpro checks, how it stops people who guess passwords, and how fast holes in libraries are closed. All of this works without any setting. Who may do what stands in [Permissions](permissions.md), and what the project has checked in [ASVS, level 1](../../security/asvs-level-1.md).
+What Taskpro checks, how it stops people who guess passwords, and how fast holes in libraries are closed. All of this works without any setting. Who may do what stands in [Permissions](permissions.md) and [Roles and the audit log](roles.md), and what the project has checked in [ASVS, level 1](../../security/asvs-level-1.md).
 
 ## What input must look like
 

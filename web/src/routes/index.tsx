@@ -17,6 +17,7 @@ import { askCalendar } from '../features/calendar/days'
 import { askList } from '../features/list/columns'
 import { readChanged, readShown, type Shown } from '../features/tasks/address'
 import { today } from '../features/tasks/dates'
+import type { AuditFilter } from '../features/audit'
 import { readSought } from '../features/search/sought'
 import { askMyWork } from '../features/work/asked'
 import { RequestFault } from '../api/request'
@@ -176,6 +177,10 @@ const workspacePages = [
   createRoute({ getParentRoute: () => workspace, path: '/settings/webhooks', component: later(() => import('./Webhooks'), 'WorkspaceWebhooks') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/export', component: later(() => import('./WorkspaceExport'), 'WorkspaceExport') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
+  createRoute({ getParentRoute: () => workspace, path: '/settings/people/$id', component: later(() => import('./WorkspaceRoles'), 'WorkspacePerson') }),
+  createRoute({ getParentRoute: () => workspace, path: '/settings/roles', component: later(() => import('./WorkspaceRoles'), 'WorkspaceRoles') }),
+  // The page itself reads the filter and leaves out what makes no sense, because this file comes with every page.
+  createRoute({ getParentRoute: () => workspace, path: '/settings/audit', validateSearch: (search: Record<string, unknown>): AuditFilter => search, component: later(() => import('./WorkspaceAudit'), 'WorkspaceAudit') }),
 ] as const
 
 const project = createRoute({

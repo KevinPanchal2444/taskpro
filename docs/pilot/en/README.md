@@ -90,7 +90,7 @@ If the server sends no mail, it shows you each link instead. Hand it over yourse
   docker compose exec server taskpro admin password-link ann@example.com
   ```
 
-Who may do what stands in [Permissions](../../admin/en/permissions.md).
+Who may do what stands in [Permissions](../../admin/en/permissions.md). If no role fits, [make your own](../../admin/en/roles.md).
 
 **On the desktop and the phone.** The web app can be installed from the browser, and then has a symbol and a window of its own. It needs the encrypted address and a connection to the server.
 

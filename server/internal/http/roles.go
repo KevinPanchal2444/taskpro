@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -120,6 +121,10 @@ type accessReason struct {
 	Role        string      `json:"role"`
 	CustomRole  *customRole `json:"custom_role" doc:"Its permissions count instead of those of role"`
 	Permissions []string    `json:"permissions"`
+}
+
+func (*accessReason) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return orNull(s, "custom_role")
 }
 
 // reason is the role that somebody was given. The same rule stands in app.my_permissions and app.project_access.

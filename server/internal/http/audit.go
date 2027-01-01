@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
@@ -29,9 +30,13 @@ type auditEntry struct {
 	Actor   *auditPerson    `json:"actor" doc:"Who did it; null: the server itself"`
 	Person  *auditPerson    `json:"person" doc:"Whom it concerns"`
 	Project *auditProject   `json:"project"`
-	Task    *uuid.UUID      `json:"task_id"`
-	Subject *uuid.UUID      `json:"subject_id" doc:"The invitation, role, webhook, token, import or export"`
+	Task    *uuid.UUID      `json:"task_id" nullable:"true"`
+	Subject *uuid.UUID      `json:"subject_id" nullable:"true" doc:"The invitation, role, webhook, token, import or export"`
 	Data    json.RawMessage `json:"data" doc:"As in the event of this kind"`
+}
+
+func (*auditEntry) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return orNull(s, "actor", "person", "project")
 }
 
 type auditPerson struct {

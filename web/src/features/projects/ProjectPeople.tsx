@@ -1,13 +1,14 @@
 import '../../i18n/people'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
 import { faceOf } from '../../api/files'
-import type { ProjectBody, ProjectPersonItem, WorkspaceBody } from '../../api/gen/types'
+import type { CustomRole, ProjectBody, ProjectPersonItem, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
+import { roles as customRoles } from '../../api/roles'
 import { useDialog } from '../../api/useDialog'
 import { Button } from '../../ui/Button'
 import { Glide } from '../../ui/Glide'
@@ -17,13 +18,16 @@ import { say } from '../../ui/messages'
 import { Face, MarginPart } from '../../ui/small'
 import { keepFocus } from '../../ui/useKeptFocus'
 import { HeadButton } from '../navigation'
-import { loadInvite } from '../people'
+import { loadInvite, parts } from '../people'
 import { nameClass, noteClass, rowButtonClass, rowClass, wordsClass } from './looks'
-import { projectRoles, rightsOverPerson, type ProjectRole } from './rights'
+import { projectRoles, type ProjectRole } from './rights'
+import { rightsOverPerson } from './rightsOverPerson'
 import { SettingsHead } from './SettingsHead'
 import { WhoSees } from './WhoSees'
 
 type Props = { workspace: WorkspaceBody; project: ProjectBody }
+/** A role that somebody has in this project itself: a fixed one, or one that the workspace has made. */
+type Given = { own_role: ProjectRole; custom_role: CustomRole | null }
 
 /** Who takes part, with which role, and who else can see the project. */
 export function ProjectPeople({ workspace, project }: Props) {
@@ -83,13 +87,13 @@ function People({ workspace, project }: Props) {
   const path = (person: string) => ({ path: { workspace_id: workspace.id, id: project.id, user_id: person } })
   const change = useMutation({
     /** Without a role somebody has only what an open project gives to everybody. */
-    mutationFn: ({ person, role }: { person: ProjectPersonItem; role: ProjectRole | null }) =>
-      role
-        ? ask('PUT /workspaces/{workspace_id}/projects/{id}/members/{user_id}', { ...path(person.id), body: { role } })
+    mutationFn: ({ person, now }: { person: ProjectPersonItem; now: Given | null }) =>
+      now
+        ? ask('PUT /workspaces/{workspace_id}/projects/{id}/members/{user_id}', { ...path(person.id), body: now.custom_role ? { role_id: now.custom_role.id } : { role: now.own_role } })
         : ask('DELETE /workspaces/{workspace_id}/projects/{id}/members/{user_id}', path(person.id)),
-    onSuccess: async (_, { person, role }) => {
-      const { id, name, own_role } = person
-      if (id === me.id && !role && project.visibility === 'private') {
+    onSuccess: async (_, { person, now }) => {
+      const { id, name, own_role, custom_role } = person
+      if (id === me.id && !now && project.visibility === 'private') {
         await navigate({ to: '/w/$slug/projects', params: { slug: workspace.slug } })
         client.removeQueries({ queryKey: queries.project(workspace.id, project.id).queryKey })
         await client.invalidateQueries({ queryKey: queries.projects(workspace.id).queryKey })
@@ -97,34 +101,32 @@ function People({ workspace, project }: Props) {
       }
       await client.invalidateQueries({ queryKey: queries.workspace(workspace.id).queryKey })
       keepFocus(`[data-person="${id}"]`)
-      const undo = { name: <FormattedMessage id="action.undo" />, run: () => change.mutate({ person: { ...person, own_role: role }, role: own_role }) }
-      const text = role ? <FormattedMessage id={`project.now.${role}`} values={{ name }} /> : <FormattedMessage id="project.person.removed" values={{ name }} />
+      const undo = { name: <FormattedMessage id="action.undo" />, run: () => change.mutate({ person: { ...person, own_role: now?.own_role ?? null, custom_role: now?.custom_role ?? null }, now: own_role && { own_role, custom_role } }) }
+      const text = now ? <FormattedMessage id={now.custom_role ? 'people.now.custom' : `project.now.${now.own_role}`} values={{ name, role: now.custom_role?.name }} /> : <FormattedMessage id="project.person.removed" values={{ name }} />
       // Whoever left cannot let themselves in again.
       say(text, id === me.id ? undefined : undo)
     },
   })
+  const { data: custom = [] } = useQuery({ ...customRoles(workspace.id), enabled: project.permissions.includes('project.members') })
   const sorted = people.toSorted((a, b) => a.name.localeCompare(b.name))
   return (
     <Glide>
-      {projectRoles
-        .filter(role => people.some(p => p.role === role))
-        .map(role => (
-          <MarginPart key={role} margin={<FormattedMessage id={`role.${role}`} />}>
-            {sorted
-              .filter(p => p.role === role)
-              .map(p => (
-                <Person key={p.id} person={p} picture={faceOf(workspace.id, p)} isMe={p.id === me.id} rights={rightsOverPerson(p, me.id, project)} onRole={role => change.mutate({ person: p, role })} />
-              ))}
-          </MarginPart>
-        ))}
+      {parts(projectRoles, sorted).map(({ key, name, people }) => (
+        <MarginPart key={key} margin={name}>
+          {people.map(p => (
+            <Person key={p.id} person={p} picture={faceOf(workspace.id, p)} isMe={p.id === me.id} rights={rightsOverPerson(p, me.id, project, custom)} onRole={now => change.mutate({ person: p, now })} />
+          ))}
+        </MarginPart>
+      ))}
     </Glide>
   )
 }
 
-type PersonProps = { person: ProjectPersonItem; picture?: string; isMe: boolean; rights: ReturnType<typeof rightsOverPerson>; onRole: (role: ProjectRole | null) => void }
+type PersonProps = { person: ProjectPersonItem; picture?: string; isMe: boolean; rights: ReturnType<typeof rightsOverPerson>; onRole: (now: Given | null) => void }
 
 function Person({ person: { id, name, own_role }, picture, isMe, rights, onRole }: PersonProps) {
   const { formatMessage } = useIntl()
+  const gives = rights.roles.length + rights.custom.length > 0
   return (
     <li className={rowClass} data-person-row data-glide={id}>
       <Face name={name} picture={picture} />
@@ -138,7 +140,7 @@ function Person({ person: { id, name, own_role }, picture, isMe, rights, onRole 
           </span>
         )}
       </span>
-      {(rights.roles.length > 0 || rights.leave) && (
+      {(gives || rights.remove || rights.leave) && (
         <Menu
           name={name}
           align="end"
@@ -149,13 +151,18 @@ function Person({ person: { id, name, own_role }, picture, isMe, rights, onRole 
           }
         >
           {rights.roles.map(role => (
-            <MenuItem key={role} icon="user" onPick={() => onRole(role)}>
+            <MenuItem key={role} icon="user" onPick={() => onRole({ own_role: role, custom_role: null })}>
               <FormattedMessage id={`project.make.${role}`} />
+            </MenuItem>
+          ))}
+          {rights.custom.map(({ id, name }) => (
+            <MenuItem key={id} icon="user" onPick={() => onRole({ own_role: 'viewer', custom_role: { id, name } })}>
+              <FormattedMessage id="people.make.custom" values={{ role: name }} />
             </MenuItem>
           ))}
           {(rights.remove || rights.leave) && (
             <>
-              {rights.roles.length > 0 && <MenuLine />}
+              {gives && <MenuLine />}
               <MenuItem icon={rights.leave ? 'sign-out' : 'trash'} danger onPick={() => onRole(null)}>
                 <FormattedMessage id={rights.leave ? 'project.leave' : 'project.people.remove'} />
               </MenuItem>

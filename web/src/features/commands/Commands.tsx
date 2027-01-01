@@ -17,6 +17,7 @@ import { Icon } from '../../ui/Icon'
 import { isComposing } from '../../ui/isComposing'
 import { itemClass } from '../../ui/menuLooks'
 import { Marked } from '../search'
+import { settingsFor, type SettingsPage } from '../workspaces'
 import { lastProject } from './lastProject'
 import { open as openDialog, type Opened } from './opened'
 
@@ -190,7 +191,7 @@ function useHits(workspace: WorkspaceBody, text: string, shown: Set<string>) {
 function useWays({ slug }: WorkspaceBody) {
   const navigate = useNavigate()
   return {
-    to: (to: '/w/$slug' | '/w/$slug/inbox' | '/w/$slug/search' | '/w/$slug/projects' | '/w/$slug/settings/people' | '/w/$slug/settings/general') => void navigate({ to, params: { slug } }),
+    to: (to: '/w/$slug' | '/w/$slug/inbox' | '/w/$slug/search' | '/w/$slug/projects' | `/w/$slug/settings/${'people' | SettingsPage}`) => void navigate({ to, params: { slug } }),
     toTask: (key: string) => void navigate({ to: '/w/$slug/t/$key', params: { slug, key } }),
     toProject: (key: string) => void navigate({ to: '/w/$slug/p/$key', params: { slug, key } }),
     /** The tasks of somebody in this project. */
@@ -207,6 +208,7 @@ function useEntries(workspace: WorkspaceBody, projectKey?: string): Entry[] {
   const { data: people = [] } = useQuery(queries.people(workspace.id))
   const ways = useWays(workspace)
   const { permissions } = workspace
+  const settings = settingsFor(workspace)[0]
   const here = projects.find(p => p.key === projectKey) ?? projects.find(p => p.id === lastProject(workspace.id)) ?? projects[0]
   const nameOf = new Map(projects.map(p => [p.id, p.name]))
 
@@ -225,7 +227,7 @@ function useEntries(workspace: WorkspaceBody, projectKey?: string): Entry[] {
     command('search', 'magnifying-glass', formatMessage({ id: 'commands.search_page' }), () => ways.to('/w/$slug/search')),
     command('projects', 'folder-simple', formatMessage({ id: 'projects.all' }), () => ways.to('/w/$slug/projects')),
     ...(permissions.includes('members.read') ? [command('people', 'users-three', formatMessage({ id: 'people.title' }), () => ways.to('/w/$slug/settings/people'))] : []),
-    ...(permissions.includes('workspace.manage') ? [command('settings', 'gear', formatMessage({ id: 'workspace.settings' }), () => ways.to('/w/$slug/settings/general'))] : []),
+    ...(settings ? [command('settings', 'gear', formatMessage({ id: 'workspace.settings' }), () => ways.to(`/w/$slug/settings/${settings}`))] : []),
     command('account', 'user', formatMessage({ id: 'account.profile' }), ways.toAccount),
     ...(['system', 'light', 'dark'] as const).map(a => command(`appearance-${a}`, { system: 'desktop', light: 'sun', dark: 'moon' }[a], formatMessage({ id: `commands.appearance.${a}` }), () => chooseAppearance(a))),
     command('keys', 'list-checks', formatMessage({ id: 'keys.title' }), dialog('keys'), '?'),

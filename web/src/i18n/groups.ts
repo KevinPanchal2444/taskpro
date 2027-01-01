@@ -14,12 +14,15 @@ export const groups = {
   export: /^export\.(?!title)/,
   import: /^import\.(?!title)/,
   webhooks: /^webhooks\.(?!title)/,
-  people: /^(invitations|invite|people|role)\.(?!title)/,
+  audit: /^audit\.(?!title)/,
+  // What one may do in words. The roles that come with the program are among the people.
+  roles: /^roles\.(?!title)/,
+  people: /^(invitations|invite|people|role)\.(?!title)|^project\.seen/,
   // What is defined for a workspace or a project.
-  settings: /^(colour|fields|types)\.|^workspace\.(delete|members_create_tokens)|^status\.(?!deleted)/,
+  settings: /^(colour|fields|types)\.|^workspace\.(delete|fields|general|members_create|name\.missing|slug\.|types)|^(audit|roles)\.title$|^status\.(?!deleted)/,
   work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
-  // A page with one task does without these three. An invitation and the words for who sees a project are also a part of
-  // pages without projects.
+  // A page with one task does without these three. An invitation is also a part of pages without projects,
+  // and the words for who sees a project stand on the page of its people.
   projects: /^project\.(?!invite|seen)/,
   lists: /^(board|calendar|filter|list|view)\./,
   search: /^(commands|keys|search)\./,

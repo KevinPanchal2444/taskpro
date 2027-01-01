@@ -187,7 +187,7 @@ function Workspaces() {
                 {w.name}
               </Link>
               <span className="block text-muted">
-                <FormattedMessage id={`role.${w.role}`} />
+                {w.custom_role ? w.custom_role.name : <FormattedMessage id={`role.${w.role}`} />}
               </span>
             </span>
             <Button

@@ -1,11 +1,13 @@
 import '../../i18n/people'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
 import { faceOf } from '../../api/files'
 import { queries } from '../../api/queries'
+import { roles as customRoles } from '../../api/roles'
 import { useDialog } from '../../api/useDialog'
 import type { InvitationItem, MemberItem, WorkspaceBody } from '../../api/gen/types'
 import { Button, endsClass, plainClass } from '../../ui/Button'
@@ -20,7 +22,8 @@ import { keepFocus } from '../../ui/useKeptFocus'
 import { Head } from '../account'
 import { HeadButton } from '../navigation'
 import { LinkToCopy } from './LinkToCopy'
-import { rightsOver, type Role } from './rights'
+import { parts } from './parts'
+import { rightsOver } from './rights'
 
 const personClass =
   `${rowWidthClass} grid min-h-[3rem] grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_9.5rem_var(--control-list)] items-center gap-x-3 gap-y-0 rounded-control px-2 [transition:background_var(--time-quick)] *:first:max-medium:size-[2rem] *:first:max-medium:row-[1/span_3] *:first:@max-page-medium/page:row-[1/span_3] hover:bg-hover max-medium:grid-cols-[2.5rem_minmax(0,1fr)_3rem] max-medium:rounded-none max-medium:py-2 max-medium:ps-4 max-medium:pe-1 @max-page-medium/page:grid-cols-[2rem_minmax(0,1fr)_var(--control-list)] @max-page-medium/page:py-2`
@@ -60,23 +63,28 @@ export function People({ workspace }: { workspace: WorkspaceBody }) {
   )
 }
 
+/** A fixed role, or one that the workspace has made itself. */
+type Given = Pick<MemberItem, 'role' | 'custom_role'>
+
 function useRoleChange(workspaceId: string) {
   const client = useQueryClient()
   const change = useMutation({
-    mutationFn: ({ person, role }: { person: MemberItem; role: Role }) => {
+    mutationFn: ({ person, now: { role, custom_role } }: { person: MemberItem; now: Given }) => {
       const path = { workspace_id: workspaceId, user_id: person.id }
+      if (custom_role) return ask('PATCH /workspaces/{workspace_id}/members/{user_id}', { path, body: { role_id: custom_role.id } })
       if (role === 'owner') return ask('PUT /workspaces/{workspace_id}/owners/{user_id}', { path })
       if (person.role === 'owner') return ask('DELETE /workspaces/{workspace_id}/owners/{user_id}', { path })
       return ask('PATCH /workspaces/{workspace_id}/members/{user_id}', { path, body: { role } })
     },
-    onSuccess: async (_, { person, role }) => {
+    onSuccess: async (_, { person, now }) => {
       // Also the invitations: those of somebody who gets another role end.
       await client.invalidateQueries({ queryKey: queries.workspace(workspaceId).queryKey })
       keepFocus(`[data-person="${person.id}"]`)
-      const undo = { name: <FormattedMessage id="action.undo" />, run: () => change.mutate({ person: { ...person, role }, role: person.role }) }
+      const undo = { name: <FormattedMessage id="action.undo" />, run: () => change.mutate({ person: { ...person, ...now }, now: person }) }
       // Whoever stops being an owner is an admin, so there is no single way back to member or guest.
-      const canUndo = role !== 'owner' || person.role === 'admin'
-      say(<FormattedMessage id={`people.now.${role}`} values={{ name: person.name }} />, canUndo ? undo : undefined)
+      const canUndo = now.role !== 'owner' || person.role === 'admin'
+      const values = { name: person.name, role: now.custom_role?.name }
+      say(<FormattedMessage id={now.custom_role ? 'people.now.custom' : `people.now.${now.role}`} values={values} />, canUndo ? undo : undefined)
     },
   })
   return change.mutate
@@ -85,41 +93,50 @@ function useRoleChange(workspaceId: string) {
 function Members({ workspace }: { workspace: WorkspaceBody }) {
   const { data: members } = useSuspenseQuery(queries.members(workspace.id))
   const { data: me } = useSuspenseQuery(queries.me)
+  const manages = workspace.permissions.includes('members.manage')
+  const { data: custom = [] } = useQuery({ ...customRoles(workspace.id), enabled: manages })
   const change = useRoleChange(workspace.id)
   const [leaving, setLeaving] = useState<{ person: MemberItem; open: boolean }>()
   const sorted = members.toSorted((a, b) => a.name.localeCompare(b.name))
   return (
     <>
       <Glide>
-        {roles
-          .filter(role => sorted.some(m => m.role === role))
-          .map(role => (
-            <MarginPart key={role} margin={<FormattedMessage id={`role.${role}`} />}>
-              {sorted
-                .filter(m => m.role === role)
-                .map(m => (
-                  <Member
-                    key={m.id}
-                    person={m}
-                    picture={faceOf(workspace.id, m)}
-                    isMe={m.id === me.id}
-                    rights={rightsOver(m, me.id, workspace)}
-                    onRole={role => change({ person: m, role })}
-                    onRemove={() => setLeaving({ person: m, open: true })}
-                  />
-                ))}
-            </MarginPart>
-          ))}
+        {parts(roles, sorted).map(({ key, name, people }) => (
+          <MarginPart key={key} margin={name}>
+            {people.map(m => (
+              <Member
+                key={m.id}
+                person={m}
+                picture={faceOf(workspace.id, m)}
+                isMe={m.id === me.id}
+                rights={rightsOver(m, me.id, workspace, custom)}
+                slug={manages ? workspace.slug : undefined}
+                onRole={now => change({ person: m, now })}
+                onRemove={() => setLeaving({ person: m, open: true })}
+              />
+            ))}
+          </MarginPart>
+        ))}
       </Glide>
       <Remove workspaceId={workspace.id} {...leaving} onClose={() => setLeaving(old => old && { ...old, open: false })} />
     </>
   )
 }
 
-type MemberProps = { person: MemberItem; picture?: string; isMe: boolean; rights: ReturnType<typeof rightsOver>; onRole: (role: Role) => void; onRemove: () => void }
+type MemberProps = {
+  person: MemberItem
+  picture?: string
+  isMe: boolean
+  rights: ReturnType<typeof rightsOver>
+  /** For the way to the page that says what somebody may do; without it there is none. */
+  slug?: string
+  onRole: (now: Given) => void
+  onRemove: () => void
+}
 
-function Member({ person, picture, isMe, rights, onRole, onRemove }: MemberProps) {
+function Member({ person, picture, isMe, rights, slug, onRole, onRemove }: MemberProps) {
   const { formatMessage, formatDate } = useIntl()
+  const navigate = useNavigate()
   const date = formatDate(person.joined_at, { month: 'long', year: 'numeric' })
   return (
     <li className={personClass} data-person-row data-glide={person.id}>
@@ -133,7 +150,7 @@ function Member({ person, picture, isMe, rights, onRole, onRemove }: MemberProps
       <span className={detailClass}>
         <FormattedMessage id="people.since" values={{ date }} />
       </span>
-      {(rights.roles.length > 0 || rights.remove) && (
+      {(slug || rights.roles.length > 0) && (
         <Menu
           name={person.name}
           align="end"
@@ -143,9 +160,20 @@ function Member({ person, picture, isMe, rights, onRole, onRemove }: MemberProps
             </button>
           }
         >
+          {slug && (
+            <MenuItem icon="list-checks" onPick={() => void navigate({ to: '/w/$slug/settings/people/$id', params: { slug, id: person.id } })}>
+              <FormattedMessage id="people.access" />
+            </MenuItem>
+          )}
+          {slug && rights.roles.length > 0 && <MenuLine />}
           {rights.roles.map(role => (
-            <MenuItem key={role} icon="user" onPick={() => onRole(role)}>
+            <MenuItem key={role} icon="user" onPick={() => onRole({ role, custom_role: null })}>
               <FormattedMessage id={`people.make.${role}`} />
+            </MenuItem>
+          ))}
+          {rights.custom.map(({ id, name }) => (
+            <MenuItem key={id} icon="user" onPick={() => onRole({ role: 'member', custom_role: { id, name } })}>
+              <FormattedMessage id="people.make.custom" values={{ role: name }} />
             </MenuItem>
           ))}
           {rights.remove && (

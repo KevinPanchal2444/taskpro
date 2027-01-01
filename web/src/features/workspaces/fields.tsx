@@ -1,3 +1,4 @@
+import '../../i18n/settings'
 import { useState } from 'react'
 import type { FieldValues, Path, PathValue, UseFormReturn } from 'react-hook-form'
 import { useIntl } from 'react-intl'

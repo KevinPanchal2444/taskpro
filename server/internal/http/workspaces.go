@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
@@ -232,6 +233,10 @@ type memberItem struct {
 	// CustomRole counts instead of Role.
 	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own, which counts instead of role"`
 	JoinedAt   time.Time   `json:"joined_at"`
+}
+
+func (*memberItem) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return orNull(s, "custom_role")
 }
 
 func members(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*memberList, error) {

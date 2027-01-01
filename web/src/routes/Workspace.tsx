@@ -9,6 +9,7 @@ import { open, searchKeys, Shortcuts } from '../features/commands'
 import { Entry, EntryButton, EntryHeading, Frame, useNarrow } from '../features/navigation'
 import { ProjectEntries } from '../features/projects'
 import { ViewEntries } from '../features/views'
+import { settingsFor } from '../features/workspaces'
 import { useTaskPlace } from './TaskPlace'
 import { useWorkspace } from './useWorkspace'
 
@@ -23,6 +24,7 @@ export function Workspace() {
   const view = useMatch({ from: '/w/$slug/views/$id', shouldThrow: false })
   const inbox = useMatch({ from: '/w/$slug/inbox', shouldThrow: false })
   const task = useTaskPlace((project ?? view ?? work ?? inbox)?.search.task)
+  const settings = settingsFor(workspace)[0]
   const isNarrow = useNarrow() // The bar at the bottom has the projects first, as the apps have.
   const entries = (
     <>
@@ -32,7 +34,7 @@ export function Workspace() {
       <ProjectEntries workspace={workspace} />
       {isNarrow && <InboxEntry workspace={workspace} />}
       <ViewEntries workspace={workspace} />
-      {/members.read|workspace.manage/.test(permissions.join()) && (
+      {(settings || permissions.includes('members.read')) && (
         <EntryHeading>
           <FormattedMessage id="navigation.workspace" />
         </EntryHeading>
@@ -40,8 +42,8 @@ export function Workspace() {
       {permissions.includes('members.read') && (
         <Entry icon="users-three" name={formatMessage({ id: 'people.title' })} to="/w/$slug/settings/people" params={{ slug }} />
       )}
-      {permissions.includes('workspace.manage') && (
-        <Entry icon="gear" name={formatMessage({ id: 'workspace.settings' })} to="/w/$slug/settings/general" params={{ slug }} />
+      {settings && (
+        <Entry icon="gear" name={formatMessage({ id: 'workspace.settings' })} to={`/w/$slug/settings/${settings}`} params={{ slug }} />
       )}
     </>
   )

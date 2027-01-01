@@ -44,7 +44,7 @@ export function NewTask({ workspace, projectKey, open, onClose }: Props) {
     form.setValue('title', from.title)
     begun.set(() => undefined) // or it would come back in another workspace
   }, [from, form])
-  const projects = data.filter(p => p.role === 'manager' || p.role === 'contributor').toSorted((a, b) => a.name.localeCompare(b.name))
+  const projects = data.filter(p => p.creates_tasks).toSorted((a, b) => a.name.localeCompare(b.name))
   const last = open ? lastProject(workspace.id) : null
   const project = projects.find(p => p.id === facts.project) ?? projects.find(p => p.key === projectKey) ?? projects.find(p => p.id === last) ?? projects[0]
   return (

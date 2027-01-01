@@ -40,4 +40,4 @@ All texts are UTF-8. In a `.jsonl` file, each line is one JSON object. Ids are U
 
 A task names its `type`, `status`, `assignee`, `labels` and extra fields (`custom`) by the ids in `workspace.json`. `priority` goes from 0 for none to 4 for urgent. `rank` gives the order within a project when it is sorted as text. `links` have a `kind`: `blocks`, `relates` or `duplicates`; the link stands at the task that it starts from. Descriptions and comments are Markdown. In them, `[@](user:<id>)` names a person and `(file:<id>)` a file.
 
-The export of the audit log holds `audit.jsonl` and `audit.csv`: when, who, what, and which project or task. It holds neither mail addresses nor the addresses of the internet.
+The export of the audit log holds `audit.jsonl` and `audit.csv`: when, who, what, and which project or task. It holds neither mail addresses nor the addresses of the internet. [A script](roles.md#a-copy-in-another-system) can fetch the entries with those addresses.

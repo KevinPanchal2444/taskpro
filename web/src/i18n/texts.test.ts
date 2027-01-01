@@ -17,6 +17,9 @@ test('a text of several sentences ends with a full stop', () => {
   expect(open.map(([name]) => name)).toEqual([])
 })
 
+/** What looks like the name of a text in these is a permission or a kind of event. Their own tests look for the texts. */
+const namesOfServer = ['/features/roles/permissions.ts', '/features/audit/sentences.ts']
+
 test('every page imports the groups of texts that it uses', () => {
   const files = Object.fromEntries(Object.keys(import.meta.glob('../**/*.{ts,tsx}')).map(file => [new URL(file, 'file:///i18n/').pathname, readFileSync(new URL(file, import.meta.url), 'utf8')]))
   const targets = (from: string, how: RegExp) =>
@@ -30,7 +33,7 @@ test('every page imports the groups of texts that it uses', () => {
   const missing = pages.flatMap(page => {
     const all = new Set([page])
     for (const file of all) for (const to of targets(file, /(?:from|import) ?\(?'(\.[^']+)'/g)) if (!pages.includes(to)) all.add(to)
-    const used = [...all].filter(file => !file.startsWith('/i18n/')).flatMap(file => [...files[file]!.matchAll(/['"`]([a-z_]+\.[a-z_.]*)/g)].map(([, name]) => ({ file, name: name! })))
+    const used = [...all].filter(file => !file.startsWith('/i18n/') && !namesOfServer.includes(file)).flatMap(file => [...files[file]!.matchAll(/['"`]([a-z_]+\.[a-z_.]*)/g)].map(([, name]) => ({ file, name: name! })))
     const names = Object.keys(en)
     return used.filter(({ name }) => names.some(n => n.startsWith(name)) && groupOf(name) && !all.has(`/i18n/${groupOf(name)}.ts`)).map(({ file, name }) => `${page}: ${name} in ${file}`)
   })

@@ -67,6 +67,7 @@ Ctrl+C stops everything and removes it, also what you have changed.
 - **Search.** In titles, descriptions and comments, from anywhere with Ctrl+K.
 - **Keyboard.** Single keys create, open, move and change tasks.
 - **People and rights.** Workspace and project roles, guests, and private projects. [Who may do what](docs/admin/en/permissions.md)
+- **Roles of your own, and an audit log** that tells who changed what, and from where. [How both work](docs/admin/en/roles.md)
 - **Second step.** Signing in can ask for a code from an authenticator app too, with recovery codes for a lost phone. [How it works](docs/admin/en/security.md#second-step)
 - **Single sign-on** with OpenID Connect. [How to connect it](docs/admin/en/sign-in.md). It is tested with Keycloak. Nobody has tried it with Entra ID, Google or Okta yet.
 - **Scripts and webhooks.** Whatever the web app does, a script can do too, and Taskpro tells other programs what happens. [How it works](docs/admin/en/automation.md)
@@ -106,6 +107,7 @@ Only `server` can be reached from outside. The guide for administrators:
 | [Behind a proxy](docs/admin/en/proxy.md) | How to use nginx, Caddy or Traefik in front, or a certificate of your own |
 | [Watching the server](docs/admin/en/watching.md) | Whether everything is all right: `taskpro doctor`, metrics and alerts |
 | [Permissions](docs/admin/en/permissions.md) | Which role may do what |
+| [Roles and the audit log](docs/admin/en/roles.md) | How to make roles of your own, see why somebody may do something, and keep a copy of the audit log |
 | [Security rules](docs/admin/en/security.md) | What is checked, and how guessing passwords is stopped |
 
 Nobody from outside has tested the security yet. Our own comparison with OWASP's standard is [here](docs/security/asvs-level-1.md). Please report holes [in private](SECURITY.md).

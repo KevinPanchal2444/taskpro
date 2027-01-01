@@ -24,7 +24,7 @@ export function Start() {
                 <Icon name="house" className="text-[1.125rem] text-muted" />
                 <span className="min-w-0 flex-1 font-[500]">{w.name}</span>
                 <span className="text-muted">
-                  <FormattedMessage id={`role.${w.role}`} />
+                  {w.custom_role ? w.custom_role.name : <FormattedMessage id={`role.${w.role}`} />}
                 </span>
               </Link>
             </li>
