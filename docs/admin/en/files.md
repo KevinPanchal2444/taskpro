@@ -21,7 +21,7 @@ With very many files an S3-compatible storage can take them, such as that of a h
    ```
 
    Without a region it is `us-east-1`, which most storages of one's own accept. With `http://` instead of `https://` everybody in the network between can read the files.
-5. `docker compose up -d`, then `docker compose exec server taskpro doctor files`. It writes, reads and deletes something small, and looks at the versioning.
+5. `docker compose up -d`, then `docker compose exec server taskpro doctor --only files`. It writes, reads and deletes something small, and looks at the versioning.
 
 Every upload still lies in the volume `files` for a moment, so the machine needs room for that.
 

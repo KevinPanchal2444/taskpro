@@ -16,6 +16,10 @@ The server checks everything itself, whatever the page in the browser has checke
 | Time zone, language | One that the server knows |
 | Role | One of those that the action allows. Nobody gives more than they have |
 | Invitations | 1 to 50 addresses at once |
+| Texts | A title 500 characters, a description 100,000, a comment 50,000. They are Markdown; HTML in them is shown as text, and only links to websites, mail addresses and places inside Taskpro can be pressed |
+| Uploaded files | 50 MB each, unless you have set [another size](settings.md#files); a picture of a person 20 MB. What kind it is, the server finds out from the content. Some kinds of pictures are shown, everything else can only be downloaded |
+| Imports | What a table, an export or a Jira says about itself is checked before it is used. The [page about imports](import.md) has the limits |
+| Filters | 20 conditions with up to 100 values each |
 | Pages of a list | 1 to 200 entries |
 | Links from mails | Made and signed by this server, for this purpose. A new password: once, within 1 hour. A new address: once, within 24 hours. An invitation: once, within 7 days. The address for the set-up: until the set-up is complete |
 | Every request | JSON, without unknown fields. At most 1 MB, and 16 KB from somebody who is not signed in |
@@ -35,6 +39,9 @@ They are fixed in the program, and there is no setting that switches them off. A
 | Mails for one invitation after the first: sent again, or to prove the address | 3 in an hour |
 | Changes of one's mail address | 5 for one person in an hour |
 | Requests of one person | 600 in a minute, and 32 at the same moment |
+| Searches of one person | 60 in a minute |
+| Uploads and downloads of one person | 3 at the same moment; more wait |
+| Open live connections of one person, such as tabs | 10 |
 | Requests from one network without signing in | 600 in a minute |
 
 Limits on passwords, links and mails are in the database and outlive a restart. An address without an account meets the same limits and gets the same answers, so nobody learns who has one.

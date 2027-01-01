@@ -23,8 +23,8 @@ The packages in `server/internal` stand in layers. Each uses only what is above 
 | `crypto` | The only one that handles keys |
 | `db` | Migrations, connections, and nearly all SQL (`queries`) |
 | `feed` | Gives every change a number and tells clients about it |
-| Features: `tasks`, `projects`, `workspaces`, `identity`, `files`, `filter` and others | What people do. They know nothing of HTTP |
-| `jobs` | Mails, previews, who is told of a change, reminders, and what is removed at night |
+| Features: `tasks`, `projects`, `workspaces`, `identity`, `files`, `filter`, `imports`, `exports` and others | What people do. They know nothing of HTTP. Helpers such as `mail`, `storage` and `outbound`, which asks other servers, stand here too |
+| `jobs` | Mails, previews, who is told of a change, reminders, imports and exports, and what is removed at night |
 | `http` | Routes, limits, and turning errors into answers |
 | `app` | Reads the settings and puts everything together |
 
@@ -35,6 +35,7 @@ The packages in `server/internal` stand in layers. Each uses only what is above 
 | `routes` | One file for each page |
 | `features` | The parts of the pages. One feature uses another only through its `index.ts` |
 | `api` | Asking the server (`ask.ts`), what is loaded (`queries.ts`), and keeping it up to date (`live`) |
+| `editor` | Reading and writing texts in Markdown |
 | `ui` | Buttons, dialogs, menus and other components without knowledge of tasks |
 | `i18n` | All texts, in `en.json`, with a note for translators in `notes.json` |
 
@@ -79,6 +80,10 @@ Somebody sets the priority of a task to "Urgent".
 **One's own quick changes (`web/src/features/tasks/useOwn.ts`).** A second change can come before the first is answered, or before the answer is drawn. It must begin from the right version, or a person loses against themselves.
 
 **Filters exist twice.** The server turns a filter into SQL (`server/internal/filter`), and the browser decides whether a changed task still belongs in a list (`web/src/api/live/filter.ts`). Both must agree. `testdata/filters.json` holds examples that both are tested with, so a new condition begins there.
+
+**Imports (`server/internal/imports`).** They take hours, and the server can stop at any moment. So an import notes what it has written in the same transaction as the task itself, and goes on from there without doubles. What the other side says is never trusted: `TestPreparedArchives` and the pretended Jira of the tests send what an attacker would.
+
+**Texts in Markdown (`web/src/editor`).** The editor shows a document, and the server stores Markdown. An untouched text stays letter for letter, and a changed one must mean the same to every other reader of Markdown. The tests named `chance` try that with thousands of made-up texts.
 
 **The place of a task on the board (`tasks/rank.go`).** It is a text between the texts of its two neighbours, so that moving one task changes only that one. Such a text must never end in `0`: test data that breaks this can make the calculation run without end.
 

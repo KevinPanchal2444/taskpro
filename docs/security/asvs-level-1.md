@@ -1,6 +1,6 @@
 # ASVS 5.0.0, level 1
 
-How Taskpro meets the [Application Security Verification Standard 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0_release) of OWASP at its first level. The subjects are our own short words; the full text of each requirement stands there. State: 24 December 2026.
+How Taskpro meets the [Application Security Verification Standard 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0_release) of OWASP at its first level. The subjects are our own short words; the full text of each requirement stands there. State: 1 January 2027, with everything up to the import and the accessibility of phase 3.
 
 - **Met by** names the measure, its place in the code, and the tests that fail without it.
 - **Not applicable because** means that the thing does not exist in the product. P and a number name the item of our plan with which it begins, and with which the row is judged again.
@@ -17,7 +17,7 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 | V1.2.3 | JSON and script | Met by one JSON encoder for all answers. No script is ever put together | `server/internal/http/endpoint.go` | `server/internal/http: TestTextAsTyped` |
 | V1.2.4 | SQL injection | Met by queries in files, whose values travel apart from the text. A check refuses SQL elsewhere | `server/internal/db/queries/accounts.sql`, `tools/dev/imports.go` | `server/internal/http: TestTextAsTyped`, `tools/dev: TestSQL` |
 | V1.2.5 | Commands of the system | Met by starting only the programs of PostgreSQL for backups, without a shell. Nothing from a request gets there | `server/internal/backup/backup.go` | None of our own: gosec refuses every other start of a program with a changing name or argument (G204), in `tools/dev/check.go` |
-| V1.3.1 | Cleaning HTML from editors | Not applicable because no page has an editor. Begins with P2-13 (text editor) | – | – |
+| V1.3.1 | Cleaning HTML from editors | Met by storing Markdown and never HTML. The page reads it with HTML switched off and draws only the elements that it knows, with links only to websites and mail addresses | `web/src/editor/read.ts`, `web/src/editor/Reader.tsx`, `web/src/editor/extensions.ts` | `web/src/editor/text.test.tsx: read without harm: $name`, `web/src/editor/writer.browser.test.tsx: a link: set, changed, taken away, and never one that runs something` |
 | V1.3.2 | Running text as code | Met by having none, and by a policy with which the browser refuses it | `server/internal/http/requests.go` | `server/internal/http: TestHeadersOnEveryAnswer` |
 | V1.5.1 | XML | Met by reading XML only in the answers of the S3 storage that the operator names, with Go's reader, which loads nothing from outside and knows no entities of its own | `server/internal/storage/s3.go` | `server/internal/storage: TestBucket` |
 
@@ -35,7 +35,7 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
 | V3.2.1 | Answers opened on their own | Met by a policy that allows nothing by itself, and by forbidding the browser to guess the type | `server/internal/http/requests.go` | `server/internal/http: TestHeadersOnEveryAnswer` |
-| V3.2.2 | Text is shown as text | Met by React. Nothing in the pages takes HTML | `web/src/routes/Invitation.tsx` | `web/src/routes/invitation.browser.test.tsx: names that look like HTML are shown as text` |
+| V3.2.2 | Text is shown as text | Met by React. Nothing in the pages takes HTML, and texts in Markdown become elements one by one | `web/src/routes/Invitation.tsx`, `web/src/editor/Reader.tsx` | `web/src/routes/invitation.browser.test.tsx: names that look like HTML are shown as text`, `web/src/editor/text.test.tsx: read without harm: $name` |
 | V3.3.1 | Cookies only encrypted | Met by `Secure` and the prefix `__Host-`, also on `localhost` | `server/internal/http/accounts.go` | `server/internal/http: TestSignInAndOut` |
 | V3.4.1 | Browser stays with HTTPS | Met by a header for one year with every answer to a request that the server can read. An answer that a proxy gives by itself is up to the operator | `server/internal/http/requests.go` | `server/internal/http: TestHeadersOnEveryAnswer` |
 | V3.4.2 | Reading by other websites | Met by never sending a header that allows it | `server/internal/http/requests.go` | `server/internal/http: TestNoOtherWebsiteMayRead` |
@@ -57,7 +57,7 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 | V5.2.1 | Size of files | Met by a limit that the operator sets, looked at before and while a file is read, by three contents at once for each person, and by room that stays free on the disk | `server/internal/http/files.go`, `server/internal/http/transfers.go` | `server/internal/http: TestUploadsThatAreRefused`, `server/internal/http: TestTransfersWaitForAPlace` |
 | V5.2.2 | Kind of files | Met by looking into the content instead of trusting its name or the browser. Four kinds of pictures are shown, everything else can only be downloaded | `server/internal/files/content.go` | `server/internal/files: TestTypeComesFromTheContent` |
 | V5.3.1 | Uploads are not run | Met by keeping them outside the web app under names that the server makes, and by a policy with every answer that lets nothing run | `server/internal/http/files.go`, `server/internal/storage/storage.go` | `server/internal/http: TestPreparedUploads` |
-| V5.3.2 | Paths from input | Met by looking for pages only among the files inside the program, and for time zones only by names that lead nowhere else | `server/internal/http/webapp.go`, `server/internal/identity/accounts.go` | `server/internal/identity: TestProfile`. For pages none: the files inside a program have no way out |
+| V5.3.2 | Paths from input | Met by looking for pages only among the files inside the program, for time zones only by names that lead nowhere else, and by never using the names in an imported archive as places on the disk | `server/internal/http/webapp.go`, `server/internal/identity/accounts.go`, `server/internal/imports/export.go` | `server/internal/identity: TestProfile`, `server/internal/http: TestPreparedArchives`. For pages none: the files inside a program have no way out |
 
 ## V6 Signing in
 
@@ -124,8 +124,8 @@ The code for it exists, but no endpoint of the server leads to it.
 
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
-| V11.3.1 | No weak modes and padding | Met by encrypting only with TLS and age, which use neither ECB nor PKCS#1 v1.5 | `server/internal/crypto/backup.go` | `server/internal/crypto: TestBackupKey`, `server/internal/app: TestVersionsOfTLS` |
-| V11.3.2 | Approved ciphers | Met by age (ChaCha20-Poly1305) for backups and by those that Go chooses for TLS | `server/internal/crypto/backup.go`, `server/internal/app/certificates.go` | `server/internal/crypto: TestBackupKey`, `server/internal/app: TestVersionsOfTLS` |
+| V11.3.1 | No weak modes and padding | Met by encrypting only with TLS, with age, and stored tokens with AES in GCM. None of them uses ECB or PKCS#1 v1.5 | `server/internal/crypto/backup.go`, `server/internal/crypto/seal.go` | `server/internal/crypto: TestBackupKey`, `server/internal/crypto: TestSeal`, `server/internal/app: TestVersionsOfTLS` |
+| V11.3.2 | Approved ciphers | Met by age (ChaCha20-Poly1305) for backups, AES-256-GCM for stored tokens, and those that Go chooses for TLS | `server/internal/crypto/backup.go`, `server/internal/crypto/seal.go`, `server/internal/app/certificates.go` | `server/internal/crypto: TestBackupKey`, `server/internal/crypto: TestSeal`, `server/internal/app: TestVersionsOfTLS` |
 | V11.4.1 | Approved hashes | Met by SHA-256 for signatures and keys and Argon2id for passwords. gosec refuses MD5 and SHA-1 | `server/internal/crypto/crypto.go`, `server/internal/identity/password.go` | `server/internal/crypto: TestKeysStayTheSame`, `server/internal/crypto: TestLinks`, `server/internal/identity: TestHash` |
 
 ## V12 Encrypted connections

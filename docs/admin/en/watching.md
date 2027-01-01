@@ -22,7 +22,7 @@ FAIL  Mail            mail.example.com:465 refuses the password (535)
 | Address | Taskpro answers under the address in `TASKPRO_URL`. The question comes from this machine, so also try it from a phone outside your network |
 | Certificate | It is for this name and valid for at least 14 more days |
 | Mail | The mail server accepts the password, and the last mail went out |
-| Files | There is free space, and the server can write |
+| Files | There is free space, and the server can write. With an S3 storage: the bucket works and keeps older versions |
 | Disk | The database confirms a change only when it is on the disk, and does that fast enough |
 | Backup | The last one is not older than 26 hours, and in the last 9 days one was restored for trial |
 

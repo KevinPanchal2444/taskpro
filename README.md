@@ -6,7 +6,7 @@
 
 **Task management that a company runs on its own server.**
 
-Boards, lists, search and files for the whole team. The data stays on your machine.
+Boards, lists, a calendar, files and search for the whole team. The data stays on your machine.
 
 [![check](https://github.com/KevinPanchal2444/taskpro/actions/workflows/check.yaml/badge.svg?branch=main)](https://github.com/KevinPanchal2444/taskpro/actions/workflows/check.yaml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-0b5a64)](LICENSE)
@@ -58,13 +58,18 @@ Ctrl+C stops everything and removes it, also what you have changed.
 </tr>
 </table>
 
-- **Boards and lists.** Each project has its own statuses, and both views share the same filters.
-- **Tasks.** Subtasks, labels, priorities, dates, comments, files and a full history. Texts take Markdown.
+- **Board, list and calendar.** Each project has its own statuses, and all three views share the same filters. A filter can be saved and shared.
+- **Tasks.** Subtasks, links between tasks, labels, priorities, dates, comments, files and a full history. Texts take Markdown.
+- **Types and extra fields** of your own, such as a fault with its place and its cost.
+- **Many at once.** Change many tasks together, or put them into the bin. A task moves to another project together with its subtasks.
+- **Inbox.** It says who has mentioned you or assigned a task to you, and what is due. What you have not read after ten minutes comes by mail, if you wish.
 - **Live.** Changes of others appear without loading the page again. If two people edit the same text, you see both versions and choose.
 - **Search.** In titles, descriptions and comments, from anywhere with Ctrl+K.
 - **Keyboard.** Single keys create, open, move and change tasks.
 - **People and rights.** Workspace and project roles, guests, and private projects. [Who may do what](docs/admin/en/permissions.md)
+- **Moving in and out.** From a CSV table or [Jira Data Center](docs/admin/en/import.md), with a check before anything is written. [Everything can be taken out again](docs/admin/en/export.md) as a ZIP file in open formats.
 - **A bin.** Deleted tasks can be restored for 30 days.
+- **For everybody.** Every page works with the keyboard alone, at 400% zoom and with letters of twice the size. Nobody who uses a screen reader every day has tried it yet.
 - **Light and dark**, and the web app can be installed like a program.
 
 ## Run it on a server
@@ -91,8 +96,9 @@ Only `server` can be reached from outside. The guide for administrators:
 | [Backup, restore, update](docs/admin/en/backup.md) | How to get everything back, and how backups are tested and encrypted |
 | [Moving from another tool](docs/admin/en/import.md) | How to bring tasks in from a table, from an export or from Jira Data Center |
 | [Taking everything out](docs/admin/en/export.md) | What an export holds, how its files are written, and how it comes in again |
+| [Settings](docs/admin/en/settings.md) | Every line that `taskpro.env` can hold |
 | [Uploaded files](docs/admin/en/files.md) | How to keep files in an S3 storage instead |
-| [Behind a proxy](docs/admin/en/proxy.md) | How to use nginx, Caddy or Traefik in front |
+| [Behind a proxy](docs/admin/en/proxy.md) | How to use nginx, Caddy or Traefik in front, or a certificate of your own |
 | [Watching the server](docs/admin/en/watching.md) | Whether everything is all right: `taskpro doctor`, metrics and alerts |
 | [Permissions](docs/admin/en/permissions.md) | Which role may do what |
 | [Security rules](docs/admin/en/security.md) | What is checked, and how guessing passwords is stopped |
@@ -110,7 +116,7 @@ Nobody from outside has tested the security yet. Our own comparison with OWASP's
 | [`api`](api) | The description of the API, in OpenAPI |
 | [`design`](design) | Colours, sizes, icons and typeface |
 | [`deploy`](deploy) | The image, the installers and the alerts |
-| [`docs`](docs) | The guide for administrators, and the security standard |
+| [`docs`](docs) | The guides for administrators and for a trial, and the security standard |
 | [`tools/dev`](tools/dev) | The commands below |
 
 [How Taskpro is built](ARCHITECTURE.md) explains the parts, the way of one change through them, and the hard places.

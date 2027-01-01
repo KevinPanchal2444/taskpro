@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -235,6 +237,49 @@ func TestProxyOfTheGuide(t *testing.T) {
 	}
 	if s, _, err := Load(needed("TASKPRO_TLS=off", string(line[0]))); err != nil || fmt.Sprint(s.TrustedProxies) != "["+string(line[1])+"/32]" {
 		t.Errorf("%s: %v %v", line[0], s.TrustedProxies, err)
+	}
+}
+
+// The guides name every setting, none that does not exist, and the checks of doctor as one has to write them.
+func TestSettingsOfTheGuides(t *testing.T) {
+	pages, err := filepath.Glob(filepath.FromSlash("../../../docs/*/en/*.md"))
+	if err != nil || len(pages) == 0 {
+		t.Fatal(pages, err)
+	}
+	described := false
+	for _, page := range pages {
+		content, err := os.ReadFile(page) // #nosec G304 -- from the repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(content)
+		for _, name := range regexp.MustCompile(`TASKPRO_[A-Z0-9_]*[A-Z0-9]`).FindAllString(text, -1) {
+			if !slices.ContainsFunc(known, func(k setting) bool { return name == k.name || name == k.name+"_FILE" && !k.path }) {
+				t.Errorf("%s names %s, which does not exist", page, name)
+			}
+		}
+		for _, command := range regexp.MustCompile(`taskpro doctor [^`+"`"+`\n]+`).FindAllString(text, -1) {
+			check, ok := strings.CutPrefix(command, "taskpro doctor --only ")
+			if !ok || !slices.ContainsFunc(doctorChecks, func(c struct {
+				name string
+				run  func(context.Context, installation) finding
+			}) bool {
+				return strings.ToLower(c.name) == check
+			}) {
+				t.Errorf("%s: %q is no command", page, command)
+			}
+		}
+		if filepath.Base(page) == "settings.md" {
+			described = true
+			for _, k := range known {
+				if !strings.Contains(text, "`"+k.name+"`") || !strings.Contains(text, k.standard) {
+					t.Errorf("%s does not describe %s, or not what holds without it: %q", page, k.name, k.standard)
+				}
+			}
+		}
+	}
+	if !described {
+		t.Error("there is no page about the settings")
 	}
 }
 

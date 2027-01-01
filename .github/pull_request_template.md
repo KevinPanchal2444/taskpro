@@ -6,7 +6,7 @@ What is different, and why:
 - [ ] Every new endpoint is in the permission file, writes its event, and has a limit where one is named.
 - [ ] Loading, empty, failed and "no access" have been looked at.
 - [ ] It works with the keyboard, and axe finds nothing.
-- [ ] No text stands in the code; both languages are filled in.
+- [ ] No text stands in the code; each has its entry and its note for translators.
 - [ ] The help or the administrator guide says what is new.
 - [ ] The speed budgets still hold.
 - [ ] The security review is done apart from writing the change, and what it found is repaired or answered.
