@@ -77,6 +77,7 @@ var source []byte
 type Rules struct {
 	Permissions []struct {
 		Name   Permission `json:"name"`
+		Needs  Permission `json:"needs"` // in an own role; empty for most
 		Scope  string     `json:"scope"`
 		Allows string     `json:"allows"`
 	} `json:"permissions"`
@@ -102,6 +103,35 @@ var All = sync.OnceValue(func() Rules {
 	}
 	return r
 })
+
+// ForOwnRole brings what an own role of a scope allows into the order of permissions.json. wrong is one that no such role
+// can have, missing one that it needs. The checks of the table roles say the same, and a test compares them.
+func (r Rules) ForOwnRole(scope string, wanted []string) (sorted []string, wrong, missing string) {
+	known := map[string]bool{}
+	for _, p := range r.Permissions {
+		name := string(p.Name)
+		if p.Scope != scope || p.Name == OwnersManage || p.Name == WorkspaceDelete {
+			continue
+		}
+		known[name] = true
+		has := slices.Contains(wanted, name)
+		switch {
+		case !has && (p.Name == WorkspaceRead || p.Name == ProjectRead):
+			missing = name
+		case has && p.Needs != "" && !slices.Contains(wanted, string(p.Needs)):
+			missing = string(p.Needs)
+		}
+		if has {
+			sorted = append(sorted, name)
+		}
+	}
+	for _, name := range wanted {
+		if !known[name] {
+			wrong = name
+		}
+	}
+	return sorted, wrong, missing
+}
 
 // scopes of an API token. Each one allows everything that those before it allow.
 var scopes = []string{"read", "write", "manage"}

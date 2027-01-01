@@ -47,18 +47,20 @@ where id > @after order by id limit @most;
 select avatar_key::text from people where id = @id and avatar_key is not null;
 
 -- name: MembersAfter :many
-select p.id, p.name, p.avatar_key, p.email, m.role, m.joined_at from people p
+select p.id, p.name, p.avatar_key, p.email, m.role, m.role_id, r.name as role_name, m.joined_at from people p
 join workspace_members m on m.workspace_id = app.workspace_id() and m.user_id = p.id and m.removed_at is null
+left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
 where p.id > @after order by p.id limit @most;
 
 -- name: RoleOfMember :one
-select role, role_id from workspace_members where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;
+select m.role, m.role_id, r.name as role_name from workspace_members m left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
+where m.workspace_id = app.workspace_id() and m.user_id = @user_id and m.removed_at is null;
 
 -- name: OpenInvitationsBy :one
 select app.open_invitations(@person)::uuid[];
 
 -- name: ChangeRole :execrows
-update workspace_members set role = @role, role_id = null where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;
+update workspace_members set role = @role, role_id = sqlc.narg(role_id) where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;
 
 -- name: RemoveMember :execrows
 update workspace_members set removed_at = now() where workspace_id = app.workspace_id() and user_id = @user_id and removed_at is null;

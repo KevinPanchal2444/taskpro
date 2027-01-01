@@ -1,3 +1,4 @@
+function app.audit_address(entry bigint): taskpro_app, as the owner
 function app.can(permission text): taskpro_app, taskpro_worker
 function app.category_changed(): taskpro_app, taskpro_worker, as the owner
 function app.comment_edited(): taskpro_app, taskpro_worker
@@ -12,12 +13,14 @@ function app.guard_archived(): taskpro_app, taskpro_worker
 function app.guard_change(): taskpro_app, taskpro_worker
 function app.guard_tasks(): taskpro_app, taskpro_worker
 function app.has_webhooks(workspace uuid): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function app.invitations_by_role(wanted uuid): taskpro_app, as the owner
 function app.is_full_member(): taskpro_app, taskpro_worker, as the owner
 function app.is_member(person uuid): taskpro_app, taskpro_worker, as the owner
 function app.join_project(target uuid): taskpro_app, taskpro_worker, as the owner
 function app.known_people(): taskpro_app, taskpro_worker, as the owner
 function app.leave_workspace(): taskpro_app, taskpro_worker, as the owner
 function app.mail_wanted(settings jsonb, kind text): taskpro_app, taskpro_worker
+function app.may_change_roles(kind text): taskpro_app
 function app.may_create_workspace(): taskpro_app, taskpro_worker, as the owner
 function app.may_give(role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
 function app.may_give_in(project uuid, role text, role_id uuid): taskpro_app, taskpro_auth, taskpro_worker, as the owner
@@ -33,8 +36,11 @@ function app.private_projects(): taskpro_app, taskpro_worker, as the owner
 function app.project_access(): taskpro_app, taskpro_worker, as the owner
 function app.project_member_after_change(): taskpro_app, taskpro_worker, as the owner
 function app.projects_with(permission text, include_archived boolean): taskpro_app, taskpro_worker, as the owner
+function app.replace_project_role(old_role uuid, new_role text, new_role_id uuid): taskpro_app, as the owner
 function app.replace_webhook_secret(target uuid, new_secret bytea): taskpro_app, taskpro_worker, as the owner
 function app.role_after_change(): taskpro_app, taskpro_worker, as the owner
+function app.role_holders(wanted uuid): taskpro_app, as the owner
+function app.role_use(): taskpro_app, as the owner
 function app.search_tasks(wanted tsquery, max_rows integer, only_project uuid, only_category text, only_assignee uuid): taskpro_app, taskpro_worker, as the owner
 function app.take_event_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner
 function app.take_task_numbers(target uuid, how_many integer): taskpro_app, taskpro_worker, as the owner

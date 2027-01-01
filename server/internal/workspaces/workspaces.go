@@ -164,19 +164,23 @@ func Delete(ctx context.Context, tx *db.Tx, by Actor, name string) error {
 }
 
 // SetRole gives a member another role, or makes them an owner.
-func SetRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, role string) error {
+func SetRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, wish Wish) error {
 	p := access.MembersManage
-	if role == "owner" {
+	if wish.Role == "owner" {
 		p = access.OwnersManage
 	}
 	was, err := member(ctx, tx, p, person)
 	if err != nil {
 		return err
 	}
-	if was.Role == role && was.RoleID == nil {
+	becomes, err := wish.Find(ctx, tx, "workspace")
+	if err != nil {
+		return err
+	}
+	if Same(was, becomes) {
 		return feed.ErrUnchanged
 	}
-	return changeRole(ctx, tx, by, person, was.Role, role)
+	return changeRole(ctx, tx, by, person, was, becomes)
 }
 
 // RemoveOwner makes an owner an admin.
@@ -188,19 +192,19 @@ func RemoveOwner(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID) err
 	if was.Role != "owner" {
 		return access.ErrHidden
 	}
-	return changeRole(ctx, tx, by, person, was.Role, "admin")
+	return changeRole(ctx, tx, by, person, was, feed.Given{Role: "admin"})
 }
 
 // member locks the workspace and finds a person who belongs to it now.
-func member(ctx context.Context, tx *db.Tx, p access.Permission, person uuid.UUID) (was gen.RoleOfMemberRow, err error) {
+func member(ctx context.Context, tx *db.Tx, p access.Permission, person uuid.UUID) (feed.Given, error) {
 	if err := lock(ctx, tx, p); err != nil {
-		return was, err
+		return feed.Given{}, err
 	}
-	was, err = tx.RoleOfMember(ctx, person)
+	was, err := tx.RoleOfMember(ctx, person)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return was, access.ErrHidden
+		return feed.Given{}, access.ErrHidden
 	}
-	return was, err
+	return Given(was.Role, was.RoleID, was.RoleName), err
 }
 
 // withEnded adds the events for the open invitations of a person. The database cancels them together with the change that
@@ -213,14 +217,14 @@ func withEnded(ctx context.Context, tx *db.Tx, person uuid.UUID, events ...feed.
 	return events, err
 }
 
-func changeRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, was, becomes string) (err error) {
+func changeRole(ctx context.Context, tx *db.Tx, by Actor, person uuid.UUID, was, becomes feed.Given) (err error) {
 	events := []feed.Kind{feed.MemberRoleChanged{Person: person, Old: was, New: becomes}, feed.AccessChanged{Person: person}}
-	if becomes != "owner" { // an owner may give everything, so their invitations stay
+	if becomes.Role != "owner" { // an owner may give everything, so their invitations stay
 		if events, err = withEnded(ctx, tx, person, events...); err != nil {
 			return err
 		}
 	}
-	if err := done(tx.ChangeRole(ctx, gen.ChangeRoleParams{UserID: person, Role: becomes})); err != nil {
+	if err := done(tx.ChangeRole(ctx, gen.ChangeRoleParams{UserID: person, Role: becomes.Role, RoleID: IDOf(becomes)})); err != nil {
 		return err
 	}
 	return feed.Add(ctx, tx, by.Origin, events...)

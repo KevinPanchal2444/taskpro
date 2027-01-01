@@ -31,13 +31,13 @@ func (s *Server) workspaceEndpoints() {
 	read(s, "/people", access.WorkspaceRead, people)
 	read(s, "/members", access.MembersRead, members)
 	change(s, "PATCH", "/members/{user_id}", access.MembersManage, func(ctx context.Context, tx *db.Tx, in *roleChange) (*struct{}, error) {
-		return nil, workspaces.SetRole(ctx, tx, s.actor(ctx), in.UserID, in.Body.Role)
+		return nil, workspaces.SetRole(ctx, tx, s.actor(ctx), in.UserID, workspaces.Wish{Role: in.Body.Role, Own: in.Body.RoleID})
 	})
 	change(s, "DELETE", "/members/{user_id}", access.MembersManage, func(ctx context.Context, tx *db.Tx, in *person) (*struct{}, error) {
 		return nil, workspaces.Remove(ctx, tx, s.actor(ctx), in.UserID)
 	})
 	change(s, "PUT", "/owners/{user_id}", access.OwnersManage, func(ctx context.Context, tx *db.Tx, in *person) (*struct{}, error) {
-		return nil, workspaces.SetRole(ctx, tx, s.actor(ctx), in.UserID, "owner")
+		return nil, workspaces.SetRole(ctx, tx, s.actor(ctx), in.UserID, workspaces.Wish{Role: "owner"})
 	})
 	change(s, "DELETE", "/owners/{user_id}", access.OwnersManage, func(ctx context.Context, tx *db.Tx, in *person) (*struct{}, error) {
 		return nil, workspaces.RemoveOwner(ctx, tx, s.actor(ctx), in.UserID)
@@ -178,7 +178,8 @@ type person struct {
 type roleChange struct {
 	UserID uuid.UUID `path:"user_id"`
 	Body   struct {
-		Role string `json:"role" enum:"admin,member,guest"`
+		Role   string     `json:"role,omitempty" enum:"admin,member,guest"`
+		RoleID *uuid.UUID `json:"role_id,omitempty" doc:"Instead of role: one of the workspace's own roles"`
 	}
 }
 
@@ -223,12 +224,14 @@ type memberList struct {
 }
 
 type memberItem struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Avatar   *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
-	Email    string    `json:"email"`
-	Role     string    `json:"role" enum:"owner,admin,member,guest"`
-	JoinedAt time.Time `json:"joined_at"`
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Avatar *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
+	Email  string    `json:"email"`
+	Role   string    `json:"role" enum:"owner,admin,member,guest"`
+	// CustomRole counts instead of Role.
+	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own, which counts instead of role"`
+	JoinedAt   time.Time   `json:"joined_at"`
 }
 
 func members(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*memberList, error) {
@@ -242,7 +245,7 @@ func members(ctx context.Context, tx *db.Tx, in *struct{ Page }) (*memberList, e
 	}
 	var out memberList
 	for _, r := range rows {
-		out.Body.Items = append(out.Body.Items, memberItem{r.ID, r.Name, r.AvatarKey, r.Email, r.Role, r.JoinedAt.UTC()})
+		out.Body.Items = append(out.Body.Items, memberItem{r.ID, r.Name, r.AvatarKey, r.Email, r.Role, customOf(r.RoleID, r.RoleName), r.JoinedAt.UTC()})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)

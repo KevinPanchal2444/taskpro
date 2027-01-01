@@ -47,18 +47,21 @@ select app.is_member(@person);
 
 -- Those with a role of their own, and those whom an open project lets in. The view shows guests only people they may know.
 -- name: ProjectPeopleAfter :many
-select pe.id, pe.name, pe.avatar_key, pe.role as in_workspace, pm.role as own_role
+select pe.id, pe.name, pe.avatar_key, pe.role as in_workspace, coalesce('projects.manage_open' = any (wr.permissions), false)::bool as manages_open,
+  pm.role as own_role, pm.role_id, pr.name as role_name, pr.permissions as role_permissions
 from projects p cross join people pe left join project_members pm on pm.project_id = p.id and pm.user_id = pe.id
+left join roles wr on wr.workspace_id = p.workspace_id and wr.id = pe.role_id left join roles pr on pr.workspace_id = p.workspace_id and pr.id = pm.role_id
 where p.id = @project and pe.removed_at is null and pe.id > @after
   and (pm.user_id is not null or p.visibility = 'workspace' and pe.role <> 'guest')
 order by pe.id limit @most;
 
 -- name: RoleInProject :one
-select role, role_id from project_members where project_id = @project and user_id = @person;
+select m.role, m.role_id, r.name as role_name from project_members m left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
+where m.project_id = @project and m.user_id = @person;
 
 -- name: PutProjectMember :exec
-insert into project_members (workspace_id, project_id, user_id, role) values (app.workspace_id(), @project, @person, @role)
-on conflict (project_id, user_id) do update set role = excluded.role, role_id = null;
+insert into project_members (workspace_id, project_id, user_id, role, role_id) values (app.workspace_id(), @project, @person, @role, sqlc.narg(role_id))
+on conflict (project_id, user_id) do update set role = excluded.role, role_id = excluded.role_id;
 
 -- name: RemoveProjectMember :execrows
 delete from project_members where project_id = @project and user_id = @person;

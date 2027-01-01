@@ -15,6 +15,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/projects"
+	"github.com/KevinPanchal2444/taskpro/server/internal/workspaces"
 )
 
 func (s *Server) projectEndpoints() {
@@ -37,7 +38,7 @@ func (s *Server) projectEndpoints() {
 	})
 	read(s, one+"/members", access.ProjectRead, projectPeople)
 	change(s, "PUT", one+"/members/{user_id}", access.ProjectMembers, func(ctx context.Context, tx *db.Tx, in *projectRole) (*struct{}, error) {
-		return nil, projects.SetRole(ctx, tx, s.actor(ctx), in.ID, in.UserID, in.Body.Role)
+		return nil, projects.SetRole(ctx, tx, s.actor(ctx), in.ID, in.UserID, workspaces.Wish{Role: in.Body.Role, Own: in.Body.RoleID})
 	})
 	changeIf(s, "DELETE", one+"/members/{user_id}", []access.Permission{access.ProjectMembers}, func(ctx context.Context, tx *db.Tx, in *projectPerson) (*struct{}, error) {
 		return nil, projects.Remove(ctx, tx, s.actor(ctx), in.ID, in.UserID)
@@ -57,7 +58,8 @@ type projectRole struct {
 	ID     uuid.UUID `path:"id"`
 	UserID uuid.UUID `path:"user_id"`
 	Body   struct {
-		Role string `json:"role" enum:"manager,contributor,commenter,viewer"`
+		Role   string     `json:"role,omitempty" enum:"manager,contributor,commenter,viewer"`
+		RoleID *uuid.UUID `json:"role_id,omitempty" doc:"Instead of role: one of the workspace's own roles for projects"`
 	}
 }
 
@@ -75,14 +77,15 @@ func level(permissions []string) string {
 }
 
 type ProjectItem struct {
-	ID          uuid.UUID  `json:"id"`
-	Key         string     `json:"key" doc:"Stands before the number of each task and never changes"`
-	Name        string     `json:"name"`
-	Visibility  string     `json:"visibility" enum:"workspace,private" doc:"workspace: open to everybody in it except guests"`
-	DefaultRole string     `json:"default_role" enum:"contributor,commenter,viewer" doc:"What an open project lets members do"`
-	Role        string     `json:"role" enum:"manager,contributor,commenter,viewer" doc:"Of the person who asks: the highest one whose permissions they all have"`
-	ArchivedAt  *time.Time `json:"archived_at"`
-	DeletedAt   *time.Time `json:"deleted_at" doc:"It can be restored for 30 days"`
+	ID           uuid.UUID  `json:"id"`
+	Key          string     `json:"key" doc:"Stands before the number of each task and never changes"`
+	Name         string     `json:"name"`
+	Visibility   string     `json:"visibility" enum:"workspace,private" doc:"workspace: open to everybody in it except guests"`
+	DefaultRole  string     `json:"default_role" enum:"contributor,commenter,viewer" doc:"What an open project lets members do"`
+	Role         string     `json:"role" enum:"manager,contributor,commenter,viewer" doc:"Of the person who asks: the highest one whose permissions they all have"`
+	CreatesTasks bool       `json:"creates_tasks" doc:"Whether the person who asks may create tasks here. A role of the workspace's own can allow this without more"`
+	ArchivedAt   *time.Time `json:"archived_at"`
+	DeletedAt    *time.Time `json:"deleted_at" doc:"It can be restored for 30 days"`
 }
 
 func inUTC(at *time.Time) *time.Time {
@@ -111,7 +114,7 @@ func projectList(ctx context.Context, tx *db.Tx, in *struct {
 	}
 	var out projectPage
 	for _, r := range rows {
-		out.Body.Items = append(out.Body.Items, ProjectItem{r.ID, r.Key, r.Name, r.Visibility, r.DefaultRole, level(r.Permissions), inUTC(r.ArchivedAt), inUTC(r.DeletedAt)})
+		out.Body.Items = append(out.Body.Items, ProjectItem{r.ID, r.Key, r.Name, r.Visibility, r.DefaultRole, level(r.Permissions), slices.Contains(r.Permissions, string(access.TasksCreate)), inUTC(r.ArchivedAt), inUTC(r.DeletedAt)})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
@@ -187,7 +190,7 @@ func showProject(ctx context.Context, tx *db.Tx, id uuid.UUID) (*project, error)
 	}
 	var out project
 	b := &out.Body
-	b.ProjectItem = ProjectItem{p.ID, p.Key, p.Name, p.Visibility, p.DefaultRole, level(p.Permissions), inUTC(p.ArchivedAt), inUTC(p.DeletedAt)}
+	b.ProjectItem = ProjectItem{p.ID, p.Key, p.Name, p.Visibility, p.DefaultRole, level(p.Permissions), slices.Contains(p.Permissions, string(access.TasksCreate)), inUTC(p.ArchivedAt), inUTC(p.DeletedAt)}
 	b.Description = p.Description
 	unique := map[string]bool{}
 	for _, permission := range p.Permissions { // a role of one's own and an open project can give the same
@@ -263,6 +266,8 @@ type projectPersonItem struct {
 	Avatar  *string   `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 	Role    string    `json:"role" enum:"manager,contributor,commenter,viewer" doc:"What this person may do here"`
 	OwnRole *string   `json:"own_role" enum:"manager,contributor,commenter,viewer" doc:"Given to them in this project; null: they are here only because it is open"`
+	// CustomRole counts instead of OwnRole.
+	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own that was given to them in this project. It counts instead of own_role"`
 }
 
 func projectPeople(ctx context.Context, tx *db.Tx, in *struct {
@@ -283,17 +288,7 @@ func projectPeople(ctx context.Context, tx *db.Tx, in *struct {
 	}
 	var out projectPeopleList
 	for _, r := range rows {
-		role := "viewer"
-		if p.Visibility == "workspace" && r.InWorkspace != "guest" {
-			role = p.DefaultRole
-			if r.InWorkspace == "owner" || r.InWorkspace == "admin" {
-				role = "manager"
-			}
-		}
-		if r.OwnRole != nil && slices.Index(ranking, *r.OwnRole) < slices.Index(ranking, role) {
-			role = *r.OwnRole
-		}
-		out.Body.Items = append(out.Body.Items, projectPersonItem{r.ID, r.Name, r.AvatarKey, role, r.OwnRole})
+		out.Body.Items = append(out.Body.Items, projectPersonItem{r.ID, r.Name, r.AvatarKey, roleIn(p, r), r.OwnRole, customOf(r.RoleID, r.RoleName)})
 	}
 	if len(rows) > 0 {
 		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)

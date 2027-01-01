@@ -64,6 +64,21 @@ CREATE TYPE river.river_job_state AS ENUM (
 ALTER TYPE river.river_job_state OWNER TO taskpro_owner;
 
 --
+-- Name: audit_address(bigint); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.audit_address(entry bigint) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select coalesce((select host(e.ip) from public.events e
+      where (select app.can('audit.read')) and e.workspace_id = (select app.workspace_id()) and e.seq = entry and e.is_audit), '')
+  $$;
+
+
+ALTER FUNCTION app.audit_address(entry bigint) OWNER TO taskpro_owner;
+
+--
 -- Name: can(text); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -240,6 +255,18 @@ CREATE FUNCTION app.forget_task() RETURNS trigger
 ALTER FUNCTION app.forget_task() OWNER TO taskpro_owner;
 
 --
+-- Name: give_role_back(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.give_role_back() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$ begin new.role_id := null; return new; end $$;
+
+
+ALTER FUNCTION app.give_role_back() OWNER TO taskpro_owner;
+
+--
 -- Name: guard_archived(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -330,6 +357,23 @@ CREATE FUNCTION app.has_webhooks(workspace uuid) RETURNS boolean
 
 
 ALTER FUNCTION app.has_webhooks(workspace uuid) OWNER TO taskpro_owner;
+
+--
+-- Name: invitations_by_role(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.invitations_by_role(wanted uuid) RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
+    where (select app.can('roles.manage')) and i.workspace_id = (select app.workspace_id()) and i.accepted_at is null and i.cancelled_at is null
+      and (exists (select 1 from public.workspace_members m where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.role_id = wanted)
+           or exists (select 1 from public.project_members pm where pm.project_id = i.project_id and pm.user_id = i.invited_by and pm.role_id = wanted))
+  $$;
+
+
+ALTER FUNCTION app.invitations_by_role(wanted uuid) OWNER TO taskpro_owner;
 
 --
 -- Name: is_full_member(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -434,6 +478,18 @@ $$;
 
 
 ALTER FUNCTION app.mail_wanted(settings jsonb, kind text) OWNER TO taskpro_owner;
+
+--
+-- Name: may_change_roles(text); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.may_change_roles(kind text) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ select app.can('roles.manage') and (kind = 'workspace' or app.can('projects.manage_open') and app.can('projects.join')) $$;
+
+
+ALTER FUNCTION app.may_change_roles(kind text) OWNER TO taskpro_owner;
 
 --
 -- Name: may_create_workspace(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -732,6 +788,35 @@ CREATE FUNCTION app.projects_with(permission text, include_archived boolean DEFA
 ALTER FUNCTION app.projects_with(permission text, include_archived boolean) OWNER TO taskpro_owner;
 
 --
+-- Name: replace_project_role(uuid, text, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.replace_project_role(old_role uuid, new_role text, new_role_id uuid) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  declare takes text[]; gives text[]; n bigint;
+  begin
+    select r.permissions into takes from public.roles r where r.id = old_role and r.workspace_id = (select app.workspace_id()) and r.scope = 'project';
+    if new_role_id is null then
+      gives := app.fixed_role(new_role);
+    else
+      select r.permissions into gives from public.roles r where r.id = new_role_id and r.workspace_id = (select app.workspace_id()) and r.scope = 'project';
+    end if;
+    if not app.may_change_roles('project') or takes is null or gives is null then
+      raise exception 'not allowed to replace this role' using errcode = '42501';
+    end if;
+    update public.project_members pm set role = new_role, role_id = new_role_id from app.project_access() a
+      where a.project_id = pm.project_id and pm.workspace_id = (select app.workspace_id()) and pm.role_id = old_role
+        and 'project.members' = any (a.permissions) and takes <@ a.permissions and gives <@ a.permissions;
+    get diagnostics n = row_count;
+    return n;
+  end $$;
+
+
+ALTER FUNCTION app.replace_project_role(old_role uuid, new_role text, new_role_id uuid) OWNER TO taskpro_owner;
+
+--
 -- Name: replace_webhook_secret(uuid, bytea); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -769,6 +854,43 @@ CREATE FUNCTION app.role_after_change() RETURNS trigger
 
 
 ALTER FUNCTION app.role_after_change() OWNER TO taskpro_owner;
+
+--
+-- Name: role_holders(uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.role_holders(wanted uuid) RETURNS TABLE(user_id uuid, project_id uuid, reachable boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select m.user_id, null::uuid, true from public.workspace_members m
+    where (select app.may_change_roles('workspace')) and m.workspace_id = (select app.workspace_id()) and m.role_id = wanted
+    union all
+    select pm.user_id, pm.project_id, coalesce('project.members' = any (a.permissions) and (not a.deleted or 'project.delete' = any (a.permissions)), false)
+    from public.project_members pm left join app.project_access() a on a.project_id = pm.project_id
+    where (select app.may_change_roles('project')) and pm.workspace_id = (select app.workspace_id()) and pm.role_id = wanted
+  $$;
+
+
+ALTER FUNCTION app.role_holders(wanted uuid) OWNER TO taskpro_owner;
+
+--
+-- Name: role_use(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.role_use() RETURNS TABLE(role_id uuid, people bigint, projects bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select m.role_id, count(*), 0::bigint from public.workspace_members m
+    where (select app.may_change_roles('workspace')) and m.workspace_id = (select app.workspace_id()) and m.role_id is not null group by m.role_id
+    union all
+    select pm.role_id, count(distinct pm.user_id), count(distinct pm.project_id) from public.project_members pm
+    where (select app.may_change_roles('project')) and pm.workspace_id = (select app.workspace_id()) and pm.role_id is not null group by pm.role_id
+  $$;
+
+
+ALTER FUNCTION app.role_use() OWNER TO taskpro_owner;
 
 --
 -- Name: search_tasks(tsquery, integer, uuid, text, uuid); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -3181,6 +3303,13 @@ CREATE TRIGGER member_after_change AFTER UPDATE ON public.workspace_members FOR 
 
 
 --
+-- Name: workspace_members member_gives_role_back; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER member_gives_role_back BEFORE UPDATE ON public.workspace_members FOR EACH ROW WHEN (((new.removed_at IS NOT NULL) AND (new.role_id IS NOT NULL))) EXECUTE FUNCTION app.give_role_back();
+
+
+--
 -- Name: project_members project_member_after_change; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -4891,6 +5020,14 @@ GRANT USAGE ON SCHEMA river TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION audit_address(entry bigint); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.audit_address(entry bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.audit_address(entry bigint) TO taskpro_app;
+
+
+--
 -- Name: FUNCTION can(permission text); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -4982,6 +5119,13 @@ GRANT ALL ON FUNCTION app.forget_task() TO taskpro_worker;
 
 
 --
+-- Name: FUNCTION give_role_back(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.give_role_back() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION guard_archived(); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -5016,6 +5160,14 @@ REVOKE ALL ON FUNCTION app.has_webhooks(workspace uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_auth;
 GRANT ALL ON FUNCTION app.has_webhooks(workspace uuid) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION invitations_by_role(wanted uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.invitations_by_role(wanted uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.invitations_by_role(wanted uuid) TO taskpro_app;
 
 
 --
@@ -5070,6 +5222,14 @@ GRANT ALL ON FUNCTION app.leave_workspace() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) FROM PUBLIC;
 GRANT ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) TO taskpro_app;
 GRANT ALL ON FUNCTION app.mail_wanted(settings jsonb, kind text) TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION may_change_roles(kind text); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.may_change_roles(kind text) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.may_change_roles(kind text) TO taskpro_app;
 
 
 --
@@ -5211,6 +5371,14 @@ GRANT ALL ON FUNCTION app.projects_with(permission text, include_archived boolea
 
 
 --
+-- Name: FUNCTION replace_project_role(old_role uuid, new_role text, new_role_id uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.replace_project_role(old_role uuid, new_role text, new_role_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.replace_project_role(old_role uuid, new_role text, new_role_id uuid) TO taskpro_app;
+
+
+--
 -- Name: FUNCTION replace_webhook_secret(target uuid, new_secret bytea); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -5226,6 +5394,22 @@ GRANT ALL ON FUNCTION app.replace_webhook_secret(target uuid, new_secret bytea) 
 REVOKE ALL ON FUNCTION app.role_after_change() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.role_after_change() TO taskpro_app;
 GRANT ALL ON FUNCTION app.role_after_change() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION role_holders(wanted uuid); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.role_holders(wanted uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.role_holders(wanted uuid) TO taskpro_app;
+
+
+--
+-- Name: FUNCTION role_use(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.role_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION app.role_use() TO taskpro_app;
 
 
 --

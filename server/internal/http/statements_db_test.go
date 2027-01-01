@@ -48,6 +48,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /api/v1/auth/oidc/callback": "",
 	}
 	for path, request := range map[string]string{
+		"GET /audit":                    "GET /audit?limit=200",
 		"GET /changes":                  "GET /changes?since=100",
 		"GET /files/{id}/content":       "",
 		"GET /files/{id}/thumbnail":     "",
@@ -57,6 +58,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /notifications/count":      "",
 		"GET /notification-settings":    "",
 		"GET /members":                  "GET /members?limit=200",
+		"GET /members/{user_id}/access": "GET /members/" + dbtest.ID("member") + "/access?limit=200",
+		"GET /roles":                    "GET /roles",
 		"GET /people":                   "GET /people?limit=200",
 		"GET /people/{user_id}/avatar":  "",
 		"GET /projects":                 "GET /projects?limit=200",
@@ -110,6 +113,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`insert into workspaces (id, name, slug) select t.id('space ' || n), 'Space ' || n, 'space-' || n from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('space ' || n), t.id('owner'), 'owner' from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('one'), t.id('more ' || n), 'member' from N`,
+			`insert into roles (id, workspace_id, scope, name, permissions) select t.id('own role ' || n), t.id('one'), 'project', 'More ' || n, '{project.read}' from N`,
 			`insert into invitations (workspace_id, email, role, invited_by, expires_at) select t.id('one'), 'asked' || n || '@x.test', 'member', t.id('more ' || n), now() + interval '1 day' from N`,
 			`insert into imports (workspace_id, source, created_by) select t.id('one'), 'csv', t.id('owner') from N`,
 			`insert into exports (workspace_id, user_id, kind) select t.id('one'), t.id('owner'), 'workspace' from N`,
@@ -139,6 +143,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`insert into notifications (workspace_id, user_id, kind, project_id, task_id, actor_id, event_seq, dedupe_key) select t.id('one'), t.id('owner'), 'commented', t.id('open'), t.id('task ' || n), t.id('more ' || n), 100 + n, 'more ' || n from N`,
 			`insert into events (workspace_id, seq, kind, audience, project_id, task_id, actor_id, via, subject_id, subject_version, data)
 				select t.id('one'), 100 + n, 'task.updated', 'project', t.id('open'), t.id('topen'), t.id('more ' || n), 'web', t.id('topen'), 2, '{"changes":{"priority":[1,2]}}' from N`,
+			`insert into events (workspace_id, seq, kind, audience, is_audit, project_id, person_id, actor_id, via, ip, data)
+				select t.id('one'), 1000 + n, 'project.member_added', 'project', true, t.id('workspace' || n), t.id('more ' || n), t.id('owner'), 'web', '192.0.2.1', '{"role":"viewer"}' from N`,
 			`update workspace_counters set last_seq = 100 + (select max(n) from N) where workspace_id = t.id('one')`,
 		} {
 			if _, err := conn.Exec(t.Context(), strings.ReplaceAll(sql, "from N", fmt.Sprintf("from generate_series(%d, %d) n", from, to))); err != nil {

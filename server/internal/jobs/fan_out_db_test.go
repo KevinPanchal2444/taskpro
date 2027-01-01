@@ -163,7 +163,7 @@ func TestWhoIsTold(t *testing.T) {
 	})
 	b.want("a new task tells each person once", "admin mentioned New, member2 mentioned New")
 	b.as("pman", func(ctx context.Context, tx *db.Tx, by feed.Origin) error {
-		return projects.SetRole(ctx, tx, workspaces.Actor{User: id("pman"), Origin: by}, id("priv"), id("member2"), "viewer")
+		return projects.SetRole(ctx, tx, workspaces.Actor{User: id("pman"), Origin: by}, id("priv"), id("member2"), workspaces.Wish{Role: "viewer"})
 	})
 	b.want("somebody new in a project", "member2 added_to_project")
 }

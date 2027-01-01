@@ -332,6 +332,8 @@ type example struct {
 const (
 	undoProjects = `update projects p set name = w.name, default_role = w.default_role, deleted_at = w.deleted_at from was_projects w
 		where w.id = p.id and (p.name, p.default_role, p.deleted_at is null) is distinct from (w.name, w.default_role, w.deleted_at is null)`
+	undoLeaving  = "update workspace_members m set removed_at = null, role_id = w.role_id from was_there w where (w.workspace_id, w.user_id) = (m.workspace_id, m.user_id) and w.removed_at is null and m.removed_at is not null"
+	undoRoles    = "insert into roles table was_roles on conflict do nothing"
 	undoStatuses = `insert into statuses table was_statuses on conflict do nothing;
 		update tasks t set status_id = w.status_id from was_tasks w where w.id = t.id and w.status_id <> t.status_id`
 	undoComments = "insert into comments (id, workspace_id, project_id, task_id, author_id, body) table was_comments on conflict do nothing"
@@ -348,7 +350,8 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"GET ":                          {status: 200},
 		"PATCH ":                        {body: `{}`, status: 200},
 		"DELETE ":                       {body: `{"name":"Wrong"}`, status: 422},
-		"POST /leave":                   {path: "/leave", status: 204, undo: "update workspace_members set removed_at = null where user_id <> '" + dbtest.ID("gone") + "'" + "; " + undoMembers},
+		"POST /leave":                   {path: "/leave", status: 204, undo: undoLeaving + "; " + undoMembers},
+		"GET /audit":                    {path: "/audit", status: 200},
 		"GET /changes":                  {path: "/changes?since=100", status: 200},
 		"GET /people":                   {path: "/people", status: 200},
 		"GET /members":                  {path: "/members", status: 200},
@@ -357,6 +360,11 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 		"DELETE /members/{user_id}":     {path: "/members/" + dbtest.ID("guest2"), status: 204, undo: "update workspace_members set removed_at = null where user_id = '" + dbtest.ID("guest2") + "'"},
 		"PUT /owners/{user_id}":         {path: "/owners/" + dbtest.ID("owner2"), status: 204},
 		"DELETE /owners/{user_id}":      {path: "/owners/" + dbtest.ID("owner2"), status: 204, undo: "update workspace_members set role = 'owner' where user_id = '" + dbtest.ID("owner2") + "'"},
+		"GET /members/{user_id}/access": {path: "/members/" + dbtest.ID("guest2") + "/access", status: 200},
+		"GET /roles":                    {path: "/roles", status: 200},
+		"POST /roles":                   {path: "/roles", body: `{"scope":"workspace","name":"New","permissions":["workspace.read"]}`, status: 200, undo: "delete from roles where name = 'New'"},
+		"PATCH /roles/{id}":             {path: "/roles/" + dbtest.ID("role spare"), body: `{"name":"spare"}`, status: 204},
+		"DELETE /roles/{id}":            {path: "/roles/" + dbtest.ID("role spare"), status: 204, undo: undoRoles},
 		"GET /invitations":              {path: "/invitations", status: 200},
 		"POST /invitations":             {path: "/invitations", body: `{"emails":["x"],"role":"member"}`, status: 200},
 		"POST /invitations/{id}/resend": {path: "/invitations/" + dbtest.ID("matrix") + "/resend", status: 200},
@@ -473,7 +481,7 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				create table was_webhooks as table webhooks; create table was_deliveries as table webhook_deliveries;
 				update auth.users set avatar_key = 'picture', avatar_sha256 = sha256('x');
 				update files set has_thumbnail = true; create table loose_files as select * from files where storage_key like 'loose file %%';
-		create table was_projects as table projects; create table was_members as table project_members;
+		create table was_projects as table projects; create table was_roles as table roles; create table was_there as table workspace_members; create table was_members as table project_members;
 				create table was_comments as select id, workspace_id, project_id, task_id, author_id, body from comments; create table was_statuses as table statuses; create table was_tasks as select id, status_id from tasks`, dbtest.ID("extra"), dbtest.One, dbtest.ID("extra2"))); err != nil {
 				t.Fatal(err)
 			}

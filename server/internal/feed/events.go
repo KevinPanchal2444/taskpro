@@ -38,14 +38,33 @@ func (e MemberJoined) row() row {
 	return row{Kind: "member.joined", Audience: "members", Audit: true, PersonID: &e.Person, Data: e}
 }
 
+// OwnRole is a role that a workspace has made itself. The name is there because history outlives the role.
+type OwnRole struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// Given is the role of somebody: a fixed one, or one of the workspace's own, which stands on member or viewer.
+type Given struct {
+	Role string   `json:"role"`
+	Own  *OwnRole `json:"custom_role,omitempty"`
+}
+
+func changed(was, becomes Given) map[string]any {
+	changes := map[string]any{"role": [2]string{was.Role, becomes.Role}}
+	if was.Own != nil || becomes.Own != nil {
+		changes["custom_role"] = [2]*OwnRole{was.Own, becomes.Own}
+	}
+	return map[string]any{"changes": changes}
+}
+
 type MemberRoleChanged struct {
 	Person   uuid.UUID
-	Old, New string
+	Old, New Given
 }
 
 func (e MemberRoleChanged) row() row {
-	return row{Kind: "member.role_changed", Audience: "members", Audit: true, PersonID: &e.Person,
-		Data: map[string]any{"changes": map[string][2]string{"role": {e.Old, e.New}}}}
+	return row{Kind: "member.role_changed", Audience: "members", Audit: true, PersonID: &e.Person, Data: changed(e.Old, e.New)}
 }
 
 type MemberRemoved struct {
@@ -208,7 +227,7 @@ func (e ProjectJoined) row() row {
 type ProjectMemberAdded struct {
 	Project uuid.UUID `json:"-"`
 	Person  uuid.UUID `json:"-"`
-	Role    string    `json:"role"`
+	Given
 }
 
 func (e ProjectMemberAdded) row() row {
@@ -217,12 +236,11 @@ func (e ProjectMemberAdded) row() row {
 
 type ProjectMemberChanged struct {
 	Project, Person uuid.UUID
-	Old, New        string
+	Old, New        Given
 }
 
 func (e ProjectMemberChanged) row() row {
-	return row{Kind: "project.member_changed", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person,
-		Data: map[string]any{"changes": map[string][2]string{"role": {e.Old, e.New}}}}
+	return row{Kind: "project.member_changed", Audience: "project", Audit: true, ProjectID: &e.Project, PersonID: &e.Person, Data: changed(e.Old, e.New)}
 }
 
 type ProjectMemberRemoved struct {
@@ -468,6 +486,43 @@ type NotificationRead struct {
 
 func (e NotificationRead) row() row {
 	return row{Kind: "notification.read", Audience: "person", PersonID: &e.Person, Data: e}
+}
+
+type RoleCreated struct {
+	Role        uuid.UUID `json:"-"`
+	Scope       string    `json:"scope"` // workspace or project
+	Name        string    `json:"name"`
+	Permissions []string  `json:"permissions"`
+}
+
+func (e RoleCreated) row() row {
+	return row{Kind: "role.created", Audience: "members", Audit: true, SubjectID: &e.Role, Data: e}
+}
+
+// RoleUpdated says what the role allows now and did not before, and the other way round. Name is the present one. Those who
+// have the role get an AccessChanged as well.
+type RoleUpdated struct {
+	Role    uuid.UUID `json:"-"`
+	Scope   string    `json:"scope"`
+	Name    string    `json:"name"`
+	OldName string    `json:"old_name,omitempty"` // only if it is another one
+	Added   []string  `json:"added"`
+	Removed []string  `json:"removed"`
+}
+
+func (e RoleUpdated) row() row {
+	return row{Kind: "role.updated", Audience: "members", Audit: true, SubjectID: &e.Role, Data: e}
+}
+
+type RoleDeleted struct {
+	Role    uuid.UUID `json:"-"`
+	Scope   string    `json:"scope"`
+	Name    string    `json:"name"`
+	MovedTo *Given    `json:"moved_to"` // null: nobody had it
+}
+
+func (e RoleDeleted) row() row {
+	return row{Kind: "role.deleted", Audience: "members", Audit: true, SubjectID: &e.Role, Data: e}
 }
 
 // ImportStarted stands in the audit log. A trial run is none, because it writes no task.

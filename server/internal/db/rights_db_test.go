@@ -368,6 +368,15 @@ func askAboutWorkspace(a asker) {
 	a.can("rename a type", may["types.manage"], "update task_types set name = 'k' where id = '%s'", id("type one"))
 	a.can("delete a role", may["roles.manage"], "delete from roles where id = '%s'", id("role spare"))
 
+	projectRoles := may["roles.manage"] && may["projects.manage_open"] && may["projects.join"]
+	a.can("replace a role in projects", projectRoles, "select app.replace_project_role('%s', 'viewer', null)", id("role requester"))
+	a.can("replace it with a role for the workspace", false, "select app.replace_project_role('%s', 'viewer', '%s')", id("role requester"), id("role auditor"))
+	a.can("replace a role of another workspace", false, "select app.replace_project_role('%s', 'viewer', null)", id("role theirs"))
+	a.sees("learn who has a role", may["roles.manage"], "select 1 from app.role_holders('%s')", id("role auditor"))
+	a.sees("learn who has a role in projects", projectRoles, "select 1 from app.role_holders('%s')", id("role people"))
+	a.sees("learn how often a role is used", may["roles.manage"], "select 1 from app.role_use() where role_id = '%s'", id("role auditor"))
+	a.sees("learn how often a role is used in projects", projectRoles, "select 1 from app.role_use() where role_id = '%s'", id("role people"))
+
 	a.can("import", may["imports.run"], "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, me)
 	a.can("import as another person", false, "insert into imports (workspace_id, source, created_by) values ('%s', 'csv', '%s')", one, id("gone"))
 	a.can("cancel an import", isOwner, "update imports set state = 'cancelled'")

@@ -31,8 +31,55 @@ export type AcceptedBody = {
   /** Of the workspace */
   slug: string
 }
+export type AccessAnswerBody = {
+  /** For more projects; null: these are the last ones */
+  next_cursor: string | null
+  /** Only projects that the person who asks can see too */
+  projects: Array<ProjectAccess>
+  seq: number
+  /** What this person may do apart from projects, and why */
+  workspace: Array<AccessReason>
+}
+export type AccessReason = {
+  /** workspace_role: the role in the workspace. setting: what the workspace allows its members. project_role: given to them in this project. open_project: the project is open to the workspace */
+  because: 'workspace_role' | 'setting' | 'project_role' | 'open_project'
+  /** Its permissions count instead of those of role */
+  custom_role: CustomRole
+  permissions: Array<string>
+  role: string
+}
 export type AddressRequestBody = {
   email: string
+}
+export type AuditEntry = {
+  /** Who did it; null: the server itself */
+  actor: AuditPerson
+  /** From which address of the internet it came. Empty: from the server itself, or it is so old that the address was deleted */
+  address: string
+  at: string
+  /** As in the event of this kind */
+  data: unknown
+  kind: string
+  /** Whom it concerns */
+  person: AuditPerson
+  project: AuditProject
+  /** Every later entry has a higher number. A copy in another system goes on after the highest one that it has */
+  seq: number
+  /** The invitation, role, webhook, token, import or export */
+  subject_id: string
+  task_id: string
+  via: 'web' | 'app' | 'token' | 'import' | 'system'
+}
+export type AuditPerson = {
+  id: string
+  /** null: this person never belonged to the workspace */
+  name: string | null
+}
+export type AuditProject = {
+  id: string
+  /** null: the person who asks cannot see this project, or it is gone */
+  key: string | null
+  name: string | null
 }
 export type BinItem = {
   assignee_id: string | null
@@ -168,6 +215,10 @@ export type Condition = {
   op: string
   /** Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person */
   values?: Array<unknown>
+}
+export type CustomRole = {
+  id: string
+  name: string
 }
 export type DeleteApiV1WorkspacesByWorkspaceIdRequest = {
   /** The name of the workspace, typed by the person */
@@ -455,6 +506,13 @@ export type LinkRequestBody = {
   /** What stands after # in the mailed link */
   token: string
 }
+export type ListAuditEntry = {
+  items: Array<AuditEntry>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListBinItem = {
   items: Array<BinItem>
   /** For the next page; null: this is the last one */
@@ -539,6 +597,13 @@ export type ListProjectPersonItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type ListRoleItem = {
+  items: Array<RoleItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListSessionItem = {
   items: Array<SessionItem>
   /** For the next page; null: this is the last one */
@@ -547,6 +612,9 @@ export type ListSessionItem = {
   seq?: number
 }
 export type MadeBody = {
+  id: string
+}
+export type MadeRoleBody = {
   id: string
 }
 export type MailSettings = {
@@ -573,6 +641,8 @@ export type Mark = {
 export type MemberItem = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
+  /** A role of the workspace's own, which counts instead of role */
+  custom_role: CustomRole
   email: string
   id: string
   joined_at: string
@@ -708,6 +778,11 @@ export type PatchApiV1WorkspacesByWorkspaceIdProjectsByIdRequest = {
   /** Whoever makes a project private stays its manager */
   visibility?: 'workspace' | 'private'
 }
+export type PatchApiV1WorkspacesByWorkspaceIdRolesByIdRequest = {
+  name?: string
+  /** All of them, also those that stay */
+  permissions?: Array<string>
+}
 export type PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest = {
   /** Its tasks count as done with done and cancelled */
   category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
@@ -826,6 +901,12 @@ export type PostApiV1WorkspacesByWorkspaceIdProjectsRequest = {
   key: string
   name: string
   visibility?: 'workspace' | 'private'
+}
+export type PostApiV1WorkspacesByWorkspaceIdRolesRequest = {
+  name: string
+  /** With workspace.read or project.read. Nothing that the person may not do themselves */
+  permissions: Array<string>
+  scope: 'workspace' | 'project'
 }
 export type PostApiV1WorkspacesByWorkspaceIdTaskTypesRequest = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
@@ -946,13 +1027,26 @@ export type ProfileChangeBody = {
   timezone?: string
 }
 export type ProfileWorkspace = {
+  /** A role of the workspace's own, which counts instead of role */
+  custom_role: CustomRole
   id: string
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
   slug: string
 }
+export type ProjectAccess = {
+  /** True: whatever the reasons say, it can only be read, exported and deleted */
+  archived: boolean
+  id: string
+  key: string
+  name: string
+  /** All of them count together */
+  reasons: Array<AccessReason>
+}
 export type ProjectBody = {
   archived_at: string | null
+  /** Whether the person who asks may create tasks here. A role of the workspace's own can allow this without more */
+  creates_tasks: boolean
   /** What an open project lets members do */
   default_role: 'contributor' | 'commenter' | 'viewer'
   /** It can be restored for 30 days */
@@ -977,6 +1071,8 @@ export type ProjectBody = {
 }
 export type ProjectItem = {
   archived_at: string | null
+  /** Whether the person who asks may create tasks here. A role of the workspace's own can allow this without more */
+  creates_tasks: boolean
   /** What an open project lets members do */
   default_role: 'contributor' | 'commenter' | 'viewer'
   /** It can be restored for 30 days */
@@ -993,6 +1089,8 @@ export type ProjectItem = {
 export type ProjectPersonItem = {
   /** null: no picture. Another value whenever it changes, for ?v= in its address */
   avatar: string | null
+  /** A role of the workspace's own that was given to them in this project. It counts instead of own_role */
+  custom_role: CustomRole
   id: string
   name: string
   /** Given to them in this project; null: they are here only because it is open */
@@ -1001,7 +1099,9 @@ export type ProjectPersonItem = {
   role: 'manager' | 'contributor' | 'commenter' | 'viewer'
 }
 export type ProjectRoleBody = {
-  role: 'manager' | 'contributor' | 'commenter' | 'viewer'
+  role?: 'manager' | 'contributor' | 'commenter' | 'viewer'
+  /** Instead of role: one of the workspace's own roles for projects */
+  role_id?: string
 }
 export type Provider = {
   id: string
@@ -1060,7 +1160,22 @@ export type Result = {
   unchanged: number
 }
 export type RoleChangeBody = {
-  role: 'admin' | 'member' | 'guest'
+  role?: 'admin' | 'member' | 'guest'
+  /** Instead of role: one of the workspace's own roles */
+  role_id?: string
+}
+export type RoleItem = {
+  id: string
+  /** False: this role allows more than the person who asks may do, or they may not change roles at all */
+  may_change: boolean
+  name: string
+  /** How many have it. 0 for who may not change roles of this kind */
+  people: number
+  permissions: Array<string>
+  /** In how many projects, those that the person cannot see included */
+  projects: number
+  /** workspace: it replaces what a member may do. project: it is given to somebody in a project */
+  scope: 'workspace' | 'project'
 }
 export type SearchAnswerBody = {
   /** At most 50. First the task that has this key or number, then hits in the title, in the description and in a comment; of equal ones the newest first */
@@ -1509,6 +1624,7 @@ export type Endpoints = {
   'DELETE /workspaces/{workspace_id}': { path: { workspace_id: string }; body: DeleteApiV1WorkspacesByWorkspaceIdRequest; answer: undefined }
   'GET /workspaces/{workspace_id}': { path: { workspace_id: string }; answer: WorkspaceBody }
   'PATCH /workspaces/{workspace_id}': { path: { workspace_id: string }; body: PatchApiV1WorkspacesByWorkspaceIdRequest; answer: WorkspaceBody }
+  'GET /workspaces/{workspace_id}/audit': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; person?: string; kind?: string; since?: string; until?: string }; answer: ListAuditEntry }
   'GET /workspaces/{workspace_id}/changes': { path: { workspace_id: string }; query?: { since?: number; epoch?: string }; answer: ChangesAnswerBody }
   'DELETE /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/comments/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest; answer: CommentItem }
@@ -1544,6 +1660,7 @@ export type Endpoints = {
   'GET /workspaces/{workspace_id}/members': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string }; answer: ListMemberItem }
   'DELETE /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/members/{user_id}': { path: { workspace_id: string; user_id: string }; body: RoleChangeBody; answer: undefined }
+  'GET /workspaces/{workspace_id}/members/{user_id}/access': { path: { workspace_id: string; user_id: string }; query?: { limit?: number; cursor?: string }; answer: AccessAnswerBody }
   'GET /workspaces/{workspace_id}/notification-settings': { path: { workspace_id: string }; answer: NotificationSettingsBody }
   'PUT /workspaces/{workspace_id}/notification-settings': { path: { workspace_id: string }; body: NotificationSettingsBody; answer: undefined }
   'GET /workspaces/{workspace_id}/notifications': { path: { workspace_id: string }; query?: { limit?: number; cursor?: string; unread?: boolean }; answer: ListNotification }
@@ -1569,6 +1686,10 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/projects/{id}/restore': { path: { workspace_id: string; id: string }; answer: undefined }
   'POST /workspaces/{workspace_id}/projects/{id}/statuses': { path: { workspace_id: string; id: string }; body: PostApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesRequest; answer: StatusItem }
   'PUT /workspaces/{workspace_id}/projects/{id}/statuses/order': { path: { workspace_id: string; id: string }; body: PutApiV1WorkspacesByWorkspaceIdProjectsByIdStatusesOrderRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/roles': { path: { workspace_id: string }; answer: ListRoleItem }
+  'POST /workspaces/{workspace_id}/roles': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdRolesRequest; answer: MadeRoleBody }
+  'DELETE /workspaces/{workspace_id}/roles/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/roles/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdRolesByIdRequest; answer: undefined }
   'GET /workspaces/{workspace_id}/search': { path: { workspace_id: string }; query?: { q?: string; project_id?: string; status_category?: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'; assignee_id?: string }; answer: SearchAnswerBody }
   'DELETE /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; query?: { move_to?: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/statuses/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdStatusesByIdRequest; answer: undefined }

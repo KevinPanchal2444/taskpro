@@ -55,8 +55,13 @@ func TestBrokenPromises(t *testing.T) {
 		{"a field has another type", append([]string{"GET /a answers name: integer"}, slices.Delete(slices.Clone(was), 1, 2)...), 1},
 		{"something must be sent from now on", append([]string{"POST /b demands title"}, was...), 1},
 		{"a value is no longer taken", was[:4], 1},
+		{"something need not be sent any more", []string{"GET /a"}, 0},
 	} {
-		if got := broken(was, c.now); len(got) != c.want {
+		before := was
+		if c.want == 0 && len(c.now) == 1 {
+			before = []string{"GET /a", "GET /a demands x"}
+		}
+		if got := broken(before, c.now); len(got) != c.want {
 			t.Errorf("%s: %q, want %d", c.change, got, c.want)
 		}
 	}
@@ -64,7 +69,7 @@ func TestBrokenPromises(t *testing.T) {
 
 func broken(was, now []string) (faults []string) {
 	for _, line := range was {
-		if !slices.Contains(now, line) {
+		if !slices.Contains(now, line) && !strings.Contains(line, " demands ") { // what need not be sent any more breaks nothing
 			faults = append(faults, "this was promised and is gone: "+line)
 		}
 	}

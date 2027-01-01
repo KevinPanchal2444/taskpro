@@ -39,16 +39,17 @@ func (q *Queries) AvatarOf(ctx context.Context, id uuid.UUID) (string, error) {
 }
 
 const changeRole = `-- name: ChangeRole :execrows
-update workspace_members set role = $1, role_id = null where workspace_id = app.workspace_id() and user_id = $2 and removed_at is null
+update workspace_members set role = $1, role_id = $2 where workspace_id = app.workspace_id() and user_id = $3 and removed_at is null
 `
 
 type ChangeRoleParams struct {
 	Role   string
+	RoleID *uuid.UUID
 	UserID uuid.UUID
 }
 
 func (q *Queries) ChangeRole(ctx context.Context, arg ChangeRoleParams) (int64, error) {
-	result, err := q.db.Exec(ctx, changeRole, arg.Role, arg.UserID)
+	result, err := q.db.Exec(ctx, changeRole, arg.Role, arg.RoleID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -150,8 +151,9 @@ func (q *Queries) MayCreateWorkspace(ctx context.Context) (bool, error) {
 }
 
 const membersAfter = `-- name: MembersAfter :many
-select p.id, p.name, p.avatar_key, p.email, m.role, m.joined_at from people p
+select p.id, p.name, p.avatar_key, p.email, m.role, m.role_id, r.name as role_name, m.joined_at from people p
 join workspace_members m on m.workspace_id = app.workspace_id() and m.user_id = p.id and m.removed_at is null
+left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
 where p.id > $1 order by p.id limit $2
 `
 
@@ -166,6 +168,8 @@ type MembersAfterRow struct {
 	AvatarKey *string
 	Email     string
 	Role      string
+	RoleID    *uuid.UUID
+	RoleName  *string
 	JoinedAt  time.Time
 }
 
@@ -184,6 +188,8 @@ func (q *Queries) MembersAfter(ctx context.Context, arg MembersAfterParams) ([]M
 			&i.AvatarKey,
 			&i.Email,
 			&i.Role,
+			&i.RoleID,
+			&i.RoleName,
 			&i.JoinedAt,
 		); err != nil {
 			return nil, err
@@ -277,18 +283,20 @@ func (q *Queries) RemoveMember(ctx context.Context, userID uuid.UUID) (int64, er
 }
 
 const roleOfMember = `-- name: RoleOfMember :one
-select role, role_id from workspace_members where workspace_id = app.workspace_id() and user_id = $1 and removed_at is null
+select m.role, m.role_id, r.name as role_name from workspace_members m left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
+where m.workspace_id = app.workspace_id() and m.user_id = $1 and m.removed_at is null
 `
 
 type RoleOfMemberRow struct {
-	Role   string
-	RoleID *uuid.UUID
+	Role     string
+	RoleID   *uuid.UUID
+	RoleName *string
 }
 
 func (q *Queries) RoleOfMember(ctx context.Context, userID uuid.UUID) (RoleOfMemberRow, error) {
 	row := q.db.QueryRow(ctx, roleOfMember, userID)
 	var i RoleOfMemberRow
-	err := row.Scan(&i.Role, &i.RoleID)
+	err := row.Scan(&i.Role, &i.RoleID, &i.RoleName)
 	return i, err
 }
 

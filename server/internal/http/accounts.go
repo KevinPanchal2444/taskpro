@@ -196,6 +196,8 @@ type profileWorkspace struct {
 	Name string    `json:"name"`
 	Slug string    `json:"slug"`
 	Role string    `json:"role" enum:"owner,admin,member,guest"`
+	// CustomRole counts instead of Role.
+	CustomRole *customRole `json:"custom_role" doc:"A role of the workspace's own, which counts instead of role"`
 }
 
 func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
@@ -209,7 +211,7 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
 	b.Avatar = p.AvatarKey
 	b.ID, b.Email, b.Name, b.Locale, b.TimeZone, b.InstanceAdmin, b.HasPassword = p.ID, p.Email, p.Name, p.Locale, p.Timezone, p.IsInstanceAdmin, p.HasPassword
 	for _, w := range p.Workspaces {
-		b.Workspaces = append(b.Workspaces, profileWorkspace(w))
+		b.Workspaces = append(b.Workspaces, profileWorkspace{w.ID, w.Name, w.Slug, w.Role, customOf(w.RoleID, w.RoleName)})
 	}
 	return &out, s.DB.Read(ctx, db.Who{User: session.UserID}, func(tx *db.Tx) (err error) {
 		b.CanCreate, err = tx.MayCreateWorkspace(ctx)

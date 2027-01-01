@@ -143,6 +143,12 @@ func meaning(err error) (Fault, bool) {
 	if used, ok := errors.AsType[projects.StatusInUse](err); ok {
 		return Fault{Code: StillInUse, Fields: []FieldFault{{"move_to", "required", fmt.Sprintf("Tasks with this status: %d, those in the bin included. Choose which status they get", used.Tasks)}}}, true
 	}
+	if used, ok := errors.AsType[workspaces.RoleInUse](err); ok {
+		if used.Hidden > 0 {
+			return Fault{Code: StillInUse, Fields: []FieldFault{{"id", "hidden", fmt.Sprintf("Projects in which this role is used and you do not manage people: %d. Ask their managers, or join them", used.Hidden)}}}, true
+		}
+		return Fault{Code: StillInUse, Fields: []FieldFault{{"move_to", "required", fmt.Sprintf("People with this role: %d. Choose which role they get", used.People)}}}, true
+	}
 	if wrong, ok := errors.AsType[filter.Invalid](err); ok {
 		return Fault{Code: FilterInvalid, Fields: []FieldFault{{wrong.At, wrong.Code, wrong.Message}}}, true
 	}
@@ -175,6 +181,8 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"key", "taken", "This key is taken, perhaps by a project that was deleted or that you cannot see"}}}, true
 	case errors.Is(err, workspaces.ErrLabelTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a label with this name already"}}}, true
+	case errors.Is(err, workspaces.ErrRoleTaken):
+		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a role of this kind with this name already"}}}, true
 	case errors.Is(err, workspaces.ErrTypeTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"name", "taken", "There is a type with this name already"}}}, true
 	case errors.Is(err, tasks.ErrLinked):

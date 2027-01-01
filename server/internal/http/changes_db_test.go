@@ -104,6 +104,9 @@ var changing = map[string]changer{
 	"POST " + inWorkspace + "/invitations":                       {"admin", "/invitations", `{"emails":["fresh@x.test"],"role":"member"}`, "", "invitation.created"},
 	"POST " + inWorkspace + "/projects":                          {"member", "/projects", `{"key":"NEW","name":"New"}`, "", "project.created"},
 	"PATCH " + inWorkspace + "/projects/{id}":                    {"pman", "/projects/" + dbtest.ID("open"), `{"visibility":"private"}`, "", "project.updated project.access_changed"},
+	"PATCH " + inWorkspace + "/projects/{id} archive":            {"pman", "/projects/" + dbtest.ID("open"), `{"archived":true}`, "", "project.archived"},
+	"PATCH " + inWorkspace + "/projects/{id} back":               {"pman", "/projects/" + dbtest.ID("arch"), `{"archived":false}`, "", "project.unarchived"},
+	"PUT " + inWorkspace + "/projects/{id}/members/{user_id} up": {"pman", "/projects/" + dbtest.ID("priv") + "/members/" + dbtest.ID("pcom"), `{"role":"contributor"}`, "pcom", "project.member_changed access.changed"},
 	"DELETE " + inWorkspace + "/projects/{id}":                   {"pman", "/projects/" + dbtest.ID("open"), "", "", "project.deleted"},
 	"POST " + inWorkspace + "/projects/{id}/restore":             {"pman", "/projects/" + dbtest.ID("dele") + "/restore", "", "", "project.restored"},
 	"POST " + inWorkspace + "/projects/{id}/join":                {"admin", "/projects/" + dbtest.ID("priv") + "/join", "", "admin", "project.joined access.changed"},
@@ -148,6 +151,10 @@ var changing = map[string]changer{
 	"DELETE " + inWorkspace + "/webhooks/{id}":                   {"admin", "/webhooks/" + dbtest.ID("hook one"), "", "", "webhook.deleted"},
 	"POST " + inWorkspace + "/webhooks/{id}/secret":              {"pman", "/webhooks/" + dbtest.ID("hopen") + "/secret", "", "", "webhook.updated"},
 	"POST " + inWorkspace + "/webhooks/{id}/test":                {"pman", "/webhooks/" + dbtest.ID("hpriv") + "/test", "", "", "webhook.tested"},
+	"POST " + inWorkspace + "/roles":                             {"admin", "/roles", `{"scope":"workspace","name":"New","permissions":["workspace.read"]}`, "", "role.created"},
+	"PATCH " + inWorkspace + "/roles/{id}":                       {"owner", "/roles/" + dbtest.ID("role newcomer"), `{"permissions":["workspace.read","views.own"]}`, "", "role.updated access.changed"},
+	"DELETE " + inWorkspace + "/roles/{id}":                      {"owner", "/roles/" + dbtest.ID("role spare"), "", "", "role.deleted"},
+	"DELETE " + inWorkspace + "/roles/{id} and replace":          {"owner", "/roles/" + dbtest.ID("role newcomer") + "?move_to=guest", "", "", "role.deleted access.changed member.role_changed"},
 	"DELETE " + inWorkspace + "/invitations/{id}":                {"admin", "/invitations/" + dbtest.ID("invitation one"), "", "", "invitation.cancelled"},
 }
 
@@ -182,6 +189,15 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 		}
 	}
 	audience, audited := sentTo(t)
+	for kind, marked := range audited {
+		done := auditedElsewhere[kind] != ""
+		for _, e := range changing {
+			done = done || slices.Contains(strings.Fields(e.events), kind)
+		}
+		if marked && !done {
+			t.Errorf("%s belongs into the audit log, and no test does what it is about", kind)
+		}
+	}
 	n := 0
 	for pattern, e := range examples {
 		n++
@@ -211,6 +227,30 @@ func TestEveryChangeSendsItsEvents(t *testing.T) {
 			if err := conn.QueryRow(t.Context(), "select coalesce(string_agg(kind, ' ' order by seq), '') from events where workspace_id = $1 and seq > 100 and actor_id = $2",
 				dbtest.One, dbtest.ID(e.who)).Scan(&kinds); err != nil || kinds != e.events {
 				t.Errorf("%s: wrote %q, want %q %v", pattern, kinds, e.events, err)
+			}
+			// What is marked stands in the audit log: who did it, how and from where.
+			var marked, entries []string
+			for _, kind := range strings.Fields(e.events) {
+				if audited[kind] && kind != "workspace.deleted" && pattern != every { // of a deleted workspace nobody reads it
+					marked = append(marked, kind)
+				}
+			}
+			if marked != nil {
+				var log auditPage
+				if err := json.Unmarshal(ask("auditor", "GET", "/audit", "").Body.Bytes(), &log); err != nil {
+					t.Fatal(err)
+				}
+				for _, entry := range slices.Backward(log.Items) {
+					if entry.Seq > 100 {
+						entries = append(entries, entry.Kind)
+						if entry.Actor == nil || *entry.Actor.Name != e.who || entry.Via != "web" || entry.Address != "192.0.2.7" || e.person != "" && (entry.Person == nil || *entry.Person.Name != e.person) {
+							t.Errorf("%s: the entry %+v", pattern, entry)
+						}
+					}
+				}
+				if !slices.Equal(entries, marked) {
+					t.Errorf("%s: %q in the audit log, want %q", pattern, entries, marked)
+				}
 			}
 			project := dbtest.ID("open")
 			if strings.Contains(e.path, dbtest.ID("priv")) || strings.Contains(e.path, dbtest.ID("tpriv")) || strings.Contains(e.path, dbtest.ID("cpriv")) || strings.Contains(e.path, dbtest.ID("fpriv")) || strings.Contains(e.events, "linked") {

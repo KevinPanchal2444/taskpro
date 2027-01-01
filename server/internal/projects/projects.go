@@ -181,7 +181,7 @@ func stay(ctx context.Context, tx *db.Tx, by workspaces.Actor, project uuid.UUID
 	if err != nil || !may {
 		return nil, err
 	}
-	return put(ctx, tx, project, by.User, "manager")
+	return put(ctx, tx, project, by.User, feed.Given{Role: "manager"})
 }
 
 // Delete deletes a project. It can be restored for 30 days.
@@ -258,7 +258,7 @@ func role(ctx context.Context, tx *db.Tx, project, person uuid.UUID) (string, er
 }
 
 // SetRole adds somebody to a project or gives them another role in it.
-func SetRole(ctx context.Context, tx *db.Tx, by workspaces.Actor, project, person uuid.UUID, becomes string) error {
+func SetRole(ctx context.Context, tx *db.Tx, by workspaces.Actor, project, person uuid.UUID, wish workspaces.Wish) error {
 	if err := lock(ctx, tx, access.ProjectMembers, project); err != nil {
 		return err
 	}
@@ -266,6 +266,10 @@ func SetRole(ctx context.Context, tx *db.Tx, by workspaces.Actor, project, perso
 		return err
 	} else if !member {
 		return access.ErrHidden
+	}
+	becomes, err := wish.Find(ctx, tx, "project")
+	if err != nil {
+		return err
 	}
 	events, err := put(ctx, tx, project, person, becomes)
 	if err != nil {
@@ -278,25 +282,26 @@ func SetRole(ctx context.Context, tx *db.Tx, by workspaces.Actor, project, perso
 }
 
 // put answers no events if the person has this role already.
-func put(ctx context.Context, tx *db.Tx, project, person uuid.UUID, becomes string) ([]feed.Kind, error) {
-	was, err := tx.RoleInProject(ctx, gen.RoleInProjectParams{Project: project, Person: person})
+func put(ctx context.Context, tx *db.Tx, project, person uuid.UUID, becomes feed.Given) ([]feed.Kind, error) {
+	row, err := tx.RoleInProject(ctx, gen.RoleInProjectParams{Project: project, Person: person})
 	added := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !added {
 		return nil, err
 	}
-	if was.Role == becomes && was.RoleID == nil {
+	was := workspaces.Given(row.Role, row.RoleID, row.RoleName)
+	if workspaces.Same(was, becomes) {
 		return nil, nil
 	}
-	events := []feed.Kind{feed.ProjectMemberAdded{Project: project, Person: person, Role: becomes}, feed.AccessChanged{Person: person}}
+	events := []feed.Kind{feed.ProjectMemberAdded{Project: project, Person: person, Given: becomes}, feed.AccessChanged{Person: person}}
 	if !added {
-		events[0] = feed.ProjectMemberChanged{Project: project, Person: person, Old: was.Role, New: becomes}
-		if becomes != "manager" { // a manager may give everything, so their invitations stay
+		events[0] = feed.ProjectMemberChanged{Project: project, Person: person, Old: was, New: becomes}
+		if becomes.Role != "manager" { // a manager may give everything, so their invitations stay
 			if events, err = withEnded(ctx, tx, project, person, events...); err != nil {
 				return nil, err
 			}
 		}
 	}
-	return events, done(1, tx.PutProjectMember(ctx, gen.PutProjectMemberParams{Project: project, Person: person, Role: becomes}))
+	return events, done(1, tx.PutProjectMember(ctx, gen.PutProjectMemberParams{Project: project, Person: person, Role: becomes.Role, RoleID: workspaces.IDOf(becomes)}))
 }
 
 // withEnded adds the events for the open invitations of a person into this project. The database cancels them together

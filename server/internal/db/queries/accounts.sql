@@ -86,7 +86,8 @@ select id, email, name, avatar_key, locale, timezone, is_instance_admin,
 from auth.users where id = @id;
 
 -- name: WorkspacesOf :many
-select w.id, w.name, w.slug, m.role from workspace_members m join workspaces w on w.id = m.workspace_id
+select w.id, w.name, w.slug, m.role, m.role_id, r.name as role_name from workspace_members m join workspaces w on w.id = m.workspace_id
+left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id
 where m.user_id = @user_id and m.removed_at is null and w.deleted_at is null order by lower(w.name), w.id;
 
 -- name: ChangeProfile :exec

@@ -110,6 +110,78 @@
         ],
         "type": "object"
       },
+      "AccessAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "description": "For more projects; null: these are the last ones",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projects": {
+            "description": "Only projects that the person who asks can see too",
+            "items": {
+              "$ref": "#/components/schemas/ProjectAccess"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "workspace": {
+            "description": "What this person may do apart from projects, and why",
+            "items": {
+              "$ref": "#/components/schemas/AccessReason"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "workspace",
+          "projects",
+          "next_cursor",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "AccessReason": {
+        "additionalProperties": false,
+        "properties": {
+          "because": {
+            "description": "workspace_role: the role in the workspace. setting: what the workspace allows its members. project_role: given to them in this project. open_project: the project is open to the workspace",
+            "enum": [
+              "workspace_role",
+              "setting",
+              "project_role",
+              "open_project"
+            ],
+            "type": "string"
+          },
+          "custom_role": {
+            "$ref": "#/components/schemas/CustomRole",
+            "description": "Its permissions count instead of those of role"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "because",
+          "role",
+          "custom_role",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "AddressRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -119,6 +191,123 @@
         },
         "required": [
           "email"
+        ],
+        "type": "object"
+      },
+      "AuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AuditPerson",
+            "description": "Who did it; null: the server itself"
+          },
+          "address": {
+            "description": "From which address of the internet it came. Empty: from the server itself, or it is so old that the address was deleted",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "As in the event of this kind"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/AuditPerson",
+            "description": "Whom it concerns"
+          },
+          "project": {
+            "$ref": "#/components/schemas/AuditProject"
+          },
+          "seq": {
+            "description": "Every later entry has a higher number. A copy in another system goes on after the highest one that it has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "subject_id": {
+            "description": "The invitation, role, webhook, token, import or export",
+            "format": "uuid",
+            "type": "string"
+          },
+          "task_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "web",
+              "app",
+              "token",
+              "import",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "kind",
+          "via",
+          "address",
+          "actor",
+          "person",
+          "project",
+          "task_id",
+          "subject_id",
+          "data"
+        ],
+        "type": "object"
+      },
+      "AuditPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "null: this person never belonged to the workspace",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AuditProject": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "description": "null: the person who asks cannot see this project, or it is gone",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name"
         ],
         "type": "object"
       },
@@ -675,6 +864,23 @@
         "required": [
           "field",
           "op"
+        ],
+        "type": "object"
+      },
+      "CustomRole": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -1924,6 +2130,34 @@
         ],
         "type": "object"
       },
+      "ListAuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ListBinItem": {
         "additionalProperties": false,
         "properties": {
@@ -2260,6 +2494,34 @@
         ],
         "type": "object"
       },
+      "ListRoleItem": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoleItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "For the next page; null: this is the last one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "description": "Only in a workspace: number of the newest event that this answer contains",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ListSessionItem": {
         "additionalProperties": false,
         "properties": {
@@ -2289,6 +2551,19 @@
         "type": "object"
       },
       "MadeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "MadeRoleBody": {
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -2398,6 +2673,10 @@
               "null"
             ]
           },
+          "custom_role": {
+            "$ref": "#/components/schemas/CustomRole",
+            "description": "A role of the workspace's own, which counts instead of role"
+          },
           "email": {
             "type": "string"
           },
@@ -2428,6 +2707,7 @@
           "avatar",
           "email",
           "role",
+          "custom_role",
           "joined_at"
         ],
         "type": "object"
@@ -2949,6 +3229,23 @@
               "private"
             ],
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Patch-api-v1-workspaces-by-workspace-id-roles-by-idRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "description": "All of them, also those that stay",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           }
         },
         "type": "object"
@@ -3482,6 +3779,35 @@
         "required": [
           "key",
           "name"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-workspaces-by-workspace-id-rolesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "description": "With workspace.read or project.read. Nothing that the person may not do themselves",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "workspace",
+              "project"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "name",
+          "permissions"
         ],
         "type": "object"
       },
@@ -4020,6 +4346,10 @@
       "ProfileWorkspace": {
         "additionalProperties": false,
         "properties": {
+          "custom_role": {
+            "$ref": "#/components/schemas/CustomRole",
+            "description": "A role of the workspace's own, which counts instead of role"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -4044,7 +4374,42 @@
           "id",
           "name",
           "slug",
-          "role"
+          "role",
+          "custom_role"
+        ],
+        "type": "object"
+      },
+      "ProjectAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "description": "True: whatever the reasons say, it can only be read, exported and deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reasons": {
+            "description": "All of them count together",
+            "items": {
+              "$ref": "#/components/schemas/AccessReason"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "archived",
+          "reasons"
         ],
         "type": "object"
       },
@@ -4057,6 +4422,10 @@
               "string",
               "null"
             ]
+          },
+          "creates_tasks": {
+            "description": "Whether the person who asks may create tasks here. A role of the workspace's own can allow this without more",
+            "type": "boolean"
           },
           "default_role": {
             "description": "What an open project lets members do",
@@ -4146,6 +4515,7 @@
           "visibility",
           "default_role",
           "role",
+          "creates_tasks",
           "archived_at",
           "deleted_at"
         ],
@@ -4160,6 +4530,10 @@
               "string",
               "null"
             ]
+          },
+          "creates_tasks": {
+            "description": "Whether the person who asks may create tasks here. A role of the workspace's own can allow this without more",
+            "type": "boolean"
           },
           "default_role": {
             "description": "What an open project lets members do",
@@ -4215,6 +4589,7 @@
           "visibility",
           "default_role",
           "role",
+          "creates_tasks",
           "archived_at",
           "deleted_at"
         ],
@@ -4229,6 +4604,10 @@
               "string",
               "null"
             ]
+          },
+          "custom_role": {
+            "$ref": "#/components/schemas/CustomRole",
+            "description": "A role of the workspace's own that was given to them in this project. It counts instead of own_role"
           },
           "id": {
             "format": "uuid",
@@ -4266,7 +4645,8 @@
           "name",
           "avatar",
           "role",
-          "own_role"
+          "own_role",
+          "custom_role"
         ],
         "type": "object"
       },
@@ -4281,11 +4661,13 @@
               "viewer"
             ],
             "type": "string"
+          },
+          "role_id": {
+            "description": "Instead of role: one of the workspace's own roles for projects",
+            "format": "uuid",
+            "type": "string"
           }
         },
-        "required": [
-          "role"
-        ],
         "type": "object"
       },
       "Provider": {
@@ -4526,10 +4908,62 @@
               "guest"
             ],
             "type": "string"
+          },
+          "role_id": {
+            "description": "Instead of role: one of the workspace's own roles",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RoleItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "may_change": {
+            "description": "False: this role allows more than the person who asks may do, or they may not change roles at all",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "description": "How many have it. 0 for who may not change roles of this kind",
+            "format": "int64",
+            "type": "integer"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "In how many projects, those that the person cannot see included",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "workspace: it replaces what a member may do. project: it is given to somebody in a project",
+            "enum": [
+              "workspace",
+              "project"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "role"
+          "id",
+          "scope",
+          "name",
+          "permissions",
+          "may_change",
+          "people",
+          "projects"
         ],
         "type": "object"
       },
@@ -7927,6 +8361,121 @@
         "summary": "Change the name, the address or the switches of the workspace"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/audit": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-audit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what this person did, and what concerns them",
+            "explode": false,
+            "in": "query",
+            "name": "person",
+            "schema": {
+              "description": "Only what this person did, and what concerns them",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind, such as member.removed, or all that begin with a word, such as member",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "One kind, such as member.removed, or all that begin with a word, such as member",
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Not before this moment",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Not before this moment",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this moment",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "Before this moment",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAuditEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The audit log, the newest entry first"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/changes": {
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-changes",
@@ -9965,6 +10514,86 @@
         "summary": "Change the role of somebody"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/access": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-members-by-user-id-access",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the page before",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "What somebody may do, and through which role"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/notification-settings": {
       "get": {
         "operationId": "get-api-v1-workspaces-by-workspace-id-notification-settings",
@@ -11525,6 +12154,233 @@
           }
         ],
         "summary": "Put the statuses in another order"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/roles": {
+      "get": {
+        "operationId": "get-api-v1-workspaces-by-workspace-id-roles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRoleItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The roles that the workspace has made itself"
+      },
+      "post": {
+        "operationId": "post-api-v1-workspaces-by-workspace-id-roles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-workspaces-by-workspace-id-rolesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRoleBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Make a role"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/roles/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-workspaces-by-workspace-id-roles-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who has this role gets that one: the name of a fixed role, or the id of an own one of the same kind",
+            "explode": false,
+            "in": "query",
+            "name": "move_to",
+            "schema": {
+              "description": "Who has this role gets that one: the name of a fixed role, or the id of an own one of the same kind",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Delete a role and give another one to those who have it"
+      },
+      "patch": {
+        "operationId": "patch-api-v1-workspaces-by-workspace-id-roles-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch-api-v1-workspaces-by-workspace-id-roles-by-idRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
+          }
+        ],
+        "summary": "Change the name of a role or what it allows"
       }
     },
     "/api/v1/workspaces/{workspace_id}/search": {
