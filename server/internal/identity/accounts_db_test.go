@@ -62,7 +62,8 @@ func (a *accounts) try(ip, email, password string) error {
 
 func (a *accounts) enter(ip string) (string, Session) {
 	a.Helper()
-	token, err := a.SignIn(a.Context(), from(ip), "ann@example.com", password)
+	started, err := a.SignIn(a.Context(), from(ip), "ann@example.com", password)
+	token := started.Token
 	if err != nil {
 		a.Fatal(err)
 	}
@@ -536,7 +537,8 @@ func TestOwnAccount(t *testing.T) {
 	a := people(t, "own_account")
 	ctx, here := t.Context(), from("192.0.2.1")
 	a.add("ben@example.com", &a.stored)
-	benToken, err := a.SignIn(ctx, here, "ben@example.com", password)
+	bens, err := a.SignIn(ctx, here, "ben@example.com", password)
+	benToken := bens.Token
 	if err != nil {
 		t.Fatal(err)
 	}

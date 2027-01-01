@@ -166,7 +166,7 @@ func TestAccepting(t *testing.T) {
 	}
 	newAccount := fmt.Sprintf(`,"name":" Bob ","password":%q`, newPassword)
 	withPassword := fmt.Sprintf(`,"password":%q`, annsPassword)
-	const joined, isAdmin = `{"joined":true,"slug":"one"}`, `"slug":"one","role":"admin"`
+	const joined, isAdmin = `{"joined":true,"needs":"nothing","slug":"one"}`, `"slug":"one","role":"admin"`
 
 	// A new account.
 	bob := open()
@@ -221,8 +221,8 @@ func TestAccepting(t *testing.T) {
 	eve := open()
 	eve.s.Mails = true
 	eve.want("POST", show, fmt.Sprintf(`{"token":%q}`, copied), 200, `"confirm":true`)
-	eve.want("POST", accept, body(copied, "new", newAccount), 200, `{"joined":false,"slug":"one"}`)
-	ann.want("POST", accept, body(copied, "signed_in", asAnn), 200, `{"joined":false,"slug":"one"}`)
+	eve.want("POST", accept, body(copied, "new", newAccount), 200, `{"joined":false,"needs":"nothing","slug":"one"}`)
+	ann.want("POST", accept, body(copied, "signed_in", asAnn), 200, `{"joined":false,"needs":"nothing","slug":"one"}`)
 	eve.want("POST", accept, body(copied, "new", ""), 200, `"joined":false`)
 	eve.want("POST", accept, body(copied, "new", ""), 429, `"too_many_requests"`)
 	eve.want("GET", "/api/v1/me", "", 401, "")

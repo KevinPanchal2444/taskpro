@@ -81,6 +81,26 @@
       "button": "See how you sign in",
       "why": "You get this mail because this address belongs to your account at {host}. If it was not you, end the connection, set a new password and tell your administrator."
     },
+    "second_step_on": {
+      "note": "Somebody has switched on the second step of their sign-in: after the password, the server asks for a code from an app on their phone. The button opens the page about the security of the account",
+      "subject": "Your sign-in now asks for a code",
+      "text": [
+        "The second step is switched on for your account. After your password, you now enter a code from your authenticator app.",
+        "Keep your recovery codes in a safe place. Each of them lets you in once if you lose your phone."
+      ],
+      "button": "See how you sign in",
+      "why": "You get this mail because this address belongs to your account at {host}. If it was not you, tell your administrator at once: somebody else knows your password."
+    },
+    "second_step_off": {
+      "note": "The second step of the sign-in was switched off, by the person or by an administrator at the machine. From now on the password alone is enough",
+      "subject": "Your sign-in no longer asks for a code",
+      "text": [
+        "The second step is switched off for your account. Your password alone is enough to sign in now, and your recovery codes no longer work.",
+        "You can switch it on again on the page about the security of your account."
+      ],
+      "button": "See how you sign in",
+      "why": "You get this mail because this address belongs to your account at {host}. If it was not you, set a new password, sign out everywhere else and tell your administrator."
+    },
     "test": {
       "note": "An administrator checks whether mail works",
       "subject": "Test mail from Taskpro",

@@ -25,7 +25,7 @@ const invitation: ShownInvitationBody = {
 }
 
 /** Shows the page with this invitation, and gives back what it sends when somebody accepts. */
-function open(shown: Partial<ShownInvitationBody> | Response, answer = () => Response.json({ joined: false, slug: '' }, { headers }), about = {}) {
+function open(shown: Partial<ShownInvitationBody> | Response, answer = () => Response.json({ joined: false, needs: 'nothing', slug: '' }, { headers }), about = {}) {
   const accepted = vi.fn()
   vi.spyOn(window, 'fetch').mockImplementation(async (address, init) => {
     if (String(address).endsWith('/accept')) {

@@ -86,8 +86,17 @@
         "additionalProperties": false,
         "properties": {
           "joined": {
-            "description": "False: the address must be confirmed first. A mail is on its way there, and its link goes on",
+            "description": "False, and needs is code: after the code, accept again as the one who is signed in. False otherwise: the address must be confirmed first. A mail is on its way there, and its link goes on",
             "type": "boolean"
+          },
+          "needs": {
+            "description": "As after POST /auth/sign-in",
+            "enum": [
+              "nothing",
+              "code",
+              "set_up"
+            ],
+            "type": "string"
           },
           "slug": {
             "description": "Of the workspace",
@@ -96,6 +105,7 @@
         },
         "required": [
           "joined",
+          "needs",
           "slug"
         ],
         "type": "object"
@@ -539,6 +549,52 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CodeEnteredBody": {
+        "additionalProperties": false,
+        "properties": {
+          "recovery_codes": {
+            "description": "Only if this code has finished the set-up. They are never shown again",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "type": "object"
+      },
+      "CodeListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "recovery_codes": {
+            "description": "Each works once. They are never shown again",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "type": "object"
+      },
+      "CodeRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Spaces and hyphens do not count",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
         "type": "object"
       },
       "CommentItem": {
@@ -4498,6 +4554,33 @@
         ],
         "type": "object"
       },
+      "SecondStepBody": {
+        "additionalProperties": false,
+        "properties": {
+          "on_since": {
+            "description": "null: the second step is off",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recovery_codes_left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "required": {
+            "description": "True: the installation demands it from everybody who signs in with a password",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on_since",
+          "recovery_codes_left",
+          "required"
+        ],
+        "type": "object"
+      },
       "SentInvitation": {
         "additionalProperties": false,
         "properties": {
@@ -4723,13 +4806,18 @@
       "SignedInBody": {
         "additionalProperties": false,
         "properties": {
-          "code_needed": {
-            "description": "True: the person is signed in only after a second step",
-            "type": "boolean"
+          "needs": {
+            "description": "nothing: the person is signed in. code: of the authenticator app, or a recovery code, for POST /auth/totp. set_up: the installation demands a second step and the person has none yet, so POST /auth/totp/set-up comes first",
+            "enum": [
+              "nothing",
+              "code",
+              "set_up"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "code_needed"
+          "needs"
         ],
         "type": "object"
       },
@@ -5394,6 +5482,35 @@
         "required": [
           "items",
           "seq"
+        ],
+        "type": "object"
+      },
+      "TotpSecretBody": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Begins with otpauth:// and opens an app on the same device",
+            "type": "string"
+          },
+          "qr": {
+            "description": "The address as a path of SVG: dark squares of 1 × 1",
+            "type": "string"
+          },
+          "qr_size": {
+            "description": "Width and height of the picture, without the free space around it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret": {
+            "description": "To type into the app, if it cannot read the picture",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "address",
+          "qr",
+          "qr_size"
         ],
         "type": "object"
       },
@@ -6277,6 +6394,95 @@
         ]
       }
     },
+    "/api/v1/auth/totp": {
+      "delete": {
+        "operationId": "delete-api-v1-auth-totp",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-api-v1-auth-totp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeEnteredBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/totp/set-up": {
+      "post": {
+        "operationId": "post-api-v1-auth-totp-set-up",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSecretBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
     "/api/v1/invitations/accept": {
       "post": {
         "operationId": "post-api-v1-invitations-accept",
@@ -6678,6 +6884,38 @@
         ]
       }
     },
+    "/api/v1/me/recovery-codes": {
+      "post": {
+        "operationId": "post-api-v1-me-recovery-codes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/security-events": {
       "get": {
         "operationId": "get-api-v1-me-security-events",
@@ -6806,6 +7044,133 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/totp": {
+      "delete": {
+        "operationId": "delete-api-v1-me-totp",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "get-api-v1-me-totp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondStepBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-me-totp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSecretBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/totp/activate": {
+      "post": {
+        "operationId": "post-api-v1-me-totp-activate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeListBody"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {

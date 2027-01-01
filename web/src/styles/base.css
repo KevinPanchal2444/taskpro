@@ -145,6 +145,15 @@
    * every sheet.
    */
   @media print {
+    /* Recovery codes, without the page around them. */
+    body:has([data-print-alone]) *:not([data-print-alone], [data-print-alone] *) {
+      visibility: hidden;
+    }
+    [data-print-alone] {
+      position: absolute;
+      inset: 0;
+      visibility: visible;
+    }
     html,
     body,
     body :has(main, aside, [role="grid"], [data-task]),

@@ -65,7 +65,7 @@ func (b *browser) want(method, path, body string, status int, part string) *http
 
 func (b *browser) signIn(password string) {
 	b.Helper()
-	b.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"Ann@example.com","password":%q}`, password), 200, `{"code_needed":false}`)
+	b.want("POST", "/api/v1/auth/sign-in", fmt.Sprintf(`{"email":"Ann@example.com","password":%q}`, password), 200, `{"needs":"nothing"}`)
 }
 
 // office is a server with Ann, who has a password. open gives another browser, each in a network of its own.
@@ -107,7 +107,7 @@ func TestSignInAndOut(t *testing.T) {
 	stranger.want("POST", "/api/v1/auth/sign-in", `{"email":"nobody@example.com"}`, 422, `"field":"password","code":"required"`)
 	stranger.want("GET", "/api/v1/me", "", 401, `"not_signed_in"`)
 
-	a := ann.want("POST", "/api/v1/auth/sign-in", `{"email":" ANN@example.com","password":"`+annsPassword+`"}`, 200, `{"code_needed":false}`)
+	a := ann.want("POST", "/api/v1/auth/sign-in", `{"email":" ANN@example.com","password":"`+annsPassword+`"}`, 200, `{"needs":"nothing"}`)
 	token := ann.cookie
 	if got, want := a.Header().Values("Set-Cookie"), []string{"__Host-taskpro=" + token + "; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"}; !slices.Equal(got, want) || len(token) < 43 {
 		t.Errorf("cookie %q, want %q", got, want)

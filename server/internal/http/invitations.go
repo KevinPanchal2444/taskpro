@@ -92,7 +92,8 @@ type acceptRequest struct {
 type accepted struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
-		Joined bool   `json:"joined" doc:"False: the address must be confirmed first. A mail is on its way there, and its link goes on"`
+		Joined bool   `json:"joined" doc:"False, and needs is code: after the code, accept again as the one who is signed in. False otherwise: the address must be confirmed first. A mail is on its way there, and its link goes on"`
+		Needs  string `json:"needs" enum:"nothing,code,set_up" doc:"As after POST /auth/sign-in"`
 		Slug   string `json:"slug" doc:"Of the workspace"`
 	}
 }
@@ -107,16 +108,16 @@ func (s *Server) acceptInvitation(ctx context.Context, in *acceptRequest) (*acce
 			return nil, err
 		}
 	}
-	i, token, joined, err := s.Accounts.Accept(ctx, client, p, func(tx *db.Tx, i identity.Invitation, user uuid.UUID) error {
+	i, started, joined, err := s.Accounts.Accept(ctx, client, p, func(tx *db.Tx, i identity.Invitation, user uuid.UUID) error {
 		return workspaces.Join(ctx, tx, workspaces.Actor{User: user, Origin: feed.Origin{Workspace: i.WorkspaceID, Via: "web", IP: client.IP}}, i)
 	})
 	if err != nil {
 		return nil, wrongPassword(err, "password", "This is not the password of the account with this address")
 	}
 	var out accepted
-	out.Body.Joined, out.Body.Slug = joined, i.Slug
-	if token != "" {
-		cookie := sessionCookie(token)
+	out.Body.Joined, out.Body.Slug, out.Body.Needs = joined, i.Slug, needs(started)
+	if started.Token != "" {
+		cookie := sessionCookie(started.Token)
 		out.SetCookie = cookie.String()
 	}
 	return &out, nil

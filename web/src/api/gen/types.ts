@@ -24,8 +24,10 @@ export type AcceptRequestBody = {
   token: string
 }
 export type AcceptedBody = {
-  /** False: the address must be confirmed first. A mail is on its way there, and its link goes on */
+  /** False, and needs is code: after the code, accept again as the one who is signed in. False otherwise: the address must be confirmed first. A mail is on its way there, and its link goes on */
   joined: boolean
+  /** As after POST /auth/sign-in */
+  needs: 'nothing' | 'code' | 'set_up'
   /** Of the workspace */
   slug: string
 }
@@ -127,6 +129,18 @@ export type ChangesStruct1 = {
   status_id?: string
   title?: string
   type_id?: string
+}
+export type CodeEnteredBody = {
+  /** Only if this code has finished the set-up. They are never shown again */
+  recovery_codes: Array<string>
+}
+export type CodeListBody = {
+  /** Each works once. They are never shown again */
+  recovery_codes: Array<string>
+}
+export type CodeRequestBody = {
+  /** Spaces and hyphens do not count */
+  code: string
 }
 export type CommentItem = {
   author_id: string
@@ -1039,6 +1053,13 @@ export type SearchHitCountsStruct = {
   subtasks: number
   subtasks_done: number
 }
+export type SecondStepBody = {
+  /** null: the second step is off */
+  on_since: string | null
+  recovery_codes_left: number
+  /** True: the installation demands it from everybody who signs in with a password */
+  required: boolean
+}
 export type SentInvitation = {
   expires_at: string
   id: string
@@ -1099,8 +1120,8 @@ export type SignOnRequestBody = {
   to: string
 }
 export type SignedInBody = {
-  /** True: the person is signed in only after a second step */
-  code_needed: boolean
+  /** nothing: the person is signed in. code: of the authenticator app, or a recovery code, for POST /auth/totp. set_up: the installation demands a second step and the person has none yet, so POST /auth/totp/set-up comes first */
+  needs: 'nothing' | 'code' | 'set_up'
 }
 export type Sort = {
   direction: 'asc' | 'desc'
@@ -1246,6 +1267,16 @@ export type TaskTypeListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type TotpSecretBody = {
+  /** Begins with otpauth:// and opens an app on the same device */
+  address: string
+  /** The address as a path of SVG: dark squares of 1 × 1 */
+  qr: string
+  /** Width and height of the picture, without the free space around it */
+  qr_size: number
+  /** To type into the app, if it cannot read the picture */
+  secret: string
+}
 export type TransferPreviewBody = {
   /** Extra fields with a value that the project does not use. The values stay, and are seen again when the task comes back */
   hidden_fields: Array<string>
@@ -1350,6 +1381,9 @@ export type Endpoints = {
   'POST /auth/password/reset': { body: PostApiV1AuthPasswordResetRequest; answer: undefined }
   'POST /auth/sign-in': { body: SignInRequestBody; answer: SignedInBody }
   'POST /auth/sign-out': { answer: undefined }
+  'DELETE /auth/totp': { answer: undefined }
+  'POST /auth/totp': { body: CodeRequestBody; answer: CodeEnteredBody }
+  'POST /auth/totp/set-up': { answer: TotpSecretBody }
   'POST /invitations/accept': { body: AcceptRequestBody; answer: AcceptedBody }
   'POST /invitations/show': { body: LinkRequestBody; answer: ShownInvitationBody }
   'GET /me': { answer: ProfileBody }
@@ -1361,10 +1395,15 @@ export type Endpoints = {
   'GET /me/identities': { answer: ListIdentityItem }
   'DELETE /me/identities/{provider_id}': { path: { provider_id: string }; answer: undefined }
   'POST /me/password': { body: PostApiV1MePasswordRequest; answer: undefined }
+  'POST /me/recovery-codes': { answer: CodeListBody }
   'GET /me/security-events': { query?: { limit?: number; cursor?: string }; answer: ListEventItem }
   'DELETE /me/sessions': { answer: undefined }
   'GET /me/sessions': { answer: ListSessionItem }
   'DELETE /me/sessions/{id}': { path: { id: string }; answer: undefined }
+  'DELETE /me/totp': { answer: undefined }
+  'GET /me/totp': { answer: SecondStepBody }
+  'POST /me/totp': { answer: TotpSecretBody }
+  'POST /me/totp/activate': { body: CodeRequestBody; answer: CodeListBody }
   'GET /setup': { answer: SetupStateBody }
   'POST /setup': { body: SetupRequestBody; answer: undefined }
   'POST /workspaces': { body: PostApiV1WorkspacesRequest; answer: WorkspaceBody }

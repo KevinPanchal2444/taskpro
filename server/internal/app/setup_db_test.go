@@ -70,6 +70,9 @@ func TestMakeAdmin(t *testing.T) {
 	if err := MakeAdmin(t.Context(), env, "Ann@example.com", io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	if err := ResetSecondStep(t.Context(), env, "ann@example.com", io.Discard); err == nil || !strings.Contains(err.Error(), "no second step") {
+		t.Errorf("resetting a second step that is not there: %v", err)
+	}
 	var got string
 	if err := conn.QueryRow(t.Context(), `select concat_ws(' ', (select string_agg(name, ',') from auth.users where is_instance_admin),
 		(select string_agg(concat_ws(' ', kind, name, user_agent, ip), ',') from auth.security_events e join auth.users u on u.id = user_id))`).Scan(&got); err != nil || got != "Ann made_admin Ann command line" {

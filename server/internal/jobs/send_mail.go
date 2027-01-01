@@ -105,7 +105,7 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			key, linkEnds, m.To, m.Language = crypto.LinkInvite, row.ExpiresAt, row.Email, row.Locale
 			m.Person, m.Workspace, m.Project = row.Person, row.Workspace, row.Project
 			return needed(row.NotNeeded, err)
-		case mail.PasswordStopped, mail.ProviderConnected, mail.Test:
+		case mail.PasswordStopped, mail.ProviderConnected, mail.SecondStepOn, mail.SecondStepOff, mail.Test:
 			row, err := tx.MailForUser(ctx, job.ID)
 			m.To, m.Language = row.Email, row.Locale
 			return needed(row.NotNeeded, err)

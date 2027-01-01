@@ -310,7 +310,7 @@ func (q *Queries) MakeAdmin(ctx context.Context, arg MakeAdminParams) (uuid.UUID
 }
 
 const passwordOf = `-- name: PasswordOf :one
-select id, password_hash from auth.users
+select id, password_hash, exists (select 1 from auth.totp t where t.user_id = users.id and t.activated_at is not null) as has_code from auth.users
 where email = $1 and password_hash is not null and deactivated_at is null and deleted_at is null
   and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true))
 `
@@ -318,6 +318,7 @@ where email = $1 and password_hash is not null and deactivated_at is null and de
 type PasswordOfRow struct {
 	ID           uuid.UUID
 	PasswordHash *string
+	HasCode      bool
 }
 
 // Where signing in with a password is switched off, only instance administrators still have one: they must get in when the
@@ -325,7 +326,7 @@ type PasswordOfRow struct {
 func (q *Queries) PasswordOf(ctx context.Context, email string) (PasswordOfRow, error) {
 	row := q.db.QueryRow(ctx, passwordOf, email)
 	var i PasswordOfRow
-	err := row.Scan(&i.ID, &i.PasswordHash)
+	err := row.Scan(&i.ID, &i.PasswordHash, &i.HasCode)
 	return i, err
 }
 
@@ -538,7 +539,7 @@ func (q *Queries) SessionOfToken(ctx context.Context, arg SessionOfTokenParams) 
 
 const sessionsOf = `-- name: SessionsOf :many
 select id, kind, device_name, ip, created_at, last_seen_at, (id = $1)::bool as current from auth.sessions
-where user_id = $2 and ended_at is null and expires_at > $3 and (kind = 'app' or token_expires_at > $3)
+where user_id = $2 and ended_at is null and not needs_totp and expires_at > $3 and (kind = 'app' or token_expires_at > $3)
 order by last_seen_at desc, id
 `
 
@@ -634,42 +635,58 @@ func (q *Queries) ShortestPassword(ctx context.Context) (int32, error) {
 }
 
 const startSession = `-- name: StartSession :one
-insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at, confirmed_at, created_at, last_seen_at, ip, user_agent, device_name)
-select u.id, 'web', $1, $2, $3, $4::timestamptz, $4, $4,
-       $5::inet, $6::text, $7::text
-from auth.users u where u.id = $8 and u.password_hash = $9::text and u.deactivated_at is null and u.deleted_at is null
-for share of u
-returning id
+with step as (
+  select exists (select 1 from auth.totp t where t.user_id = $1 and t.activated_at is not null) as has_code,
+         coalesce((select totp_required from auth.instance_settings), false)::bool as is_required
+), started as (
+  insert into auth.sessions (user_id, kind, token_hash, needs_totp, token_expires_at, expires_at, confirmed_at, created_at, last_seen_at, ip, user_agent, device_name)
+  select u.id, 'web', $2, step.has_code or step.is_required,
+         case when step.has_code or step.is_required then $3::pg_catalog.timestamptz else $4::pg_catalog.timestamptz end,
+         $5, $6::timestamptz, $6, $6, $7::inet, $8::text, $9::text
+  from auth.users u cross join step where u.id = $1 and u.password_hash = $10::text and u.deactivated_at is null and u.deleted_at is null
+  for share of u
+  returning id, needs_totp
+)
+select started.id, started.needs_totp, step.has_code from started cross join step
 `
 
 type StartSessionParams struct {
+	UserID         uuid.UUID
 	TokenHash      []byte
+	StepExpiresAt  time.Time
 	TokenExpiresAt time.Time
 	ExpiresAt      time.Time
 	Now            time.Time
 	Ip             *netip.Addr
 	UserAgent      string
 	DeviceName     string
-	UserID         uuid.UUID
 	PasswordHash   string
 }
 
+type StartSessionRow struct {
+	ID        uuid.UUID
+	NeedsTotp bool
+	HasCode   bool
+}
+
 // The lock waits for a change of the password that is under way. The old one then starts no session any more.
-func (q *Queries) StartSession(ctx context.Context, arg StartSessionParams) (uuid.UUID, error) {
+// Somebody with a second step, or who has to set one up, is not signed in by this yet.
+func (q *Queries) StartSession(ctx context.Context, arg StartSessionParams) (StartSessionRow, error) {
 	row := q.db.QueryRow(ctx, startSession,
+		arg.UserID,
 		arg.TokenHash,
+		arg.StepExpiresAt,
 		arg.TokenExpiresAt,
 		arg.ExpiresAt,
 		arg.Now,
 		arg.Ip,
 		arg.UserAgent,
 		arg.DeviceName,
-		arg.UserID,
 		arg.PasswordHash,
 	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i StartSessionRow
+	err := row.Scan(&i.ID, &i.NeedsTotp, &i.HasCode)
+	return i, err
 }
 
 const stopPassword = `-- name: StopPassword :execrows

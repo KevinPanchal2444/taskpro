@@ -318,7 +318,8 @@ func TestConnecting(t *testing.T) {
 		t.Error("the old one still signs in")
 	}
 
-	bobs, err := c.SignIn(t.Context(), from(here), "bob@example.com", password)
+	bob, err := c.SignIn(t.Context(), from(here), "bob@example.com", password)
+	bobs := bob.Token
 	if err != nil {
 		t.Fatal(err)
 	}

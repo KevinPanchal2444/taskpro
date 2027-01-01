@@ -62,5 +62,8 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "admin" && args[1] == "password-link" {
 		return app.PasswordLink(ctx, os.Environ(), args[2], os.Stdout)
 	}
-	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | backup [--every 24h] | restore latest [--replace] | doctor [--only mail] | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com")
+	if len(args) == 3 && args[0] == "admin" && args[1] == "reset-totp" {
+		return app.ResetSecondStep(ctx, os.Environ(), args[2], os.Stdout)
+	}
+	return errors.New("usage: taskpro init --url https://tasks.example.com | serve | migrate | backup [--every 24h] | restore latest [--replace] | doctor [--only mail] | health | version | admin setup-link | admin password-link ann@example.com | admin make-admin ann@example.com | admin reset-totp ann@example.com")
 }

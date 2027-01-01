@@ -41,6 +41,10 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		"GET /api/v1/me/sessions":        "GET /api/v1/me/sessions",
 		"GET " + inWorkspace:             "",
 		"GET /api/v1/me/security-events": "GET /api/v1/me/security-events?limit=200",
+		"GET /api/v1/me/totp":            "",
+		"GET /api/v1/me/identities":      "GET /api/v1/me/identities",
+		"GET /api/v1/admin/providers":    "", // one statement, and nobody here looks after the installation
+		"GET /api/v1/auth/oidc/callback": "",
 	}
 	for path, request := range map[string]string{
 		"GET /changes":                 "GET /changes?since=100",
@@ -96,6 +100,8 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 		for _, sql := range []string{
 			`insert into auth.users (id, email, name) select t.id('more ' || n), 'more' || n || '@x.test', 'More ' || n from N`,
 			`insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at) select t.id('owner'), 'web', sha256(n::text::bytea), now() + interval '1 day', now() + interval '1 day' from N`,
+			`insert into auth.identity_providers (id, name, issuer, client_id, client_secret_sealed, enabled) select t.id('provider ' || n), 'Provider ' || n, 'https://' || n || '.x.test', 'x', 'x', true from N`,
+			`insert into auth.user_identities (provider_id, subject, user_id) select t.id('provider ' || n), 'x', t.id('owner') from N`,
 			`insert into auth.security_events (kind, user_id, actor_id) select 'sign_in', t.id('owner'), t.id('owner') from N`,
 			`insert into workspaces (id, name, slug) select t.id('space ' || n), 'Space ' || n, 'space-' || n from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('space ' || n), t.id('owner'), 'owner' from N`,

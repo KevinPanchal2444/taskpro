@@ -38,6 +38,8 @@ const (
 	ProjectInvitation Kind = "project_invitation"
 	PasswordStopped   Kind = "password_stopped"   // after too many wrong tries
 	ProviderConnected Kind = "provider_connected" // an account of a provider signs in to this one from now on
+	SecondStepOn      Kind = "second_step_on"
+	SecondStepOff     Kind = "second_step_off"
 	Test              Kind = "test"
 	Unread            Kind = "unread" // everything that somebody has not read in the inbox of a workspace
 )
@@ -53,6 +55,8 @@ var pages = map[Kind]struct {
 	ProjectInvitation: {"/invite", true},
 	PasswordStopped:   {"/forgot-password", false},
 	ProviderConnected: {"/account/security", false},
+	SecondStepOn:      {"/account/security", false},
+	SecondStepOff:     {"/account/security", false},
 	Test:              {"/", false},
 	Unread:            {"/w/", false}, // and the workspace
 }

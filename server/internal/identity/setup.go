@@ -105,7 +105,8 @@ func (a *Accounts) SetUp(ctx context.Context, c Client, p FirstPerson, workspace
 		if err := workspace(tx, user); err != nil {
 			return err
 		}
-		token, err = start(ctx, tx, c, now, user, stored, "setup_completed")
+		s, err := start(ctx, tx, c, now, user, stored, "setup_completed")
+		token = s.Token
 		return err
 	})
 	if err != nil {

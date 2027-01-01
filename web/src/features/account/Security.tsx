@@ -2,10 +2,12 @@ import '../../i18n/account'
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { useState } from 'react'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
 import { queries } from '../../api/queries'
+import { useDialog } from '../../api/useDialog'
 import { Reason } from '../../api/Reason'
 import { Button } from '../../ui/Button'
 import { PasswordField } from '../../ui/fields'
@@ -14,6 +16,7 @@ import { Moment } from '../../ui/Moment'
 import { formClass, MarginPart, rowWidthClass } from '../../ui/small'
 import { NewPassword, Whose } from './fields'
 import { Head } from './Frame'
+import type { What } from './SecondStepDialog'
 import { SignOnProblem, useSignOn } from './SignOn'
 
 export function Security() {
@@ -25,6 +28,11 @@ export function Security() {
       <MarginPart margin={<FormattedMessage id="field.password" />} as="div">
         {has_password ? <ChangePassword /> : <NoPassword />}
       </MarginPart>
+      {has_password && (
+        <Area failed={<FormattedMessage id="second_step.failed" />}>
+          <MySecondStep />
+        </Area>
+      )}
       <Area failed={<FormattedMessage id="sign_on.failed" />}>
         <Identities />
       </Area>
@@ -78,6 +86,48 @@ function NoPassword() {
         </p>
       )}
     </div>
+  )
+}
+
+function MySecondStep() {
+  const { on_since, recovery_codes_left, required } = useSuspenseQuery(queries.secondStep).data
+  const dialog = useDialog(() => import('./SecondStepDialog').then(m => m.SecondStepDialog))
+  const [what, setWhat] = useState<What>('on')
+  const [isOpen, setIsOpen] = useState(false)
+  const open = (what: What) => {
+    setWhat(what)
+    setIsOpen(true)
+    void dialog.load()
+  }
+  return (
+    <MarginPart margin={<FormattedMessage id="second_step.title" />} as="div">
+      <div className={formClass} tabIndex={-1} data-second-step>
+        <p>
+          {on_since ? (
+            <FormattedMessage id="second_step.state.on" values={{ when: <Moment at={on_since} />, codes: recovery_codes_left }} />
+          ) : (
+            <FormattedMessage id="second_step.state.off" />
+          )}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {on_since ? (
+            <>
+              <Button working={dialog.isLoading && what === 'codes'} onClick={() => open('codes')}>
+                <FormattedMessage id="second_step.codes.new" />
+              </Button>
+              <Button working={dialog.isLoading && what === 'off'} onClick={() => open('off')}>
+                <FormattedMessage id="second_step.switch_off" />
+              </Button>
+            </>
+          ) : (
+            <Button working={dialog.isLoading} onClick={() => open('on')}>
+              <FormattedMessage id="second_step.set_up" />
+            </Button>
+          )}
+        </div>
+      </div>
+      {dialog.show({ what, required, open: isOpen, onClose: () => setIsOpen(false) })}
+    </MarginPart>
   )
 }
 
@@ -140,6 +190,7 @@ function Identities() {
 
 const known = [
   'account_created',
+  'code_failed',
   'address_change_started',
   'address_change_stopped',
   'address_changed',
@@ -148,12 +199,17 @@ const known = [
   'password_changed',
   'password_link',
   'password_reset',
+  'password_right',
   'password_stopped',
   'provider_added',
   'provider_changed',
   'provider_connected',
   'provider_disconnected',
   'provider_removed',
+  'recovery_code_used',
+  'recovery_codes_new',
+  'second_step_off',
+  'second_step_on',
   'session_ended',
   'sessions_ended',
   'setup_completed',

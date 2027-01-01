@@ -9,7 +9,8 @@ import type { AcceptRequestBody, ShownInvitationBody } from '../api/gen/types'
 import { useLink } from '../api/link'
 import { queries } from '../api/queries'
 import { RequestFault } from '../api/request'
-import { NewPassword } from '../features/account/fields'
+import { NewPassword, WhyAgain } from '../features/account/fields'
+import { SecondStep } from '../features/account/SecondStep'
 import { SignOnButtons } from '../features/account/SignOn'
 import { Button } from '../ui/Button'
 import { PasswordField, TextField } from '../ui/fields'
@@ -55,8 +56,11 @@ function Shown({ token }: { token: string }) {
   const { data: about } = useQuery(queries.about)
   const [mailed, setMailed] = useState(false)
   const [otherChosen, setOtherChosen] = useState(false)
+  const [missing, setMissing] = useState<{ needs: 'code' | 'set_up'; slug: string; joined: boolean }>()
+  const [why, setWhy] = useState<string>()
   const accept = async (body: Omit<AcceptRequestBody, 'token'>) => {
-    const { joined, slug } = await ask('POST /invitations/accept', { body: { ...body, token } })
+    const { joined, slug, needs } = await ask('POST /invitations/accept', { body: { ...body, token } })
+    if (needs !== 'nothing') return setMissing({ needs, slug, joined })
     if (!joined) return setMailed(true)
     // The page begins anew, because somebody else may be signed in now.
     await startAnew(`/w/${slug}`)
@@ -69,6 +73,20 @@ function Shown({ token }: { token: string }) {
           <FormattedMessage id="action.back_to_start" />
         </a>
       </>
+    )
+  if (missing)
+    return (
+      <SecondStep
+        needs={missing.needs}
+        // With a second step the password alone has not joined yet.
+        onSignedIn={() => (missing.joined ? startAnew(`/w/${missing.slug}`) : accept({ account: 'signed_in', signed_in_as: i.email }))}
+        onAgain={why => {
+          // Who has joined has an account now, and the invitation is used.
+          if (missing.joined) return void startAnew(`/sign-in?to=/w/${missing.slug}`)
+          setMissing(undefined)
+          setWhy(why)
+        }}
+      />
     )
   const isOther = i.signed_in_as !== null && i.signed_in_as !== i.email
   return (
@@ -93,6 +111,7 @@ function Shown({ token }: { token: string }) {
           ) : (
             // Whoever comes back from a provider is signed in, and sees the same invitation once more.
             <SignOnButtons providers={about?.providers ?? []} purpose="sign_in" to={`/invite#${token}`}>
+              {why && <WhyAgain why={why} />}
               {about && !about.sign_in.includes('password') ? null : i.account_exists ? (
                 <WithPassword address={i.email} onAccept={accept} />
               ) : i.confirm ? (

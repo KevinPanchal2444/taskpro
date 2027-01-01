@@ -370,16 +370,18 @@ func TestEveryMail(t *testing.T) {
 		w.queue(want.kind, id)
 	}
 	w.queue(mail.Test, ann)
-	w.queue(mail.ProviderConnected, ann)
+	for _, kind := range []mail.Kind{mail.ProviderConnected, mail.SecondStepOn, mail.SecondStepOff} {
+		w.queue(kind, ann)
+	}
 	w.start(senderTo(w.post.Addr().String()))
-	w.until("eight mails, and no remains", func() bool {
-		return w.text("select concat_ws(' ', count(*) filter (where kind = 'send_mail' and state = 'completed'), count(*) filter (where kind = 'old')) from river.river_job") == "8 3"
+	w.until("ten mails, and no remains", func() bool {
+		return w.text("select concat_ws(' ', count(*) filter (where kind = 'send_mail' and state = 'completed'), count(*) filter (where kind = 'old')) from river.river_job") == "10 3"
 	})
 	if got := w.text("select count(*) from pg_stat_activity where query ilike 'listen%'"); got != "0" {
 		t.Errorf("%s connections only listen", got)
 	}
 	mails := w.post.got()
-	if len(mails) != 8 {
+	if len(mails) != 10 {
 		t.Fatalf("%d mails", len(mails))
 	}
 	for id, want := range wanted {

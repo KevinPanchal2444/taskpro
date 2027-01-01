@@ -19,6 +19,7 @@ export const queries = {
   setup: queryOptions({ queryKey: ['setup'], queryFn: ({ signal }) => ask('GET /setup', { signal }) }),
   me: queryOptions({ queryKey: ['me'], queryFn: async ({ signal }) => recognise(await ask('GET /me', { signal })) }),
   identities: queryOptions({ queryKey: ['me', 'identities'], queryFn: ({ signal }) => ask('GET /me/identities', { signal }) }),
+  secondStep: queryOptions({ queryKey: ['me', 'totp'], queryFn: ({ signal }) => ask('GET /me/totp', { signal }) }),
   providers: queryOptions({ queryKey: ['admin', 'providers'], queryFn: ({ signal }) => ask('GET /admin/providers', { signal }) }),
   sessions: queryOptions({ queryKey: ['me', 'sessions'], queryFn: ({ signal }) => ask('GET /me/sessions', { signal }) }),
   securityEvents: infiniteQueryOptions({

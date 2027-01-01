@@ -45,7 +45,8 @@ const (
 	SessionLength = 30 * 24 * time.Hour
 	unusedLength  = 7 * 24 * time.Hour
 	confirmLength = 10 * time.Minute
-	writeEvery    = 5 * time.Minute // otherwise every request would be a write
+	stepLength    = 10 * time.Minute // from the password to the code
+	writeEvery    = 5 * time.Minute  // otherwise every request would be a write
 )
 
 var languages = []string{"en"}
@@ -79,39 +80,60 @@ type Client struct {
 // Session is a signed-in browser, as the database knew it when the request began.
 type Session = gen.SessionOfTokenRow
 
-// SignIn starts a session and returns the token for the cookie. The answer to a wrong password is ErrWrongPassword,
-// the same and after the same time as for an address without an account.
-func (a *Accounts) SignIn(ctx context.Context, c Client, email, password string) (token string, err error) {
+// Started is a session that has begun with a password.
+type Started struct {
+	Token string // for the cookie
+	Needs string // what is missing before anybody is signed in: nothing, or NeedsCode, or NeedsSetUp
+}
+
+// What a session still needs after the password.
+const (
+	NeedsCode  = "code"   // of the authenticator app, or a recovery code
+	NeedsSetUp = "set_up" // the installation demands a second step, and the person has none yet
+)
+
+// SignIn starts a session. The answer to a wrong password is ErrWrongPassword, the same and after the same time as for an
+// address without an account.
+func (a *Accounts) SignIn(ctx context.Context, c Client, email, password string) (s Started, err error) {
 	err = a.check(ctx, c, email, password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) (err error) {
-		token, err = start(ctx, tx, c, now, who.ID, *who.PasswordHash, "sign_in")
+		s, err = start(ctx, tx, c, now, who.ID, *who.PasswordHash, "sign_in")
 		return err
 	})
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
-	return token, nil
+	return s, nil
 }
 
 // start begins a session for somebody whose password was right, and records why under the name kind.
-func start(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID, passwordHash, kind string) (token string, err error) {
-	token = newToken()
+func start(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID, passwordHash, kind string) (s Started, err error) {
+	s.Token = newToken()
 	agent := c.agent()
 	session, err := tx.StartSession(ctx, gen.StartSessionParams{
-		TokenHash: hash(token), Now: now, TokenExpiresAt: now.Add(unusedLength), ExpiresAt: now.Add(SessionLength),
+		TokenHash: hash(s.Token), Now: now, TokenExpiresAt: now.Add(unusedLength), StepExpiresAt: now.Add(stepLength), ExpiresAt: now.Add(SessionLength),
 		Ip: c.ip(), UserAgent: agent, DeviceName: Device(agent), UserID: user, PasswordHash: passwordHash,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrWrongPassword // it was changed at this moment
+		return Started{}, ErrWrongPassword // it was changed at this moment
 	}
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
 	if c.Token != "" {
 		if err := tx.EndSessionOfToken(ctx, gen.EndSessionOfTokenParams{TokenHash: hash(c.Token), Now: &now}); err != nil {
-			return "", err
+			return Started{}, err
 		}
 	}
-	return token, record(ctx, tx, c, now, kind, &user, &session)
+	if session.NeedsTotp {
+		s.Needs = NeedsSetUp
+		if session.HasCode {
+			s.Needs = NeedsCode
+		}
+		if kind == "sign_in" {
+			kind = "password_right" // whoever reads this and was it not knows that somebody has the password
+		}
+	}
+	return s, record(ctx, tx, c, now, kind, &user, &session.ID)
 }
 
 // Confirm asks for the password again and is valid for ten minutes. Wrong ones count like those at the sign-in. The
@@ -180,27 +202,39 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 	}
 	if right && exists {
 		return a.db.Auth(ctx, func(tx *db.Tx) error {
-			if err := tries.forgive(ctx, tx); err != nil {
+			forgive := tries.forgive
+			if who.HasCode && failure == "sign_in_failed" {
+				forgive = tries.takeBack // whoever has only the password could otherwise guess codes without end
+			}
+			if err := forgive(ctx, tx); err != nil {
 				return err
 			}
 			return then(tx, now, who)
 		})
 	}
+	var user *uuid.UUID
+	if exists {
+		user = &who.ID
+	}
+	if err := a.failed(ctx, c, now, tries, inARow, user, stored, failure); err != nil {
+		return err
+	}
+	return ErrWrongPassword
+}
+
+// failed writes down a wrong password or code. After too many in a row the password, which is stored like this, stops working.
+func (a *Accounts) failed(ctx context.Context, c Client, now time.Time, tries tries, inARow int32, user *uuid.UUID, stored, failure string) error {
 	// Also for somebody who has hung up already. Otherwise a guesser could keep the tries out of the list.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	err = a.db.Auth(ctx, func(tx *db.Tx) error {
-		var user *uuid.UUID
-		if exists {
-			user = &who.ID
-		}
+	return a.db.Auth(ctx, func(tx *db.Tx) error {
 		if inARow >= wrongInARow {
 			if err := tx.ClearThrottle(ctx, tries.account); err != nil {
 				return err
 			}
-			if exists {
+			if user != nil {
 				// Not in the counters, because those are lost after a crash and cleaned away after a day.
-				n, err := tx.StopPassword(ctx, gen.StopPasswordParams{ID: who.ID, PasswordHash: stored, Now: now})
+				n, err := tx.StopPassword(ctx, gen.StopPasswordParams{ID: *user, PasswordHash: stored, Now: now})
 				if err != nil {
 					return err
 				}
@@ -208,7 +242,7 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 					if err := record(ctx, tx, c, now, "password_stopped", user, nil); err != nil {
 						return err
 					}
-					if err := tx.Queue(ctx, mail.Job{Mail: mail.PasswordStopped, ID: who.ID}); err != nil {
+					if err := tx.Queue(ctx, mail.Job{Mail: mail.PasswordStopped, ID: *user}); err != nil {
 						return err
 					}
 				}
@@ -216,10 +250,6 @@ func (a *Accounts) check(ctx context.Context, c Client, email, password, failure
 		}
 		return record(ctx, tx, c, now, failure, user, nil)
 	})
-	if err != nil {
-		return err
-	}
-	return ErrWrongPassword
 }
 
 // Session finds the session of a cookie. Every request calls it. ErrRefused means that nobody is signed in.

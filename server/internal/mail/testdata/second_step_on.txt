@@ -1,0 +1,10 @@
+Subject: Your sign-in now asks for a code
+
+The second step is switched on for your account. After your password, you now enter a code from your authenticator app.
+
+Keep your recovery codes in a safe place. Each of them lets you in once if you lose your phone.
+
+See how you sign in:
+https://tasks.example.com/account/security
+
+You get this mail because this address belongs to your account at tasks.example.com. If it was not you, tell your administrator at once: somebody else knows your password.

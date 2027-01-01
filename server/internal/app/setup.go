@@ -91,3 +91,14 @@ func MakeAdmin(ctx context.Context, env []string, address string, out io.Writer)
 		return err
 	})
 }
+
+// ResetSecondStep switches off the second step of somebody who has lost the phone and the recovery codes.
+func ResetSecondStep(ctx context.Context, env []string, address string, out io.Writer) error {
+	return atMachine(ctx, env, func(_ Settings, accounts *identity.Accounts) error {
+		if err := accounts.ResetSecondStep(ctx, address); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(out, "%s signs in with the password alone now.\n", address)
+		return err
+	})
+}

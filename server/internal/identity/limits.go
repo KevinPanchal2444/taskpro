@@ -100,6 +100,16 @@ func add(ctx context.Context, tx *db.Tx, key string, now time.Time, change func(
 	return c.Hits, tx.SaveThrottle(ctx, gen.SaveThrottleParams{Key: key, Hits: c.Hits, WindowStart: c.WindowStart, BlockedUntil: c.BlockedUntil})
 }
 
+// takeBack makes one try uncounted, and leaves those before it.
+func (t tries) takeBack(ctx context.Context, tx *db.Tx) error {
+	for _, key := range []string{t.here, t.network, t.account} {
+		if err := tx.TakeBackThrottle(ctx, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // forgive runs after the right password. The network keeps its other wrong tries: somebody with an account could
 // otherwise guess those of others without end.
 func (t tries) forgive(ctx context.Context, tx *db.Tx) error {

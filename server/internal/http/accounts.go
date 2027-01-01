@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,18 +73,22 @@ type signInRequest struct {
 type signedIn struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 	Body      struct {
-		CodeNeeded bool `json:"code_needed" doc:"True: the person is signed in only after a second step"`
+		Needs string `json:"needs" enum:"nothing,code,set_up" doc:"nothing: the person is signed in. code: of the authenticator app, or a recovery code, for POST /auth/totp. set_up: the installation demands a second step and the person has none yet, so POST /auth/totp/set-up comes first"`
 	}
 }
 
 func (s *Server) signIn(ctx context.Context, in *signInRequest) (*signedIn, error) {
 	client, _ := s.from(ctx)
-	token, err := s.Accounts.SignIn(ctx, client, in.Body.Email, in.Body.Password)
+	started, err := s.Accounts.SignIn(ctx, client, in.Body.Email, in.Body.Password)
 	if err != nil {
 		return nil, wrongPassword(err, "password", "The address or the password is wrong")
 	}
-	return &signedIn{SetCookie: sessionCookie(token)}, nil
+	out := signedIn{SetCookie: sessionCookie(started.Token)}
+	out.Body.Needs = needs(started)
+	return &out, nil
 }
+
+func needs(s identity.Started) string { return cmp.Or(s.Needs, "nothing") }
 
 // newCookie is the answer of what only changes the cookie.
 type newCookie struct {

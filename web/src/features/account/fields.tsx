@@ -1,20 +1,33 @@
 import '../../i18n/account'
+import { useState } from 'react'
 import type { FieldValues, Path, UseFormReturn } from 'react-hook-form'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
-import { PasswordField, TextField } from '../../ui/fields'
+import { PasswordField, TextField, Wrong } from '../../ui/fields'
+import { SecondStep } from './SecondStep'
 
-/** Address and password. Sent without a mutation, because the memory of mutations would keep the password. */
+/** Address and password, and the second step if there is one. Sent without a mutation, because the memory of mutations would keep the password. */
 export function SignInForm({ email = '', onSignedIn }: { email?: string; onSignedIn: () => Promise<unknown> }) {
   const { formatMessage } = useIntl()
   const form = useFields({ email, password: '' })
+  const [missing, setMissing] = useState<'code' | 'set_up'>()
+  const [why, setWhy] = useState<string>()
   const send = async (body: { email: string; password: string }) => {
-    await ask('POST /auth/sign-in', { body })
-    await onSignedIn()
+    const { needs } = await ask('POST /auth/sign-in', { body })
+    setWhy(undefined)
+    if (needs === 'nothing') return onSignedIn()
+    form.reset({ email: body.email, password: '' })
+    setMissing(needs)
   }
+  const again = (why?: string) => {
+    setMissing(undefined)
+    setWhy(why)
+  }
+  if (missing) return <SecondStep needs={missing} onSignedIn={onSignedIn} onAgain={again} />
   return (
     <Form form={form} onSend={send} action={<FormattedMessage id="sign_in.action" />}>
+      {why && <WhyAgain why={why} />}
       <TextField
         label={formatMessage({ id: 'field.address' })}
         type="email"
@@ -29,6 +42,13 @@ export function SignInForm({ email = '', onSignedIn }: { email?: string; onSigne
     </Form>
   )
 }
+
+/** Why the password is asked for once more after it was right. */
+export const WhyAgain = ({ why }: { why: string }) => (
+  <div role="alert" className="*:items-start *:px-0 *:pt-3 *:pb-0">
+    <Wrong>{why}</Wrong>
+  </div>
+)
 
 type NewPasswordProps<T extends FieldValues> = {
   form: UseFormReturn<T>

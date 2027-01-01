@@ -52,7 +52,7 @@ test('before signing in, and with every mailed link', { timeout: 240_000 }, asyn
   const answers = { 'Taskpro-Request-Id': 'r1' }
   const copied = { workspace: longPlace, invited_by: longPerson, role: 'admin', email: longAddress('eve'), signed_in_as: null, account_exists: false, confirm: true }
   await fresh.route('**/invitations/show', route => route.fulfill({ headers: answers, json: copied }))
-  await fresh.route('**/invitations/accept', route => route.fulfill({ headers: answers, json: { joined: false, slug: '' } }))
+  await fresh.route('**/invitations/accept', route => route.fulfill({ headers: answers, json: { joined: false, needs: 'nothing', slug: '' } }))
   await fresh.goto('about:blank')
   await fresh.goto('/invite#copied')
   await button(fresh, 'Send the mail').waitFor()

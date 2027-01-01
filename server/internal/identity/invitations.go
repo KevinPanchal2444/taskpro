@@ -108,42 +108,42 @@ type Acceptance struct {
 	Mails          bool     // there is a mail server
 }
 
-// Accept lets somebody into a workspace. join makes them a member, in the same transaction. token is for the cookie; it
-// is empty for somebody who was signed in. If joined is false, the address must be confirmed first: the invitation went
-// there by mail, and its link does the rest.
-func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func(tx *db.Tx, i Invitation, user uuid.UUID) error) (i Invitation, token string, joined bool, err error) {
+// Accept lets somebody into a workspace. join makes them a member, in the same transaction. The token is empty for
+// somebody who was signed in. If joined is false, something is missing: the code of the second step, after which they accept
+// again, or else a proof of the address. Then the invitation went there by mail, and its link does the rest.
+func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func(tx *db.Tx, i Invitation, user uuid.UUID) error) (i Invitation, s Started, joined bool, err error) {
 	if i, err = a.Invitation(ctx, c, p.Token); err != nil {
-		return i, "", false, err
+		return i, Started{}, false, err
 	}
 	proven := i.Mailed || !p.Mails // without a mail server nobody could prove an address, so whoever got the link by hand is trusted
 	switch p.Account {
 	case "new":
 		if i.HasAccount {
-			return i, "", false, accountExists()
+			return i, Started{}, false, accountExists()
 		}
 		var counts bool
 		if err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) { counts, err = q.PasswordsCount(ctx); return err }); err != nil {
-			return i, "", false, err
+			return i, Started{}, false, err
 		}
 		if !counts {
-			return i, "", false, Invalid{{"account", "no_passwords", "This server lets people in only through their organisation. Sign in there first, and open the link again"}}
+			return i, Started{}, false, Invalid{{"account", "no_passwords", "This server lets people in only through their organisation. Sign in there first, and open the link again"}}
 		}
 	case "signed_in":
 		if p.Session == nil {
-			return i, "", false, ErrRefused
+			return i, Started{}, false, ErrRefused
 		}
 		same := p.Session.Email == i.Email
 		if p.SignedInAs != p.Session.Email {
-			return i, "", false, Invalid{{"account", "other_address", fmt.Sprintf("You are signed in as %s, and the invitation is for %s. Open its link again to choose", p.Session.Email, i.Email)}}
+			return i, Started{}, false, Invalid{{"account", "other_address", fmt.Sprintf("You are signed in as %s, and the invitation is for %s. Open its link again to choose", p.Session.Email, i.Email)}}
 		}
 		proven = proven || same
 	case "password": // the account has the address
 		proven = true
 	default:
-		return i, "", false, fmt.Errorf("unknown way to accept: %q", p.Account)
+		return i, Started{}, false, fmt.Errorf("unknown way to accept: %q", p.Account)
 	}
 	if !proven {
-		return i, "", false, a.mailToConfirm(ctx, i)
+		return i, Started{}, false, a.mailToConfirm(ctx, i)
 	}
 
 	// take runs person, which finds or makes the account, once the invitation is certain.
@@ -174,7 +174,7 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 		name := strings.TrimSpace(p.Name)
 		stored, err := a.checkNew(ctx, name, i.Email, p.Password)
 		if err != nil {
-			return i, "", false, err
+			return i, Started{}, false, err
 		}
 		now := a.now()
 		err = a.db.Auth(ctx, func(tx *db.Tx) error {
@@ -189,20 +189,21 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 			if err != nil {
 				return err
 			}
-			token, err = start(ctx, tx, c, now, user, stored, "account_created")
+			s, err = start(ctx, tx, c, now, user, stored, "account_created")
 			return err
 		})
-		return i, token, err == nil, err
+		return i, s, err == nil, err
 	case "password":
 		err = a.check(ctx, c, i.Email, p.Password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) error {
-			err := take(tx, now, func() (uuid.UUID, error) { return who.ID, nil })
-			if err != nil {
-				return err
+			if joined = !who.HasCode; joined { // a password alone must not change anything for somebody with a second step
+				if err := take(tx, now, func() (uuid.UUID, error) { return who.ID, nil }); err != nil {
+					return err
+				}
 			}
-			token, err = start(ctx, tx, c, now, who.ID, *who.PasswordHash, "sign_in")
+			s, err = start(ctx, tx, c, now, who.ID, *who.PasswordHash, "sign_in")
 			return err
 		})
-		return i, token, err == nil, err
+		return i, s, joined && err == nil, err
 	}
 	err = a.db.Auth(ctx, func(tx *db.Tx) error {
 		return take(tx, a.now(), func() (uuid.UUID, error) {
@@ -213,7 +214,7 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 			return p.Session.UserID, err
 		})
 	})
-	return i, "", err == nil, err
+	return i, Started{}, err == nil, err
 }
 
 func accountExists() error {

@@ -17,18 +17,26 @@ update auth.throttles set hits = greatest(hits - 1, 0), blocked_until = null whe
 -- Where signing in with a password is switched off, only instance administrators still have one: they must get in when the
 -- provider is down. Everybody else gets the answer of a wrong password.
 -- name: PasswordOf :one
-select id, password_hash from auth.users
+select id, password_hash, exists (select 1 from auth.totp t where t.user_id = users.id and t.activated_at is not null) as has_code from auth.users
 where email = @email and password_hash is not null and deactivated_at is null and deleted_at is null
   and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true));
 
 -- The lock waits for a change of the password that is under way. The old one then starts no session any more.
+-- Somebody with a second step, or who has to set one up, is not signed in by this yet.
 -- name: StartSession :one
-insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at, confirmed_at, created_at, last_seen_at, ip, user_agent, device_name)
-select u.id, 'web', @token_hash, @token_expires_at, @expires_at, @now::timestamptz, @now, @now,
-       sqlc.narg(ip)::inet, @user_agent::text, @device_name::text
-from auth.users u where u.id = @user_id and u.password_hash = @password_hash::text and u.deactivated_at is null and u.deleted_at is null
-for share of u
-returning id;
+with step as (
+  select exists (select 1 from auth.totp t where t.user_id = @user_id and t.activated_at is not null) as has_code,
+         coalesce((select totp_required from auth.instance_settings), false)::bool as is_required
+), started as (
+  insert into auth.sessions (user_id, kind, token_hash, needs_totp, token_expires_at, expires_at, confirmed_at, created_at, last_seen_at, ip, user_agent, device_name)
+  select u.id, 'web', @token_hash, step.has_code or step.is_required,
+         case when step.has_code or step.is_required then sqlc.arg(step_expires_at)::pg_catalog.timestamptz else sqlc.arg(token_expires_at)::pg_catalog.timestamptz end,
+         @expires_at, @now::timestamptz, @now, @now, sqlc.narg(ip)::inet, @user_agent::text, @device_name::text
+  from auth.users u cross join step where u.id = @user_id and u.password_hash = @password_hash::text and u.deactivated_at is null and u.deleted_at is null
+  for share of u
+  returning id, needs_totp
+)
+select started.id, started.needs_totp, step.has_code from started cross join step;
 
 -- name: SessionOfToken :one
 select s.id, s.user_id, u.email, u.timezone, u.is_instance_admin, s.confirmed_at, s.last_seen_at
@@ -60,7 +68,7 @@ select exists (select 1 from auth.sessions where id = @id and ended_at is null);
 
 -- name: SessionsOf :many
 select id, kind, device_name, ip, created_at, last_seen_at, (id = @current)::bool as current from auth.sessions
-where user_id = @user_id and ended_at is null and expires_at > @now and (kind = 'app' or token_expires_at > @now)
+where user_id = @user_id and ended_at is null and not needs_totp and expires_at > @now and (kind = 'app' or token_expires_at > @now)
 order by last_seen_at desc, id;
 
 -- name: AddSecurityEvent :exec

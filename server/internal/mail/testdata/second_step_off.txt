@@ -1,0 +1,10 @@
+Subject: Your sign-in no longer asks for a code
+
+The second step is switched off for your account. Your password alone is enough to sign in now, and your recovery codes no longer work.
+
+You can switch it on again on the page about the security of your account.
+
+See how you sign in:
+https://tasks.example.com/account/security
+
+You get this mail because this address belongs to your account at tasks.example.com. If it was not you, set a new password, sign out everywhere else and tell your administrator.
