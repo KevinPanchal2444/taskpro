@@ -293,7 +293,7 @@ table public.tasks: taskpro_worker delete, insert, select, update
 table public.views: taskpro_app delete, insert, select, update
 table public.views: taskpro_worker delete, insert, select, update
 table public.webhook_deliveries: taskpro_app select
-table public.webhook_deliveries: taskpro_app update (finished_at, next_at, state)
+table public.webhook_deliveries: taskpro_app update (finished_at, next_at, problem, state)
 table public.webhook_deliveries: taskpro_worker delete, insert, select, update
 table public.webhooks: taskpro_app delete, insert
 table public.webhooks: taskpro_app select (created_at, created_by, enabled, event_kinds, failing_since, id, project_id, updated_at, url, workspace_id)

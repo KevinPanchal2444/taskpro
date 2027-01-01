@@ -21,7 +21,18 @@ def ask(method, path, body=None, key=None):
             time.sleep(int(fault.headers.get("Retry-After", 1)))
 
 
-project = next(p["id"] for p in ask("GET", "/projects")["items"] if p["key"] == os.environ["PROJECT"])
+def project_with(key):
+    cursor = ""
+    while cursor is not None:  # the list comes in pages
+        page = ask("GET", f"/projects?cursor={cursor}")
+        for project in page["items"]:
+            if project["key"] == key:
+                return project["id"]
+        cursor = page["next_cursor"]
+    raise SystemExit(f"There is no project {key}")
+
+
+project = project_with(os.environ["PROJECT"])
 with open("tasks.csv", encoding="utf-8-sig", newline="") as table:
     for number, line in enumerate(csv.DictReader(table), 2):
         task = {"project_id": project, "title": line["title"], "due_date": line["due_date"] or None, "priority": int(line["priority"] or 0)}

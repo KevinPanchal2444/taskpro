@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,8 +34,7 @@ const (
 	lookEvery   = time.Second
 	patience    = 10 * time.Second // for one attempt, from the connection to the end of the answer
 	takenFor    = time.Minute      // an attempt that has not ended by then died with its server
-	mostAtOnce  = 50               // connections, of all webhooks together
-	mostOfOne   = 5                // as in the query DueDeliveries
+	mostAtOnce  = 50               // connections, of all webhooks together. The query DueDeliveries shares them out
 	silentSince = 3 * 24 * time.Hour
 )
 
@@ -49,7 +49,7 @@ func (s *Service) Run(ctx context.Context) {
 	var under sync.WaitGroup
 	defer under.Wait()
 	var mu sync.Mutex
-	open, all := map[uuid.UUID]int{}, 0
+	busy := []uuid.UUID{} // the webhook of each attempt that is under way
 	freed := make(chan struct{}, 1)
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
@@ -60,9 +60,15 @@ func (s *Service) Run(ctx context.Context) {
 		case <-tick.C:
 		case <-freed:
 		}
+		mu.Lock()
+		look := gen.DueDeliveriesParams{Now: time.Now(), Busy: slices.Clone(busy), Most: int32(mostAtOnce - len(busy))} // #nosec G115 -- at most 50
+		mu.Unlock()
+		if look.Most == 0 {
+			continue
+		}
 		var due []gen.DueDeliveriesRow
 		err := s.DB.Work(ctx, func(tx *db.Tx) (err error) {
-			due, err = tx.DueDeliveries(ctx, gen.DueDeliveriesParams{Now: time.Now(), Most: 2 * mostAtOnce})
+			due, err = tx.DueDeliveries(ctx, look)
 			return err
 		})
 		if err != nil && !failing && ctx.Err() == nil {
@@ -71,18 +77,12 @@ func (s *Service) Run(ctx context.Context) {
 		failing = err != nil
 		mu.Lock()
 		for _, d := range due {
-			if all >= mostAtOnce || open[d.WebhookID] >= mostOfOne || d.Failing && open[d.WebhookID] > 0 {
-				continue
-			}
-			all++
-			open[d.WebhookID]++
+			busy = append(busy, d.WebhookID)
 			under.Go(func() {
 				sent := s.deliver(ctx, d.ID)
 				mu.Lock()
-				all--
-				if open[d.WebhookID]--; open[d.WebhookID] == 0 {
-					delete(open, d.WebhookID)
-				}
+				at := slices.Index(busy, d.WebhookID)
+				busy = slices.Delete(busy, at, at+1)
 				mu.Unlock()
 				if sent { // there may be more, and the receiver is quick
 					select {
@@ -123,7 +123,7 @@ func (s *Service) deliver(ctx context.Context, id uuid.UUID) (sent bool) {
 		}
 		return false
 	}
-	status, problem := 0, ""
+	status, problem, begin := 0, "", time.Now()
 	switch {
 	case !d.Enabled:
 		problem = "off"
@@ -140,9 +140,10 @@ func (s *Service) deliver(ctx context.Context, id uuid.UUID) (sent bool) {
 	if problem != "" && ctx.Err() != nil {
 		return false // the server stops, so this says nothing about the receiver
 	}
+	took := time.Since(begin)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), patience) // what has arrived is written down also then
 	defer cancel()
-	if err := s.DB.Work(ctx, func(tx *db.Tx) error { return s.note(ctx, tx, d, status, problem) }); err != nil {
+	if err := s.DB.Work(ctx, func(tx *db.Tx) error { return s.note(ctx, tx, d, status, problem, took) }); err != nil {
 		s.Log.Error("cannot write down what a webhook answered", "delivery", id, "error", fmt.Sprintf("%T", err))
 		return false
 	}
@@ -214,6 +215,9 @@ func (s *Service) send(ctx context.Context, d gen.TakeDeliveryRow, body []byte) 
 			continue
 		}
 		secret, err := crypto.Unseal(s.SecretKey, place(d.WebhookID), sealed)
+		if err != nil && len(signatures) > 0 {
+			break // the old one is from before the installation got another key, and the new one is enough
+		}
 		if err != nil {
 			return 0, "sealed"
 		}
@@ -254,9 +258,9 @@ func (s *Service) send(ctx context.Context, d gen.TakeDeliveryRow, body []byte) 
 }
 
 // note writes down how an attempt has ended, and when the next one comes.
-func (s *Service) note(ctx context.Context, tx *db.Tx, d gen.TakeDeliveryRow, status int, problem string) error {
+func (s *Service) note(ctx context.Context, tx *db.Tx, d gen.TakeDeliveryRow, status int, problem string, took time.Duration) error {
 	now := time.Now()
-	w, err := tx.LockWebhook(ctx, d.WebhookID)
+	w, err := tx.LockWebhook(ctx, gen.LockWebhookParams{ID: d.WebhookID, TurnAt: now.Add(100 * took)}) // so that slow receivers let quick ones go first
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // deleted in the meantime, with all its deliveries
 	}
@@ -286,6 +290,9 @@ func (s *Service) note(ctx context.Context, tx *db.Tx, d gen.TakeDeliveryRow, st
 	}
 	isOff, err := tx.WebhookFailed(ctx, gen.WebhookFailedParams{ID: d.WebhookID, Now: now, Since: now.Add(-silentSince)})
 	if err != nil || !isOff {
+		return err
+	}
+	if err := tx.EndWaiting(ctx, d.WebhookID); err != nil {
 		return err
 	}
 	if err := tx.Queue(ctx, mail.Job{Mail: mail.WebhookOff, ID: d.WebhookID}); err != nil {

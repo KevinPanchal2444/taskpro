@@ -414,7 +414,7 @@
         "additionalProperties": false,
         "properties": {
           "assignee_id": {
-            "description": "Somebody who can see the project",
+            "description": "Somebody who can see the project. /people has the ids, names and addresses",
             "format": "uuid",
             "type": [
               "string",
@@ -434,6 +434,7 @@
             ]
           },
           "labels_add": {
+            "description": "Ids of labels that are added. The answer has all of them as label_ids",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -442,6 +443,7 @@
             "type": "array"
           },
           "labels_remove": {
+            "description": "Ids of labels that are taken away",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -450,6 +452,7 @@
             "type": "array"
           },
           "priority": {
+            "description": "0: none, 1: low, 2: medium, 3: high, 4: urgent",
             "format": "int32",
             "maximum": 4,
             "minimum": 0,
@@ -477,7 +480,7 @@
         "additionalProperties": false,
         "properties": {
           "assignee_id": {
-            "description": "Somebody who can see the project",
+            "description": "Somebody who can see the project. /people has the ids, names and addresses",
             "format": "uuid",
             "type": [
               "string",
@@ -501,6 +504,7 @@
             ]
           },
           "labels_add": {
+            "description": "Ids of labels that are added. The answer has all of them as label_ids",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -509,6 +513,7 @@
             "type": "array"
           },
           "labels_remove": {
+            "description": "Ids of labels that are taken away",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -525,6 +530,7 @@
             ]
           },
           "priority": {
+            "description": "0: none, 1: low, 2: medium, 3: high, 4: urgent",
             "format": "int32",
             "maximum": 4,
             "minimum": 0,
@@ -542,6 +548,7 @@
             "type": "string"
           },
           "title": {
+            "description": "A new task needs one",
             "type": "string"
           },
           "type_id": {
@@ -749,7 +756,7 @@
             ]
           },
           "problem": {
-            "description": "refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, off (the webhook is switched off) or hidden (it may no longer hear of this event)",
+            "description": "refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, too_many (5,000 were waiting already), off (the webhook is switched off) or hidden (it may no longer hear of this event)",
             "type": [
               "string",
               "null"
@@ -2509,7 +2516,7 @@
         "additionalProperties": false,
         "properties": {
           "assignee_id": {
-            "description": "Somebody who can see the project",
+            "description": "Somebody who can see the project. /people has the ids, names and addresses",
             "format": "uuid",
             "type": [
               "string",
@@ -2533,6 +2540,7 @@
             ]
           },
           "labels_add": {
+            "description": "Ids of labels that are added. The answer has all of them as label_ids",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -2549,6 +2557,7 @@
             ]
           },
           "priority": {
+            "description": "0: none, 1: low, 2: medium, 3: high, 4: urgent",
             "format": "int32",
             "maximum": 4,
             "minimum": 0,
@@ -2570,6 +2579,7 @@
             "type": "string"
           },
           "title": {
+            "description": "A new task needs one",
             "type": "string"
           },
           "type_id": {
@@ -3367,6 +3377,7 @@
             "type": "string"
           },
           "name": {
+            "description": "1 to 40 characters. Red and red are the same name",
             "type": "string"
           }
         },
@@ -13558,7 +13569,7 @@
           },
           {
             "token": [
-              "read"
+              "manage"
             ]
           }
         ],
@@ -13783,7 +13794,7 @@
           },
           {
             "token": [
-              "read"
+              "manage"
             ]
           }
         ],

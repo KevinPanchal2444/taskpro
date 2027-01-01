@@ -590,7 +590,7 @@ func TestRun(t *testing.T) {
 		}
 	}
 	wait("all are sent", "select count(*) from webhook_deliveries where state = 'sent'", "30")
-	if most.Load() > mostOfOne || most.Load() < 2 || asked.Load() != 30 {
+	if most.Load() > 5 || most.Load() < 2 || asked.Load() != 30 {
 		t.Errorf("%d at once, %d requests", most.Load(), asked.Load())
 	}
 	status.Store(http.StatusInternalServerError)

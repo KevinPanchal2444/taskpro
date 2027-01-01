@@ -222,6 +222,10 @@
       "PATCH /api/v1/workspaces/{workspace_id}/views/{id}",
       "DELETE /api/v1/workspaces/{workspace_id}/views/{id}"
     ],
+    "manage": [
+      "GET /api/v1/workspaces/{workspace_id}/webhooks",
+      "GET /api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries"
+    ],
     "never": [
       "DELETE /api/v1/workspaces/{workspace_id}",
       "PUT /api/v1/workspaces/{workspace_id}/owners/{user_id}",

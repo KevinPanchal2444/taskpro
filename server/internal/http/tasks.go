@@ -198,7 +198,7 @@ func readTasks(ctx context.Context, tx *db.Tx, in *struct {
 
 // TaskFields are what a request can say about a task. What is not sent stays as it is.
 type TaskFields struct {
-	Title       sent[string]    `json:"title,omitzero"`
+	Title       sent[string]    `json:"title,omitzero" doc:"A new task needs one"`
 	Description sent[string]    `json:"description,omitzero" doc:"Markdown"`
 	ParentID    sent[uuid.UUID] `json:"parent_id,omitzero" nullable:"true" doc:"Another task of the project. Four levels at most"`
 	SharedFields
@@ -208,11 +208,11 @@ type TaskFields struct {
 type SharedFields struct {
 	TypeID     sent[uuid.UUID] `json:"type_id,omitzero"`
 	StatusID   sent[uuid.UUID] `json:"status_id,omitzero"`
-	Priority   sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4"`
-	AssigneeID sent[uuid.UUID] `json:"assignee_id,omitzero" nullable:"true" doc:"Somebody who can see the project"`
+	Priority   sent[int16]     `json:"priority,omitzero" minimum:"0" maximum:"4" doc:"0: none, 1: low, 2: medium, 3: high, 4: urgent"`
+	AssigneeID sent[uuid.UUID] `json:"assignee_id,omitzero" nullable:"true" doc:"Somebody who can see the project. /people has the ids, names and addresses"`
 	StartDate  sent[string]    `json:"start_date,omitzero" format:"date" nullable:"true"`
 	DueDate    sent[string]    `json:"due_date,omitzero" format:"date" nullable:"true"`
-	LabelsAdd  []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50"`
+	LabelsAdd  []uuid.UUID     `json:"labels_add,omitempty" maxItems:"50" doc:"Ids of labels that are added. The answer has all of them as label_ids"`
 	Custom     map[string]any  `json:"custom,omitempty" doc:"Extra fields by their id. Those that are not here stay as they are, and null empties one"`
 }
 
@@ -279,7 +279,7 @@ func (s *Server) changeTask(ctx context.Context, tx *db.Tx, in *struct {
 		BaseVersion int32 `json:"base_version" minimum:"1" doc:"The version that the person had before them"`
 		Changes     struct {
 			TaskFields
-			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50"`
+			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50" doc:"Ids of labels that are taken away"`
 		} `json:"changes"`
 	}
 }) (*task, error) {

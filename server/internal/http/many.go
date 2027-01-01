@@ -19,7 +19,7 @@ func (s *Server) changeTasks(ctx context.Context, tx *db.Tx, in *struct {
 		} `json:"tasks" minItems:"1" maxItems:"200"`
 		Changes *struct {
 			SharedFields
-			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50"`
+			LabelsRemove []uuid.UUID `json:"labels_remove,omitempty" maxItems:"50" doc:"Ids of labels that are taken away"`
 		} `json:"changes,omitempty" doc:"The same for all of them. Send one of changes, transfer and in_bin"`
 		Transfer *transferTo `json:"transfer,omitempty" doc:"Moves them to another project"`
 		InBin    *bool       `json:"in_bin,omitempty" doc:"true puts them into the bin with everything below them, false takes them out again"`

@@ -12,7 +12,7 @@
 <body>
 <main>
 <h1>Taskpro for programs</h1>
-<p>Everything that the web app does, a script can do too. This page describes the server <code>{{.Server}}</code>, version {{.Version}}. For tools there is the same as <a href="/api/v1/openapi.json">OpenAPI</a>.</p>
+<p>Almost everything that somebody can do in a workspace, a script can do too. Their account and the administration of the server stay with people. This page describes the server <code>{{.Server}}</code>, version {{.Version}}. For tools there is the same as <a href="/api/v1/openapi.json">OpenAPI</a>.</p>
 <nav aria-label="On this page"><ul>
 <li><a href="#begin">How to begin</a></li>
 <li><a href="#examples">Examples</a></li>
@@ -30,7 +30,7 @@
 </ol>
 <p>A token stands for you, in one workspace. It can do what you can do there, and no more than its scope allows:</p>
 <dl>
-<div><dt><code>read</code></dt><dd>Read everything that you can read</dd></div>
+<div><dt><code>read</code></dt><dd>Read everything that you can read in the workspace, except webhooks, because their addresses can hold secrets</dd></div>
 <div><dt><code>write</code></dt><dd>Also change tasks, comments, files, labels and views</dd></div>
 <div><dt><code>manage</code></dt><dd>Also everything else that you may do in the workspace, except changing owners and deleting the workspace</dd></div>
 </dl>
@@ -46,7 +46,7 @@
 <li>Moments look like <code>2027-03-01T09:30:00Z</code> and are always UTC. Days look like <code>2027-03-01</code>.</li>
 <li>A field that you do not send stays as it is. <code>null</code> empties it.</li>
 <li>Long lists come in pages. Send <code>next_cursor</code> of an answer as <code>cursor</code> to get the next one, until it is <code>null</code>.</li>
-<li>With the header <code>Idempotency-Key</code> you can send the same request again after a lost connection. Within 24 hours it does nothing twice.</li>
+<li>Some requests that make something new take the header <code>Idempotency-Key</code>. It stands among their parameters. With it you can send the same request again after a lost connection, and within 24 hours it makes nothing twice. The other requests ignore it.</li>
 <li>A token can send {{.PerMinute}} requests a minute. After that the answer is 429, and the header <code>Retry-After</code> says how many seconds to wait. Do the same after 503.</li>
 <li>Errors have a field <code>code</code> for programs, and <code>title</code>, <code>detail</code> and <code>errors</code> for people. See <a href="#Problem">Problem</a>. If you ask for help, name the <code>request_id</code>.</li>
 <li>New fields, new kinds of events and new values can come at any time. Ignore what you do not know. Nothing described here goes away without at least 12 months of notice.</li>
@@ -70,10 +70,11 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 <ul>
 <li>The format is that of <a href="https://www.standardwebhooks.com/">Standard Webhooks</a>, for which there are libraries in many languages. Always check the signature with the secret of the webhook. Otherwise everybody who knows the address can send you messages.</li>
 <li>Answer with a code from 200 to 299 within 10 seconds, and do the work afterwards. Every other answer means that the message has not arrived. Redirects are not followed.</li>
-<li>What has not arrived is sent again, up to 8 times within about a day. If nothing at all arrives for 3 days, the webhook is switched off, and the person who made it gets a mail.</li>
+<li>What has not arrived is sent again, up to 8 times within about a day. If nothing at all arrives for 3 days, the webhook is switched off, and the person who made it gets a mail. What you have missed is in <a href="#about-changes">the changes</a>.</li>
+<li>At most 5,000 messages wait for one webhook. What comes after that is not sent.</li>
 <li>A message can come twice, always with the same <code>webhook-id</code>. Messages can also come in another order than they happened. <code>seq</code> tells the order.</li>
 <li><code>changes</code> says what was before and what is now. <code>task</code> is the task at the moment of sending. It is <code>null</code> if the task is deleted for good, or in a project of which the webhook may not hear.</li>
-<li>A webhook for the whole workspace hears only of projects that are open to it. At most 5 messages are on their way at once.</li>
+<li>A webhook for the whole workspace hears only of projects that are open to it. At most 5 messages are on their way at once, and 10 to all webhooks of a workspace together.</li>
 <li>After a new secret was made, each message has two signatures for one day, with a space between them: one of the new secret and one of the old one.</li>
 </ul>
 <p>These kinds of events can be chosen:</p>

@@ -6,7 +6,8 @@ alter table webhook_deliveries
   add column next_at    timestamptz not null default now(); -- when a waiting one is sent, or sent again
 create index webhook_deliveries_due on webhook_deliveries (webhook_id, next_at) where state = 'waiting';
 create index webhook_deliveries_newest on webhook_deliveries (webhook_id, created_at desc);
-grant update (next_at) on webhook_deliveries to taskpro_app;
+grant update (next_at, problem) on webhook_deliveries to taskpro_app;
+alter table webhooks add column turn_at timestamptz;        -- whose is the earliest comes first. Each attempt moves it on, a slow one further
 
 -- What a webhook may hear of: everything in its project, or everything in projects that are open to the workspace.
 create function app.webhook_sees(hook_project uuid, project uuid) returns boolean
@@ -34,15 +35,26 @@ create function app.has_webhooks(workspace uuid) returns boolean
   language sql stable security definer set search_path = ''
   as $$ select exists (select 1 from public.webhooks w where w.workspace_id = workspace and w.enabled) $$;
 
--- Writes down which webhooks are told of some events, in the transaction of the change.
+-- Writes down which webhooks are told of some events, in the transaction of the change. webhook_hears is asked at most
+-- twice for each event and not for each webhook, because there can be hundreds of both. If 5,000 messages wait for a
+-- webhook already, the next ones fail at once.
 create function app.note_deliveries(workspace uuid, first bigint, last bigint) returns void
   language sql security definer set search_path = ''
   as $$
-    insert into public.webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state)
-    select e.workspace_id, w.id, e.seq, e.kind, 'waiting'
-    from public.events e join public.webhooks w on w.workspace_id = e.workspace_id
-    where e.workspace_id = workspace and e.seq between first and last and e.created_at = now()   -- only what this transaction has written
-      and (e.kind = 'webhook.tested' or w.enabled and e.kind = any (w.event_kinds)) and app.webhook_hears(w.id, w.project_id, e)
+    insert into public.webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state, problem, finished_at)
+    with new as materialized (
+      select e.seq, e.kind, e.project_id, e.subject_id, app.webhook_hears(null, null, e) as everywhere, app.webhook_hears(null, e.project_id, e) as in_project
+      from public.events e where e.workspace_id = workspace and e.seq between first and last and e.created_at = now()   -- only what this transaction has written
+    ), hooks as materialized (
+      select w.id, w.project_id, w.enabled, w.event_kinds,
+        exists (select 1 from public.webhook_deliveries d where d.webhook_id = w.id and d.state = 'waiting' offset 4999) as is_full
+      from public.webhooks w where w.workspace_id = workspace and (w.project_id is null or w.project_id in (select n.project_id from new n))
+    )
+    select workspace, w.id, n.seq, n.kind, case when f.fails then 'failed' else 'waiting' end, case when f.fails then 'too_many' end, case when f.fails then now() end
+    from new n join hooks w on w.project_id is null or w.project_id = n.project_id
+    cross join lateral (select w.is_full and n.kind <> 'webhook.tested' as fails) f
+    where case when n.kind = 'webhook.tested' then n.subject_id = w.id
+      else w.enabled and n.kind = any (w.event_kinds) and case when w.project_id is null then n.everywhere else n.in_project end end
     on conflict do nothing
   $$;
 

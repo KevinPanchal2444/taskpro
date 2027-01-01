@@ -586,11 +586,20 @@ CREATE FUNCTION app.note_deliveries(workspace uuid, first bigint, last bigint) R
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-    insert into public.webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state)
-    select e.workspace_id, w.id, e.seq, e.kind, 'waiting'
-    from public.events e join public.webhooks w on w.workspace_id = e.workspace_id
-    where e.workspace_id = workspace and e.seq between first and last and e.created_at = now()   -- only what this transaction has written
-      and (e.kind = 'webhook.tested' or w.enabled and e.kind = any (w.event_kinds)) and app.webhook_hears(w.id, w.project_id, e)
+    insert into public.webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state, problem, finished_at)
+    with new as materialized (
+      select e.seq, e.kind, e.project_id, e.subject_id, app.webhook_hears(null, null, e) as everywhere, app.webhook_hears(null, e.project_id, e) as in_project
+      from public.events e where e.workspace_id = workspace and e.seq between first and last and e.created_at = now()   -- only what this transaction has written
+    ), hooks as materialized (
+      select w.id, w.project_id, w.enabled, w.event_kinds,
+        exists (select 1 from public.webhook_deliveries d where d.webhook_id = w.id and d.state = 'waiting' offset 4999) as is_full
+      from public.webhooks w where w.workspace_id = workspace and (w.project_id is null or w.project_id in (select n.project_id from new n))
+    )
+    select workspace, w.id, n.seq, n.kind, case when f.fails then 'failed' else 'waiting' end, case when f.fails then 'too_many' end, case when f.fails then now() end
+    from new n join hooks w on w.project_id is null or w.project_id = n.project_id
+    cross join lateral (select w.is_full and n.kind <> 'webhook.tested' as fails) f
+    where case when n.kind = 'webhook.tested' then n.subject_id = w.id
+      else w.enabled and n.kind = any (w.event_kinds) and case when w.project_id is null then n.everywhere else n.in_project end end
     on conflict do nothing
   $$;
 
@@ -1924,6 +1933,7 @@ CREATE TABLE public.webhooks (
     created_by uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    turn_at timestamp with time zone,
     CONSTRAINT webhooks_event_kinds_check CHECK ((cardinality(event_kinds) > 0)),
     CONSTRAINT webhooks_url_check CHECK (((url ~ '^https?://'::text) AND (length(url) <= 2000)))
 );
@@ -6437,6 +6447,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.webhook_deliveries TO taskpro_
 --
 
 GRANT UPDATE(state) ON TABLE public.webhook_deliveries TO taskpro_app;
+
+
+--
+-- Name: COLUMN webhook_deliveries.problem; Type: ACL; Schema: public; Owner: taskpro_owner
+--
+
+GRANT UPDATE(problem) ON TABLE public.webhook_deliveries TO taskpro_app;
 
 
 --

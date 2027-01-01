@@ -100,33 +100,40 @@ export type ChangesAnswerBody = {
   seq: number
 }
 export type ChangesStruct = {
-  /** Somebody who can see the project */
+  /** Somebody who can see the project. /people has the ids, names and addresses */
   assignee_id?: string | null
   /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
   custom?: Record<string, unknown>
   due_date?: string | null
+  /** Ids of labels that are added. The answer has all of them as label_ids */
   labels_add?: Array<string>
+  /** Ids of labels that are taken away */
   labels_remove?: Array<string>
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
   priority?: number
   start_date?: string | null
   status_id?: string
   type_id?: string
 }
 export type ChangesStruct1 = {
-  /** Somebody who can see the project */
+  /** Somebody who can see the project. /people has the ids, names and addresses */
   assignee_id?: string | null
   /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
   custom?: Record<string, unknown>
   /** Markdown */
   description?: string
   due_date?: string | null
+  /** Ids of labels that are added. The answer has all of them as label_ids */
   labels_add?: Array<string>
+  /** Ids of labels that are taken away */
   labels_remove?: Array<string>
   /** Another task of the project. Four levels at most */
   parent_id?: string | null
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
   priority?: number
   start_date?: string | null
   status_id?: string
+  /** A new task needs one */
   title?: string
   type_id?: string
 }
@@ -183,7 +190,7 @@ export type Delivery = {
   id: string
   /** When a waiting message is sent, or sent again */
   next_at: string | null
-  /** refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, off (the webhook is switched off) or hidden (it may no longer hear of this event) */
+  /** refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, too_many (5,000 were waiting already), off (the webhook is switched off) or hidden (it may no longer hear of this event) */
   problem: string | null
   /** What the receiver answered last */
   response_status: number | null
@@ -594,20 +601,23 @@ export type NewStatus = {
   to: string
 }
 export type NewTaskBody = {
-  /** Somebody who can see the project */
+  /** Somebody who can see the project. /people has the ids, names and addresses */
   assignee_id?: string | null
   /** Extra fields by their id. Those that are not here stay as they are, and null empties one */
   custom?: Record<string, unknown>
   /** Markdown */
   description?: string
   due_date?: string | null
+  /** Ids of labels that are added. The answer has all of them as label_ids */
   labels_add?: Array<string>
   /** Another task of the project. Four levels at most */
   parent_id?: string | null
+  /** 0: none, 1: low, 2: medium, 3: high, 4: urgent */
   priority?: number
   project_id: string
   start_date?: string | null
   status_id?: string
+  /** A new task needs one */
   title?: string
   type_id?: string
 }
@@ -794,6 +804,7 @@ export type PostApiV1WorkspacesByWorkspaceIdInvitationsRequest = {
 }
 export type PostApiV1WorkspacesByWorkspaceIdLabelsRequest = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
+  /** 1 to 40 characters. Red and red are the same name */
   name: string
 }
 export type PostApiV1WorkspacesByWorkspaceIdNotificationsReadRequest = {

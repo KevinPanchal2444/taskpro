@@ -12,7 +12,7 @@ import { Moment } from '../../ui/Moment'
 import { menuOf } from './WebhookDialogs'
 import { hostOf } from './Webhooks'
 
-const problems = ['refused', 'redirect', 'no_answer', 'slow', 'blocked', 'certificate', 'sealed', 'off', 'hidden'] as const
+const problems = ['refused', 'redirect', 'no_answer', 'slow', 'blocked', 'certificate', 'sealed', 'too_many', 'off', 'hidden'] as const
 
 type Props = { workspace: string; hook: WebhookItem; open: boolean; onClose: () => void }
 

@@ -124,7 +124,7 @@ type delivery struct {
 	State          string     `json:"state" enum:"waiting,sent,failed"`
 	Attempts       int32      `json:"attempts"`
 	ResponseStatus *int32     `json:"response_status" doc:"What the receiver answered last"`
-	Problem        *string    `json:"problem" doc:"refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, off (the webhook is switched off) or hidden (it may no longer hear of this event)"`
+	Problem        *string    `json:"problem" doc:"refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, too_many (5,000 were waiting already), off (the webhook is switched off) or hidden (it may no longer hear of this event)"`
 	CreatedAt      time.Time  `json:"created_at"`
 	FinishedAt     *time.Time `json:"finished_at"`
 	NextAt         *time.Time `json:"next_at" doc:"When a waiting message is sent, or sent again"`

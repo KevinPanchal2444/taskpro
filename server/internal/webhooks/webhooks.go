@@ -168,6 +168,11 @@ func Change(ctx context.Context, tx *db.Tx, from feed.Origin, id uuid.UUID, wish
 	if err := tx.ChangeWebhook(ctx, now); err != nil {
 		return err
 	}
+	if !now.Enabled {
+		if err := tx.EndWaiting(ctx, id); err != nil {
+			return err
+		}
+	}
 	about.Host, about.Kinds = hostOf(now.Url), now.EventKinds
 	return feed.Add(ctx, tx, from, feed.WebhookUpdated{AboutWebhook: about})
 }

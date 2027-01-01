@@ -62,6 +62,8 @@ test('an API token is made, used by a script, and revoked', { timeout: 240_000 }
   await page.goto('/account/security')
   await button(page, `Revoke the API token ${longWord}`).click()
   await server.look(page, 'revoking an API token')
+  // The list comes late, so the focus must not go to the row that is about to disappear.
+  await page.route(/\/me\/tokens$/, route => setTimeout(() => void route.continue(), 800))
   await dialog.getByRole('button', { name: 'Revoke' }).click()
   await page.getByText(`API token “${longWord}” revoked`).waitFor()
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('New API token')

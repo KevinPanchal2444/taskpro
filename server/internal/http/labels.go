@@ -58,7 +58,7 @@ func labels(ctx context.Context, tx *db.Tx, _ *struct{}) (*labelList, error) {
 
 func (s *Server) addLabel(ctx context.Context, tx *db.Tx, in *struct {
 	Body struct {
-		Name  string `json:"name"`
+		Name  string `json:"name" doc:"1 to 40 characters. Red and red are the same name"`
 		Color string `json:"color" enum:"gray,blue,cyan,green,amber,red,pink,violet"`
 	}
 }) (*label, error) {

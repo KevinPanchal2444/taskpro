@@ -91,6 +91,11 @@ func TestExamples(t *testing.T) {
 		values ($1, $2, 'x', sha256(convert_to($3, 'UTF8')), '{write}', now() + interval '1 hour')`, dbtest.ID("owner"), dbtest.One, token); err != nil {
 		t.Fatal(err)
 	}
+	// The list of projects has 50 on a page, and the one that the examples look for is not among the first.
+	if _, err := conn.Exec(t.Context(), `insert into projects (id, workspace_id, key, name, visibility, created_by)
+		select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, $1, 'AA' || n, 'AA ' || n, 'workspace', $2 from generate_series(1, 60) n`, dbtest.One, dbtest.ID("owner")); err != nil {
+		t.Fatal(err)
+	}
 	key := value[string](t, conn, "select key from projects where id = $1", dbtest.ID("open"))
 	made := func() string {
 		return value[string](t, conn, `select coalesce(string_agg(concat_ws('|', title, due_date, priority), ', ' order by number), '') from tasks where title like 'Replace the%' or title like 'Öl%'`)

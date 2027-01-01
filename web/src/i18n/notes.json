@@ -1396,6 +1396,7 @@
   "webhooks.problem.refused": "Why a message did not arrive. status is a number such as 500",
   "webhooks.problem.sealed": "Why a message did not arrive: the key of the server is another one than before",
   "webhooks.problem.slow": "Why a message did not arrive",
+  "webhooks.problem.too_many": "Why a message was not sent",
   "webhooks.repeat": "Button",
   "webhooks.repeat.this": "Name of the button for a screen reader. kind is a technical name such as task.created",
   "webhooks.save": "Button",

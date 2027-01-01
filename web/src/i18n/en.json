@@ -1396,6 +1396,7 @@
   "webhooks.problem.refused": "The program answered with the code {status}.",
   "webhooks.problem.sealed": "The secret can no longer be read. Make a new one.",
   "webhooks.problem.slow": "The program took longer than 10 seconds.",
+  "webhooks.problem.too_many": "Too many messages were waiting for this program already.",
   "webhooks.repeat": "Send again",
   "webhooks.repeat.this": "Send {kind} again",
   "webhooks.save": "Save webhook",

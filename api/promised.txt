@@ -1030,8 +1030,6 @@ GET /webhooks answers items[].url: string
 GET /webhooks answers items[]: object
 GET /webhooks demands path workspace_id
 GET /webhooks is open to the scope manage
-GET /webhooks is open to the scope read
-GET /webhooks is open to the scope write
 GET /webhooks takes path workspace_id: string uuid
 GET /webhooks takes query project_id: string uuid
 GET /webhooks/{id}/deliveries
@@ -1049,8 +1047,6 @@ GET /webhooks/{id}/deliveries answers items[]: object
 GET /webhooks/{id}/deliveries demands path id
 GET /webhooks/{id}/deliveries demands path workspace_id
 GET /webhooks/{id}/deliveries is open to the scope manage
-GET /webhooks/{id}/deliveries is open to the scope read
-GET /webhooks/{id}/deliveries is open to the scope write
 GET /webhooks/{id}/deliveries takes path id: string uuid
 GET /webhooks/{id}/deliveries takes path workspace_id: string uuid
 GET answers id: string uuid

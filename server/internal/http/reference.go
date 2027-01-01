@@ -102,6 +102,10 @@ type (
 		Properties  map[string]*schema `json:"properties"`
 		Required    []string           `json:"required"`
 		Description string             `json:"description"`
+		Minimum     *float64           `json:"minimum"`
+		Maximum     *float64           `json:"maximum"`
+		MaxItems    *int               `json:"maxItems"`
+		Default     any                `json:"default"`
 	}
 	content struct {
 		Content map[string]struct{ Schema schema } `json:"content"`
@@ -176,7 +180,7 @@ func referencePage(source []byte, server, version string) ([]byte, error) {
 				Summary: op.Summary, Scope: scope, Needs: access.All().Endpoints[pattern], Body: b.fieldsOf(op.RequestBody)}
 			for _, p := range op.Parameters {
 				if p.Name != "workspace_id" {
-					e.Parameters = append(e.Parameters, line{p.Name, p.Description, append(b.typeOf(p.Schema), piece{Text: ", in the " + p.In}), p.Required})
+					e.Parameters = append(e.Parameters, line{p.Name, p.Description, append(b.typeOf(p.Schema), piece{Text: limitsOf(p.Schema) + ", in the " + p.In}), p.Required})
 				}
 			}
 			for status, answer := range op.Responses {
@@ -260,9 +264,27 @@ func (b *book) fieldsOf(c content) []line {
 func (b *book) properties(s *schema) (fields []line) {
 	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
 		p := s.Properties[name]
-		fields = append(fields, line{name, p.Description, b.typeOf(*p), slices.Contains(s.Required, name)})
+		fields = append(fields, line{name, p.Description, append(b.typeOf(*p), piece{Text: limitsOf(*p)}), slices.Contains(s.Required, name)})
 	}
 	return fields
+}
+
+func limitsOf(s schema) (text string) {
+	switch {
+	case s.Minimum != nil && s.Maximum != nil:
+		text = fmt.Sprintf(", %v to %v", *s.Minimum, *s.Maximum)
+	case s.Minimum != nil:
+		text = fmt.Sprintf(", at least %v", *s.Minimum)
+	case s.Maximum != nil:
+		text = fmt.Sprintf(", at most %v", *s.Maximum)
+	}
+	if s.MaxItems != nil {
+		text += fmt.Sprintf(", at most %d", *s.MaxItems)
+	}
+	if s.Default != nil {
+		text += fmt.Sprintf(", %v if it is missing", s.Default)
+	}
+	return text
 }
 
 func (b *book) typeOf(s schema) []piece {

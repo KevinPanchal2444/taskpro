@@ -118,8 +118,8 @@ export function RevokeToken({ token, open, onClose }: Props & { token: TokenItem
   const revoke = useChange({
     mutationFn: () => ask('DELETE /me/tokens/{id}', { path: { id: token.id } }),
     onSuccess: async () => {
-      onClose()
       await client.invalidateQueries({ queryKey: tokens.queryKey })
+      onClose() // after its row is gone, which could otherwise take the focus with it
       say(<FormattedMessage id="tokens.revoked" values={{ name: token.name }} />)
     },
   })

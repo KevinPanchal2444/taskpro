@@ -5,7 +5,13 @@ $ErrorActionPreference = 'Stop'
 $api = "$env:SERVER/api/v1/workspaces/$env:WORKSPACE"
 $headers = @{ Authorization = "Bearer $env:TOKEN" }
 
-$project = (Invoke-RestMethod "$api/projects" -Headers $headers).items | Where-Object key -eq $env:PROJECT
+$cursor = ''
+do { # the list comes in pages
+    $page = Invoke-RestMethod "$api/projects?cursor=$cursor" -Headers $headers
+    $project = $page.items | Where-Object key -eq $env:PROJECT
+    $cursor = $page.next_cursor
+} until ($project -or -not $cursor)
+if (-not $project) { throw "There is no project $env:PROJECT" }
 foreach ($line in Import-Csv tasks.csv -Encoding UTF8) {
     $task = @{ project_id = $project.id; title = $line.title; priority = [int]$line.priority }
     if ($line.due_date) { $task.due_date = $line.due_date }

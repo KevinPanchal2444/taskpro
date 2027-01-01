@@ -37,15 +37,27 @@ from webhook_deliveries d where d.webhook_id = @webhook_id order by d.created_at
 update webhook_deliveries set state = 'waiting', finished_at = null, next_at = now()
 where id = @id and webhook_id = @webhook_id and state <> 'waiting';
 
+-- What waits for a webhook that is switched off. A test is sent all the same.
+-- name: EndWaiting :exec
+update webhook_deliveries set state = 'failed', problem = 'off', finished_at = now() where webhook_id = @webhook_id and state = 'waiting' and event_kind <> 'webhook.tested';
+
 -- From here on for the sender, which sees all workspaces.
 
--- Up to five of each webhook, and only one of a webhook whose receiver does not answer.
+-- What can begin now. busy has the webhook of each attempt that is under way. One webhook gets five places, or only one if
+-- its receiver does not answer, and one workspace gets ten. Whoever has the fewest comes first, and then whose turn it is.
 -- name: DueDeliveries :many
-select d.id, w.id as webhook_id, (w.failing_since is not null)::bool as failing from webhooks w cross join lateral (
-  select x.id, row_number() over (order by x.next_at, x.id) as place from webhook_deliveries x
-  where x.webhook_id = w.id and x.state = 'waiting' and x.next_at <= @now::pg_catalog.timestamptz order by x.next_at, x.id
-  limit case when w.failing_since is null then 5 else 1 end
-) d order by d.place, d.id limit @most;
+with busy as (
+  select w.id, w.workspace_id, count(*) as n from unnest(@busy::uuid[]) as b (id) join webhooks w on w.id = b.id group by w.id
+), next as (
+  select d.id, w.id as webhook_id, coalesce((select sum(b.n) from busy b where b.workspace_id = w.workspace_id), 0)
+    + row_number() over (partition by w.workspace_id order by d.place, w.turn_at nulls first, d.id) as place
+  from webhooks w left join busy b on b.id = w.id cross join lateral (
+    select x.id, coalesce(b.n, 0) + row_number() over (order by x.next_at, x.id) as place from webhook_deliveries x
+    where x.webhook_id = w.id and x.state = 'waiting' and x.next_at <= @now::pg_catalog.timestamptz order by x.next_at, x.id
+    limit greatest(0, case when w.failing_since is null then 5 else 1 end - coalesce(b.n, 0))
+  ) d
+)
+select id, webhook_id from next where place <= 10 order by place, id limit @most;
 
 -- Nobody else takes it until the time is over, also not after a crash.
 -- name: TakeDelivery :one
@@ -56,10 +68,11 @@ with taken as (
 select t.id, t.workspace_id, t.webhook_id, t.event_kind, t.attempts, w.url, w.project_id as of_project, w.secret_sealed,
   (case when w.old_secret_until > @now::pg_catalog.timestamptz then w.old_secret_sealed end)::bytea as old_secret_sealed,
   (w.enabled or t.event_kind = 'webhook.tested')::bool as enabled,
-  (s.deleted_at is null and app.webhook_hears(w.id, w.project_id, e))::bool as visible,
-  e.seq, e.created_at, e.actor_id, e.via, e.project_id, e.task_id, e.person_id, e.subject_id, e.data
+  coalesce(s.deleted_at is null and app.webhook_hears(w.id, w.project_id, e), false)::bool as visible, -- false too if the event is deleted
+  t.event_seq as seq, coalesce(e.created_at, now())::pg_catalog.timestamptz as created_at, e.actor_id, coalesce(e.via, '')::text as via,
+  e.project_id, e.task_id, e.person_id, e.subject_id, coalesce(e.data, '{}')::jsonb as data
 from taken t join webhooks w on w.id = t.webhook_id join workspaces s on s.id = t.workspace_id
-join events e on e.workspace_id = t.workspace_id and e.seq = t.event_seq;
+left join events e on e.workspace_id = t.workspace_id and e.seq = t.event_seq;
 
 -- The task as it is now, if the webhook may see the project in which it is now.
 -- name: TaskForWebhook :one
@@ -71,7 +84,7 @@ where t.id = @id and app.webhook_sees(sqlc.narg(of_project)::uuid, t.project_id)
 
 -- Before its deliveries, as deleting does. Otherwise the two could wait for each other.
 -- name: LockWebhook :one
-select id, project_id, url, event_kinds from webhooks where id = @id for no key update;
+update webhooks set turn_at = @turn_at::pg_catalog.timestamptz where id = @id returning id, project_id, url, event_kinds;
 
 -- name: DeliverySent :exec
 with done as (
@@ -84,14 +97,15 @@ update webhooks w set failing_since = null from done where w.id = done.webhook_i
 update webhook_deliveries set state = @state, attempts = attempts + @tried::int, response_status = sqlc.narg(status)::int, problem = @problem,
   next_at = coalesce(sqlc.narg(next_at), next_at), finished_at = sqlc.narg(finished_at) where id = @id;
 
--- Gives back true if it has just been switched off, because nothing has arrived for so long.
+-- Gives back true if it has just been switched off, because nothing has arrived for so long. No stronger lock: a change that
+-- writes down deliveries needs the webhook too, and may have the counter for which the sender waits next.
 -- name: WebhookFailed :one
-with was as (select x.id, x.enabled from webhooks x where x.id = @id for update)
+with was as (select x.id, x.enabled from webhooks x where x.id = @id for no key update)
 update webhooks w set failing_since = coalesce(w.failing_since, @now::pg_catalog.timestamptz), enabled = w.enabled and coalesce(w.failing_since, @now::pg_catalog.timestamptz) > @since::pg_catalog.timestamptz
 from was where w.id = was.id returning (was.enabled and not w.enabled)::bool as is_off;
 
 -- name: MailForWebhook :one
-select u.email, u.locale, s.name as workspace, s.slug, coalesce((select p.key from projects p where p.id = w.project_id), '')::text as project_key, w.url,
+select w.created_by, w.workspace_id, w.project_id, u.email, u.locale, s.name as workspace, s.slug, coalesce((select p.key from projects p where p.id = w.project_id), '')::text as project_key, w.url,
   (case when u.deactivated_at is not null or u.deleted_at is not null or m.removed_at is not null then 'person gone' when w.enabled then 'on again' else '' end)::text as not_needed
 from webhooks w join workspaces s on s.id = w.workspace_id join auth.users u on u.id = w.created_by
 join workspace_members m on m.workspace_id = w.workspace_id and m.user_id = w.created_by where w.id = @id;

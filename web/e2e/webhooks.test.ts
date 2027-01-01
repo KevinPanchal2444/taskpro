@@ -81,6 +81,8 @@ test('a webhook is added, tried, repaired and deleted', { timeout: 240_000 }, as
   await server.look(page, 'a webhook that is switched off')
   await menu('Delete webhook')
   await server.look(page, 'deleting a webhook')
+  // The list comes late, so the focus must not go to the row that is about to disappear.
+  await page.route(/\/webhooks(\?|$)/, route => setTimeout(() => void route.continue(), 800))
   await dialog.getByRole('button', { name: 'Delete webhook' }).click()
   await page.getByText(/Webhook to .* deleted/).waitFor()
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('New webhook')

@@ -150,19 +150,19 @@ func page() string {
 func TestScopeOfToken(t *testing.T) {
 	rules := All()
 	for scope, endpoints := range rules.Tokens {
-		if !slices.Contains([]string{"read", "write", "never"}, scope) {
-			t.Errorf("nothing uses the list %q: what is in no list needs manage", scope)
+		if !slices.Contains(append([]string{"never"}, scopes...), scope) {
+			t.Errorf("nothing uses the list %q", scope)
 		}
 		for _, endpoint := range endpoints {
-			if _, exists := rules.Endpoints[endpoint]; !exists || strings.HasPrefix(endpoint, "GET ") {
-				t.Errorf("%s: %q does not exist or is a GET, which needs read", scope, endpoint)
+			if _, exists := rules.Endpoints[endpoint]; !exists || strings.HasPrefix(endpoint, "GET ") != (scope == "manage") {
+				t.Errorf("%s: %q does not exist, or is in no need of a list: a GET needs read, and everything else manage", scope, endpoint)
 			}
 		}
 	}
 	const w = "/api/v1/workspaces/{workspace_id}"
 	for endpoint, want := range map[string]string{
 		"GET " + w: "read", "GET " + w + "/tasks/{id}": "read", "POST " + w + "/tasks/query": "read", "POST " + w + "/tasks": "write", "POST " + w + "/tasks/{id}/purge": "manage",
-		"PATCH " + w + "/members/{user_id}": "manage", "PUT " + w + "/owners/{user_id}": "", "DELETE " + w: "", "GET /api/v1/me": "", "GET /api/v1/admin/providers": "", "POST /api/v1/workspaces": "",
+		"PATCH " + w + "/members/{user_id}": "manage", "GET " + w + "/webhooks": "manage", "GET " + w + "/webhooks/{id}/deliveries": "manage", "PUT " + w + "/owners/{user_id}": "", "DELETE " + w: "", "GET /api/v1/me": "", "GET /api/v1/admin/providers": "", "POST /api/v1/workspaces": "",
 	} {
 		if got := rules.ScopeOfToken(endpoint); got != want {
 			t.Errorf("%s needs %q, want %q", endpoint, got, want)

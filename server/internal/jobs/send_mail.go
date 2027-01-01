@@ -11,10 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/crypto"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
+	"github.com/KevinPanchal2444/taskpro/server/internal/webhooks"
 )
 
 const triesEnd = 24 * time.Hour // after the job was queued, if the link in the mail does not end sooner
@@ -119,7 +121,16 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			if u, err := url.Parse(row.Url); err == nil {
 				m.Receiver = u.Host
 			}
-			return needed(row.NotNeeded, err)
+			if err = needed(row.NotNeeded, err); err != nil {
+				return err
+			}
+			if err := tx.ActAs(ctx, gen.ActAsParams{UserID: row.CreatedBy, WorkspaceID: row.WorkspaceID}); err != nil {
+				return err
+			}
+			if err = webhooks.May(ctx, tx, row.ProjectID); errors.Is(err, access.ErrHidden) || errors.Is(err, access.ErrForbidden) {
+				return notNeeded("looks after it no longer")
+			}
+			return err
 		case mail.Unread:
 			row, err := tx.MailForNews(ctx, job.ID)
 			if err = needed(row.NotNeeded, err); err != nil {

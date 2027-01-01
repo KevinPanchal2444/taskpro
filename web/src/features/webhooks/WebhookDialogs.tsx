@@ -48,6 +48,7 @@ function Fields({ workspace, project, hook, onSecret, onClose }: Omit<Props, 'op
   const had = (g: Group) => groups[g].filter(kind => hook?.event_kinds.includes(kind))
   const form = useFields({ url: hook?.url ?? '', ...(Object.fromEntries(shown.map(g => [g, hook ? had(g).length > 0 : g === 'tasks'])) as Record<Group, boolean>) })
   const save = useChange({
+    gcTime: 0, // the secret must not stay in memory
     mutationFn: async ({ url, ...chosen }: { url: string } & Record<Group, boolean>) => {
       // What a script has chosen more finely stays as it is.
       const event_kinds = shown.flatMap(g => (!chosen[g] ? [] : had(g).length ? had(g) : groups[g]))
@@ -116,6 +117,7 @@ export function NewSecret({ workspace, hook, open, onClose }: Props & { hook: We
     setSecret(undefined)
   }
   const change = useChange({
+    gcTime: 0,
     mutationFn: () => ask('POST /workspaces/{workspace_id}/webhooks/{id}/secret', { path: { workspace_id: workspace, id: hook.id } }),
     onSuccess: made => setSecret(made.secret),
   })
@@ -140,8 +142,8 @@ export function DeleteWebhook({ workspace, hook, open, onClose }: Props & { hook
   const remove = useChange({
     mutationFn: () => ask('DELETE /workspaces/{workspace_id}/webhooks/{id}', { path: { workspace_id: workspace, id: hook.id } }),
     onSuccess: async () => {
-      onClose()
       await client.invalidateQueries({ queryKey: webhooks(workspace, hook.project_id ?? undefined).queryKey })
+      onClose() // after its row is gone, which could otherwise take the focus with it
       say(<FormattedMessage id="webhooks.deleted" values={{ host: hostOf(hook.url) }} />)
     },
   })
