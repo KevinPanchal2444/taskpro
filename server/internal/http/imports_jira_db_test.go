@@ -451,9 +451,9 @@ func TestJiraThatIsStopped(t *testing.T) {
 	}
 	whole := start("WHOLE")
 	j.slow = 5 * time.Millisecond
-	begin := time.Now()
+	asked, begin := j.asked.Load(), time.Now()
 	whole.work()
-	took := time.Since(begin)
+	took, answers := time.Since(begin), j.asked.Load()-asked
 	want := contents(t, conn, "WHOLE")
 	if strings.Count(want, "plan ä.txt") != 121 {
 		t.Fatalf("%.500s", want)
@@ -498,11 +498,19 @@ func TestJiraThatIsStopped(t *testing.T) {
 	// The token ends in the middle: what is there stays, and a new token goes on.
 	j.unkind.Store(false)
 	broken := start("TOKEN")
+	half, ended := j.asked.Load()+answers/2, make(chan struct{}) // not after a time, because a computer can become faster meanwhile
 	go func() {
-		time.Sleep(took / 2)
+		for j.asked.Load() < half {
+			select {
+			case <-ended:
+				return
+			case <-time.After(time.Millisecond):
+			}
+		}
 		j.refuses.Store(true)
 	}()
 	broken.work()
+	close(ended)
 	seen := broken.see()
 	if seen.State != "failed" || seen.Problem == nil || *seen.Problem != "jira_token" {
 		t.Fatalf("%+v", seen)
