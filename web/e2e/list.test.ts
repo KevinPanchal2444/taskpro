@@ -100,6 +100,7 @@ test('order, columns and filters are in the address, and two people who change t
   await bob.page.locator('[data-row]').nth(2).locator('[data-cell=priority]').click()
   await bob.page.getByRole('menuitemradio', { name: 'Low' }).click()
   await bob.sees('Priority of OPS-3: Low')
+  await ann.sees('No connection. Changes are not saved.') // it moves the page, so not while something is pressed
   await ann.page.locator('[data-row]').nth(2).locator('[data-cell=priority]').click()
   await ann.page.getByRole('menuitemradio', { name: 'Urgent' }).click()
   await ann.sees('Somebody else was faster. Priority of OPS-3: Low')
