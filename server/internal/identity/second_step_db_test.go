@@ -400,7 +400,7 @@ func TestSecondStepForEverybody(t *testing.T) {
 
 // Whoever signs in through a provider is not asked here, and an account without a password cannot switch it on.
 func TestSecondStepAndProviders(t *testing.T) {
-	c := withProvider(t, "second_step_sso")
+	c := withProvider(t, "second_step_sso").connected()
 	c.switchOn()
 	done, err := c.through(c.id, ToSignIn, "", nil)
 	c.ends("with a provider", done, err, "ann@example.com")

@@ -41,6 +41,10 @@ select id, is_instance_admin, (deactivated_at is not null or deleted_at is not n
 -- name: IsConnected :one
 select exists (select 1 from auth.user_identities where provider_id = @provider_id and user_id = @user_id);
 
+-- Whoever wants into an account could guess wrongly until its password stops. Then it looks like one that never had any.
+-- name: WasPasswordStopped :one
+select exists (select 1 from auth.security_events where user_id = sqlc.arg(user_id)::uuid and kind = 'password_stopped');
+
 -- name: AddIdentity :execrows
 insert into auth.user_identities (provider_id, subject, user_id, created_at, last_used_at) values (@provider_id, @subject, @user_id, @now::timestamptz, @now)
 on conflict (provider_id, subject) do nothing;

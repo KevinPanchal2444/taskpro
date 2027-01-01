@@ -63,6 +63,10 @@ func TestKeycloak(t *testing.T) {
 		return c.back(cookie, token, visitor.signIn(address, name))
 	}
 	done, err := sign(ToSignIn, "", "ann")
+	c.ends("somebody with a password", done, err, "unknown")
+	visitor = c.visitor()
+	c.exec("update auth.users set password_hash = null")
+	done, err = sign(ToSignIn, "", "ann")
 	c.ends("somebody with an account", done, err, "ann@example.com")
 	token := done.Token
 	c.exec("update auth.sessions set confirmed_at = now() - interval '1 hour'")

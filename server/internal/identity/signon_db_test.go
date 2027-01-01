@@ -35,6 +35,12 @@ func withProvider(t *testing.T, name string) *company {
 	return c
 }
 
+// connected is for tests in which Ann has pressed "Connect" before.
+func (c *company) connected() *company {
+	c.exec("insert into auth.user_identities (provider_id, subject, user_id) values ($1, '1', $2)", c.id, c.user)
+	return c
+}
+
 func (c *company) anotherProvider(at *providertest.Provider) uuid.UUID {
 	c.Helper()
 	_, s := c.enter(here)
@@ -132,10 +138,14 @@ func TestWhoseAccountItIs(t *testing.T) {
 		"2: an instance administrator":                    {set("vouches_for_addresses = true, creates_accounts = true"), map[string]any{"email": admin}, "unknown", 2, 0},
 		"2: deactivated here":                             {func() { c.exec("update auth.users set deactivated_at = now() where email = $1", bob) }, nil, "unknown", 2, 0},
 		"2: the account there was deleted and made again": {connected("6"), nil, "unknown", 2, 0},
-		"3: somebody new":                                 {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": " Eve "}, "eve@example.com", 3, 0},
-		"3: somebody new without a name":                  {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": "\u202e"}, "eve@example.com", 3, 0},
-		"3: somebody new, not confirmed":                  {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "email_verified": nil}, "unknown", 2, 0},
-		"4: somebody new, but it makes no accounts":       {nothing, map[string]any{"email": "eve@example.com"}, "unknown", 2, 0},
+		"2: has a password":                               {func() { c.exec("update auth.users set password_hash = $2 where email = $1", bob, c.stored) }, nil, "unknown", 2, 0},
+		"2: has a password that stopped working": {func() {
+			c.exec("insert into auth.security_events (kind, user_id) select 'password_stopped', id from auth.users where email = $1", bob)
+		}, nil, "unknown", 2, 0},
+		"3: somebody new":                           {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": " Eve "}, "eve@example.com", 3, 0},
+		"3: somebody new without a name":            {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": "\u202e"}, "eve@example.com", 3, 0},
+		"3: somebody new, not confirmed":            {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "email_verified": nil}, "unknown", 2, 0},
+		"4: somebody new, but it makes no accounts": {nothing, map[string]any{"email": "eve@example.com"}, "unknown", 2, 0},
 	} {
 		c.exec("delete from auth.user_identities")
 		c.exec("delete from auth.users where email <> $1", admin)
@@ -167,7 +177,7 @@ func TestWhoseAccountItIs(t *testing.T) {
 		}
 	}
 
-	// The same address with another provider is connected on its own, by the same rules.
+	// Another provider is connected by itself only if the person cannot sign in any more.
 	second := c.anotherProvider(c.at)
 	c.exec("delete from auth.users where email <> $1", admin)
 	c.add(bob, nil)
@@ -178,7 +188,10 @@ func TestWhoseAccountItIs(t *testing.T) {
 	c.ends("another provider that is trusted for nothing", done, err, "unknown")
 	c.exec("update auth.identity_providers set email_domains = '{example.com}' where id = $1", second)
 	done, err = c.through(second, ToSignIn, "", nil)
-	c.ends("another provider that is trusted", done, err, bob)
+	c.ends("another provider that is trusted", done, err, "unknown") // the person connects it, and nobody else
+	c.exec("update auth.identity_providers set enabled = false where id = $1", c.id)
+	done, err = c.through(second, ToSignIn, "", nil)
+	c.ends("another provider that is trusted, and the first is off", done, err, bob)
 	if n := c.count("select count(*) from auth.user_identities"); n != 2 {
 		t.Errorf("%d connected accounts, want one of each provider", n)
 	}
@@ -208,7 +221,7 @@ func TestAddressesAtGoogle(t *testing.T) {
 }
 
 func TestTamperedAnswers(t *testing.T) {
-	c := withProvider(t, "tampered")
+	c := withProvider(t, "tampered").connected()
 	signed := func(change func(map[string]any)) func(url.Values) { return func(url.Values) { c.at.Tamper = change } }
 	claim := func(name string, value any) func(url.Values) {
 		return signed(func(m map[string]any) { m[name] = value })
@@ -382,7 +395,7 @@ func TestDisconnecting(t *testing.T) {
 
 // Somebody without a password confirms with a fresh sign-in.
 func TestConfirmingWithAProvider(t *testing.T) {
-	c := withProvider(t, "confirming_sso")
+	c := withProvider(t, "confirming_sso").connected()
 	done, err := c.through(c.id, ToSignIn, "", nil)
 	c.ends("signing in", done, err, "ann@example.com")
 	token := done.Token
@@ -529,7 +542,7 @@ func (c *company) seal(secret string) {
 }
 
 func TestConfirmingWithAnotherAddress(t *testing.T) {
-	c := withProvider(t, "confirm_address")
+	c := withProvider(t, "confirm_address").connected()
 	done, err := c.through(c.id, ToSignIn, "", nil)
 	if err != nil {
 		t.Fatal(err)

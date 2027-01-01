@@ -487,6 +487,18 @@ func (q *Queries) UseIdentity(ctx context.Context, arg UseIdentityParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const wasPasswordStopped = `-- name: WasPasswordStopped :one
+select exists (select 1 from auth.security_events where user_id = $1::uuid and kind = 'password_stopped')
+`
+
+// Whoever wants into an account could guess wrongly until its password stops. Then it looks like one that never had any.
+func (q *Queries) WasPasswordStopped(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, wasPasswordStopped, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const workspaceExists = `-- name: WorkspaceExists :one
 select exists (select 1 from workspaces where id = $1 and deleted_at is null)
 `

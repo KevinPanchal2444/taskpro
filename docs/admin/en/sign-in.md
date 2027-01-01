@@ -26,7 +26,12 @@ Somebody who signs in with a provider for the first time may have an account in 
 | Does the address have one of your domains? | The person connects the provider in their own account, under **Security** |
 | Has the provider confirmed the address, or do you vouch for it? | The same |
 | Does the account look after the server? | It is never connected by itself |
+| Can the person sign in here in another way, with a password or another provider? | They sign in that way once, and press **Connect** under **Account**, **Security** |
 | Is the account connected with another person of this provider? | It stays with that one |
+
+So if your people have passwords already, tell them to connect the provider themselves, once. Whoever is connected gets a mail.
+
+A provider speaks for the people of its domains. So make only those people administrators whom you would trust with the accounts of everybody.
 
 Afterwards only the lasting number of the person at the provider counts. They keep their account if their address changes, and somebody who gets their old address later does not get into it.
 
