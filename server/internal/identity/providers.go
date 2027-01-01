@@ -130,6 +130,12 @@ func (a *Accounts) Providers(ctx context.Context) (list []gen.ProvidersRow, err 
 	return list, err
 }
 
+// WorkspaceOfProvider is the one that new people of a provider join, or nil.
+func (a *Accounts) WorkspaceOfProvider(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
+	p, err := a.provider(ctx, id)
+	return p.DefaultWorkspaceID, err
+}
+
 // AddProvider returns the id of a new one.
 func (a *Accounts) AddProvider(ctx context.Context, c Client, s Session, p Provider) (uuid.UUID, error) {
 	if err := a.Confirmed(s); err != nil {
@@ -164,13 +170,13 @@ func joined(err error) error {
 }
 
 // ChangeProvider changes all but the address and the client id. change gets the present values, without the secret.
-func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id uuid.UUID, change func(*Provider)) error {
+func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id uuid.UUID, change func(*Provider) error) error {
 	if err := a.Confirmed(s); err != nil {
 		return err
 	}
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
-		row, err := tx.Provider(ctx, id)
+		row, err := tx.ProviderToChange(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrHidden
 		}
@@ -178,7 +184,9 @@ func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id u
 			return err
 		}
 		p := Provider{Name: row.Name, Domains: row.EmailDomains, Vouches: row.VouchesForAddresses, CreatesAccounts: row.CreatesAccounts, DefaultWorkspace: row.DefaultWorkspaceID, Enabled: row.Enabled}
-		change(&p)
+		if err := change(&p); err != nil {
+			return err
+		}
 		if err := p.check(); err != nil {
 			return err
 		}

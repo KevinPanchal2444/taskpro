@@ -53,6 +53,7 @@ function Fields({ provider: p, onClose }: Omit<Props, 'open'>) {
     default_workspace_id: p?.default_workspace_id ?? '',
   })
   const save = useChange({
+    gcTime: 0, // the secret must not stay in memory
     mutationFn: async (values: Values) => {
       if (p) {
         // The address and the client id cannot change.

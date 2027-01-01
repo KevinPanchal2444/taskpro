@@ -72,10 +72,10 @@
       "why": "You get this mail because this address belongs to your account at {host}. If the wrong passwords did not come from you, somebody may have tried to guess yours. None of these tries was right."
     },
     "provider_connected": {
-      "note": "Somebody signed in with the account of their organisation for the first time. Their address was the same, so the two accounts belong together now. The button opens the page about the security of the account",
+      "note": "An account of an organisation was connected with this account: by the person, or by itself at their first sign-in, because the address was the same. The button opens the page about the security of the account",
       "subject": "You can now sign in with your organisation",
       "text": [
-        "Somebody signed in with the account of your organisation, and it has the address of your account here. From now on it opens your account.",
+        "Your account here is now connected with an account of your organisation. From now on that account opens this one.",
         "On the page about the security of your account you can see this connection and end it."
       ],
       "button": "See how you sign in",
@@ -85,7 +85,7 @@
       "note": "Somebody has switched on the second step of their sign-in: after the password, the server asks for a code from an app on their phone. The button opens the page about the security of the account",
       "subject": "Your sign-in now asks for a code",
       "text": [
-        "The second step is switched on for your account. After your password, you now enter a code from your authenticator app.",
+        "The second step is switched on for your account. After your password, you now enter a code from your authenticator app. You were signed out everywhere else.",
         "Keep your recovery codes in a safe place. Each of them lets you in once if you lose your phone."
       ],
       "button": "See how you sign in",

@@ -6,7 +6,8 @@ select s.id, s.user_id, u.email, u.password_hash, t.secret_sealed, (t.activated_
   coalesce((select totp_required from auth.instance_settings), false)::bool as required
 from auth.sessions s join auth.users u on u.id = s.user_id left join auth.totp t on t.user_id = u.id
 where s.token_hash = @token_hash and s.kind = 'web' and s.ended_at is null and s.needs_totp and s.token_expires_at > @now
-  and u.deactivated_at is null and u.deleted_at is null;
+  and u.deactivated_at is null and u.deleted_at is null
+  and (u.is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)); -- as PasswordOf
 
 -- name: CompleteSession :execrows
 update auth.sessions set token_hash = @token_hash, needs_totp = false, confirmed_at = @now::timestamptz, last_seen_at = @now, token_expires_at = @token_expires_at
@@ -56,4 +57,4 @@ from auth.users u left join auth.totp t on t.user_id = u.id and t.activated_at i
 select coalesce((select name from auth.instance_settings), 'Taskpro')::text;
 
 -- name: PersonOfAddress :one
-select id from auth.users where email = @email and deleted_at is null for update;
+select id from auth.users where email = @email and deleted_at is null;

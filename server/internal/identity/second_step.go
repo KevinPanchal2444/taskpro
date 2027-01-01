@@ -111,8 +111,9 @@ func drawQR(text string) (path string, size int, err error) {
 	return b.String(), size, nil
 }
 
-// firstCode switches the second step on with a first code, and gives the recovery codes.
-func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID, sealed []byte, code string) ([]string, error) {
+// firstCode switches the second step on with a first code, and gives the recovery codes. All sessions but one end: nobody
+// was asked for a code in them, and with the password they could switch the second step off again.
+func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.Time, user, keep uuid.UUID, sealed []byte, code string) ([]string, error) {
 	secret, err := crypto.Unseal(a.secretKey, totpPlace(user), sealed)
 	if err != nil {
 		return nil, Invalid{{"code", "again", "This set-up cannot go on. Please begin it again"}}
@@ -130,6 +131,9 @@ func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.
 	}
 	if n == 0 {
 		return nil, errWrongCode // another window has begun the set-up anew
+	}
+	if _, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: user, Keep: keep, Now: &now}); err != nil {
+		return nil, err
 	}
 	if err := record(ctx, tx, c, now, "second_step_on", &user, nil); err != nil {
 		return nil, err
@@ -249,11 +253,14 @@ func (a *Accounts) EnterCode(ctx context.Context, c Client, typed string) (token
 					return err
 				}
 			}
+			if _, err := tx.LockPerson(ctx, p.UserID); err != nil {
+				return err
+			}
 			var n int64 = 1
 			kind := "sign_in"
 			switch {
 			case !p.Active:
-				codes, err = a.firstCode(ctx, tx, c, now, p.UserID, p.SecretSealed, code)
+				codes, err = a.firstCode(ctx, tx, c, now, p.UserID, p.ID, p.SecretSealed, code)
 			case isRecovery:
 				kind = "recovery_code_used"
 				n, err = tx.UseRecoveryCode(ctx, gen.UseRecoveryCodeParams{UserID: p.UserID, CodeHash: hash(code), Now: now})
@@ -361,7 +368,7 @@ func (a *Accounts) ActivateSecondStep(ctx context.Context, c Client, s Session, 
 		if err != nil {
 			return err
 		}
-		codes, err = a.firstCode(ctx, tx, c, now, s.UserID, sealed, code)
+		codes, err = a.firstCode(ctx, tx, c, now, s.UserID, s.ID, sealed, code)
 		return err
 	})
 	return codes, err
@@ -417,7 +424,10 @@ func (a *Accounts) ResetSecondStep(ctx context.Context, email string) error {
 		if err != nil {
 			return err
 		}
-		if err := tx.ClearThrottle(ctx, codesOfDay(user)); err != nil {
+		if err := tx.ClearThrottle(ctx, codesOfDay(user)); err != nil { // the counter before the person, as in EnterCode
+			return err
+		}
+		if _, err := tx.LockPerson(ctx, user); err != nil {
 			return err
 		}
 		err = removeSecondStep(ctx, tx, commandLine, a.now(), user)

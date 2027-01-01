@@ -70,7 +70,7 @@ People see wrong tries on their account under "Security" in their account.
 
 ## Second step
 
-With it, a password alone lets nobody in: signing in also asks for a code from an authenticator app. Everybody can switch it on under **Account**, **Security**, and gets ten recovery codes. Each of those works once, for the day on which the phone is lost.
+With it, a password alone lets nobody in: signing in also asks for a code from an authenticator app. Everybody can switch it on under **Account**, **Security**, and gets ten recovery codes. At that moment all other sessions of the account end. Each of those works once, for the day on which the phone is lost.
 
 - A code works once, and for about a minute, because clocks differ a little. So the clock of the server must be right.
 - A new password does not replace the code.

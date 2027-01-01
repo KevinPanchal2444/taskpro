@@ -3,6 +3,7 @@ package identity
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -460,4 +461,108 @@ func (a *accounts) invite(email string) string {
 		a.Fatal(err)
 	}
 	return token
+}
+
+func TestOlderSessionsEndWithTheSecondStep(t *testing.T) {
+	a := people(t, "older_sessions")
+	thief, _ := a.enter("198.51.100.1") // knows the password, before there is a second step
+	a.switchOn()
+	a.clock = a.clock.Add(time.Hour)
+	if _, err := a.Session(t.Context(), thief); !errors.Is(err, ErrRefused) {
+		t.Errorf("somebody who never entered a code is still signed in, and could switch the second step off: %v", err)
+	}
+}
+
+func TestSigningInWhileSwitchingOn(t *testing.T) {
+	a := people(t, "switching_on")
+	_, s := a.enter(here)
+	if _, err := a.BeginSecondStep(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	a.exec("begin") // as ActivateSecondStep does it
+	a.exec("select 1 from auth.users where id = $1 for update", a.user)
+	a.exec("update auth.totp set activated_at = now()")
+	type result struct {
+		s   Started
+		err error
+	}
+	ended := make(chan result, 1)
+	go func() {
+		s, err := a.SignIn(t.Context(), from("198.51.100.1"), "ann@example.com", password)
+		ended <- result{s, err}
+	}()
+	time.Sleep(time.Second)
+	select {
+	case r := <-ended:
+		t.Fatalf("did not wait: %+v", r)
+	default:
+	}
+	a.exec("commit")
+	if r := <-ended; r.err != nil || r.s.Needs != NeedsCode {
+		t.Errorf("a session that began after the second step was on needs %q (%v), want a code", r.s.Needs, r.err)
+	}
+}
+
+func TestPasswordsSwitchedOffMeanwhile(t *testing.T) {
+	a := people(t, "switched_off")
+	secret, _ := a.switchOn()
+	a.clock = a.clock.Add(time.Minute)
+	c := a.halfway(here, NeedsCode)
+	a.exec(`insert into auth.instance_settings (password_sign_in) values (false) on conflict (only_row) do update set password_sign_in = false`)
+	if _, _, err := a.EnterCode(t.Context(), c, a.code(secret, 0)); err == nil {
+		t.Error("a sign-in with a password ends well after passwords were switched off")
+	}
+}
+
+func TestCodeWhileSwitchingOff(t *testing.T) {
+	a := people(t, "code_switching_off")
+	secret, _ := a.switchOn()
+	token, s := a.withCode(secret)
+	a.clock = a.clock.Add(time.Minute)
+	c := a.halfway("198.51.100.1", NeedsCode)
+	// Holds the code back between UseTotp and CompleteSession, so that the two meet for certain.
+	a.exec("begin")
+	a.exec("select 1 from auth.sessions where token_hash = $1 for update", hash(c.Token))
+	code, removed := make(chan error, 1), make(chan error, 1)
+	go func() { _, _, err := a.EnterCode(t.Context(), c, a.code(secret, 0)); code <- err }()
+	time.Sleep(500 * time.Millisecond)
+	go func() { removed <- a.RemoveSecondStep(t.Context(), with(token), s) }()
+	time.Sleep(500 * time.Millisecond)
+	a.exec("commit")
+	for what, err := range map[string]error{"the code": <-code, "removing": <-removed} {
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
+// Many networks at the same moment get no more looks at a code than one after the other.
+func TestManyCodesAtOnce(t *testing.T) {
+	a := people(t, "many_codes")
+	secret, _ := a.switchOn()
+	a.clock = a.clock.Add(time.Hour)
+	const many = 40
+	var open []Client
+	for i := range many {
+		open = append(open, a.halfway(netip.AddrFrom4([4]byte{198, 51, 100, byte(i + 1)}).String(), NeedsCode))
+	}
+	answers := make(chan string, many)
+	for _, c := range open {
+		go func() {
+			for {
+				_, _, err := a.EnterCode(t.Context(), c, a.code(secret, 50))
+				if !errors.Is(err, db.ErrBusy) {
+					answers <- faultOf(err)
+					return
+				}
+			}
+		}()
+	}
+	seen := map[string]int{}
+	for range many {
+		seen[<-answers]++
+	}
+	if seen["wrong"] != wrongCodesDay || seen["closed"] != many-wrongCodesDay {
+		t.Errorf("%v", seen)
+	}
 }

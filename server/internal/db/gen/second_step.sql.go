@@ -53,6 +53,7 @@ func (q *Queries) AddRecoveryCodes(ctx context.Context, arg AddRecoveryCodesPara
 }
 
 const completeSession = `-- name: CompleteSession :execrows
+
 update auth.sessions set token_hash = $1, needs_totp = false, confirmed_at = $2::timestamptz, last_seen_at = $2, token_expires_at = $3
 where id = $4 and token_hash = $5 and needs_totp and ended_at is null
 `
@@ -65,6 +66,7 @@ type CompleteSessionParams struct {
 	OldTokenHash   []byte
 }
 
+// as PasswordOf
 func (q *Queries) CompleteSession(ctx context.Context, arg CompleteSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeSession,
 		arg.TokenHash,
@@ -141,6 +143,7 @@ select s.id, s.user_id, u.email, u.password_hash, t.secret_sealed, (t.activated_
 from auth.sessions s join auth.users u on u.id = s.user_id left join auth.totp t on t.user_id = u.id
 where s.token_hash = $1 and s.kind = 'web' and s.ended_at is null and s.needs_totp and s.token_expires_at > $2
   and u.deactivated_at is null and u.deleted_at is null
+  and (u.is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true))
 `
 
 type PendingSessionParams struct {
@@ -176,7 +179,7 @@ func (q *Queries) PendingSession(ctx context.Context, arg PendingSessionParams) 
 }
 
 const personOfAddress = `-- name: PersonOfAddress :one
-select id from auth.users where email = $1 and deleted_at is null for update
+select id from auth.users where email = $1 and deleted_at is null
 `
 
 func (q *Queries) PersonOfAddress(ctx context.Context, email string) (uuid.UUID, error) {

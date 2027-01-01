@@ -245,11 +245,22 @@ func (s *Server) changeProvider(ctx context.Context, in *providerChange) (*struc
 		"creates_accounts": b.CreatesAccounts.null(), "enabled": b.Enabled.null()}); err != nil {
 		return nil, err
 	}
-	if err := s.mayFill(ctx, b.DefaultWorkspace.Value); err != nil {
-		return nil, err
+	workspace := b.DefaultWorkspace.Value
+	if !b.DefaultWorkspace.Is {
+		var err error
+		if workspace, err = s.Accounts.WorkspaceOfProvider(ctx, in.ID); err != nil {
+			return nil, err
+		}
+	}
+	// Also if it stays as it is: whoever decides who comes in decides who joins it. Letting fewer in is always allowed.
+	yes := func(f sent[bool]) bool { return f.Value != nil && *f.Value }
+	if b.DefaultWorkspace.Is || b.EmailDomains.Is || yes(b.Vouches) || yes(b.CreatesAccounts) || yes(b.Enabled) {
+		if err := s.mayFill(ctx, workspace); err != nil {
+			return nil, err
+		}
 	}
 	client, session := s.from(ctx)
-	return nil, s.Accounts.ChangeProvider(ctx, client, session, in.ID, func(p *identity.Provider) {
+	return nil, s.Accounts.ChangeProvider(ctx, client, session, in.ID, func(p *identity.Provider) error {
 		set(&p.Name, b.Name)
 		set(&p.ClientSecret, b.ClientSecret)
 		set(&p.Domains, b.EmailDomains)
@@ -257,10 +268,15 @@ func (s *Server) changeProvider(ctx context.Context, in *providerChange) (*struc
 		set(&p.CreatesAccounts, b.CreatesAccounts)
 		set(&p.Enabled, b.Enabled)
 		if b.DefaultWorkspace.Is {
-			p.DefaultWorkspace = b.DefaultWorkspace.Value
+			p.DefaultWorkspace = workspace
+		} else if !same(p.DefaultWorkspace, workspace) {
+			return db.ErrBusy // somebody has just chosen another one, which was not looked at above
 		}
+		return nil
 	})
 }
+
+func same(a, b *uuid.UUID) bool { return a == b || a != nil && b != nil && *a == *b }
 
 func set[T any](to *T, f sent[T]) {
 	if f.Value != nil {

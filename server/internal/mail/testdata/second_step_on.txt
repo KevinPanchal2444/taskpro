@@ -1,6 +1,6 @@
 Subject: Your sign-in now asks for a code
 
-The second step is switched on for your account. After your password, you now enter a code from your authenticator app.
+The second step is switched on for your account. After your password, you now enter a code from your authenticator app. You were signed out everywhere else.
 
 Keep your recovery codes in a safe place. Each of them lets you in once if you lose your phone.
 

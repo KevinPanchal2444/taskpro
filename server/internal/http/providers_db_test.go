@@ -138,3 +138,46 @@ func TestSignOnThroughAProvider(t *testing.T) {
 	admin.want("DELETE", one, "", 204, "")
 	admin.want("DELETE", one, "", 404, "not_found")
 }
+
+// closed gives an administrator of the installation who is not in the workspace One, and a provider.
+func closed(t *testing.T, name string) (admin *traveller, id string, exec func(string, ...any)) {
+	open, exec, _ := office(t, name)
+	exec("update auth.users set is_instance_admin = true where id = $1", dbtest.ID("both"))
+	exec("update workspace_members set removed_at = now() where user_id = $1 and workspace_id = $2", dbtest.ID("both"), dbtest.One)
+	at := providertest.New(t)
+	admin = &traveller{open(), ""}
+	admin.s.Accounts.Outside, admin.s.Accounts.URL = at.Client(), admin.s.URL
+	admin.signIn(annsPassword)
+	var made struct{ ID string }
+	body := fmt.Sprintf(`{"name":"Example","issuer":%q,"client_id":%q,"client_secret":%q,"email_domains":["example.com"],"enabled":true}`, at.URL, providertest.ClientID, providertest.Secret)
+	if err := json.Unmarshal(admin.want("POST", "/api/v1/admin/providers", body, 200, `"id"`).Body.Bytes(), &made); err != nil {
+		t.Fatal(err)
+	}
+	return admin, made.ID, exec
+}
+
+// Another administrator, who may invite people there, has chosen the workspace that new people join.
+func TestProviderThatFillsAClosedWorkspace(t *testing.T) {
+	admin, id, exec := closed(t, "http_fill")
+	exec("update auth.identity_providers set default_workspace_id = $1", dbtest.One)
+	one := "/api/v1/admin/providers/" + id
+	for _, body := range []string{`{"email_domains":["mine.test"]}`, `{"vouches_for_addresses":true}`, `{"creates_accounts":true}`, `{"enabled":true}`, `{"name":"Other","creates_accounts":true}`} {
+		admin.want("PATCH", one, body, 422, `"not_allowed"`)
+	}
+	admin.want("PATCH", one, `{"name":"Other","client_secret":"new","vouches_for_addresses":false,"creates_accounts":false,"enabled":false}`, 204, "")
+	admin.want("PATCH", one, `{"email_domains":["mine.test"],"creates_accounts":true,"enabled":true,"default_workspace_id":null}`, 204, "")
+}
+
+// The page still shows the owner, and the cookie belongs to Ann by now.
+func TestConnectingFromThePageOfSomebodyElse(t *testing.T) {
+	admin, id, _ := closed(t, "http_other_page")
+	for person, want := range map[string]int{"owner": http.StatusUnauthorized, "both": http.StatusOK} {
+		r := httptest.NewRequest("POST", "/api/v1/auth/oidc/"+id+"/start", strings.NewReader(`{"purpose":"connect","to":"/"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(personHeader, dbtest.ID(person))
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: admin.cookie})
+		if a := send(admin.s, r); a.Code != want {
+			t.Errorf("from the page of %s: %d %s, want %d", person, a.Code, a.Body, want)
+		}
+	}
+}

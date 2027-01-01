@@ -128,6 +128,21 @@ func (q *Queries) ChangeProvider(ctx context.Context, arg ChangeProviderParams) 
 	return result.RowsAffected(), nil
 }
 
+const endProviderSessions = `-- name: EndProviderSessions :exec
+update auth.sessions set ended_at = $1 where user_id = $2 and id <> $3 and through_sso and ended_at is null
+`
+
+type EndProviderSessionsParams struct {
+	Now    *time.Time
+	UserID uuid.UUID
+	Keep   uuid.UUID
+}
+
+func (q *Queries) EndProviderSessions(ctx context.Context, arg EndProviderSessionsParams) error {
+	_, err := q.db.Exec(ctx, endProviderSessions, arg.Now, arg.UserID, arg.Keep)
+	return err
+}
+
 const hasOtherWay = `-- name: HasOtherWay :one
 select (u.password_hash is not null and (u.is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true))
   or exists (select 1 from auth.user_identities i join auth.identity_providers p on p.id = i.provider_id where i.user_id = u.id and p.enabled and p.id <> $1))::bool
@@ -187,6 +202,23 @@ func (q *Queries) IdentitiesOf(ctx context.Context, userID uuid.UUID) ([]Identit
 	return items, nil
 }
 
+const isConnected = `-- name: IsConnected :one
+select exists (select 1 from auth.user_identities where provider_id = $1 and user_id = $2)
+`
+
+type IsConnectedParams struct {
+	ProviderID uuid.UUID
+	UserID     uuid.UUID
+}
+
+// Not in PersonToConnect, which would still answer with what was true before it waited.
+func (q *Queries) IsConnected(ctx context.Context, arg IsConnectedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isConnected, arg.ProviderID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockProvider = `-- name: LockProvider :one
 select id, name, issuer, client_id, client_secret_sealed, email_domains, vouches_for_addresses, creates_accounts, default_workspace_id, enabled, created_at, updated_at from auth.identity_providers where id = $1 and enabled for share
 `
@@ -235,33 +267,20 @@ func (q *Queries) PersonOfIdentity(ctx context.Context, arg PersonOfIdentityPara
 }
 
 const personToConnect = `-- name: PersonToConnect :one
-select u.id, u.is_instance_admin, (u.deactivated_at is not null or u.deleted_at is not null)::bool as off,
-  exists (select 1 from auth.user_identities i where i.provider_id = $1 and i.user_id = u.id) as connected
-from auth.users u where u.email = $2 for update of u
+select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = $1 for update
 `
-
-type PersonToConnectParams struct {
-	ProviderID uuid.UUID
-	Email      string
-}
 
 type PersonToConnectRow struct {
 	ID              uuid.UUID
 	IsInstanceAdmin bool
 	Off             bool
-	Connected       bool
 }
 
 // The lock makes another sign-in with the same address wait, so that only one account of a provider is connected.
-func (q *Queries) PersonToConnect(ctx context.Context, arg PersonToConnectParams) (PersonToConnectRow, error) {
-	row := q.db.QueryRow(ctx, personToConnect, arg.ProviderID, arg.Email)
+func (q *Queries) PersonToConnect(ctx context.Context, email string) (PersonToConnectRow, error) {
+	row := q.db.QueryRow(ctx, personToConnect, email)
 	var i PersonToConnectRow
-	err := row.Scan(
-		&i.ID,
-		&i.IsInstanceAdmin,
-		&i.Off,
-		&i.Connected,
-	)
+	err := row.Scan(&i.ID, &i.IsInstanceAdmin, &i.Off)
 	return i, err
 }
 
@@ -271,6 +290,30 @@ select id, name, issuer, client_id, client_secret_sealed, email_domains, vouches
 
 func (q *Queries) Provider(ctx context.Context, id uuid.UUID) (AuthIdentityProvider, error) {
 	row := q.db.QueryRow(ctx, provider, id)
+	var i AuthIdentityProvider
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecretSealed,
+		&i.EmailDomains,
+		&i.VouchesForAddresses,
+		&i.CreatesAccounts,
+		&i.DefaultWorkspaceID,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const providerToChange = `-- name: ProviderToChange :one
+select id, name, issuer, client_id, client_secret_sealed, email_domains, vouches_for_addresses, creates_accounts, default_workspace_id, enabled, created_at, updated_at from auth.identity_providers where id = $1 for update
+`
+
+func (q *Queries) ProviderToChange(ctx context.Context, id uuid.UUID) (AuthIdentityProvider, error) {
+	row := q.db.QueryRow(ctx, providerToChange, id)
 	var i AuthIdentityProvider
 	err := row.Scan(
 		&i.ID,
@@ -426,7 +469,7 @@ func (q *Queries) StartProviderSession(ctx context.Context, arg StartProviderSes
 	return id, err
 }
 
-const useIdentity = `-- name: UseIdentity :exec
+const useIdentity = `-- name: UseIdentity :execrows
 update auth.user_identities set last_used_at = $1 where provider_id = $2 and subject = $3
 `
 
@@ -436,9 +479,12 @@ type UseIdentityParams struct {
 	Subject    string
 }
 
-func (q *Queries) UseIdentity(ctx context.Context, arg UseIdentityParams) error {
-	_, err := q.db.Exec(ctx, useIdentity, arg.Now, arg.ProviderID, arg.Subject)
-	return err
+func (q *Queries) UseIdentity(ctx context.Context, arg UseIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useIdentity, arg.Now, arg.ProviderID, arg.Subject)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const workspaceExists = `-- name: WorkspaceExists :one

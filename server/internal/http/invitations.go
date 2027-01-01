@@ -31,7 +31,8 @@ func (s *Server) invitationEndpoints() {
 	})
 }
 
-// visitor is the session of somebody at a public endpoint, or nil if they are not signed in.
+// visitor is the session of somebody at a public endpoint, or nil if they are not signed in, or not as the person whom
+// the page shows, see sessionOf.
 func (s *Server) visitor(ctx context.Context) (*Session, error) {
 	cookie, err := answerOf(ctx).r.Cookie(cookieName)
 	if err != nil {
@@ -39,6 +40,9 @@ func (s *Server) visitor(ctx context.Context) (*Session, error) {
 	}
 	session, err := s.Session(ctx, cookie.Value)
 	if errors.Is(err, identity.ErrRefused) {
+		return nil, nil
+	}
+	if page := answerOf(ctx).r.Header.Get(personHeader); err == nil && page != "" && page != session.UserID.String() {
 		return nil, nil
 	}
 	return &session, err

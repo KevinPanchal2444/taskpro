@@ -127,6 +127,7 @@ func (a *Accounts) connect(ctx context.Context, p gen.AuthIdentityProvider) (c c
 	}
 	var says struct {
 		Ways []string `json:"token_endpoint_auth_methods_supported"`
+		Keys string   `json:"jwks_uri"`
 	}
 	if err := c.Claims(&says); err != nil {
 		return c, err
@@ -136,7 +137,11 @@ func (a *Accounts) connect(ctx context.Context, p gen.AuthIdentityProvider) (c c
 	if len(says.Ways) > 0 && !slices.Contains(says.Ways, "client_secret_basic") {
 		c.Config.Endpoint.AuthStyle = oauth2.AuthStyleInParams
 	}
-	for _, address := range []string{c.Config.Endpoint.AuthURL, c.Config.Endpoint.TokenURL} {
+	addresses := []string{c.Config.Endpoint.AuthURL, c.Config.Endpoint.TokenURL, says.Keys}
+	if more := c.UserInfoEndpoint(); more != "" {
+		addresses = append(addresses, more)
+	}
+	for _, address := range addresses {
 		if u, err := url.Parse(address); err != nil || u.Scheme != "https" || u.Host == "" {
 			return c, errors.New("the provider names an address without https")
 		}
@@ -390,7 +395,15 @@ func (a *Accounts) personOf(ctx context.Context, tx *db.Tx, c Client, now time.T
 		if who.Off {
 			return user, "", SignOnFault{"unknown", "the account here is deactivated"}
 		}
-		return who.ID, "sign_in_provider", tx.UseIdentity(ctx, gen.UseIdentityParams{ProviderID: p.ID, Subject: subject, Now: &now})
+		// The person first, as in Disconnect. Otherwise the two could wait for each other.
+		if _, err := tx.LockPerson(ctx, who.ID); err != nil {
+			return user, "", err
+		}
+		n, err := tx.UseIdentity(ctx, gen.UseIdentityParams{ProviderID: p.ID, Subject: subject, Now: &now})
+		if err == nil && n == 0 {
+			err = SignOnFault{"again", "it was disconnected at the same moment"}
+		}
+		return who.ID, "sign_in_provider", err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return user, "", err
@@ -406,14 +419,18 @@ func (a *Accounts) personOf(ctx context.Context, tx *db.Tx, c Client, now time.T
 		}
 	}
 	// Second: the one with the same address.
-	there, err := tx.PersonToConnect(ctx, gen.PersonToConnectParams{ProviderID: p.ID, Email: email})
+	there, err := tx.PersonToConnect(ctx, email)
 	if err == nil {
+		connected, err := tx.IsConnected(ctx, gen.IsConnectedParams{ProviderID: p.ID, UserID: there.ID})
+		if err != nil {
+			return user, "", err
+		}
 		switch {
 		case there.Off:
 			return user, "", SignOnFault{"unknown", "the account here is deactivated"}
 		case there.IsInstanceAdmin:
 			return user, "", SignOnFault{"unknown", "the account here belongs to an instance administrator, who has to connect it"}
-		case there.Connected:
+		case connected:
 			// The address may have gone to somebody else there.
 			return user, "", SignOnFault{"unknown", "the account here is connected with another account of this provider"}
 		}
@@ -496,7 +513,10 @@ func (a *Accounts) connectTo(ctx context.Context, tx *db.Tx, c Client, now time.
 	if err := addIdentity(ctx, tx, p.ID, subject, s.UserID, now); err != nil {
 		return err
 	}
-	return record(ctx, tx, c, now, "provider_connected", &s.UserID, nil)
+	if err := record(ctx, tx, c, now, "provider_connected", &s.UserID, nil); err != nil {
+		return err
+	}
+	return tx.Queue(ctx, mail.Job{Mail: mail.ProviderConnected, ID: s.UserID})
 }
 
 // confirmWith does with a fresh sign-in at the provider what Confirm does with the password.
@@ -508,7 +528,11 @@ func (a *Accounts) confirmWith(ctx context.Context, tx *db.Tx, c Client, now tim
 	if err != nil || who.ID != s.UserID {
 		return "", SignOnFault{"other_person", "somebody else signed in at the provider"}
 	}
-	// Not every provider says when. Those were asked to stop and ask all the same.
+	// Whoever sits at the browser can take out of the address that the provider shall ask. So it must say when it did.
+	// Google says it only to those who set that up there. It asks for no password anyway, so nothing is lost.
+	if says.SignedIn == nil && p.Issuer != google {
+		return "", SignOnFault{"not_fresh", "the provider did not say when the person signed in there (auth_time)"}
+	}
 	if says.SignedIn != nil && now.Sub(time.Unix(int64(*says.SignedIn), 0)) > confirmLength {
 		return "", SignOnFault{"not_fresh", "the provider did not ask the person to sign in again"}
 	}
@@ -570,6 +594,10 @@ func (a *Accounts) Disconnect(ctx context.Context, c Client, s Session, provider
 		}
 		if !other {
 			return Invalid{{"provider", "last", "This is the only way to sign in to your account. Set a password first, with “Forgot password”"}}
+		}
+		// Perhaps somebody else had connected it, and is signed in through it.
+		if err := tx.EndProviderSessions(ctx, gen.EndProviderSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now}); err != nil {
+			return err
 		}
 		return record(ctx, tx, c, now, "provider_disconnected", &s.UserID, nil)
 	})

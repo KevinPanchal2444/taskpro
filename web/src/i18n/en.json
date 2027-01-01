@@ -1018,7 +1018,7 @@
   "second_step.recovery_code": "Recovery code",
   "second_step.scan": "Scan this picture with an authenticator app on your phone, such as Aegis, Google Authenticator or Microsoft Authenticator.",
   "second_step.set_up": "Set up second step",
-  "second_step.state.off": "Your password alone is enough to sign in. With a second step, somebody who finds out your password still does not get in: signing in also asks for a code from an app on your phone.",
+  "second_step.state.off": "Your password alone is enough to sign in. With a second step, somebody who finds out your password still does not get in: signing in also asks for a code from an app on your phone. Switching it on signs you out everywhere else.",
   "second_step.state.on": "On since {when}. Signing in asks for a code from your app. {codes, plural, =0 {You have no recovery codes left. Make new ones, or you cannot get in if you lose your phone.} one {You have # recovery code left. Make new ones soon.} other {You have # recovery codes left.}}",
   "second_step.switch_off": "Switch off",
   "second_step.switch_on": "Switch on",

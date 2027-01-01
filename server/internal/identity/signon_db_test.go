@@ -236,6 +236,7 @@ func TestTamperedAnswers(t *testing.T) {
 		"no person":                     {claim("sub", ""), "invalid"},
 		"a foreign key":                 {func(url.Values) { c.at.Forge = true }, "invalid"},
 		"the provider is down by now":   {func(url.Values) { c.at.Down = true }, "unreachable"},
+		"its keys come without https":   {func(url.Values) { c.at.Describe = func(d map[string]any) { d["jwks_uri"] = "http://keys.test/" } }, "unreachable"},
 		"its description was exchanged": {func(url.Values) { c.at.Describe = func(d map[string]any) { d["issuer"] = "https://evil.test" } }, "unreachable"},
 		"no signature": {func(url.Values) {
 			c.at.Describe = func(d map[string]any) { d["id_token_signing_alg_values_supported"] = []string{"none", "HS256"} }
@@ -397,20 +398,21 @@ func TestConfirmingWithAProvider(t *testing.T) {
 	c.at.Tamper = func(m map[string]any) { m["exp"], m["sub"] = c.clock.Add(time.Minute).Unix(), "2" }
 	done, err = c.through(c.id, ToConfirm, token, nil)
 	c.ends("as somebody else", done, err, "other_person")
-	for _, at := range []any{c.clock.Unix(), nil} { // not every provider says when
-		c.at.Tamper = func(m map[string]any) { m["exp"], m["auth_time"] = c.clock.Add(time.Minute).Unix(), at }
-		done, err = c.through(c.id, ToConfirm, token, nil)
-		c.ends("as the same person", done, err, "ann@example.com")
-		if c.at.Asked.Get("prompt") != "login" || c.at.Asked.Get("max_age") != "0" {
-			t.Errorf("the provider was not told to ask again: %v", c.at.Asked)
-		}
-		if err := c.Confirmed(c.session(done.Token)); err != nil {
-			t.Error(err)
-		}
-		if _, err := c.Session(t.Context(), token); !errors.Is(err, ErrRefused) {
-			t.Errorf("the token before still works: %v", err)
-		}
-		token = done.Token
+	// Somebody at an open computer could have taken out of the address that the provider shall ask, and when.
+	c.at.Tamper = func(m map[string]any) { m["exp"], m["auth_time"] = c.clock.Add(time.Minute).Unix(), nil }
+	done, err = c.through(c.id, ToConfirm, token, nil)
+	c.ends("without saying when", done, err, "not_fresh")
+	c.at.Tamper = func(m map[string]any) { m["exp"], m["auth_time"] = c.clock.Add(time.Minute).Unix(), c.clock.Unix() }
+	done, err = c.through(c.id, ToConfirm, token, nil)
+	c.ends("as the same person", done, err, "ann@example.com")
+	if c.at.Asked.Get("prompt") != "login" || c.at.Asked.Get("max_age") != "0" {
+		t.Errorf("the provider was not told to ask again: %v", c.at.Asked)
+	}
+	if err := c.Confirmed(c.session(done.Token)); err != nil {
+		t.Error(err)
+	}
+	if _, err := c.Session(t.Context(), token); !errors.Is(err, ErrRefused) {
+		t.Errorf("the token before still works: %v", err)
 	}
 }
 
@@ -524,4 +526,127 @@ func (c *company) seal(secret string) {
 		c.Fatal(err)
 	}
 	c.exec("update auth.identity_providers set client_secret_sealed = $1", sealed)
+}
+
+func TestConfirmingWithAnotherAddress(t *testing.T) {
+	c := withProvider(t, "confirm_address")
+	done, err := c.through(c.id, ToSignIn, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.clock = c.clock.Add(time.Hour)
+	// A provider as OpenID Connect describes it: auth_time comes if max_age was asked for.
+	lastSignedIn := c.clock.Add(-time.Hour).Unix()
+	c.at.Tamper = func(m map[string]any) {
+		m["exp"] = c.clock.Add(time.Minute).Unix()
+		delete(m, "auth_time")
+		if c.at.Asked.Has("max_age") {
+			m["auth_time"] = lastSignedIn
+		}
+	}
+	_, err = c.through(c.id, ToConfirm, done.Token, nil)
+	c.ends("the address as it is", SignedOn{}, err, "not_fresh")
+	address, cookie := c.leave(c.id, ToConfirm, done.Token)
+	u, _ := url.Parse(address)
+	q := u.Query()
+	q.Del("prompt")
+	q.Del("max_age")
+	u.RawQuery = q.Encode()
+	done, err = c.back(cookie, done.Token, c.at.Visit(t, u.String()))
+	if err == nil && c.Confirmed(c.session(done.Token)) == nil {
+		t.Error("the person at the browser took prompt and max_age out of the address, and the session counts as confirmed")
+	}
+}
+
+func TestTwoAccountsAtTheSameMoment(t *testing.T) {
+	c := withProvider(t, "two_accounts")
+	c.says(map[string]any{"sub": "7"})
+	address, cookie := c.leave(c.id, ToSignIn, "")
+	answer := c.at.Visit(t, address)
+	// What another sign-in with the same address does, a moment earlier, with the same statements in the same order.
+	c.exec("begin")
+	c.exec("select 1 from auth.users where id = $1 for update", c.user)
+	c.exec("insert into auth.user_identities (provider_id, subject, user_id) values ($1, '6', $2)", c.id, c.user)
+	ended := make(chan error, 1)
+	go func() { _, err := c.back(cookie, "", answer); ended <- err }()
+	time.Sleep(time.Second)
+	c.exec("commit")
+	err := <-ended
+	if n := c.count("select count(*) from auth.user_identities where user_id = $1", c.user); n != 1 {
+		t.Errorf("%d accounts of one provider are connected by themselves (%v)", n, err)
+	}
+}
+
+func TestSignOnWhileDisconnecting(t *testing.T) {
+	c := withProvider(t, "on_disconnecting")
+	token, s := c.enter(here)
+	if _, err := c.through(c.id, ToConnect, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	address, cookie := c.leave(c.id, ToSignIn, "")
+	answer := c.at.Visit(t, address)
+	c.exec("begin")
+	c.exec("select 1 from auth.users where id = $1 for update", c.user)
+	gone, in := make(chan error, 1), make(chan error, 1)
+	go func() { gone <- c.Disconnect(t.Context(), with(token), s, c.id) }()
+	time.Sleep(500 * time.Millisecond)
+	go func() { _, err := c.back(cookie, "", answer); in <- err }()
+	time.Sleep(time.Second)
+	c.exec("commit")
+	if err := <-gone; err != nil {
+		t.Errorf("disconnecting: %v", err)
+	}
+	err := <-in
+	if fault, _ := errors.AsType[SignOnFault](err); fault.Code != "again" {
+		t.Errorf("signing in: %v, want again", err)
+	}
+}
+
+// The Kelvin sign is not a k, but becomes one in small letters.
+func TestAddressThatOnlyLooksTheSame(t *testing.T) {
+	c := withProvider(t, "looks_the_same")
+	c.add("kim@example.com", nil)
+	c.says(map[string]any{"sub": "66", "email": "\u212aim@example.com"})
+	done, err := c.through(c.id, ToSignIn, "", nil)
+	if err == nil {
+		t.Errorf("another address is let in as %s", c.session(done.Token).Email)
+	}
+}
+
+func TestSessionsAfterDisconnecting(t *testing.T) {
+	c := withProvider(t, "after_disconnecting")
+	token, s := c.enter(here)
+	if _, err := c.through(c.id, ToConnect, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	other, err := c.through(c.id, ToSignIn, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Disconnect(t.Context(), with(token), s, c.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Session(t.Context(), other.Token); !errors.Is(err, ErrRefused) {
+		t.Errorf("a session begun through the provider goes on after it was taken away: %v", err)
+	}
+}
+
+// Of two changes at the same moment, the second must not write back what the first has just switched off.
+func TestTwoChangesOfAProvider(t *testing.T) {
+	c := withProvider(t, "two_changes")
+	_, s := c.enter(here)
+	c.exec("begin")
+	c.exec("update auth.identity_providers set enabled = false where id = $1", c.id)
+	ended := make(chan error, 1)
+	go func() {
+		ended <- c.ChangeProvider(t.Context(), from(here), s, c.id, func(p *Provider) error { p.Name = "Other"; return nil })
+	}()
+	time.Sleep(time.Second)
+	c.exec("commit")
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	if n := c.count("select count(*) from auth.identity_providers where name = 'Other' and not enabled"); n != 1 {
+		t.Error("a new name has switched the provider on again")
+	}
 }

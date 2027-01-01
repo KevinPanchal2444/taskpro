@@ -1,6 +1,6 @@
 Subject: You can now sign in with your organisation
 
-Somebody signed in with the account of your organisation, and it has the address of your account here. From now on it opens your account.
+Your account here is now connected with an account of your organisation. From now on that account opens this one.
 
 On the page about the security of your account you can see this connection and end it.
 
