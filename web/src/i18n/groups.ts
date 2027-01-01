@@ -13,6 +13,7 @@ export const groups = {
   transfer: /^transfer\./,
   export: /^export\.(?!title)/,
   import: /^import\.(?!title)/,
+  webhooks: /^webhooks\.(?!title)/,
   people: /^(invitations|invite|people|role)\.(?!title)/,
   // What is defined for a workspace or a project.
   settings: /^(colour|fields|types)\.|^workspace\.(delete|members_create_tokens)|^status\.(?!deleted)/,

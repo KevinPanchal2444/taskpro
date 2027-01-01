@@ -17,6 +17,7 @@
     "./src/i18n/projects.ts",
     "./src/i18n/search.ts",
     "./src/i18n/settings.ts",
+    "./src/i18n/webhooks.ts",
     "./src/i18n/work.ts",
     "**/*.css",
     "./src/api/link.ts"

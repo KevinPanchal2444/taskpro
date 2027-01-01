@@ -170,6 +170,25 @@ export type DeletedTasksBody = {
   /** The task and everything below it. 0: it was in the bin already */
   count: number
 }
+export type DeliveriesAnswerBody = {
+  /** The newest 50 */
+  items: Array<Delivery>
+}
+export type Delivery = {
+  attempts: number
+  created_at: string
+  event_kind: string
+  finished_at: string | null
+  /** The header webhook-id of the message */
+  id: string
+  /** When a waiting message is sent, or sent again */
+  next_at: string | null
+  /** refused, redirect, no_answer, slow, blocked, certificate, sealed, internal, off (the webhook is switched off) or hidden (it may no longer hear of this event) */
+  problem: string | null
+  /** What the receiver answered last */
+  response_status: number | null
+  state: 'waiting' | 'sent' | 'failed'
+}
 export type Event = {
   actor_id: string | null
   at: string
@@ -566,6 +585,10 @@ export type NewProviderBody = {
   name: string
   vouches_for_addresses?: boolean
 }
+export type NewSecretBody = {
+  /** It is never shown again. For one day each message has a signature of the old one too */
+  secret: string
+}
 export type NewStatus = {
   from: string
   to: string
@@ -591,6 +614,11 @@ export type NewTaskBody = {
 export type NewTokenBody = {
   /** What a script sends as Authorization: Bearer … It is never shown again */
   token: string
+}
+export type NewWebhookBody = {
+  id: string
+  /** With it the receiver checks that a message is from here. It is never shown again */
+  secret: string
 }
 export type NotTaken = {
   count?: number
@@ -697,6 +725,11 @@ export type PatchApiV1WorkspacesByWorkspaceIdViewsByIdRequest = {
   name?: string
   query?: ViewQuery
   shared?: boolean
+}
+export type PatchApiV1WorkspacesByWorkspaceIdWebhooksByIdRequest = {
+  enabled?: boolean
+  event_kinds?: Array<string>
+  url?: string
 }
 export type PatchApiV1WorkspacesByWorkspaceIdRequest = {
   members_create_projects?: boolean
@@ -849,6 +882,13 @@ export type PostApiV1WorkspacesByWorkspaceIdViewsRequest = {
   project_id?: string
   query: ViewQuery
   shared?: boolean
+}
+export type PostApiV1WorkspacesByWorkspaceIdWebhooksRequest = {
+  event_kinds: Array<string>
+  /** Without it: all projects that are open to the workspace */
+  project_id?: string | null
+  /** Where the messages go. https, unless the administrator has allowed an internal network */
+  url: string
 }
 export type PostApiV1WorkspacesRequest = {
   name: string
@@ -1378,6 +1418,21 @@ export type ViewQuery = {
   finished?: boolean
   sort: Array<Sort>
 }
+export type WebhookItem = {
+  created_at: string
+  created_by: string
+  enabled: boolean
+  event_kinds: Array<string>
+  /** Nothing has arrived since then. After three days the webhook is switched off */
+  failing_since: string | null
+  id: string
+  /** null: all projects that are open to the workspace */
+  project_id: string | null
+  url: string
+}
+export type WebhooksAnswerBody = {
+  items: Array<WebhookItem>
+}
 export type WorkspaceBody = {
   id: string
   members_create_projects: boolean
@@ -1535,4 +1590,12 @@ export type Endpoints = {
   'POST /workspaces/{workspace_id}/views': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdViewsRequest; answer: MadeBody }
   'DELETE /workspaces/{workspace_id}/views/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
   'PATCH /workspaces/{workspace_id}/views/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdViewsByIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/webhooks': { path: { workspace_id: string }; query?: { project_id?: string }; answer: WebhooksAnswerBody }
+  'POST /workspaces/{workspace_id}/webhooks': { path: { workspace_id: string }; body: PostApiV1WorkspacesByWorkspaceIdWebhooksRequest; answer: NewWebhookBody }
+  'DELETE /workspaces/{workspace_id}/webhooks/{id}': { path: { workspace_id: string; id: string }; answer: undefined }
+  'PATCH /workspaces/{workspace_id}/webhooks/{id}': { path: { workspace_id: string; id: string }; body: PatchApiV1WorkspacesByWorkspaceIdWebhooksByIdRequest; answer: undefined }
+  'GET /workspaces/{workspace_id}/webhooks/{id}/deliveries': { path: { workspace_id: string; id: string }; answer: DeliveriesAnswerBody }
+  'POST /workspaces/{workspace_id}/webhooks/{id}/deliveries/{delivery_id}/retry': { path: { workspace_id: string; id: string; delivery_id: string }; answer: undefined }
+  'POST /workspaces/{workspace_id}/webhooks/{id}/secret': { path: { workspace_id: string; id: string }; answer: NewSecretBody }
+  'POST /workspaces/{workspace_id}/webhooks/{id}/test': { path: { workspace_id: string; id: string }; answer: undefined }
 }

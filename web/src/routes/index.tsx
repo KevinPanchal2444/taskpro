@@ -173,6 +173,7 @@ const workspacePages = [
   createRoute({ getParentRoute: () => workspace, path: '/settings/fields', component: later(() => import('./WorkspaceFields'), 'WorkspaceFields') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/import', component: later(() => import('./WorkspaceImports'), 'WorkspaceImports') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/import/$id', component: later(() => import('./WorkspaceImport'), 'WorkspaceImport') }),
+  createRoute({ getParentRoute: () => workspace, path: '/settings/webhooks', component: later(() => import('./Webhooks'), 'WorkspaceWebhooks') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/export', component: later(() => import('./WorkspaceExport'), 'WorkspaceExport') }),
   createRoute({ getParentRoute: () => workspace, path: '/settings/people', component: later(() => import('./WorkspacePeople'), 'WorkspacePeople') }),
 ] as const
@@ -229,6 +230,7 @@ const projectPages = [
   createRoute({ getParentRoute: () => project, path: '/settings/general', component: later(() => import('./ProjectGeneral'), 'ProjectGeneral') }),
   createRoute({ getParentRoute: () => project, path: '/settings/people', component: later(() => import('./ProjectPeople'), 'ProjectPeople') }),
   createRoute({ getParentRoute: () => project, path: '/settings/statuses', component: later(() => import('./ProjectStatuses'), 'ProjectStatuses') }),
+  createRoute({ getParentRoute: () => project, path: '/settings/webhooks', component: later(() => import('./Webhooks'), 'ProjectWebhooks') }),
   createRoute({ getParentRoute: () => project, path: '/settings/export', component: later(() => import('./ProjectExport'), 'ProjectExport') }),
   createRoute({ getParentRoute: () => project, path: '/settings/fields', component: later(() => import('./ProjectFields'), 'ProjectFields') }),
 ] as const

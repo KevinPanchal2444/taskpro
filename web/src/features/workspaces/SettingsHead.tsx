@@ -26,6 +26,11 @@ export function SettingsHead({ workspace: { slug, permissions }, children }: { w
             <FormattedMessage id="workspace.fields" />
           </View>
         )}
+        {permissions.includes('webhooks.manage') && (
+          <View to="/w/$slug/settings/webhooks" params={{ slug }}>
+            <FormattedMessage id="webhooks.title" />
+          </View>
+        )}
         {permissions.includes('imports.run') && (
           <View to="/w/$slug/settings/import" params={{ slug }}>
             <FormattedMessage id="import.title" />

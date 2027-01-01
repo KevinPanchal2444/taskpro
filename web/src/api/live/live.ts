@@ -512,14 +512,9 @@ export class Live {
       if (area === 'access') isEverything = true
       if (area === 'workspace') isMe = isEverything = true
       if (area === 'member') for (const list of ['members', 'people', 'invitations']) stale(list)
-      if (area === 'invitation') stale('invitations')
-      if (area === 'label') stale('labels')
-      if (area === 'type') stale('types')
-      if (area === 'view') stale('views')
+      if (/^(invitation|label|type|view|import|export|webhook)$/.test(area)) stale(area + 's') // the list has the name of what is in it
       if (area === 'notification') stale('inbox')
       if (area === 'field') for (const what of ['fields', 'project', 'task']) stale(what)
-      if (area === 'import') stale('imports')
-      if (area === 'export') stale('exports')
       if (area === 'tasks') stale('task') // many were imported, without an event for each
       if (area === 'status') stale('project', project!)
       if (kind === 'status.deleted') stale('task') // its tasks have another one now, without an event for each
