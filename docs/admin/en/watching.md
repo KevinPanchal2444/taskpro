@@ -62,6 +62,7 @@ The alarms are in [taskpro.yaml](../../../deploy/alerts/taskpro.yaml). Put the f
 | `taskpro_jobs_waiting`, `taskpro_job_oldest_seconds` | Jobs that wait, and for how long the oldest one has been due |
 | `taskpro_streams_open`, `taskpro_feed_delay_seconds` | Open live connections, and how late they can hear of a change |
 | `taskpro_emails_failed_total` | Mails that were given up. A wrong address of a recipient counts too |
+| `taskpro_webhook_failures_total` | Attempts to reach a [webhook](automation.md#webhooks) that did not succeed. The fault may be at the receiver |
 | `taskpro_storage_free_bytes`, `taskpro_storage_size_bytes` | Space where the files lie |
 | `taskpro_backup_last_success_timestamp` | Time of the last backup |
 | `taskpro_backup_missing_files` | Files that the last backup is without, because the server has lost them or cannot read them. Should be 0 |

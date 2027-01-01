@@ -69,7 +69,7 @@ docker compose up -d
 
 Everything is checked before anything changes. If the command refuses, the database is as it was.
 
-Afterwards everybody signs in again. Mails and jobs that were waiting are dropped, because they were sent already. The command lists the API tokens that work. Revoke those again that you had revoked after the backup.
+Afterwards everybody signs in again. Mails, jobs and messages of [webhooks](automation.md#after-a-restore) that were waiting are dropped, because they were sent already. The command lists the API tokens that work. Revoke those again that you had revoked after the backup.
 
 ### On another machine
 

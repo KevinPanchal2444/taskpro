@@ -82,7 +82,7 @@ A test stands here as `folder: name` or `file: title`. A Go test compares this p
 | Number | Subject | Answer | Place | Test |
 |---|---|---|---|---|
 | V7.2.1 | The server checks sessions | Met by looking for the token in the database with every request | `server/internal/http/admit.go`, `server/internal/identity/accounts.go` | `server/internal/identity: TestSession`, `server/internal/http: TestChecks` |
-| V7.2.2 | Tokens are made for a session | Met by a new one for each session. There are no fixed keys | `server/internal/identity/accounts.go` | `server/internal/http: TestOwnSessions` |
+| V7.2.2 | Tokens are made for a session | Met by a new one for each session. A key for scripts is made the same way, belongs to one person, ends within a year and can be revoked | `server/internal/identity/accounts.go` | `server/internal/http: TestOwnSessions` |
 | V7.2.3 | Random tokens | Met by 256 random bits from the system. The database stores only a hash | `server/internal/identity/apps.go` | `server/internal/http: TestSignInAndOut`, `server/internal/identity: TestSession` |
 | V7.2.4 | New token for each sign-in | Met by a new token for each sign-in and each confirmation, with which the old one ends | `server/internal/identity/accounts.go` | `server/internal/http: TestSigningInEndsTheSessionBefore`, `server/internal/http: TestConfirmingReplacesTheToken` |
 | V7.4.1 | An ended session is worth nothing | Met by ending it in the database, by signing out as by time | `server/internal/identity/accounts.go`, `server/internal/db/queries/accounts.sql` | `server/internal/identity: TestSession`, `server/internal/http: TestSignInAndOut` |

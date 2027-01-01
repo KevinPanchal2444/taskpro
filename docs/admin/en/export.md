@@ -20,7 +20,7 @@ Under **Settings, Import**, owners and administrators choose the ZIP file. As wi
 
 - Tasks keep their dates, comments, files, labels, extra fields and links, and in a new project also their numbers and their order. A project keeps its key unless another one has it.
 - A project that was private becomes private again, and at first only you see it. Tasks of people who are not members of it get no assignee. Add the people, open the same import and check and start it again: then these tasks get their assignees, except those that somebody has changed here meanwhile. A new import would make a second project.
-- **What does not come over:** the history before the import, permissions and members, who watches a task, saved views, which extra fields are required and in which order they stand, and labels, types and fields that no task or project uses. Archived projects, types and options come back as current ones. Archived extra fields do not come over, and their values are listed.
+- **What does not come over:** the history before the import, permissions and members, webhooks, who watches a task, saved views, which extra fields are required and in which order they stand, and labels, types and fields that no task or project uses. Archived projects, types and options come back as current ones. Archived extra fields do not come over, and their values are listed.
 - At most 20 GB, 100,000 files and 200,000 tasks come in at once, and 200 projects are chosen by themselves. A single task may hold at most 50,000 values, such as links and files, and keeps 100 old keys. Export larger workspaces project by project.
 - An import takes only an export of the same version of the format or an older one. Update the receiving server first.
 

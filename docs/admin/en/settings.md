@@ -51,10 +51,10 @@ Most installations need only the address, the key and the mail server.
 | Setting | If nothing is set | Meaning |
 |---|---|---|
 | `TZ` | UTC | The time zone of the machine, such as `Europe/Berlin`, for the backup and the nightly cleaning |
-| `TASKPRO_ALLOW_PRIVATE_NETS` | None | Networks inside your organisation that the server may ask for people, such as for a [Jira](import.md#from-jira-data-center) or a [provider for single sign-on](sign-in.md#a-provider-in-your-own-network) |
+| `TASKPRO_ALLOW_PRIVATE_NETS` | None | Networks inside your organisation that the server may ask for people, such as for a [Jira](import.md#from-jira-data-center), a [provider for single sign-on](sign-in.md#a-provider-in-your-own-network) or the [receiver of a webhook](automation.md#receivers-in-your-own-network) |
 | `TASKPRO_METRICS_ADDR` | Off | Where Prometheus finds the [measurements](watching.md#measurements-for-prometheus), such as `:9464` |
 | `TASKPRO_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
-| `TASKPRO_ROLE` | `all` | `web` for a second server beside the first, which then leaves mails, reminders and imports to that one. Nobody needs it in an ordinary installation |
+| `TASKPRO_ROLE` | `all` | `web` for a second server beside the first, which then leaves mails, reminders, imports and webhooks to that one. Nobody needs it in an ordinary installation |
 
 ## Secrets in files
 
