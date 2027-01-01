@@ -39,7 +39,15 @@ test('switching the second step on, signing in with it, without the phone, and w
   expect(codes).toHaveLength(10)
   await server.look(page, 'second step, the recovery codes')
   await page.emulateMedia({ media: 'print' })
-  expect(await page.locator('main h1').evaluate(e => getComputedStyle(e).visibility)).toBe('hidden')
+  // Back and again, and a look in the same moment: nothing may need time to go from the paper.
+  const atOnce = await page.locator('main h1').evaluate(e => {
+    const codes = document.querySelector('[data-print-alone]')!
+    codes.removeAttribute('data-print-alone')
+    const without = getComputedStyle(e).visibility
+    codes.setAttribute('data-print-alone', '')
+    return [without, getComputedStyle(e).visibility]
+  })
+  expect(atOnce).toEqual(['visible', 'hidden'])
   expect(await page.getByText(codes[9]!).evaluate(e => getComputedStyle(e).visibility)).toBe('visible')
   await page.emulateMedia({ media: null })
   const file = page.waitForEvent('download')

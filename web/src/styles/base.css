@@ -145,6 +145,12 @@
    * every sheet.
    */
   @media print {
+    /* With less motion every change still takes a moment, and what should be gone would be there at its beginning. */
+    *,
+    ::before,
+    ::after {
+      transition: none !important;
+    }
     /* Recovery codes, without the page around them. */
     body:has([data-print-alone]) *:not([data-print-alone], [data-print-alone] *) {
       visibility: hidden;
