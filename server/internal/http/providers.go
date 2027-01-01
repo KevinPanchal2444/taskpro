@@ -78,7 +78,7 @@ func (s *Server) signOn(ctx context.Context, in *signOnRequest) (*signOnBegun, e
 }
 
 func signOnCookie(sealed string) http.Cookie {
-	c := sessionCookie(sealed)
+	c := sessionCookie(sealed) // #nosec G124 -- all three are set there
 	c.Name, c.MaxAge = tripCookie, min(c.MaxAge, int(identity.TripLength/time.Second))
 	return c
 }

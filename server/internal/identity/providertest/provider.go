@@ -83,7 +83,7 @@ func (p *Provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Asked = q
 		code := rand.Text()
 		p.codes[code] = q
-		http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {p.URL}, "session_state": {"x"}}.Encode(), http.StatusFound)
+		http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {p.URL}, "session_state": {"x"}}.Encode(), http.StatusFound) // #nosec G710 -- only tests call it, and it sends them where they want
 	case "/token":
 		id, secret, _ := r.BasicAuth()
 		if id == "" {
