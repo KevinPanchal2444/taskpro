@@ -7,7 +7,7 @@ alter table webhook_deliveries
 create index webhook_deliveries_due on webhook_deliveries (webhook_id, next_at) where state = 'waiting';
 create index webhook_deliveries_newest on webhook_deliveries (webhook_id, created_at desc);
 grant update (next_at, problem) on webhook_deliveries to taskpro_app;
-alter table webhooks add column turn_at timestamptz;        -- whose is the earliest comes first. Each attempt moves it on, a slow one further
+alter table webhooks add column turn_at timestamptz not null default now(); -- whose is the earliest comes first. Each attempt moves it on, a slow one further
 
 -- What a webhook may hear of: everything in its project, or everything in projects that are open to the workspace.
 create function app.webhook_sees(hook_project uuid, project uuid) returns boolean

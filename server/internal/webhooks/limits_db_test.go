@@ -12,6 +12,7 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
 	"github.com/KevinPanchal2444/taskpro/server/internal/tasks"
 )
@@ -249,4 +250,72 @@ func TestMessageWithoutEvent(t *testing.T) {
 	if got := s.states(); got != "task.created failed 0 - hidden" || len(r.take()) != 0 {
 		t.Error(got)
 	}
+}
+
+// Who comes first when there are more webhooks than places: whose turn was the longest ago, in all workspaces. Whoever makes
+// a new one gets no better place by that.
+func TestWhoseTurn(t *testing.T) {
+	s := newSpace(t, "hooks_turn")
+	s.exec("insert into workspaces (id, name, slug) select t.id('crowd' || n), 'crowd', 'crowd' || n from generate_series(1, 60) n")
+	s.exec("insert into workspace_members (workspace_id, user_id, role) select id, t.id('both'), 'owner' from workspaces where name = 'crowd'")
+	s.exec("insert into webhooks (workspace_id, url, secret_sealed, event_kinds, created_by) select id, 'https://x.test', 'x', '{task.created}', case when name = 'crowd' then t.id('both') else t.id('owner') end from workspaces where name = 'crowd' or id = $1", dbtest.One)
+	s.exec("insert into webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state) select workspace_id, id, 1, 'task.created', 'waiting' from webhooks")
+	s.exec("insert into webhooks (id, workspace_id, url, secret_sealed, event_kinds, created_by, turn_at) values (t.id('known'), $1, 'https://x.test', 'x', '{task.created}', t.id('owner'), now() - interval '1 minute')", dbtest.One)
+	s.exec("insert into webhook_deliveries (workspace_id, webhook_id, event_seq, event_kind, state) values ($1, t.id('known'), 1, 'task.created', 'waiting')", dbtest.One)
+	if err := s.DB.Work(t.Context(), func(tx *db.Tx) error {
+		due, err := tx.DueDeliveries(t.Context(), gen.DueDeliveriesParams{Now: time.Now(), Most: 50})
+		if err == nil && (len(due) != 50 || due[0].WebhookID != id("known")) {
+			t.Errorf("%d messages, and the first is not of the webhook that has waited longest", len(due))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A message that is under way while somebody switches the webhook off does not wait for the day on which it is on again.
+func TestSwitchedOffWhileSending(t *testing.T) {
+	s, r := newSpace(t, "hooks_off_sending"), newReceiver(t)
+	hook, _ := s.add("owner", nil, r.URL, "task.created")
+	s.task("open", "x")
+	r.answers(func(w http.ResponseWriter, _ *http.Request) {
+		if err := s.try("owner", func(ctx context.Context, tx *db.Tx, by feed.Origin) error {
+			return Change(ctx, tx, by, hook, Wish{Enabled: new(false)})
+		}); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	s.deliver(t.Context(), uuid.MustParse(s.text("select id from webhook_deliveries")))
+	if got := s.states(); got != "task.created failed 1 500 refused" {
+		t.Error(got)
+	}
+}
+
+// What note_deliveries writes at once is the same as asking webhook_hears for each webhook and each event.
+func TestSameAsEachPair(t *testing.T) {
+	s := newSpace(t, "hooks_pairs")
+	kinds := append([]string{"webhook.tested", "access.changed", "token.created"}, feed.ForWebhooks...)
+	s.exec("insert into webhooks (workspace_id, project_id, url, secret_sealed, event_kinds, enabled, created_by) select p.workspace_id, p.id, 'https://x.test', 'x', $1::text[], is_on, p.created_by from projects p, unnest(array[true, false]) is_on", kinds)
+	s.exec("insert into webhooks (workspace_id, url, secret_sealed, event_kinds, enabled, created_by) select distinct on (w.workspace_id, is_on) w.workspace_id, 'https://x.test', 'x', $1::text[], is_on, w.created_by from webhooks w, unnest(array[true, false]) is_on", kinds)
+	s.exec("begin")
+	s.exec(`insert into events (workspace_id, seq, kind, audience, project_id, subject_id, is_audit, via, data)
+		select x.workspace_id, 10000 + row_number() over (), x.kind, x.audience, x.project_id, x.subject_id, x.audience = 'admins', 'web', x.data from (
+			select w.id as workspace_id, k as kind, a as audience, p.id as project_id, null::uuid as subject_id,
+				case when k in ('task.linked', 'task.unlinked') then jsonb_build_object('other_task_id', o.id) else '{}' end as data
+			from workspaces w cross join unnest($1::text[]) k cross join unnest(array['project', 'workspace', 'admins']) a
+			cross join lateral (select id from projects where workspace_id = w.id union all select null) p left join tasks o on k in ('task.linked', 'task.unlinked') and o.workspace_id = w.id and o.number = 1
+			where k <> 'webhook.tested' and (a <> 'project' or p.id is not null)
+			union all select w.id, k, 'members', null, null, '{}' from workspaces w, unnest($1::text[]) k where k like 'member.%' or k like 'task.%'
+			union all select h.workspace_id, 'webhook.tested', 'admins', h.project_id, h.id, '{}' from webhooks h) x`, kinds)
+	s.exec("select app.note_deliveries(id, 10000, 100000) from workspaces")
+	const pairs = `select w.id, e.seq from events e join webhooks w on w.workspace_id = e.workspace_id where e.seq > 9999 and (e.kind = 'webhook.tested' or w.enabled and e.kind = any (w.event_kinds)) and app.webhook_hears(w.id, w.project_id, e)`
+	t.Logf("%s events, %s webhooks, %s messages", s.text("select count(*) from events where seq > 9999"), s.text("select count(*) from webhooks"), s.text("select count(*) from webhook_deliveries"))
+	if more := s.text("select count(*) from (select webhook_id, event_seq from webhook_deliveries except " + pairs + ") x"); more != "0" {
+		t.Errorf("%s messages too many", more)
+	}
+	if fewer := s.text("select count(*) from (" + pairs + " except select webhook_id, event_seq from webhook_deliveries) x"); fewer != "0" {
+		t.Errorf("%s messages are missing", fewer)
+	}
+	s.exec("rollback")
 }

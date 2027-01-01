@@ -36,7 +36,7 @@ A webhook sends the content of tasks to another server. So think first about who
 - **Secret.** It is shown once, when the webhook is made. With it the receiver checks that a message is from your server. After **New secret**, the old one is good for one more day.
 - **What was sent** lists the newest 50 messages, why one did not arrive, and sends one again. What is older than that, a program can fetch from the list of changes, which the page for programs describes.
 - **If the receiver does not answer**, Taskpro tries again up to 8 times within about a day. After 3 days in which nothing has arrived, the webhook is switched off, and what waits is not sent. The person who made it gets a mail, if they may still look after it.
-- **Limits.** At most 10 messages of one workspace are on their way at once, and at most 5,000 wait for one webhook. What comes after that is not sent.
+- **Limits.** At most 10 messages of one workspace are on their way at once, and if 5,000 wait for one webhook already, what comes after that is not sent.
 - The list of messages is kept for 30 days.
 
 ### Receivers in your own network

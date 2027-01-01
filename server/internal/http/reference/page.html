@@ -71,7 +71,7 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 <li>The format is that of <a href="https://www.standardwebhooks.com/">Standard Webhooks</a>, for which there are libraries in many languages. Always check the signature with the secret of the webhook. Otherwise everybody who knows the address can send you messages.</li>
 <li>Answer with a code from 200 to 299 within 10 seconds, and do the work afterwards. Every other answer means that the message has not arrived. Redirects are not followed.</li>
 <li>What has not arrived is sent again, up to 8 times within about a day. If nothing at all arrives for 3 days, the webhook is switched off, and the person who made it gets a mail. What you have missed is in <a href="#about-changes">the changes</a>.</li>
-<li>At most 5,000 messages wait for one webhook. What comes after that is not sent.</li>
+<li>If 5,000 messages wait for one webhook already, what comes after that is not sent.</li>
 <li>A message can come twice, always with the same <code>webhook-id</code>. Messages can also come in another order than they happened. <code>seq</code> tells the order.</li>
 <li><code>changes</code> says what was before and what is now. <code>task</code> is the task at the moment of sending. It is <code>null</code> if the task is deleted for good, or in a project of which the webhook may not hear.</li>
 <li>A webhook for the whole workspace hears only of projects that are open to it. At most 5 messages are on their way at once, and 10 to all webhooks of a workspace together.</li>

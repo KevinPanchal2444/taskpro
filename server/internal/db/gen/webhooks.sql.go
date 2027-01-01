@@ -168,14 +168,14 @@ with busy as (
   select w.id, w.workspace_id, count(*) as n from unnest($2::uuid[]) as b (id) join webhooks w on w.id = b.id group by w.id
 ), next as (
   select d.id, w.id as webhook_id, coalesce((select sum(b.n) from busy b where b.workspace_id = w.workspace_id), 0)
-    + row_number() over (partition by w.workspace_id order by d.place, w.turn_at nulls first, d.id) as place
+    + row_number() over (partition by w.workspace_id order by d.place, w.turn_at, d.id) as place, w.turn_at
   from webhooks w left join busy b on b.id = w.id cross join lateral (
     select x.id, coalesce(b.n, 0) + row_number() over (order by x.next_at, x.id) as place from webhook_deliveries x
     where x.webhook_id = w.id and x.state = 'waiting' and x.next_at <= $3::pg_catalog.timestamptz order by x.next_at, x.id
     limit greatest(0, case when w.failing_since is null then 5 else 1 end - coalesce(b.n, 0))
   ) d
 )
-select id, webhook_id from next where place <= 10 order by place, id limit $1
+select id, webhook_id from next where place <= 10 order by place, turn_at, id limit $1
 `
 
 type DueDeliveriesParams struct {
@@ -223,7 +223,7 @@ func (q *Queries) EndWaiting(ctx context.Context, webhookID uuid.UUID) error {
 }
 
 const lockWebhook = `-- name: LockWebhook :one
-update webhooks set turn_at = $1::pg_catalog.timestamptz where id = $2 returning id, project_id, url, event_kinds
+update webhooks set turn_at = $1::pg_catalog.timestamptz where id = $2 returning id, project_id, url, event_kinds, enabled
 `
 
 type LockWebhookParams struct {
@@ -236,6 +236,7 @@ type LockWebhookRow struct {
 	ProjectID  *uuid.UUID
 	Url        string
 	EventKinds []string
+	Enabled    bool
 }
 
 // Before its deliveries, as deleting does. Otherwise the two could wait for each other.
@@ -247,6 +248,7 @@ func (q *Queries) LockWebhook(ctx context.Context, arg LockWebhookParams) (LockW
 		&i.ProjectID,
 		&i.Url,
 		&i.EventKinds,
+		&i.Enabled,
 	)
 	return i, err
 }

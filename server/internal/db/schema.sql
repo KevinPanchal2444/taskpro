@@ -1933,7 +1933,7 @@ CREATE TABLE public.webhooks (
     created_by uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    turn_at timestamp with time zone,
+    turn_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT webhooks_event_kinds_check CHECK ((cardinality(event_kinds) > 0)),
     CONSTRAINT webhooks_url_check CHECK (((url ~ '^https?://'::text) AND (length(url) <= 2000)))
 );

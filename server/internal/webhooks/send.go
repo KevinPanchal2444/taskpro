@@ -260,7 +260,7 @@ func (s *Service) send(ctx context.Context, d gen.TakeDeliveryRow, body []byte) 
 // note writes down how an attempt has ended, and when the next one comes.
 func (s *Service) note(ctx context.Context, tx *db.Tx, d gen.TakeDeliveryRow, status int, problem string, took time.Duration) error {
 	now := time.Now()
-	w, err := tx.LockWebhook(ctx, gen.LockWebhookParams{ID: d.WebhookID, TurnAt: now.Add(100 * took)}) // so that slow receivers let quick ones go first
+	w, err := tx.LockWebhook(ctx, gen.LockWebhookParams{ID: d.WebhookID, TurnAt: now.Add(30 * took)}) // so that slow receivers let quick ones go first, for 5 minutes at most
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // deleted in the meantime, with all its deliveries
 	}
@@ -279,7 +279,7 @@ func (s *Service) note(ctx context.Context, tx *db.Tx, d gen.TakeDeliveryRow, st
 	if status != 0 {
 		failed.Status = new(int32(status)) // #nosec G115 -- a status has three digits
 	}
-	if int(d.Attempts) < len(pauses) {
+	if int(d.Attempts) < len(pauses) && (w.Enabled || d.EventKind == "webhook.tested") { // it can have been switched off meanwhile
 		failed.State, failed.FinishedAt, failed.NextAt = "waiting", nil, new(now.Add(pauses[d.Attempts]))
 	}
 	if err := tx.DeliveryFailed(ctx, failed); err != nil {

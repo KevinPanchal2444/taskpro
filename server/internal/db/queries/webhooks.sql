@@ -50,14 +50,14 @@ with busy as (
   select w.id, w.workspace_id, count(*) as n from unnest(@busy::uuid[]) as b (id) join webhooks w on w.id = b.id group by w.id
 ), next as (
   select d.id, w.id as webhook_id, coalesce((select sum(b.n) from busy b where b.workspace_id = w.workspace_id), 0)
-    + row_number() over (partition by w.workspace_id order by d.place, w.turn_at nulls first, d.id) as place
+    + row_number() over (partition by w.workspace_id order by d.place, w.turn_at, d.id) as place, w.turn_at
   from webhooks w left join busy b on b.id = w.id cross join lateral (
     select x.id, coalesce(b.n, 0) + row_number() over (order by x.next_at, x.id) as place from webhook_deliveries x
     where x.webhook_id = w.id and x.state = 'waiting' and x.next_at <= @now::pg_catalog.timestamptz order by x.next_at, x.id
     limit greatest(0, case when w.failing_since is null then 5 else 1 end - coalesce(b.n, 0))
   ) d
 )
-select id, webhook_id from next where place <= 10 order by place, id limit @most;
+select id, webhook_id from next where place <= 10 order by place, turn_at, id limit @most;
 
 -- Nobody else takes it until the time is over, also not after a crash.
 -- name: TakeDelivery :one
@@ -84,7 +84,7 @@ where t.id = @id and app.webhook_sees(sqlc.narg(of_project)::uuid, t.project_id)
 
 -- Before its deliveries, as deleting does. Otherwise the two could wait for each other.
 -- name: LockWebhook :one
-update webhooks set turn_at = @turn_at::pg_catalog.timestamptz where id = @id returning id, project_id, url, event_kinds;
+update webhooks set turn_at = @turn_at::pg_catalog.timestamptz where id = @id returning id, project_id, url, event_kinds, enabled;
 
 -- name: DeliverySent :exec
 with done as (
