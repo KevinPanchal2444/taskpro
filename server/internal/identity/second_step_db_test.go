@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -509,8 +510,8 @@ func TestPasswordsSwitchedOffMeanwhile(t *testing.T) {
 	a.clock = a.clock.Add(time.Minute)
 	c := a.halfway(here, NeedsCode)
 	a.exec(`insert into auth.instance_settings (password_sign_in) values (false) on conflict (only_row) do update set password_sign_in = false`)
-	if _, _, err := a.EnterCode(t.Context(), c, a.code(secret, 0)); err == nil {
-		t.Error("a sign-in with a password ends well after passwords were switched off")
+	if _, _, err := a.EnterCode(t.Context(), c, a.code(secret, 0)); !errors.Is(err, ErrRefused) {
+		t.Errorf("a sign-in with a password ends with %v after passwords were switched off", err)
 	}
 }
 
@@ -564,5 +565,102 @@ func TestManyCodesAtOnce(t *testing.T) {
 	}
 	if seen["wrong"] != wrongCodesDay || seen["closed"] != many-wrongCodesDay {
 		t.Errorf("%v", seen)
+	}
+}
+
+// Like TestInvitationAndSecondStep, but the second step is switched on while the password is being checked.
+func TestInvitationWhileSwitchingOn(t *testing.T) {
+	a := people(t, "invitation_switching")
+	_, s := a.enter(here)
+	if _, err := a.BeginSecondStep(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	token := a.invite("ann@example.com")
+	joined := 0
+	join := func(*db.Tx, Invitation, uuid.UUID) error { joined++; return nil }
+	a.exec("begin") // as ActivateSecondStep does it
+	a.exec("select 1 from auth.users where id = $1 for update", a.user)
+	a.exec("update auth.totp set activated_at = now()")
+	type result struct {
+		needs string
+		done  bool
+		err   error
+	}
+	ended := make(chan result, 1)
+	go func() {
+		_, s, done, err := a.Accept(t.Context(), from("198.51.100.1"), Acceptance{Token: token, Account: "password", Password: password}, join)
+		ended <- result{s.Needs, done, err}
+	}()
+	time.Sleep(time.Second)
+	a.exec("commit")
+	r := <-ended
+	if r.err != nil || r.needs != NeedsCode || r.done || joined > 0 {
+		t.Errorf("%+v, joined %d: the password alone must not accept it for somebody with a second step", r, joined)
+	}
+}
+
+// A change of the address that somebody else began with the password would take the account away afterwards.
+func TestAddressChangeEndsWithTheSecondStep(t *testing.T) {
+	a := people(t, "address_second_step")
+	token, s := a.enter("198.51.100.1")
+	if err := a.ChangeAddress(t.Context(), with(token), s, "thief@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	a.switchOn()
+	if err := a.ConfirmAddress(t.Context(), from("198.51.100.1"), a.mailed(confirmLink)); err == nil {
+		t.Error("the change goes on")
+	}
+}
+
+// Many rows refer to a person, such as the key of a request. Nobody who changes the person waits for those, because they
+// could hold something else that this one needs next.
+func TestReferencesHoldNobodyUp(t *testing.T) {
+	a := people(t, "refers")
+	token, s := a.enter(here)
+	link, err := a.PasswordLink(t.Context(), "ann@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.exec("begin")
+	a.exec("insert into idempotency_keys (user_id, key, request_hash) values ($1, '12345678', 'x')", a.user)
+	for _, line := range []struct {
+		what string
+		do   func(ctx context.Context) error
+	}{
+		{"signing in", func(ctx context.Context) error {
+			_, err := a.SignIn(ctx, from("198.51.100.1"), "ann@example.com", password)
+			return err
+		}},
+		{"ending sessions", func(ctx context.Context) error { return a.EndOtherSessions(ctx, with(token), s) }},
+		{"beginning the second step", func(ctx context.Context) error { _, err := a.BeginSecondStep(ctx, s); return err }},
+		{"forgetting the password", func(ctx context.Context) error { return a.ForgotPassword(ctx, from(here), "ann@example.com", false) }},
+		{"another link", func(ctx context.Context) error { link, err = a.PasswordLink(ctx, "ann@example.com"); return err }},
+		{"a new password", func(ctx context.Context) error {
+			return a.ResetPassword(ctx, from(here), link, "another long password of ann")
+		}},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+		if err := line.do(ctx); err != nil {
+			t.Errorf("%s: %v", line.what, err)
+		}
+		cancel()
+	}
+	a.exec("rollback")
+}
+
+// Whoever runs the server takes the second step away at the moment at which somebody enters a code.
+func TestResettingWhileEnteringACode(t *testing.T) {
+	a := people(t, "resetting")
+	a.switchOn()
+	a.exec("insert into auth.throttles (key, hits, window_start) values ($1, 1, now()) on conflict (key) do nothing", codesOfDay(a.user))
+	a.exec("begin") // EnterCode with its statements
+	a.exec("delete from auth.throttles where key = $1", codesOfDay(a.user))
+	ended := make(chan error, 1)
+	go func() { ended <- a.ResetSecondStep(t.Context(), "ann@example.com") }()
+	time.Sleep(500 * time.Millisecond)
+	a.exec("select 1 from auth.users where id = $1 for no key update", a.user)
+	a.exec("commit")
+	if err := <-ended; err != nil {
+		t.Error(err)
 	}
 }

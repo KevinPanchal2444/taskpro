@@ -112,7 +112,8 @@ func drawQR(text string) (path string, size int, err error) {
 }
 
 // firstCode switches the second step on with a first code, and gives the recovery codes. All sessions but one end: nobody
-// was asked for a code in them, and with the password they could switch the second step off again.
+// was asked for a code in them, and with the password they could switch the second step off again. A change of the address
+// that was begun ends too, because it needed no more than the password.
 func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.Time, user, keep uuid.UUID, sealed []byte, code string) ([]string, error) {
 	secret, err := crypto.Unseal(a.secretKey, totpPlace(user), sealed)
 	if err != nil {
@@ -133,6 +134,9 @@ func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.
 		return nil, errWrongCode // another window has begun the set-up anew
 	}
 	if _, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: user, Keep: keep, Now: &now}); err != nil {
+		return nil, err
+	}
+	if err := tx.EndAddressChange(ctx, gen.EndAddressChangeParams{UserID: user, Now: &now}); err != nil {
 		return nil, err
 	}
 	if err := record(ctx, tx, c, now, "second_step_on", &user, nil); err != nil {

@@ -47,7 +47,7 @@ Taskpro does not ask for the second step of a provider and does not check it. De
 
 ## When the provider does not answer
 
-Passwords in Taskpro work without it. Keep at least one instance administrator with a password, and keep that password in a safe place. Somebody who has none sets one with **Forgot your password?**
+Passwords in Taskpro work without it. Keep at least one instance administrator with a password, and keep that password in a safe place. Somebody who has none sets one with **Forgot your password?** That also takes their providers away from the account, and they connect them again under **Account**, **Security**.
 
 If nobody gets in, make a link for a new password on the machine:
 

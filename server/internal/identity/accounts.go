@@ -156,10 +156,6 @@ func (a *Accounts) Confirm(ctx context.Context, c Client, s Session, password st
 
 // renew gives a session a new token after its person has entered the password.
 func renew(ctx context.Context, tx *db.Tx, c Client, now time.Time, s Session) (string, error) {
-	// The person before the session, as everywhere. Otherwise two changes could wait for each other.
-	if _, err := tx.LockPerson(ctx, s.UserID); err != nil {
-		return "", err
-	}
 	token := newToken()
 	n, err := tx.RenewSession(ctx, gen.RenewSessionParams{ID: s.ID, OldTokenHash: hash(c.Token), TokenHash: hash(token), Now: now})
 	if err == nil && n == 0 {
@@ -301,9 +297,6 @@ func (a *Accounts) Sessions(ctx context.Context, s Session) (list []gen.Sessions
 func (a *Accounts) EndSession(ctx context.Context, c Client, s Session, id uuid.UUID) error {
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
-		if _, err := tx.LockPerson(ctx, s.UserID); err != nil {
-			return err
-		}
 		n, err := tx.EndSession(ctx, gen.EndSessionParams{ID: id, UserID: s.UserID, Now: &now})
 		if err != nil {
 			return err
@@ -319,9 +312,6 @@ func (a *Accounts) EndSession(ctx context.Context, c Client, s Session, id uuid.
 func (a *Accounts) EndOtherSessions(ctx context.Context, c Client, s Session) error {
 	now := a.now()
 	return a.db.Auth(ctx, func(tx *db.Tx) error {
-		if _, err := tx.LockPerson(ctx, s.UserID); err != nil {
-			return err
-		}
 		n, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now})
 		if err != nil || n == 0 {
 			return err

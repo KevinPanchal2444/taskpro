@@ -35,7 +35,7 @@ from auth.user_identities i join auth.users u on u.id = i.user_id where i.provid
 
 -- The lock makes another sign-in with the same address wait, so that only one account of a provider is connected.
 -- name: PersonToConnect :one
-select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = @email for update;
+select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = @email for no key update;
 
 -- Not in PersonToConnect, which would still answer with what was true before it waited.
 -- name: IsConnected :one
@@ -43,7 +43,8 @@ select exists (select 1 from auth.user_identities where provider_id = @provider_
 
 -- Whoever wants into an account could guess wrongly until its password stops. Then it looks like one that never had any.
 -- name: WasPasswordStopped :one
-select exists (select 1 from auth.security_events where user_id = sqlc.arg(user_id)::uuid and kind = 'password_stopped');
+select exists (select 1 from auth.security_events e where e.user_id = sqlc.arg(user_id)::uuid and e.kind = 'password_stopped'
+  and not exists (select 1 from auth.security_events later where later.user_id = e.user_id and later.kind = 'password_reset' and later.created_at > e.created_at));
 
 -- name: AddIdentity :execrows
 insert into auth.user_identities (provider_id, subject, user_id, created_at, last_used_at) values (@provider_id, @subject, @user_id, @now::timestamptz, @now)
@@ -54,6 +55,9 @@ update auth.user_identities set last_used_at = @now where provider_id = @provide
 
 -- name: RemoveIdentity :execrows
 delete from auth.user_identities where provider_id = @provider_id and user_id = @user_id;
+
+-- name: RemoveIdentities :exec
+delete from auth.user_identities where user_id = @user_id;
 
 -- name: IdentitiesOf :many
 select p.id, p.name, p.enabled, i.created_at as connected_at, i.last_used_at

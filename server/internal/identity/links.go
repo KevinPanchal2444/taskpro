@@ -140,6 +140,10 @@ func (a *Accounts) ResetPassword(ctx context.Context, c Client, token, password 
 		if _, err := tx.EndOtherSessions(ctx, gen.EndOtherSessionsParams{UserID: who.ID, Keep: uuid.Nil, Now: &now}); err != nil {
 			return err
 		}
+		// A provider could have made the account before its person came. Whoever reads the mails of the address has it now.
+		if err := tx.RemoveIdentities(ctx, who.ID); err != nil {
+			return err
+		}
 		return record(ctx, tx, c, now, "password_reset", &who.ID, nil)
 	})
 }
@@ -278,19 +282,10 @@ func isASCII(text string) bool {
 
 const longestAddress = 254
 
-// toLower leaves the few letters alone that look like one of a to z and would become it, such as the sign for Kelvin.
-// Otherwise two different addresses would be the same here.
-func toLower(r rune) rune {
-	if small := unicode.ToLower(r); r <= unicode.MaxASCII || small > unicode.MaxASCII {
-		return small
-	}
-	return r
-}
-
 // normal is how addresses are stored. PostgreSQL refuses the character 0 in a text. The domain gets the form that
 // browsers and mail servers use (münchen.example is xn--mnchen-3ya.example). One that cannot exist stays, for isAddress to refuse.
 func normal(email string) string {
-	email = strings.TrimSpace(strings.ReplaceAll(strings.Map(toLower, email), "\x00", ""))
+	email = strings.TrimSpace(strings.ReplaceAll(strings.ToLower(email), "\x00", ""))
 	at := strings.LastIndex(email, "@")
 	if at < 0 || len(email) > longestAddress { // is refused anyway, and a long domain would cost time
 		return email

@@ -43,7 +43,7 @@ func (q *Queries) AddAddressChange(ctx context.Context, arg AddAddressChangePara
 const addResetLink = `-- name: AddResetLink :one
 with person as (
   select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null
-    and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)) for update
+    and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)) for no key update
 ), older as (
   update auth.email_tokens t set used_at = $2 from person
   where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null
@@ -256,9 +256,11 @@ func (q *Queries) EndSessionOfToken(ctx context.Context, arg EndSessionOfTokenPa
 }
 
 const lockPerson = `-- name: LockPerson :one
-select email from auth.users where id = $1 for update
+select email from auth.users where id = $1 for no key update
 `
 
+// Changes of one person wait for each other. Rows that only refer to the person do not wait, and hold nobody up: with "for
+// update" they would, and could have something that the other one needs next.
 func (q *Queries) LockPerson(ctx context.Context, id uuid.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, lockPerson, id)
 	var email string
@@ -334,7 +336,7 @@ const personOfLink = `-- name: PersonOfLink :one
 select u.id, u.email, u.name, t.new_email from auth.email_tokens t join auth.users u on u.id = t.user_id
 where t.id = $1 and t.purpose = $2 and t.used_at is null and t.expires_at > $3
   and u.deactivated_at is null and u.deleted_at is null
-for update of u
+for no key update of u
 `
 
 type PersonOfLinkParams struct {

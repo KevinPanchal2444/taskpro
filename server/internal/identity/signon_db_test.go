@@ -142,6 +142,9 @@ func TestWhoseAccountItIs(t *testing.T) {
 		"2: has a password that stopped working": {func() {
 			c.exec("insert into auth.security_events (kind, user_id) select 'password_stopped', id from auth.users where email = $1", bob)
 		}, nil, "unknown", 2, 0},
+		"2: has a new password since, which does not count": {func() {
+			c.exec("insert into auth.security_events (kind, user_id, created_at) select kind, id, now() - ago from auth.users, (values ('password_stopped', interval '2 days'), ('password_reset', interval '1 day')) v (kind, ago) where email = $1", bob)
+		}, nil, bob, 2, 1},
 		"3: somebody new":                           {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": " Eve "}, "eve@example.com", 3, 0},
 		"3: somebody new without a name":            {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "name": "\u202e"}, "eve@example.com", 3, 0},
 		"3: somebody new, not confirmed":            {set("creates_accounts = true"), map[string]any{"email": "eve@example.com", "email_verified": nil}, "unknown", 2, 0},
@@ -249,6 +252,9 @@ func TestTamperedAnswers(t *testing.T) {
 		"no person":                     {claim("sub", ""), "invalid"},
 		"a foreign key":                 {func(url.Values) { c.at.Forge = true }, "invalid"},
 		"the provider is down by now":   {func(url.Values) { c.at.Down = true }, "unreachable"},
+		"more comes without https": {func(url.Values) {
+			c.at.Describe = func(d map[string]any) { d["userinfo_endpoint"] = "http://more.test/" }
+		}, "unreachable"},
 		"its keys come without https":   {func(url.Values) { c.at.Describe = func(d map[string]any) { d["jwks_uri"] = "http://keys.test/" } }, "unreachable"},
 		"its description was exchanged": {func(url.Values) { c.at.Describe = func(d map[string]any) { d["issuer"] = "https://evil.test" } }, "unreachable"},
 		"no signature": {func(url.Values) {
@@ -299,6 +305,7 @@ func TestWhereASignInMayEnd(t *testing.T) {
 // Some providers leave the address out of what they sign, and tell it at an address of its own.
 func TestMoreAboutThePerson(t *testing.T) {
 	c := withProvider(t, "more_about")
+	c.exec("update auth.users set password_hash = null") // otherwise only its person connects it
 	c.at.Says = map[string]any{"sub": "7"}
 	c.at.Told = map[string]any{"sub": "8", "email": "ann@example.com", "email_verified": true}
 	done, err := c.through(c.id, ToSignIn, "", nil)
@@ -573,6 +580,7 @@ func TestConfirmingWithAnotherAddress(t *testing.T) {
 
 func TestTwoAccountsAtTheSameMoment(t *testing.T) {
 	c := withProvider(t, "two_accounts")
+	c.exec("update auth.users set password_hash = null") // otherwise only its person connects it
 	c.says(map[string]any{"sub": "7"})
 	address, cookie := c.leave(c.id, ToSignIn, "")
 	answer := c.at.Visit(t, address)
@@ -615,14 +623,19 @@ func TestSignOnWhileDisconnecting(t *testing.T) {
 	}
 }
 
-// The Kelvin sign is not a k, but becomes one in small letters.
+// The sign for Kelvin is not a k and the Turkish İ is not an i, but both become one in small letters.
 func TestAddressThatOnlyLooksTheSame(t *testing.T) {
 	c := withProvider(t, "looks_the_same")
+	c.exec("update auth.identity_providers set creates_accounts = true")
 	c.add("kim@example.com", nil)
-	c.says(map[string]any{"sub": "66", "email": "\u212aim@example.com"})
-	done, err := c.through(c.id, ToSignIn, "", nil)
-	if err == nil {
-		t.Errorf("another address is let in as %s", c.session(done.Token).Email)
+	for _, email := range []string{"\u212aim@example.com", "K\u0130m@example.com"} {
+		c.says(map[string]any{"sub": email, "email": email})
+		done, err := c.through(c.id, ToSignIn, "", nil)
+		c.ends(email, done, err, "unknown")
+	}
+	// Whoever types one means the usual letter. A phone can write the İ by itself at the beginning.
+	if email, ok := Address("K\u0130m@example.com"); email != "kim@example.com" || !ok {
+		t.Errorf("typed: %s %t", email, ok)
 	}
 }
 
@@ -661,5 +674,51 @@ func TestTwoChangesOfAProvider(t *testing.T) {
 	}
 	if n := c.count("select count(*) from auth.identity_providers where name = 'Other' and not enabled"); n != 1 {
 		t.Error("a new name has switched the provider on again")
+	}
+}
+
+// A new password takes the account back from everybody, also from a provider that made it before its person came.
+func TestAccountMadeBeforeItsPersonCame(t *testing.T) {
+	c := withProvider(t, "made_before")
+	c.exec("update auth.identity_providers set creates_accounts = true")
+	c.says(map[string]any{"sub": "evil", "email": "eve@example.com", "name": "Eve"})
+	_, err := c.through(c.id, ToSignIn, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := c.PasswordLink(t.Context(), "eve@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ResetPassword(t.Context(), from("198.51.100.7"), link, "a long new password of eve"); err != nil {
+		t.Fatal(err)
+	}
+	done, err := c.through(c.id, ToSignIn, "", nil)
+	if err == nil {
+		t.Errorf("the provider still opens the account of %s after she has set a password", c.session(done.Token).Email)
+	}
+}
+
+// Connecting one's own account takes the strange one away, as Disconnect does.
+func TestSessionsAfterReplacing(t *testing.T) {
+	c := withProvider(t, "after_replacing")
+	token, _ := c.enter(here)
+	c.says(map[string]any{"sub": "strange"})
+	if _, err := c.through(c.id, ToConnect, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	strange, err := c.through(c.id, ToSignIn, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.says(map[string]any{"sub": "own"})
+	if _, err := c.through(c.id, ToConnect, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.count(`select count(*) from river.river_job where args->>'mail' = 'provider_connected'`); n != 2 {
+		t.Errorf("%d mails about two connected accounts", n)
+	}
+	if _, err := c.Session(t.Context(), strange.Token); !errors.Is(err, ErrRefused) {
+		t.Errorf("the session of the replaced account goes on: %v", err)
 	}
 }

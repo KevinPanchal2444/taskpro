@@ -196,7 +196,18 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 	case "password":
 		err = a.check(ctx, c, i.Email, p.Password, "sign_in_failed", func(tx *db.Tx, now time.Time, who gen.PasswordOfRow) error {
 			if joined = !who.HasCode; joined { // a password alone must not change anything for somebody with a second step
-				if err := take(tx, now, func() (uuid.UUID, error) { return who.ID, nil }); err != nil {
+				err := take(tx, now, func() (uuid.UUID, error) {
+					// Asked again, because it could have been switched on while the password was compared.
+					if _, err := tx.LockPerson(ctx, who.ID); err != nil {
+						return who.ID, err
+					}
+					active, err := tx.TotpActive(ctx, who.ID)
+					if err == nil && active {
+						err = errCodeFirst
+					}
+					return who.ID, err
+				})
+				if joined = !errors.Is(err, errCodeFirst); joined && err != nil {
 					return err
 				}
 			}
@@ -216,6 +227,9 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 	})
 	return i, Started{}, err == nil, err
 }
+
+// errCodeFirst stops taking an invitation before anything is written.
+var errCodeFirst = errors.New("the code comes first")
 
 func accountExists() error {
 	return Invalid{{"account", "exists", "This address has an account already. Sign in with its password"}}

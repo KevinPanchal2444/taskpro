@@ -373,7 +373,8 @@ func tokenFault(code string) string {
 // vouched tells whether an address that a provider names certainly belongs to the person. Otherwise somebody could write
 // the address of a colleague into an account there and be let in here as that colleague.
 func vouched(p gen.AuthIdentityProvider, says claims, email string) bool {
-	if !isAddress(email) || !slices.Contains(p.EmailDomains, domainOf(email)) {
+	// The signs for Kelvin and for the Turkish İ are other letters, but become k and i in small letters.
+	if strings.ContainsAny(says.Email, "\u212a\u0130") || !isAddress(email) || !slices.Contains(p.EmailDomains, domainOf(email)) {
 		return false
 	}
 	if p.Issuer == google {
@@ -520,8 +521,14 @@ func (a *Accounts) connectTo(ctx context.Context, tx *db.Tx, c Client, now time.
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.RemoveIdentity(ctx, gen.RemoveIdentityParams{ProviderID: p.ID, UserID: s.UserID}); err != nil {
+	older, err := tx.RemoveIdentity(ctx, gen.RemoveIdentityParams{ProviderID: p.ID, UserID: s.UserID})
+	if err != nil {
 		return err
+	}
+	if older > 0 { // as in Disconnect
+		if err := tx.EndProviderSessions(ctx, gen.EndProviderSessionsParams{UserID: s.UserID, Keep: s.ID, Now: &now}); err != nil {
+			return err
+		}
 	}
 	if err := addIdentity(ctx, tx, p.ID, subject, s.UserID, now); err != nil {
 		return err

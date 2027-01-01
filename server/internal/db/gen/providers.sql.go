@@ -267,7 +267,7 @@ func (q *Queries) PersonOfIdentity(ctx context.Context, arg PersonOfIdentityPara
 }
 
 const personToConnect = `-- name: PersonToConnect :one
-select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = $1 for update
+select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = $1 for no key update
 `
 
 type PersonToConnectRow struct {
@@ -374,6 +374,15 @@ func (q *Queries) Providers(ctx context.Context) ([]ProvidersRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeIdentities = `-- name: RemoveIdentities :exec
+delete from auth.user_identities where user_id = $1
+`
+
+func (q *Queries) RemoveIdentities(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeIdentities, userID)
+	return err
 }
 
 const removeIdentity = `-- name: RemoveIdentity :execrows
@@ -488,7 +497,8 @@ func (q *Queries) UseIdentity(ctx context.Context, arg UseIdentityParams) (int64
 }
 
 const wasPasswordStopped = `-- name: WasPasswordStopped :one
-select exists (select 1 from auth.security_events where user_id = $1::uuid and kind = 'password_stopped')
+select exists (select 1 from auth.security_events e where e.user_id = $1::uuid and e.kind = 'password_stopped'
+  and not exists (select 1 from auth.security_events later where later.user_id = e.user_id and later.kind = 'password_reset' and later.created_at > e.created_at))
 `
 
 // Whoever wants into an account could guess wrongly until its password stops. Then it looks like one that never had any.
