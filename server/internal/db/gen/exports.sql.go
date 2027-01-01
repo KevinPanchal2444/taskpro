@@ -138,7 +138,7 @@ func (q *Queries) ExportUnderway(ctx context.Context, arg ExportUnderwayParams) 
 }
 
 const exportedAudit = `-- name: ExportedAudit :many
-select seq, created_at, kind, actor_id, via, project_id, task_id, person_id, subject_id, data from events
+select seq, created_at, kind, actor_id, via, project_id, task_id, person_id, subject_id, app.data_to_show(project_id, data)::jsonb as data from events
 where workspace_id = app.workspace_id() and is_audit and seq > $1 order by seq limit $2
 `
 

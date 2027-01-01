@@ -79,7 +79,8 @@ var (
 		"requester": Grants("project.read", "comments.write", "tasks.create"),
 		"people":    Grants("project.read", "comments.write", "project.members"),
 		"editor":    Grants("project.read", "tasks.edit"),
-		"settings":  Grants("project.read", "tasks.edit", "project.manage"),
+		// Everything that a manager has, except who takes part.
+		"settings": Grants("project.read", "comments.write", "files.write", "tasks.create", "tasks.edit", "tasks.delete", "tasks.purge", "comments.moderate", "project.export", "project.manage", "project.delete"),
 	}
 	People = map[string]Person{
 		"owner": {Role: "owner"}, "owner2": {Role: "owner"}, "admin": {Role: "admin"}, "admin2": {Role: "admin"},

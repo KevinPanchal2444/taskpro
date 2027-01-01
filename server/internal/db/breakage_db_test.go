@@ -40,6 +40,7 @@ func TestDamagedRulesAreNoticed(t *testing.T) {
 		{"own roles may contain anything", "case scope when 'workspace' then permissions <@ (select app.my_permissions())", "case scope when 'workspace' then true"},
 		{"editors may use the bin", "and bool_or(project_id <> all ((select app.projects_with('tasks.delete'))::uuid[]))", "and false"},
 		{"managers may open private projects", "where a.project_id = new.id and 'project.members' = any (a.permissions) and", "where a.project_id = new.id and"},
+		{"whoever manages people closes a project for administrators", "'manager' else old.default_role end", "old.default_role else old.default_role end"},
 		{"guests read news about members", "when 'members' then (select app.is_full_member())", "when 'members' then true"},
 		{"no rules for comments", "alter table comments              enable row level security;", ""},
 		{"requests read passwords", "grant select on people to taskpro_app;", "grant select on people, auth.users to taskpro_app; grant usage on schema auth to taskpro_app;"},

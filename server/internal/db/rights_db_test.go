@@ -269,15 +269,17 @@ func askAboutProject(a asker, name string) {
 	do("archive or not", read("project.manage"), "update projects set archived_at = case when archived_at is null then now() end where id = '%s'", pid)
 	// Opening a project gives its default role to everybody, so also to the one who opens it.
 	opens := func(role string) bool { return change("project.members") && projectRoles[role].Within(may) }
-	do("change who sees it", change("project.members") && (p.Visibility == "workspace" || opens(p.DefaultRole)), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
+	// Closing it takes from the administrators what a manager has, and a smaller default role takes from everybody.
+	takes := func() bool { return p.Visibility == "private" || opens(p.DefaultRole) }
+	do("change who sees it", change("project.members") && opens(map[string]string{"workspace": "manager", "private": p.DefaultRole}[p.Visibility]), "update projects set visibility = case visibility when 'private' then 'workspace' else 'private' end where id = '%s'", pid)
 	becomes := "viewer"
 	if p.DefaultRole == "viewer" {
 		becomes = "commenter"
 	}
 	if !p.Deleted { // the deleted one is open to contributors, so that nothing would change
-		do("open it to contributors", opens("contributor"), "update projects set visibility = 'workspace', default_role = 'contributor' where id = '%s'", pid)
+		do("open it to contributors", opens("contributor") && takes(), "update projects set visibility = 'workspace', default_role = 'contributor' where id = '%s'", pid)
 	}
-	do("change what everybody may do", change("project.members") && (p.Visibility == "private" || opens(becomes)), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
+	do("change what everybody may do", change("project.members") && (p.Visibility == "private" || opens(becomes) && takes()), "update projects set default_role = case default_role when 'viewer' then 'commenter' else 'viewer' end where id = '%s'", pid)
 	do("delete the project", may["project.delete"], "update projects set deleted_at = now() where id = '%s'", pid)
 	do("change the key", false, "update projects set key = 'ZZ' where id = '%s'", pid)
 	if p.Deleted {

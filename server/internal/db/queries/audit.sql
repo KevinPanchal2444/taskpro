@@ -1,7 +1,7 @@
 -- The newest first. A project that the person cannot see has no name here, only its id.
 -- name: AuditLog :many
 with page as materialized (
-  select e.seq, e.created_at, e.kind, e.via, e.actor_id, e.project_id, e.task_id, e.person_id, e.subject_id, e.data from events e
+  select e.seq, e.created_at, e.kind, e.via, e.actor_id, e.project_id, e.task_id, e.person_id, e.subject_id, app.data_to_show(e.project_id, e.data)::jsonb as data from events e
   where e.workspace_id = app.workspace_id() and e.is_audit and e.seq < @before
     and (sqlc.narg(person)::uuid is null or e.actor_id = sqlc.narg(person) or e.person_id = sqlc.narg(person))
     and (@kind::text = '' or e.kind = @kind or split_part(e.kind, '.', 1) = @kind)

@@ -147,7 +147,7 @@ func Since(ctx context.Context, tx gen.DBTX, workspace uuid.UUID, since, maxBehi
 	rows, err := tx.Query(ctx, `-- name: EventsSince
 		select c.last_seq, e.seq, e.kind, e.created_at, e.actor_id, e.via, e.project_id, e.task_id, e.person_id, e.subject_id, e.subject_version, e.data
 		from workspace_counters c left join lateral (
-			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, data from events where workspace_id = c.workspace_id and seq > $2 and c.last_seq - $2 <= $4 order by seq limit $3
+			select seq, kind, created_at, actor_id, via, project_id, task_id, person_id, subject_id, subject_version, app.data_to_show(project_id, data) as data from events where workspace_id = c.workspace_id and seq > $2 and c.last_seq - $2 <= $4 order by seq limit $3
 		) e on true
 		where c.workspace_id = $1 order by e.seq`, workspace, since, MaxEvents, maxBehind)
 	if err != nil {

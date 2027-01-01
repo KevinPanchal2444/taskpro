@@ -440,3 +440,88 @@ func TestRolesAtTheSameMoment(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who may not know the name of a private project does not learn it from what the log stores about an entry.
+func TestHiddenNamesInTheAuditLog(t *testing.T) {
+	as, conn := world(t, "http_audit_names")
+	in := inside + dbtest.One
+	before := value[int64](t, conn, "select last_seq from workspace_counters where workspace_id = $1", dbtest.One)
+	as("pman").want("PATCH", in+"/projects/"+dbtest.ID("priv"), `{"name":"Secret plan","visibility":"private"}`, 200, "")
+	if _, err := conn.Exec(t.Context(), `insert into events (workspace_id, seq, kind, audience, is_audit, project_id, task_id, actor_id, via, data)
+		select t.id('one'), last_seq + n, kind, 'project', true, t.id(project), t.id('tpriv'), t.id('pman'), 'web', data::jsonb from workspace_counters,
+			(values (1, 'task.purged', 'priv', '{"key":"SECRET-1"}'), (2, 'task.purged', 'open', '{"key":"OPEN-1"}'), (3, 'project.updated', 'priv', '{"changes":{"name":["x","Secret two"],"default_role":["viewer","contributor"]}}')) v (n, kind, project, data) where workspace_id = t.id('one');
+		update workspace_counters set last_seq = last_seq + 3 where workspace_id = t.id('one')`); err != nil {
+		t.Fatal(err)
+	}
+	for who, knows := range map[string]bool{"auditor": false, "pman": true, "admin": true} {
+		answers := map[string]string{"changes": as(who).want("GET", fmt.Sprint(in, "/changes?since=", before), "", 200, "").Body.String()}
+		if who != "pman" { // who reads no log
+			answers["audit"] = as(who).want("GET", in+"/audit?limit=200", "", 200, "").Body.String()
+			x := exportsOf(t, as(who), conn)
+			files := x.open(x.begin(`{"kind":"audit"}`))
+			answers["audit.jsonl"], answers["audit.csv"] = files["audit.jsonl"], files["audit.csv"]
+		}
+		for from, text := range answers {
+			for _, name := range []string{"Secret plan", "SECRET-1", "Secret two"} {
+				if strings.Contains(text, name) != knows {
+					t.Errorf("%s finds %q in %s: %t", who, name, from, !knows)
+				}
+			}
+			if !strings.Contains(text, "OPEN-1") || !strings.Contains(text, "default_role") {
+				t.Errorf("%s: too much is left out of %s", who, from)
+			}
+		}
+	}
+}
+
+// Nobody takes from everybody what they do not have themselves, and a role that one holds does not grow in one's hands.
+func TestOwnRolesTakeAndGrow(t *testing.T) {
+	as, conn := world(t, "http_roles_grow")
+	in, owner, admin := inside+dbtest.One, as("owner"), as("admin")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold := func(project, who, role string) {
+		t.Helper()
+		exec(`insert into project_members (workspace_id, project_id, user_id, role, role_id) values (t.id('one'), t.id($1), t.id($2), 'viewer', t.id($3))
+			on conflict (project_id, user_id) do update set role = 'viewer', role_id = excluded.role_id`, project, who, role)
+	}
+	// Who only manages people neither lowers what an open project gives to everybody, nor closes it.
+	open, priv := in+"/projects/"+dbtest.ID("open"), in+"/projects/"+dbtest.ID("priv")
+	hold("open", "guest", "role people")
+	for _, body := range []string{`{"default_role":"viewer"}`, `{"visibility":"private"}`} {
+		as("guest").want("PATCH", open, body, 403, "")
+	}
+	as("pman").want("PATCH", open, `{"default_role":"viewer"}`, 200, "")
+	as("guest").want("PATCH", open, `{"default_role":"commenter"}`, 403, "") // it holds files.write, which the role does not
+	as("pman").want("PATCH", open, `{"default_role":"contributor"}`, 200, "")
+
+	// Joining tells the project. A role that one has in it already is no other way to become its manager.
+	hold("priv", "admin", "role requester")
+	all := `{"permissions":["` + strings.Join(access.All().Project["manager"], `","`) + `"]}`
+	admin.want("PATCH", in+"/roles/"+dbtest.ID("role requester"), all, 403, "")
+	admin.want("PATCH", in+"/roles/"+dbtest.ID("role requester"), `{"name":"Asker","permissions":["project.read"]}`, 204, "") // smaller it may become
+	as("admin2").want("PATCH", in+"/roles/"+dbtest.ID("role requester"), `{"permissions":["project.read","comments.write"]}`, 204, "")
+	admin.want("POST", in+"/projects/"+dbtest.ID("priv")+"/join", "", 204, "")
+	wantEvents(t, conn, "admin project.joined project audit 192.0.2.7 admin web",
+		`admin project.member_changed project audit 192.0.2.7 admin web {"changes": {"role": ["viewer", "manager"], "custom_role": [{"id": "`+dbtest.ID("role requester")+`", "name": "Asker"}, null]}}`,
+		"admin access.changed person admin web")
+
+	// Nothing that looks like one of the fixed names.
+	for _, name := range []string{"Admin", " OWNER ", "Admin\u200b", "Ad\u200dmin", "Ad\u00admin", "\u0410dmin", "\uff21dmin", "Owner\u2060", "Owner\u3164", "\u039fwner", "Mem ber", "Gu\u0435st"} {
+		owner.want("POST", in+"/roles", roleBody("workspace", name, []string{"workspace.read"}), 422, `"field":"name"`)
+	}
+	for _, name := range []string{"Администратор", "β-Tester", "Administration", "Gäste"} {
+		owner.want("POST", in+"/roles", roleBody("workspace", name, []string{"workspace.read"}), 200, "")
+	}
+
+	// The role through which one sees a deleted project is replaced too, and the entry about it is written before.
+	everything := owner.makeRole("project", "Everything", access.All().Project["manager"]...)
+	exec("update project_members set role = 'viewer', role_id = $1 where project_id = t.id('priv') and user_id = t.id('admin')", everything)
+	admin.want("DELETE", priv, "", 204, "")
+	owner.want("DELETE", in+"/roles/"+everything+"?move_to=viewer", "", 409, "Deleted projects count for 30 days")
+	admin.want("DELETE", in+"/roles/"+everything+"?move_to=viewer", "", 204, "")
+}

@@ -10,6 +10,16 @@ create function app.audit_address(entry bigint) returns text
       where (select app.can('audit.read')) and e.workspace_id = (select app.workspace_id()) and e.seq = entry and e.is_audit), '')
   $$;
 
+-- What an event holds, without the name of its project and the keys of its tasks for somebody who cannot know them. Whoever
+-- may join private projects knows their names. An own role can read the audit log without that.
+create function app.data_to_show(project uuid, data jsonb) returns jsonb
+  language sql stable set search_path = ''
+  as $$
+    select case when project is null or data #> '{changes,name}' is null and not data ? 'key' then data
+                when exists (select 1 from public.projects p where p.id = project) or app.can('projects.join') then data
+                else (data #- '{changes,name}') - 'key' end
+  $$;
+
 -- Whoever leaves the workspace gives their own role back. Otherwise it could never be deleted.
 create function app.give_role_back() returns trigger
   language plpgsql set search_path = ''
@@ -22,6 +32,56 @@ create trigger member_gives_role_back before update on workspace_members
 create function app.may_change_roles(kind text) returns boolean
   language sql stable set search_path = ''
   as $$ select app.can('roles.manage') and (kind = 'workspace' or app.can('projects.manage_open') and app.can('projects.join')) $$;
+
+-- Whether a role for projects may allow this from now on. Somebody who has the role in a project gets nothing there that they
+-- did not have: they can join a private project, and then it hears of that.
+create function app.may_grow(wanted uuid, allows text[]) returns boolean
+  language sql stable security definer set search_path = ''
+  as $$
+    select not exists (select 1 from public.project_members pm left join app.project_access() a on a.project_id = pm.project_id
+      where pm.workspace_id = (select app.workspace_id()) and pm.user_id = (select app.user_id()) and pm.role_id = wanted
+        and not coalesce(allows <@ a.permissions, false))
+  $$;
+create function app.guard_role() returns trigger
+  language plpgsql set search_path = ''
+  as $$
+  begin
+    if current_user = 'taskpro_app' and not app.may_grow(new.id, new.permissions) then
+      raise exception 'this role would give the person more than they have in a project' using errcode = '42501';
+    end if;
+    return new;
+  end $$;
+create trigger guard_role before update on roles for each row
+  when (new.scope = 'project' and new.permissions is distinct from old.permissions) execute function app.guard_role();
+
+-- As in 0001, and in the branch project.members also: nobody takes from everybody what they do not have themselves. Until
+-- there were own roles, whoever had project.members had everything else too.
+create or replace function app.guard_change() returns trigger
+  language plpgsql set search_path = ''
+  as $$
+  declare allowed boolean;
+  begin
+    if current_user <> 'taskpro_app' then return new; end if;
+    if tg_argv[0] = 'workspace.delete' then
+      allowed := app.can('workspace.delete');
+    elsif tg_argv[0] = 'project.delete' then
+      allowed := new.id = any (app.projects_with('project.delete', true)) or new.id = any (app.deleted_projects());
+    elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
+      allowed := exists (select 1 from app.project_access() a
+                         where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
+                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions)
+                           -- Administrators are managers only where a project is open.
+                           and (old.visibility = 'private'
+                                or app.fixed_role(case when new.visibility = 'private' then 'manager' else old.default_role end) <@ a.permissions));
+    elsif tg_table_name = 'projects' then
+      allowed := new.id = any (app.projects_with(tg_argv[0], true));
+    else
+      allowed := new.project_id = any (app.projects_with(tg_argv[0]))
+        and (tg_argv[0] = 'tasks.create' or old.project_id = any (app.projects_with(tg_argv[0])));   -- moved and binned at once
+    end if;
+    if not allowed then raise exception 'needs %', tg_argv[0] using errcode = '42501'; end if;
+    return new;
+  end $$;
 
 -- How many people have each own role, and in how many projects.
 create function app.role_use() returns table (role_id uuid, people bigint, projects bigint)
@@ -51,7 +111,8 @@ create function app.invitations_by_role(wanted uuid) returns uuid[]
   language sql stable security definer set search_path = ''
   as $$
     select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
-    where (select app.can('roles.manage')) and i.workspace_id = (select app.workspace_id()) and i.accepted_at is null and i.cancelled_at is null
+    where (select app.may_change_roles(r.scope) from public.roles r where r.id = wanted and r.workspace_id = (select app.workspace_id()))
+      and i.workspace_id = (select app.workspace_id()) and i.accepted_at is null and i.cancelled_at is null
       and (exists (select 1 from public.workspace_members m where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.role_id = wanted)
            or exists (select 1 from public.project_members pm where pm.project_id = i.project_id and pm.user_id = i.invited_by and pm.role_id = wanted))
   $$;
@@ -80,9 +141,9 @@ create function app.replace_project_role(old_role uuid, new_role text, new_role_
     return n;
   end $$;
 
-revoke execute on function app.audit_address(bigint), app.give_role_back(), app.may_change_roles(text), app.role_use(), app.role_holders(uuid),
+revoke execute on function app.audit_address(bigint), app.data_to_show(uuid, jsonb), app.may_grow(uuid, text[]), app.guard_role(), app.give_role_back(), app.may_change_roles(text), app.role_use(), app.role_holders(uuid),
   app.invitations_by_role(uuid), app.replace_project_role(uuid, text, uuid) from public;
-grant execute on function app.audit_address(bigint), app.may_change_roles(text), app.role_use(), app.role_holders(uuid),
+grant execute on function app.audit_address(bigint), app.data_to_show(uuid, jsonb), app.may_grow(uuid, text[]), app.may_change_roles(text), app.role_use(), app.role_holders(uuid),
   app.invitations_by_role(uuid), app.replace_project_role(uuid, text, uuid) to taskpro_app;
 
 -- +goose StatementEnd

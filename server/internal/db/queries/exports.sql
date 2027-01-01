@@ -58,7 +58,7 @@ select coalesce(sum(f.size_bytes), 0)::bigint from files f join tasks t on t.id 
 where f.deleted_at is null and t.deleted_at is null and p.deleted_at is null and (sqlc.narg(project)::uuid is null or p.id = sqlc.narg(project));
 
 -- name: ExportedAudit :many
-select seq, created_at, kind, actor_id, via, project_id, task_id, person_id, subject_id, data from events
+select seq, created_at, kind, actor_id, via, project_id, task_id, person_id, subject_id, app.data_to_show(project_id, data)::jsonb as data from events
 where workspace_id = app.workspace_id() and is_audit and seq > @after order by seq limit @most;
 
 -- From here on it is the job that asks, with the rights of taskpro_worker.

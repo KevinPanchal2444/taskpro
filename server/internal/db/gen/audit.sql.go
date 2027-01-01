@@ -14,7 +14,7 @@ import (
 
 const auditLog = `-- name: AuditLog :many
 with page as materialized (
-  select e.seq, e.created_at, e.kind, e.via, e.actor_id, e.project_id, e.task_id, e.person_id, e.subject_id, e.data from events e
+  select e.seq, e.created_at, e.kind, e.via, e.actor_id, e.project_id, e.task_id, e.person_id, e.subject_id, app.data_to_show(e.project_id, e.data)::jsonb as data from events e
   where e.workspace_id = app.workspace_id() and e.is_audit and e.seq < $1
     and ($2::uuid is null or e.actor_id = $2 or e.person_id = $2)
     and ($3::text = '' or e.kind = $3 or split_part(e.kind, '.', 1) = $3)

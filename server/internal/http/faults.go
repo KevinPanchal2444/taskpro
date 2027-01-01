@@ -145,7 +145,7 @@ func meaning(err error) (Fault, bool) {
 	}
 	if used, ok := errors.AsType[workspaces.RoleInUse](err); ok {
 		if used.Hidden > 0 {
-			return Fault{Code: StillInUse, Fields: []FieldFault{{"id", "hidden", fmt.Sprintf("Projects in which this role is used and you do not manage people: %d. Ask their managers, or join them", used.Hidden)}}}, true
+			return Fault{Code: StillInUse, Fields: []FieldFault{{"id", "hidden", fmt.Sprintf("Projects in which this role is used and you do not manage people: %d. Ask their managers, or join them. Deleted projects count for 30 days", used.Hidden)}}}, true
 		}
 		return Fault{Code: StillInUse, Fields: []FieldFault{{"move_to", "required", fmt.Sprintf("People with this role: %d. Choose which role they get", used.People)}}}, true
 	}

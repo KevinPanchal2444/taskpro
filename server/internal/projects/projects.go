@@ -229,11 +229,12 @@ func Join(ctx context.Context, tx *db.Tx, by workspaces.Actor, project uuid.UUID
 	if err := lock(ctx, tx, access.ProjectsJoin, uuid.Nil); err != nil {
 		return err
 	}
-	was, err := role(ctx, tx, project, by.User)
-	if err != nil {
+	row, err := tx.RoleInProject(ctx, gen.RoleInProjectParams{Project: project, Person: by.User})
+	hadOne := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if was == "manager" {
+	if row.Role == "manager" {
 		return feed.ErrUnchanged
 	}
 	if err := tx.JoinProject(ctx, project); err != nil {
@@ -245,7 +246,11 @@ func Join(ctx context.Context, tx *db.Tx, by workspaces.Actor, project uuid.UUID
 	case becomes != "manager": // open, deleted, or not there. An open one needs no joining
 		return access.ErrHidden
 	}
-	return feed.Add(ctx, tx, by.Origin, feed.ProjectJoined{Project: project, Person: by.User}, feed.AccessChanged{Person: by.User})
+	events := []feed.Kind{feed.ProjectJoined{Project: project, Person: by.User}}
+	if hadOne {
+		events = append(events, feed.ProjectMemberChanged{Project: project, Person: by.User, Old: workspaces.Given(row.Role, row.RoleID, row.RoleName), New: feed.Given{Role: "manager"}})
+	}
+	return feed.Add(ctx, tx, by.Origin, append(events, feed.AccessChanged{Person: by.User})...)
 }
 
 // role is empty for somebody without a role of their own.

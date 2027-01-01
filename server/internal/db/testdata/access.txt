@@ -4,6 +4,7 @@ function app.category_changed(): taskpro_app, taskpro_worker, as the owner
 function app.comment_edited(): taskpro_app, taskpro_worker
 function app.create_project(new_key text, new_name text, new_visibility text, new_default_role text, status_names text[]): taskpro_app, taskpro_worker, as the owner
 function app.create_workspace(new_name text, new_slug text, type_names text[]): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function app.data_to_show(project uuid, data jsonb): taskpro_app
 function app.deleted_projects(): taskpro_app, taskpro_worker, as the owner
 function app.deletion_time(): taskpro_app, taskpro_worker
 function app.fixed_role(role text): taskpro_app, taskpro_worker
@@ -24,6 +25,7 @@ function app.may_change_roles(kind text): taskpro_app
 function app.may_create_workspace(): taskpro_app, taskpro_worker, as the owner
 function app.may_give(role text, role_id uuid): taskpro_app, taskpro_worker, as the owner
 function app.may_give_in(project uuid, role text, role_id uuid): taskpro_app, taskpro_auth, taskpro_worker, as the owner
+function app.may_grow(wanted uuid, allows text[]): taskpro_app, as the owner
 function app.member_after_change(): taskpro_app, taskpro_worker, as the owner
 function app.my_permissions(): taskpro_app, taskpro_worker, as the owner
 function app.my_workspaces(): taskpro_app, taskpro_worker, as the owner

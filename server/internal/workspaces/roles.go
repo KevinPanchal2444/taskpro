@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
@@ -75,6 +77,21 @@ func Same(a, b feed.Given) bool {
 	return a.Role == b.Role && (a.Own == nil) == (b.Own == nil) && (a.Own == nil || a.Own.ID == b.Own.ID)
 }
 
+// plainLetters are the ones behind which another alphabet hides a letter of a fixed name.
+var plainLetters = strings.NewReplacer("а", "a", "α", "a", "в", "b", "β", "b", "с", "c", "ϲ", "c", "ԁ", "d", "е", "e", "ε", "e", "і", "i", "ι", "i", "м", "m", "μ", "m",
+	"ո", "n", "ν", "n", "п", "n", "о", "o", "ο", "o", "г", "r", "ѕ", "s", "т", "t", "τ", "t", "ԝ", "w", "ɡ", "g", "ı", "i")
+
+// looksLike is a name as the eye reads it: without what cannot be seen, and in plain small letters.
+func looksLike(name string) string {
+	seen := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.In(r, unicode.Cf, unicode.Mn, unicode.Other_Default_Ignorable_Code_Point) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFKC.String(name))
+	return plainLetters.Replace(seen)
+}
+
 // fixedNames are what the fixed roles are called. An own role with such a name would be taken for one of them, in lists and
 // in the audit log.
 var fixedNames = []string{"owner", "admin", "administrator", "member", "guest", "manager", "contributor", "commenter", "viewer"}
@@ -83,8 +100,8 @@ func checkRole(scope string, name *string, permissions *[]string) error {
 	var faults identity.Invalid
 	*name = strings.TrimSpace(*name)
 	faults.CheckName("name", *name, 40)
-	if slices.Contains(fixedNames, strings.ToLower(*name)) {
-		faults.Refuse("name", "reserved", "One of the fixed roles has this name")
+	if slices.Contains(fixedNames, looksLike(*name)) {
+		faults.Refuse("name", "reserved", "One of the fixed roles has this name, or looks the same")
 	}
 	sorted, wrong, missing := access.All().ForOwnRole(scope, *permissions)
 	switch {
@@ -166,10 +183,10 @@ func ChangeRole(ctx context.Context, tx *db.Tx, by Actor, id uuid.UUID, name *st
 			return err
 		}
 	}
-	if err := roleDone(tx.ChangeRoleItself(ctx, becomes)); err != nil {
+	if err := done(1, feed.Add(ctx, tx, by.Origin, events...)); err != nil { // before, while the person still may tell of it
 		return err
 	}
-	return feed.Add(ctx, tx, by.Origin, events...)
+	return roleDone(tx.ChangeRoleItself(ctx, becomes))
 }
 
 func without(all, others []string) []string {
@@ -240,6 +257,13 @@ func DeleteRole(ctx context.Context, tx *db.Tx, by Actor, id uuid.UUID, moveTo s
 				return err
 			}
 		}
+	}
+	// Before anything changes, because the person may have a project only through this role, and then may not tell of it any more.
+	if err := done(1, feed.Add(ctx, tx, by.Origin, append([]feed.Kind{change}, events...)...)); err != nil {
+		return err
+	}
+	if len(holders) > 0 {
+		becomes := *change.MovedTo
 		var n int64
 		if was.Scope == "workspace" {
 			if err := tx.May(ctx, access.MembersManage, uuid.Nil); err != nil {
@@ -256,10 +280,7 @@ func DeleteRole(ctx context.Context, tx *db.Tx, by Actor, id uuid.UUID, moveTo s
 			return err
 		}
 	}
-	if err := done(tx.DeleteRole(ctx, id)); err != nil {
-		return err
-	}
-	return feed.Add(ctx, tx, by.Origin, append([]feed.Kind{change}, events...)...)
+	return done(tx.DeleteRole(ctx, id))
 }
 
 func replacement(ctx context.Context, tx *db.Tx, scope string, old uuid.UUID, moveTo string) (feed.Given, error) {

@@ -173,6 +173,22 @@ CREATE FUNCTION app.create_workspace(new_name text, new_slug text, type_names te
 ALTER FUNCTION app.create_workspace(new_name text, new_slug text, type_names text[]) OWNER TO taskpro_owner;
 
 --
+-- Name: data_to_show(uuid, jsonb); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.data_to_show(project uuid, data jsonb) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+    select case when project is null or data #> '{changes,name}' is null and not data ? 'key' then data
+                when exists (select 1 from public.projects p where p.id = project) or app.can('projects.join') then data
+                else (data #- '{changes,name}') - 'key' end
+  $$;
+
+
+ALTER FUNCTION app.data_to_show(project uuid, data jsonb) OWNER TO taskpro_owner;
+
+--
 -- Name: deleted_projects(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -304,7 +320,10 @@ CREATE FUNCTION app.guard_change() RETURNS trigger
     elsif tg_argv[0] = 'project.members' then          -- nobody gives everybody, and so themselves, more than they have
       allowed := exists (select 1 from app.project_access() a
                          where a.project_id = new.id and 'project.members' = any (a.permissions) and not a.deleted
-                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions));
+                           and (new.visibility = 'private' or app.fixed_role(new.default_role) <@ a.permissions)
+                           -- Administrators are managers only where a project is open.
+                           and (old.visibility = 'private'
+                                or app.fixed_role(case when new.visibility = 'private' then 'manager' else old.default_role end) <@ a.permissions));
     elsif tg_table_name = 'projects' then
       allowed := new.id = any (app.projects_with(tg_argv[0], true));
     else
@@ -317,6 +336,24 @@ CREATE FUNCTION app.guard_change() RETURNS trigger
 
 
 ALTER FUNCTION app.guard_change() OWNER TO taskpro_owner;
+
+--
+-- Name: guard_role(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.guard_role() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+  begin
+    if current_user = 'taskpro_app' and not app.may_grow(new.id, new.permissions) then
+      raise exception 'this role would give the person more than they have in a project' using errcode = '42501';
+    end if;
+    return new;
+  end $$;
+
+
+ALTER FUNCTION app.guard_role() OWNER TO taskpro_owner;
 
 --
 -- Name: guard_tasks(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -367,7 +404,8 @@ CREATE FUNCTION app.invitations_by_role(wanted uuid) RETURNS uuid[]
     SET search_path TO ''
     AS $$
     select coalesce(array_agg(i.id order by i.id), '{}') from public.invitations i
-    where (select app.can('roles.manage')) and i.workspace_id = (select app.workspace_id()) and i.accepted_at is null and i.cancelled_at is null
+    where (select app.may_change_roles(r.scope) from public.roles r where r.id = wanted and r.workspace_id = (select app.workspace_id()))
+      and i.workspace_id = (select app.workspace_id()) and i.accepted_at is null and i.cancelled_at is null
       and (exists (select 1 from public.workspace_members m where m.workspace_id = i.workspace_id and m.user_id = i.invited_by and m.role_id = wanted)
            or exists (select 1 from public.project_members pm where pm.project_id = i.project_id and pm.user_id = i.invited_by and pm.role_id = wanted))
   $$;
@@ -546,6 +584,22 @@ CREATE FUNCTION app.may_give_in(project uuid, role text, role_id uuid) RETURNS b
 
 
 ALTER FUNCTION app.may_give_in(project uuid, role text, role_id uuid) OWNER TO taskpro_owner;
+
+--
+-- Name: may_grow(uuid, text[]); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.may_grow(wanted uuid, allows text[]) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+    select not exists (select 1 from public.project_members pm left join app.project_access() a on a.project_id = pm.project_id
+      where pm.workspace_id = (select app.workspace_id()) and pm.user_id = (select app.user_id()) and pm.role_id = wanted
+        and not coalesce(allows <@ a.permissions, false))
+  $$;
+
+
+ALTER FUNCTION app.may_grow(wanted uuid, allows text[]) OWNER TO taskpro_owner;
 
 --
 -- Name: member_after_change(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
@@ -3282,6 +3336,13 @@ CREATE TRIGGER guard_delete BEFORE UPDATE ON public.workspaces FOR EACH ROW WHEN
 
 
 --
+-- Name: roles guard_role; Type: TRIGGER; Schema: public; Owner: taskpro_owner
+--
+
+CREATE TRIGGER guard_role BEFORE UPDATE ON public.roles FOR EACH ROW WHEN (((new.scope = 'project'::text) AND (new.permissions IS DISTINCT FROM old.permissions))) EXECUTE FUNCTION app.guard_role();
+
+
+--
 -- Name: projects guard_settings; Type: TRIGGER; Schema: public; Owner: taskpro_owner
 --
 
@@ -5074,6 +5135,14 @@ GRANT ALL ON FUNCTION app.create_workspace(new_name text, new_slug text, type_na
 
 
 --
+-- Name: FUNCTION data_to_show(project uuid, data jsonb); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.data_to_show(project uuid, data jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.data_to_show(project uuid, data jsonb) TO taskpro_app;
+
+
+--
 -- Name: FUNCTION deleted_projects(); Type: ACL; Schema: app; Owner: taskpro_owner
 --
 
@@ -5141,6 +5210,13 @@ GRANT ALL ON FUNCTION app.guard_archived() TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.guard_change() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.guard_change() TO taskpro_app;
 GRANT ALL ON FUNCTION app.guard_change() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION guard_role(); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.guard_role() FROM PUBLIC;
 
 
 --
@@ -5258,6 +5334,14 @@ REVOKE ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) FR
 GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_app;
 GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_worker;
 GRANT ALL ON FUNCTION app.may_give_in(project uuid, role text, role_id uuid) TO taskpro_auth;
+
+
+--
+-- Name: FUNCTION may_grow(wanted uuid, allows text[]); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.may_grow(wanted uuid, allows text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.may_grow(wanted uuid, allows text[]) TO taskpro_app;
 
 
 --
