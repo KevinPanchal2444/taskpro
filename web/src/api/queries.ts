@@ -18,6 +18,8 @@ export const queries = {
   about: queryOptions({ queryKey: ['about'], queryFn: ({ signal }) => ask('GET /.well-known/taskpro', { signal }), staleTime: Infinity }),
   setup: queryOptions({ queryKey: ['setup'], queryFn: ({ signal }) => ask('GET /setup', { signal }) }),
   me: queryOptions({ queryKey: ['me'], queryFn: async ({ signal }) => recognise(await ask('GET /me', { signal })) }),
+  identities: queryOptions({ queryKey: ['me', 'identities'], queryFn: ({ signal }) => ask('GET /me/identities', { signal }) }),
+  providers: queryOptions({ queryKey: ['admin', 'providers'], queryFn: ({ signal }) => ask('GET /admin/providers', { signal }) }),
   sessions: queryOptions({ queryKey: ['me', 'sessions'], queryFn: ({ signal }) => ask('GET /me/sessions', { signal }) }),
   securityEvents: infiniteQueryOptions({
     queryKey: ['me', 'security-events'],

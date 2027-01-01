@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,13 +15,15 @@ import (
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity/providertest"
 )
 
 // TestForBrowser is the server for the tests in web/e2e, which start it: a whole one with an empty database and, unless
 // TASKPRO_FOR_BROWSER is "without mail", a mail server. With "database" it is only the database for several of them, which
 // get its address in TASKPRO_TEST_DB. It is a test because only tests can have a database of their own.
 // On its output it writes a line of JSON with its address, one for each mail and one for each answer. Each line of its
-// input is a question to the database, which gives one text, or "restart". The end of the input stops it.
+// input is a question to the database, which gives one text, or "restart", or "provider" and how it behaves from now on
+// (see pretended), for which the answer is its address. The end of the input stops it.
 func TestForBrowser(t *testing.T) {
 	if os.Getenv("TASKPRO_FOR_BROWSER") == "" {
 		t.Skip("only for web/e2e")
@@ -50,6 +54,8 @@ func TestForBrowser(t *testing.T) {
 		settings = nil
 	}
 	env = append(env, settings...)
+	provider := providertest.New(t)
+	trust(t, provider)
 	started, stop := serveUntil(t, env)
 	defer func() { stop() }()
 	started()
@@ -81,6 +87,10 @@ func TestForBrowser(t *testing.T) {
 	conn := dbtest.Connect(t, admin)
 	for questions := bufio.NewScanner(os.Stdin); questions.Scan(); {
 		var answer string
+		if how, ours := strings.CutPrefix(questions.Text(), "provider "); ours {
+			say(map[string]string{"answer": pretended(t, provider, how)})
+			continue
+		}
 		if questions.Text() == "restart" {
 			stop()
 			started, stop = serveUntil(t, env)
@@ -93,4 +103,26 @@ func TestForBrowser(t *testing.T) {
 		}
 		say(map[string]string{"answer": answer})
 	}
+}
+
+// trust lets this process take the certificate of a provider, as an installation does with an authority of its own.
+func trust(t *testing.T, provider *providertest.Provider) {
+	file := filepath.Join(t.TempDir(), "provider.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: provider.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", file)
+}
+
+// pretended makes a provider go down, or sign in somebody else from now on, whose claims are written as JSON.
+func pretended(t *testing.T, provider *providertest.Provider, how string) string {
+	provider.Mu.Lock()
+	defer provider.Mu.Unlock()
+	if provider.Down = how == "down"; !provider.Down {
+		provider.Says = nil
+		if err := json.Unmarshal([]byte(how), &provider.Says); err != nil {
+			t.Error(err)
+		}
+	}
+	return provider.URL
 }

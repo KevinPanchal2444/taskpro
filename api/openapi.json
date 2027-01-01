@@ -2296,7 +2296,10 @@
           },
           "default_workspace_id": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "email_domains": {
             "items": {
@@ -4028,7 +4031,10 @@
           },
           "default_workspace_id": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "email_domains": {
             "items": {

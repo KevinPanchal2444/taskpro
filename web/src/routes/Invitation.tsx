@@ -1,5 +1,5 @@
 import '../i18n/account'
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../api/Area'
@@ -7,8 +7,10 @@ import { ask, startAnew } from '../api/ask'
 import { fieldOf, Form, useFields } from '../api/Form'
 import type { AcceptRequestBody, ShownInvitationBody } from '../api/gen/types'
 import { useLink } from '../api/link'
+import { queries } from '../api/queries'
 import { RequestFault } from '../api/request'
 import { NewPassword } from '../features/account/fields'
+import { SignOnButtons } from '../features/account/SignOn'
 import { Button } from '../ui/Button'
 import { PasswordField, TextField } from '../ui/fields'
 import { Entrance, entranceTextClass, Result } from './Entrance'
@@ -50,6 +52,7 @@ const shown = (token: string) =>
 
 function Shown({ token }: { token: string }) {
   const { data: i } = useSuspenseQuery(shown(token))
+  const { data: about } = useQuery(queries.about)
   const [mailed, setMailed] = useState(false)
   const [otherChosen, setOtherChosen] = useState(false)
   const accept = async (body: Omit<AcceptRequestBody, 'token'>) => {
@@ -87,12 +90,17 @@ function Shown({ token }: { token: string }) {
           </p>
           {i.signed_in_as !== null && !otherChosen ? (
             <SignedIn invitation={i} address={i.signed_in_as} isOther={isOther} onAccept={accept} onOther={() => setOtherChosen(true)} />
-          ) : i.account_exists ? (
-            <WithPassword address={i.email} onAccept={accept} />
-          ) : i.confirm ? (
-            <ByMail address={i.email} onAccept={accept} />
           ) : (
-            <NewAccount address={i.email} onAccept={accept} />
+            // Whoever comes back from a provider is signed in, and sees the same invitation once more.
+            <SignOnButtons providers={about?.providers ?? []} purpose="sign_in" to={`/invite#${token}`}>
+              {about && !about.sign_in.includes('password') ? null : i.account_exists ? (
+                <WithPassword address={i.email} onAccept={accept} />
+              ) : i.confirm ? (
+                <ByMail address={i.email} onAccept={accept} />
+              ) : (
+                <NewAccount address={i.email} onAccept={accept} />
+              )}
+            </SignOnButtons>
           )}
         </>
       )}

@@ -1,4 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask, needs, recognise } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
@@ -8,6 +9,7 @@ import type { ProfileBody } from '../../api/gen/types'
 import { Dialog } from '../../ui/Dialog'
 import { PasswordField } from '../../ui/fields'
 import { SignInForm, Whose } from './fields'
+import { SignOnButtons } from './SignOn'
 
 /** The dialogs for what the server wants before it goes on. */
 export const Again = () => (
@@ -21,17 +23,20 @@ export const Again = () => (
 function SignInAgain() {
   const { sign_in: answer } = needs.use()
   const email = useQueryClient().getQueryData(queries.me.queryKey)?.email
-  const goOn = async () => {
+  const { data: about } = useQuery({ ...queries.about, enabled: !!answer })
+  const goOn = useCallback(async () => {
     // Not with `ask`, which would wait for this dialog. For somebody else the page begins anew here.
     await recognise((await request('GET', '/me')) as ProfileBody)
     answer?.(true)
-  }
+  }, [answer])
   return (
     <Dialog title={<FormattedMessage id="again.sign_in.title" />} open={!!answer} onClose={() => answer?.(false)}>
       <p className="mt-3">
         <FormattedMessage id="again.sign_in.text" />
       </p>
-      <SignInForm email={email} onSignedIn={goOn} />
+      <SignOnButtons providers={about?.providers ?? []} purpose="sign_in" onDone={goOn}>
+        <SignInForm email={email} onSignedIn={goOn} />
+      </SignOnButtons>
     </Dialog>
   )
 }
@@ -41,8 +46,24 @@ function ConfirmAgain() {
   const { password: answer } = needs.use()
   return (
     <Dialog title={<FormattedMessage id="again.confirm.title" />} open={!!answer} onClose={() => answer?.(false)}>
-      <Confirm onDone={() => answer?.(true)} onCancel={() => answer?.(false)} />
+      <Ways onDone={() => answer?.(true)} onCancel={() => answer?.(false)} />
     </Dialog>
+  )
+}
+
+/** With the password, or for somebody who has none, with a fresh sign-in at a provider. */
+function Ways(props: { onDone: () => void; onCancel: () => void }) {
+  const me = useQueryClient().getQueryData(queries.me.queryKey)
+  const isWithout = me?.has_password === false
+  const { data } = useQuery({ ...queries.identities, enabled: isWithout })
+  if (!isWithout) return <Confirm {...props} />
+  return (
+    <>
+      <p className="mt-3">
+        <FormattedMessage id="again.confirm.provider" />
+      </p>
+      <SignOnButtons providers={(data?.items ?? []).filter(p => p.connected_at && p.enabled)} purpose="confirm" onDone={props.onDone} />
+    </>
   )
 }
 

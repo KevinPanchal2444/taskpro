@@ -4,6 +4,7 @@
   "type": "module",
   "sideEffects": [
     "./src/i18n/account.ts",
+    "./src/i18n/admin.ts",
     "./src/i18n/details.ts",
     "./src/i18n/export.ts",
     "./src/i18n/import.ts",

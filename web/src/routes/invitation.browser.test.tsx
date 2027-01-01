@@ -25,7 +25,7 @@ const invitation: ShownInvitationBody = {
 }
 
 /** Shows the page with this invitation, and gives back what it sends when somebody accepts. */
-function open(shown: Partial<ShownInvitationBody> | Response, answer = () => Response.json({ joined: false, slug: '' }, { headers })) {
+function open(shown: Partial<ShownInvitationBody> | Response, answer = () => Response.json({ joined: false, slug: '' }, { headers }), about = {}) {
   const accepted = vi.fn()
   vi.spyOn(window, 'fetch').mockImplementation(async (address, init) => {
     if (String(address).endsWith('/accept')) {
@@ -33,7 +33,8 @@ function open(shown: Partial<ShownInvitationBody> | Response, answer = () => Res
       return answer()
     }
     if (String(address).endsWith('/show')) return shown instanceof Response ? shown.clone() : Response.json({ ...invitation, ...shown }, { headers })
-    return Response.json({ name: 'Taskpro' }, { headers })
+    if (String(address).endsWith('/start')) return refusal('unreachable', 'provider', 'Entra ID does not answer') // or this page would go away
+    return Response.json({ name: 'Taskpro', sign_in: ['password'], providers: [], ...about }, { headers })
   })
   const client = createClient()
   showAt('/invite', () => (
@@ -81,4 +82,13 @@ test('names that look like HTML are shown as text', async () => {
   open({ workspace: name, invited_by: name })
   await expect.element(page.getByText(`${name} invites you to work in ${name} as an admin.`)).toBeVisible()
   expect(document.querySelectorAll('b, [onerror]')).toHaveLength(0)
+})
+
+test('where nobody has a password, a provider is the only way, and it leads back to the invitation', async () => {
+  open({}, undefined, { sign_in: [], providers: [{ id: 'p', name: 'Entra ID' }] })
+  await button('Sign in with Entra ID').click()
+  await expect.element(page.getByText('Entra ID does not answer')).toBeVisible()
+  const started = vi.mocked(window.fetch).mock.calls.find(([address]) => String(address).endsWith('/auth/oidc/p/start'))
+  expect(JSON.parse(String(started![1]!.body))).toEqual({ purpose: 'sign_in', to: '/invite#secret' })
+  expect(page.getByLabelText('Password').elements()).toEqual([])
 })

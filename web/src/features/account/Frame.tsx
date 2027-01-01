@@ -37,8 +37,15 @@ function WorkspaceLinks() {
 }
 
 function PersonLinks() {
+  const { is_instance_admin } = useSuspenseQuery(queries.me).data
   return (
     <>
+      {is_instance_admin && (
+        <Link to="/admin/sign-in" className={itemLooks}>
+          <Icon name="shield-check" className={symbolClass} />
+          <FormattedMessage id="admin.title" />
+        </Link>
+      )}
       <Link to="/account/profile" className={itemLooks}>
         <Icon name="user" className={symbolClass} />
         <FormattedMessage id="account.title" />

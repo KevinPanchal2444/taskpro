@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 import { expect, test, vi } from 'vitest'
 
-const me = { id: 'a', name: 'Ann Lee', email: 'ann@example.com', timezone: 'UTC', locale: 'en', workspaces: [] }
+const me = { id: 'a', name: 'Ann Lee', email: 'ann@example.com', timezone: 'UTC', locale: 'en', has_password: true, workspaces: [] }
 
 test('the finished build shows a page at every address, and a part of it that does not arrive takes nothing away', { timeout: 120_000 }, async () => {
   const outDir = mkdtempSync(join(tmpdir(), 'taskpro-build-'))

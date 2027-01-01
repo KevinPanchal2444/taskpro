@@ -78,13 +78,15 @@ const start = createRoute({
   component: later(() => import('./Start'), 'Start'),
 })
 
+const textOf = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
 const signIn = createRoute({
   getParentRoute: () => entrance,
   path: '/sign-in',
-  validateSearch: (search): { to?: string } => ({ to: typeof search.to === 'string' ? search.to : undefined }),
+  validateSearch: (search): { to?: string; problem?: string } => ({ to: textOf(search.to), problem: textOf(search.problem) }),
   beforeLoad: async ({ context: { client }, search }) => {
-    // Two questions at once: is somebody signed in already, and is there anybody at all who could?
-    const [me, setup] = await Promise.allSettled([client.fetchQuery(queries.me), client.fetchQuery(queries.setup)])
+    // Three questions at once: is somebody signed in already, is there anybody at all who could, and in which ways?
+    const [me, setup] = await Promise.allSettled([client.fetchQuery(queries.me), client.fetchQuery(queries.setup), client.prefetchQuery(queries.about)])
     if (me.status === 'fulfilled') throw redirect({ href: safeTarget(search.to), replace: true })
     if (setup.status === 'fulfilled' && setup.value.open) throw redirect({ to: '/setup', replace: true })
   },
@@ -95,6 +97,7 @@ const entrances = [
   start,
   signIn,
   createRoute({ getParentRoute: () => entrance, path: '/setup', component: later(() => import('./Setup'), 'Setup') }),
+  createRoute({ getParentRoute: () => entrance, path: '/signed-in', component: later(() => import('./SignedIn'), 'SignedIn') }),
   createRoute({ getParentRoute: () => entrance, path: '/forgot-password', component: later(() => import('./ForgotPassword'), 'ForgotPassword') }),
   createRoute({ getParentRoute: () => entrance, path: '/reset', component: later(() => import('./Reset'), 'Reset') }),
   createRoute({ getParentRoute: () => entrance, path: '/confirm-email', component: later(mailed, 'ConfirmEmail') }),
@@ -247,8 +250,34 @@ const accountPages = [
   }),
   createRoute({ getParentRoute: () => account, path: '/profile', component: later(() => import('../features/account/Profile'), 'Profile') }),
   createRoute({ getParentRoute: () => account, path: '/notifications', component: later(() => import('../features/account/Mails'), 'Mails') }),
-  createRoute({ getParentRoute: () => account, path: '/security', component: later(() => import('../features/account/Security'), 'Security') }),
+  createRoute({
+    getParentRoute: () => account,
+    path: '/security',
+    validateSearch: (search): { problem?: string } => ({ problem: textOf(search.problem) }),
+    component: later(() => import('../features/account/Security'), 'Security'),
+  }),
   createRoute({ getParentRoute: () => account, path: '/sessions', component: later(() => import('../features/account/Sessions'), 'Sessions') }),
+] as const
+
+/** What an instance administrator looks after. Everybody else does not get to know that there is such a page. */
+const admin = createRoute({
+  getParentRoute: () => root,
+  path: '/admin',
+  ...around,
+  beforeLoad: async moment => {
+    if (!(await signedIn(moment)).is_instance_admin) throw notFound()
+  },
+  component: later(() => import('./Admin'), 'Admin'),
+})
+const adminPages = [
+  createRoute({
+    getParentRoute: () => admin,
+    path: '/',
+    beforeLoad: () => {
+      throw redirect({ to: '/admin/sign-in', replace: true })
+    },
+  }),
+  createRoute({ getParentRoute: () => admin, path: '/sign-in', component: later(() => import('../features/admin/Providers'), 'Providers') }),
 ] as const
 
 export const router = createRouter({
@@ -256,6 +285,7 @@ export const router = createRouter({
     entrance.addChildren(entrances),
     workspace.addChildren([...workspacePages, project.addChildren(projectPages)]),
     account.addChildren(accountPages),
+    admin.addChildren(adminPages),
   ]),
   context: { client: undefined! }, // main.tsx hands it over
   defaultNotFoundComponent: Missing,

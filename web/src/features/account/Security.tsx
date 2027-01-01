@@ -1,26 +1,33 @@
 import '../../i18n/account'
-import { useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useSearch } from '@tanstack/react-router'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
 import { queries } from '../../api/queries'
+import { Reason } from '../../api/Reason'
 import { Button } from '../../ui/Button'
 import { PasswordField } from '../../ui/fields'
-import { say } from '../../ui/messages'
+import { complain, say } from '../../ui/messages'
 import { Moment } from '../../ui/Moment'
 import { formClass, MarginPart, rowWidthClass } from '../../ui/small'
 import { NewPassword, Whose } from './fields'
 import { Head } from './Frame'
+import { SignOnProblem, useSignOn } from './SignOn'
 
 export function Security() {
   const { formatMessage } = useIntl()
+  const { has_password } = useSuspenseQuery(queries.me).data
   return (
     <>
       <Head title={formatMessage({ id: 'account.security' })} />
       <MarginPart margin={<FormattedMessage id="field.password" />} as="div">
-        <ChangePassword />
+        {has_password ? <ChangePassword /> : <NoPassword />}
       </MarginPart>
+      <Area failed={<FormattedMessage id="sign_on.failed" />}>
+        <Identities />
+      </Area>
       <MarginPart margin={<FormattedMessage id="security.events" />} as="div">
         <Area failed={<FormattedMessage id="security.events.failed" />}>
           <Events />
@@ -56,6 +63,81 @@ function ChangePassword() {
   )
 }
 
+function NoPassword() {
+  const { sign_in } = useSuspenseQuery(queries.about).data
+  return (
+    <div className={formClass}>
+      <p>
+        <FormattedMessage id="password.none" />
+      </p>
+      {sign_in.includes('password') && (
+        <p className="mt-3">
+          <a href="/forgot-password">
+            <FormattedMessage id="password.set" />
+          </a>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** With which providers somebody can sign in to this account. Nothing if the server has none. */
+function Identities() {
+  const { formatMessage } = useIntl()
+  const client = useQueryClient()
+  const { problem } = useSearch({ strict: false }) as { problem?: string }
+  const { items } = useSuspenseQuery(queries.identities).data
+  const connect = useSignOn('connect', '/account/security')
+  const disconnect = useMutation({
+    mutationFn: ({ id }: { id: string; name: string }) => ask('DELETE /me/identities/{provider_id}', { path: { provider_id: id } }),
+    onSuccess: async (_, { name }) => {
+      await client.invalidateQueries({ queryKey: queries.identities.queryKey })
+      say(<FormattedMessage id="sign_on.disconnected" values={{ provider: name }} />)
+    },
+  })
+  if (!items.length) return null
+  return (
+    <MarginPart margin={<FormattedMessage id="sign_on.title" />} as="div">
+      <div className="ps-2 max-medium:px-4">
+        <SignOnProblem problem={problem} />
+      </div>
+      <ul>
+        {items.map(({ id, name, connected_at, last_used_at }) => (
+          <li key={id} className={`${rowWidthClass} flex min-h-[3rem] items-center gap-3 px-2 py-1 max-medium:px-4`}>
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {name}
+              <span className="block text-muted">
+                {connected_at ? (
+                  <FormattedMessage id="sign_on.connected" values={{ when: <Moment at={last_used_at ?? connected_at} /> }} />
+                ) : (
+                  <FormattedMessage id="sign_on.not_connected" />
+                )}
+              </span>
+            </span>
+            {connected_at ? (
+              <Button
+                working={disconnect.isPending && disconnect.variables.id === id}
+                aria-label={formatMessage({ id: 'sign_on.disconnect.this' }, { provider: name })}
+                onClick={() => disconnect.mutate({ id, name })}
+              >
+                <FormattedMessage id="sign_on.disconnect" />
+              </Button>
+            ) : (
+              <Button
+                working={connect.isPending && connect.variables.id === id}
+                aria-label={formatMessage({ id: 'sign_on.connect.this' }, { provider: name })}
+                onClick={() => connect.mutate({ id, name }, { onError: fault => complain(<Reason fault={fault} />) })}
+              >
+                <FormattedMessage id="sign_on.connect" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </MarginPart>
+  )
+}
+
 const known = [
   'account_created',
   'address_change_started',
@@ -67,11 +149,17 @@ const known = [
   'password_link',
   'password_reset',
   'password_stopped',
+  'provider_added',
+  'provider_changed',
+  'provider_connected',
+  'provider_disconnected',
+  'provider_removed',
   'session_ended',
   'sessions_ended',
   'setup_completed',
   'sign_in',
   'sign_in_failed',
+  'sign_in_provider',
 ] as const
 
 function Events() {

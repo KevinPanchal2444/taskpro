@@ -543,7 +543,7 @@ export type NewProviderBody = {
   client_id: string
   client_secret: string
   creates_accounts?: boolean
-  default_workspace_id?: string
+  default_workspace_id?: string | null
   email_domains?: Array<string>
   enabled?: boolean
   /** Address of the provider, exactly as it calls itself */
@@ -931,7 +931,7 @@ export type Provider = {
 export type ProviderChangeBody = {
   client_secret?: string
   creates_accounts?: boolean
-  default_workspace_id?: string
+  default_workspace_id?: string | null
   email_domains?: Array<string>
   enabled?: boolean
   name?: string

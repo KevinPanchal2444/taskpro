@@ -194,7 +194,7 @@ type newProvider struct {
 		EmailDomains     []string   `json:"email_domains,omitempty" maxItems:"100"`
 		Vouches          bool       `json:"vouches_for_addresses,omitempty"`
 		CreatesAccounts  bool       `json:"creates_accounts,omitempty"`
-		DefaultWorkspace *uuid.UUID `json:"default_workspace_id,omitempty"`
+		DefaultWorkspace *uuid.UUID `json:"default_workspace_id,omitempty" nullable:"true"`
 		Enabled          bool       `json:"enabled,omitempty"`
 	}
 }
@@ -234,7 +234,7 @@ type providerChange struct {
 		EmailDomains     sent[[]string]  `json:"email_domains,omitzero"`
 		Vouches          sent[bool]      `json:"vouches_for_addresses,omitzero"`
 		CreatesAccounts  sent[bool]      `json:"creates_accounts,omitzero"`
-		DefaultWorkspace sent[uuid.UUID] `json:"default_workspace_id,omitzero"`
+		DefaultWorkspace sent[uuid.UUID] `json:"default_workspace_id,omitzero" nullable:"true"`
 		Enabled          sent[bool]      `json:"enabled,omitzero"`
 	}
 }
