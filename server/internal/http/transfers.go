@@ -81,7 +81,7 @@ func (t *queue) leave(person string) {
 // admitTransfer checks who sends a request, and calls next with a place for an upload or a download. next may take as long
 // as bytes keep coming.
 func (s *Server) admitTransfer(r *http.Request, next func() error) error {
-	token, failures, err := s.tokenOf(r, identity.Network(s.client(r)))
+	sent, err := s.credentialsOf(r, identity.Network(s.client(r)))
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (s *Server) admitTransfer(r *http.Request, next func() error) error {
 		select {
 		case s.places <- struct{}{}:
 			defer func() { <-s.places }()
-			return s.sessionOf(r, token, failures)
+			return s.sessionOf(r, sent)
 		default:
 			return Session{}, Fault{Code: Busy}
 		}

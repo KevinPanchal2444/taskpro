@@ -167,7 +167,10 @@ type Tx struct {
 }
 
 // Who a transaction is for. Workspace is empty only before there is one.
-type Who struct{ User, Workspace uuid.UUID }
+type Who struct {
+	User, Workspace uuid.UUID
+	OnlyReads       bool // Change then fails at the first thing that it writes
+}
 
 // Read runs fn on one moment of the workspace, as this person. It cannot change anything.
 func (d *DB) Read(ctx context.Context, who Who, fn func(*Tx) error) error {
@@ -181,7 +184,11 @@ func (d *DB) Search(ctx context.Context, who Who, fn func(*Tx) error) error {
 
 // Change runs fn as this person, and keeps what it wrote only if it returns no error.
 func (d *DB) Change(ctx context.Context, who Who, fn func(*Tx) error) error {
-	return d.as(ctx, who, "begin", fn)
+	begin := "begin"
+	if who.OnlyReads {
+		begin = "begin read only"
+	}
+	return d.as(ctx, who, begin, fn)
 }
 
 func (d *DB) as(ctx context.Context, who Who, begin string, fn func(*Tx) error) error {

@@ -588,6 +588,10 @@ export type NewTaskBody = {
   title?: string
   type_id?: string
 }
+export type NewTokenBody = {
+  /** What a script sends as Authorization: Bearer … It is never shown again */
+  token: string
+}
 export type NotTaken = {
   count?: number
   name?: string
@@ -721,6 +725,15 @@ export type PostApiV1MePasswordRequest = {
   /** Always needed, also right after a confirmation */
   present_password: string
 }
+export type PostApiV1MeTokensRequest = {
+  /** How long it works */
+  days: number
+  /** 1 to 80 characters that say what it is for */
+  name: string
+  /** write also changes tasks, comments, files, labels and views. manage also does everything else that the person may do in the workspace, except changing owners and deleting it */
+  scope: 'read' | 'write' | 'manage'
+  workspace_id: string
+}
 export type PostApiV1WorkspacesByWorkspaceIdExportsRequest = {
   /** audit: the audit log. The others hold tasks, comments and files, as far as the person can see them */
   kind: 'project' | 'workspace' | 'audit'
@@ -850,6 +863,7 @@ export type PrivateItem = {
 export type Problem = {
   code: 'already_exists' | 'app_too_old' | 'busy' | 'confirmation_required' | 'conflict' | 'feed_expired' | 'filter_invalid' | 'forbidden' | 'idempotency_mismatch' | 'internal' | 'last_owner' | 'not_found' | 'not_signed_in' | 'still_in_use' | 'storage_full' | 'too_large' | 'too_many_requests' | 'unsupported_media_type' | 'validation_failed'
   current?: unknown
+  detail?: string
   errors?: Array<FieldFault>
   request_id: string
   status: number
@@ -1267,6 +1281,22 @@ export type TaskTypeListBody = {
   /** Number of the newest event */
   seq: number
 }
+export type TokenItem = {
+  created_at: string
+  expires_at: string
+  id: string
+  /** The day, in UTC. null: never */
+  last_used_on: string | null
+  name: string
+  scope: 'read' | 'write' | 'manage'
+  /** False: its time is over, the person has left the workspace, or the workspace allows members no tokens */
+  works: boolean
+  /** The name of the only workspace in which it works */
+  workspace: string
+}
+export type TokenListBody = {
+  items: Array<TokenItem>
+}
 export type TotpSecretBody = {
   /** Begins with otpauth:// and opens an app on the same device */
   address: string
@@ -1400,6 +1430,9 @@ export type Endpoints = {
   'DELETE /me/sessions': { answer: undefined }
   'GET /me/sessions': { answer: ListSessionItem }
   'DELETE /me/sessions/{id}': { path: { id: string }; answer: undefined }
+  'GET /me/tokens': { answer: TokenListBody }
+  'POST /me/tokens': { body: PostApiV1MeTokensRequest; answer: NewTokenBody }
+  'DELETE /me/tokens/{id}': { path: { id: string }; answer: undefined }
   'DELETE /me/totp': { answer: undefined }
   'GET /me/totp': { answer: SecondStepBody }
   'POST /me/totp': { answer: TotpSecretBody }

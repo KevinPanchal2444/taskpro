@@ -43,7 +43,9 @@ func (b *browser) send(method, path, body string) *httptest.ResponseRecorder {
 		r.Header.Set("Content-Type", "application/octet-stream")
 		r.Header.Set("Content-Disposition", `attachment; filename="x"`)
 	}
-	if b.cookie != "" {
+	if strings.HasPrefix(b.cookie, "Bearer ") {
+		r.Header.Set("Authorization", b.cookie)
+	} else if b.cookie != "" {
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: b.cookie})
 	}
 	a := send(b.s, r)

@@ -514,3 +514,20 @@ type TasksImported struct {
 func (e TasksImported) row() row {
 	return row{Kind: "tasks.imported", Audience: "project", ProjectID: &e.Project, Data: e}
 }
+
+// TokenCreated says that somebody has made an API token, and what it may do. Its name is theirs alone.
+type TokenCreated struct {
+	Token     uuid.UUID `json:"-"`
+	Scopes    []string  `json:"scopes"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func (e TokenCreated) row() row {
+	return row{Kind: "token.created", Audience: "admins", Audit: true, SubjectID: &e.Token, Data: e}
+}
+
+type TokenRevoked struct{ Token uuid.UUID }
+
+func (e TokenRevoked) row() row {
+	return row{Kind: "token.revoked", Audience: "admins", Audit: true, SubjectID: &e.Token}
+}

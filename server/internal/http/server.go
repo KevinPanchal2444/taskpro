@@ -89,6 +89,7 @@ func New(parts Parts) (*Server, error) {
 	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
 	s.accountEndpoints()
 	s.secondStepEndpoints()
+	s.tokenEndpoints()
 	s.providerEndpoints()
 	s.workspaceEndpoints()
 	s.invitationEndpoints()

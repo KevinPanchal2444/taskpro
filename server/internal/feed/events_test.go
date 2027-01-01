@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -68,6 +69,8 @@ func TestKindsAreWrittenDown(t *testing.T) {
 		FileRemoved{id, id, id},
 		ViewChanged{View: id, Owner: id},
 		NotificationCreated{id, id},
+		TokenCreated{id, []string{"write"}, time.Date(2027, 3, 1, 9, 30, 0, 0, time.UTC)},
+		TokenRevoked{id},
 		NotificationRead{id, []uuid.UUID{id}},
 		ImportStarted{id, "csv"},
 		ImportFinished{id, "finished", 40, 2, 1},

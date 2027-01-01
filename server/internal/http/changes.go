@@ -64,7 +64,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if err := s.admit(w, r, access.WorkspaceRead, func() {
 		ctx, cancel := context.WithTimeout(r.Context(), workTime)
 		defer cancel()
-		refused = s.DB.Read(ctx, db.Who{User: person(), Workspace: workspace}, func(tx *db.Tx) error { return tx.May(ctx, access.WorkspaceRead, uuid.Nil) })
+		refused = s.DB.Read(ctx, answerOf(ctx).who(workspace), func(tx *db.Tx) error { return tx.May(ctx, access.WorkspaceRead, uuid.Nil) })
 	}); cmp.Or(err, refused) != nil {
 		Fail(w, r, cmp.Or(err, refused))
 		return
@@ -76,7 +76,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 
 // sentFrom is what feed.Add needs to know about the request. Outside a workspace its id is empty.
 func (s *Server) sentFrom(ctx context.Context) feed.Origin {
-	r := answerOf(ctx).r
-	workspace, _ := uuid.Parse(r.PathValue("workspace_id")) // workspaceEndpoint has checked it
-	return feed.Origin{Workspace: workspace, Via: "web", IP: s.client(r)}
+	a := answerOf(ctx)
+	workspace, _ := uuid.Parse(a.r.PathValue("workspace_id")) // workspaceEndpoint has checked it
+	via := "web"
+	if a.token.ID != uuid.Nil {
+		via = "token"
+	}
+	return feed.Origin{Workspace: workspace, Via: via, IP: s.client(a.r)}
 }

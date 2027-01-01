@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -80,6 +82,8 @@ type Rules struct {
 	} `json:"permissions"`
 	// Endpoints maps method and pattern to what a request needs. With several, the handler decides which one counts.
 	Endpoints map[string][]Permission `json:"endpoints"`
+	// Tokens says which scope an API token needs for an endpoint: "read", "write" or "never". See ScopeOfToken.
+	Tokens map[string][]string `json:"tokens"`
 	// Workspace and Project list the permissions of the fixed roles.
 	Workspace map[string][]string `json:"workspace"`
 	// WorkspaceIfAllowed holds what a workspace can switch on for a role.
@@ -98,3 +102,30 @@ var All = sync.OnceValue(func() Rules {
 	}
 	return r
 })
+
+// scopes of an API token. Each one allows everything that those before it allow.
+var scopes = []string{"read", "write", "manage"}
+
+// ScopeOfToken says what an API token needs for an endpoint. What changes something and is not in the list needs the most.
+// It is empty for what no token can reach: everything outside a workspace, and what only an owner does.
+func (r Rules) ScopeOfToken(endpoint string) string {
+	method, path, _ := strings.Cut(endpoint, " ")
+	if !strings.HasPrefix(path, "/api/v1/workspaces/{workspace_id}") || slices.Contains(r.Tokens["never"], endpoint) {
+		return ""
+	}
+	for _, scope := range scopes {
+		if slices.Contains(r.Tokens[scope], endpoint) {
+			return scope
+		}
+	}
+	if method == "GET" {
+		return "read"
+	}
+	return "manage"
+}
+
+// TokenMay says whether a token with this scope is enough for an endpoint.
+func (r Rules) TokenMay(scope, endpoint string) bool {
+	needs := slices.Index(scopes, r.ScopeOfToken(endpoint))
+	return needs >= 0 && slices.Index(scopes, scope) >= needs
+}

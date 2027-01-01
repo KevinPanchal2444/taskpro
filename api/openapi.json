@@ -2482,6 +2482,19 @@
         ],
         "type": "object"
       },
+      "NewTokenBody": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "What a script sends as Authorization: Bearer … It is never shown again",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "NotTaken": {
         "additionalProperties": false,
         "properties": {
@@ -3041,6 +3054,42 @@
         "required": [
           "present_password",
           "password"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-me-tokensRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How long it works",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "1 to 80 characters that say what it is for",
+            "type": "string"
+          },
+          "scope": {
+            "description": "write also changes tasks, comments, files, labels and views. manage also does everything else that the person may do in the workspace, except changing owners and deleting it",
+            "enum": [
+              "read",
+              "write",
+              "manage"
+            ],
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "name",
+          "scope",
+          "days"
         ],
         "type": "object"
       },
@@ -3664,6 +3713,9 @@
             "type": "string"
           },
           "current": {},
+          "detail": {
+            "type": "string"
+          },
           "errors": {
             "items": {
               "$ref": "#/components/schemas/FieldFault"
@@ -5485,6 +5537,76 @@
         ],
         "type": "object"
       },
+      "TokenItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_used_on": {
+            "description": "The day, in UTC. null: never",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "read",
+              "write",
+              "manage"
+            ],
+            "type": "string"
+          },
+          "works": {
+            "description": "False: its time is over, the person has left the workspace, or the workspace allows members no tokens",
+            "type": "boolean"
+          },
+          "workspace": {
+            "description": "The name of the only workspace in which it works",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "workspace",
+          "created_at",
+          "expires_at",
+          "last_used_on",
+          "works"
+        ],
+        "type": "object"
+      },
+      "TokenListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TokenItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "TotpSecretBody": {
         "additionalProperties": false,
         "properties": {
@@ -5901,6 +6023,11 @@
         "in": "cookie",
         "name": "__Host-taskpro",
         "type": "apiKey"
+      },
+      "token": {
+        "description": "An API token of a person for one workspace. The list beside it names the smallest scope that is enough: read, write or manage",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -7063,6 +7190,114 @@
         ]
       }
     },
+    "/api/v1/me/tokens": {
+      "get": {
+        "operationId": "get-api-v1-me-tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-me-tokens",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-me-tokensRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewTokenBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/tokens/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-me-tokens-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/totp": {
       "delete": {
         "operationId": "delete-api-v1-me-totp",
@@ -7377,6 +7612,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -7428,6 +7668,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -7495,6 +7740,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -7540,6 +7790,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       },
@@ -7600,6 +7855,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -7643,6 +7903,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -7687,6 +7952,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -7741,6 +8011,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -7784,6 +8059,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -7845,6 +8125,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -7900,6 +8185,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -7975,6 +8265,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -8020,6 +8315,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -8074,6 +8374,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -8128,6 +8433,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -8171,6 +8481,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -8222,6 +8537,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8274,6 +8594,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -8334,6 +8659,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8379,6 +8709,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8424,6 +8759,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8491,6 +8831,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8552,6 +8897,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -8597,6 +8947,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8662,6 +9017,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -8713,6 +9073,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8758,6 +9123,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8810,6 +9180,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -8853,6 +9228,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -8914,6 +9294,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -8959,6 +9344,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       },
@@ -9012,6 +9402,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -9048,6 +9443,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -9093,6 +9493,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -9158,6 +9563,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9203,6 +9613,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       },
@@ -9256,6 +9671,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -9299,6 +9719,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -9343,6 +9768,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -9418,6 +9848,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9461,6 +9896,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9514,6 +9954,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -9667,6 +10112,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9721,6 +10171,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9802,6 +10257,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -9863,6 +10323,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -9928,6 +10393,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -9973,6 +10443,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       },
@@ -10023,6 +10498,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -10083,6 +10563,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10157,6 +10642,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -10211,6 +10701,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       },
@@ -10273,6 +10768,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10318,6 +10818,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10392,6 +10897,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -10446,6 +10956,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       },
@@ -10508,6 +11023,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10553,6 +11073,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10625,6 +11150,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10680,6 +11210,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10773,6 +11308,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -10829,6 +11369,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       },
@@ -10882,6 +11427,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -10935,6 +11485,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -10978,6 +11533,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -11039,6 +11599,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -11094,6 +11659,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -11157,6 +11727,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11210,6 +11785,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -11263,6 +11843,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11316,6 +11901,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -11369,6 +11959,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -11422,6 +12017,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -11474,6 +12074,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       },
@@ -11524,6 +12129,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -11584,6 +12194,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11658,6 +12273,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -11728,6 +12348,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11783,6 +12408,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11857,6 +12487,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       }
@@ -11919,6 +12554,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -11981,6 +12621,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12026,6 +12671,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "manage"
+            ]
           }
         ]
       }
@@ -12078,6 +12728,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12140,6 +12795,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12185,6 +12845,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12241,6 +12906,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12284,6 +12954,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "read"
+            ]
           }
         ]
       },
@@ -12345,6 +13020,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }
@@ -12390,6 +13070,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       },
@@ -12443,6 +13128,11 @@
         "security": [
           {
             "cookie": []
+          },
+          {
+            "token": [
+              "write"
+            ]
           }
         ]
       }

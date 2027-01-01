@@ -144,7 +144,11 @@ func (a *Accounts) ResetPassword(ctx context.Context, c Client, token, password 
 		if err := tx.RemoveIdentities(ctx, who.ID); err != nil {
 			return err
 		}
-		return record(ctx, tx, c, now, "password_reset", &who.ID, nil)
+		if err := record(ctx, tx, c, now, "password_reset", &who.ID, nil); err != nil {
+			return err
+		}
+		// Whoever had the account until now could have made one.
+		return endTokens(ctx, tx, c, now, who.ID)
 	})
 }
 

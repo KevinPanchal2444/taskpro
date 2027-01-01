@@ -43,6 +43,8 @@ file.added | project | no | project_id task_id subject_id | {}
 file.removed | project | no | project_id task_id subject_id | {}
 view.changed | person | no | person_id subject_id | {}
 notification.created | person | no | person_id subject_id | {}
+token.created | admins | yes | subject_id | {"scopes":["write"],"expires_at":"2027-03-01T09:30:00Z"}
+token.revoked | admins | yes | subject_id | {}
 notification.read | person | no | person_id | {"ids":["0198f3c1-0000-7000-8000-000000000001"]}
 import.started | admins | yes | subject_id | {"source":"csv"}
 import.finished | admins | yes | subject_id | {"state":"finished","created":40,"changed":2,"left_out":1}

@@ -487,6 +487,12 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 				}
 			}
 			everybody := append(slices.Sorted(maps.Keys(dbtest.People)), "mixed", "gone", "other")
+			// A token for each scope: of an owner, who may do everything, and of a guest, to whom a token gives no more than they have.
+			if _, err := conn.Exec(t.Context(), `insert into auth.api_tokens (user_id, workspace_id, name, token_hash, scopes, expires_at)
+				select t.id(who), $1, 'matrix', sha256(convert_to('tp_' || who || ' ' || scope, 'UTF8')), array[scope], now() + interval '1 hour'
+				from unnest(array['owner', 'guest']) who, unnest(array['read', 'write', 'manage']) scope`, dbtest.One); err != nil {
+				t.Fatal(err)
+			}
 			asked := 0
 			endpoints := as("owner").s.endpoints
 			for i, pattern := range slices.Sorted(maps.Keys(endpoints)) {
@@ -561,6 +567,24 @@ func TestEveryEndpointAsEveryPerson(t *testing.T) {
 							theirs := strings.NewReplacer("COMMENT", dbtest.ID("comment "+whose), "FILE", dbtest.ID("file "+whose), "LOOSE", dbtest.ID("loose file "+who), "PERSON", dbtest.ID(who), "WATCHER", dbtest.ID(map[bool]string{true: who, false: "extra"}[i == 0]), "VIEW", dbtest.ID("view "+who), "IMPORT", dbtest.ID("import "+who))
 							if a := as(who).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
 								t.Errorf("%s %s as %s: %d %s, want %d %s", pattern, project, who, a.Code, a.Body, status, code)
+							}
+							for _, scope := range []string{"read", "write", "manage"} {
+								if who != "owner" && who != "guest" || project != "" && project != "open" && project != "priv" {
+									break
+								}
+								if method != "GET" {
+									if _, err := conn.Exec(t.Context(), e.undo); err != nil {
+										t.Fatal(err)
+									}
+								}
+								status, code := status, code
+								if !access.All().TokenMay(scope, pattern) {
+									status, code = 403, `"detail":`
+								}
+								if a := as("Bearer tp_"+who+" "+scope).send(method, theirs.Replace(at), theirs.Replace(body)); a.Code != status || !strings.Contains(a.Body.String(), code) {
+									t.Errorf("%s %s with a token of %s for %s: %d %s, want %d %s", pattern, project, who, scope, a.Code, a.Body, status, code)
+								}
+								asked++
 							}
 							if method != "GET" {
 								if _, err := conn.Exec(t.Context(), e.undo); err != nil {

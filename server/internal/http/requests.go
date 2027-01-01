@@ -15,6 +15,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
 var (
@@ -55,6 +57,7 @@ type answer struct {
 	id      string
 	status  int // 0: nothing sent yet
 	session Session
+	token   identity.Token // empty for somebody in a browser
 }
 
 func answerOf(ctx context.Context) *answer { return ctx.Value(answerKey{}).(*answer) }

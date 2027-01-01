@@ -146,3 +146,39 @@ func page() string {
 	}
 	return s.String()
 }
+
+func TestScopeOfToken(t *testing.T) {
+	rules := All()
+	for scope, endpoints := range rules.Tokens {
+		if !slices.Contains([]string{"read", "write", "never"}, scope) {
+			t.Errorf("nothing uses the list %q: what is in no list needs manage", scope)
+		}
+		for _, endpoint := range endpoints {
+			if _, exists := rules.Endpoints[endpoint]; !exists || strings.HasPrefix(endpoint, "GET ") {
+				t.Errorf("%s: %q does not exist or is a GET, which needs read", scope, endpoint)
+			}
+		}
+	}
+	const w = "/api/v1/workspaces/{workspace_id}"
+	for endpoint, want := range map[string]string{
+		"GET " + w: "read", "GET " + w + "/tasks/{id}": "read", "POST " + w + "/tasks/query": "read", "POST " + w + "/tasks": "write", "POST " + w + "/tasks/{id}/purge": "manage",
+		"PATCH " + w + "/members/{user_id}": "manage", "PUT " + w + "/owners/{user_id}": "", "DELETE " + w: "", "GET /api/v1/me": "", "GET /api/v1/admin/providers": "", "POST /api/v1/workspaces": "",
+	} {
+		if got := rules.ScopeOfToken(endpoint); got != want {
+			t.Errorf("%s needs %q, want %q", endpoint, got, want)
+		}
+		for i, scope := range scopes {
+			if may := rules.TokenMay(scope, endpoint); may != (want != "" && i >= slices.Index(scopes, want)) {
+				t.Errorf("%s with %s: %v", endpoint, scope, may)
+			}
+		}
+	}
+	if rules.TokenMay("", "GET "+w) || rules.TokenMay("everything", "GET "+w) {
+		t.Error("an unknown scope opens something")
+	}
+	for endpoint, needs := range rules.Endpoints {
+		if (needs[0] == OwnersManage || needs[0] == WorkspaceDelete || needs[0] == Self || needs[0] == Instance) && rules.ScopeOfToken(endpoint) != "" {
+			t.Errorf("a token reaches %s", endpoint)
+		}
+	}
+}

@@ -61,6 +61,9 @@
     "DELETE /api/v1/me/sessions": ["self"],
     "DELETE /api/v1/me/sessions/{id}": ["self"],
     "GET /api/v1/me/security-events": ["self"],
+    "GET /api/v1/me/tokens": ["self"],
+    "POST /api/v1/me/tokens": ["self"],
+    "DELETE /api/v1/me/tokens/{id}": ["self"],
     "GET /api/v1/me/totp": ["self"],
     "POST /api/v1/me/totp": ["self"],
     "POST /api/v1/me/totp/activate": ["self"],
@@ -175,6 +178,44 @@
     "GET /api/v1/workspaces/{workspace_id}/stream": ["workspace.read"],
     "GET /healthz": ["public"],
     "GET /readyz": ["public"]
+  },
+  "tokens": {
+    "read": [
+      "POST /api/v1/workspaces/{workspace_id}/tasks/read",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/query",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/board",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/transfer/preview"
+    ],
+    "write": [
+      "POST /api/v1/workspaces/{workspace_id}/tasks",
+      "PATCH /api/v1/workspaces/{workspace_id}/tasks/{id}",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/bulk",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/transfer",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/move",
+      "DELETE /api/v1/workspaces/{workspace_id}/tasks/{id}",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/restore",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/links",
+      "DELETE /api/v1/workspaces/{workspace_id}/links/{id}",
+      "PUT /api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/{user_id}",
+      "DELETE /api/v1/workspaces/{workspace_id}/tasks/{id}/watchers/me",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/comments",
+      "PATCH /api/v1/workspaces/{workspace_id}/comments/{id}",
+      "DELETE /api/v1/workspaces/{workspace_id}/comments/{id}",
+      "POST /api/v1/workspaces/{workspace_id}/files",
+      "POST /api/v1/workspaces/{workspace_id}/tasks/{id}/files",
+      "DELETE /api/v1/workspaces/{workspace_id}/files/{id}",
+      "POST /api/v1/workspaces/{workspace_id}/labels",
+      "PATCH /api/v1/workspaces/{workspace_id}/labels/{id}",
+      "DELETE /api/v1/workspaces/{workspace_id}/labels/{id}",
+      "POST /api/v1/workspaces/{workspace_id}/views",
+      "PATCH /api/v1/workspaces/{workspace_id}/views/{id}",
+      "DELETE /api/v1/workspaces/{workspace_id}/views/{id}"
+    ],
+    "never": [
+      "DELETE /api/v1/workspaces/{workspace_id}",
+      "PUT /api/v1/workspaces/{workspace_id}/owners/{user_id}",
+      "DELETE /api/v1/workspaces/{workspace_id}/owners/{user_id}"
+    ]
   },
   "workspace": {
     "owner": [

@@ -132,7 +132,7 @@ func TestEndpointsOfAWorkspace(t *testing.T) {
 		t.Errorf("a refused text can be a mistake of ours, so it belongs in the log, and nothing else does under this name: %s", log)
 	}
 	made, err := json.Marshal(s.api.OpenAPI().Paths[inWorkspace+"/trial/list"])
-	if text := string(made); err != nil || !strings.Contains(text, `"security":[{"cookie":[]}]`) || !strings.Contains(text, `"name":"workspace_id"`) || !strings.Contains(text, `"format":"uuid"`) {
+	if text := string(made); err != nil || !strings.Contains(text, `"security":[{"cookie":[]},{"token":["read"]}]`) || !strings.Contains(text, `"name":"workspace_id"`) || !strings.Contains(text, `"format":"uuid"`) {
 		t.Errorf("the description of an endpoint in a workspace: %s %v", text, err)
 	}
 }

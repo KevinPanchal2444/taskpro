@@ -221,7 +221,7 @@ func endpointAsking[I, O any](s *Server, method, path string, asks access.Permis
 				return nil, Fault{Code: NotFound}
 			}
 		}
-		err = transaction(ctx, db.Who{User: a.session.UserID, Workspace: workspace}, func(tx *db.Tx) error {
+		err = transaction(ctx, a.who(workspace), func(tx *db.Tx) error {
 			if scope == "project" {
 				if project, err = find(tx, ctx, id); err != nil {
 					return db.Found(err)
@@ -259,7 +259,7 @@ func register[I, O any](s *Server, method, path string, needs []access.Permissio
 		op.Parameters = []*huma.Param{{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}}
 	}
 	if needs[0] != access.Public {
-		op.Security = []map[string][]string{{"cookie": {}}}
+		op.Security = security(method + " " + path)
 	}
 	huma.Register(s.api, op, func(ctx context.Context, in *I) (*O, error) {
 		out, err := fn(ctx, in)
@@ -268,6 +268,15 @@ func register[I, O any](s *Server, method, path string, needs []access.Permissio
 		}
 		return out, nil
 	})
+}
+
+// security says how one can sign in for an endpoint: with the cookie of a browser, and mostly also with an API token.
+func security(endpoint string) []map[string][]string {
+	ways := []map[string][]string{{"cookie": {}}}
+	if scope := access.All().ScopeOfToken(endpoint); scope != "" {
+		ways = append(ways, map[string][]string{"token": {scope}})
+	}
+	return ways
 }
 
 // hiddenIn finds a struct whose fields would be missing in the description, and in what is read from a request.
@@ -392,6 +401,7 @@ func newAPI(s *Server) huma.API {
 			Info: &huma.Info{Title: "Taskpro", Version: "1"},
 			Components: &huma.Components{Schemas: schemas, SecuritySchemes: map[string]*huma.SecurityScheme{
 				"cookie": {Type: "apiKey", In: "cookie", Name: cookieName},
+				"token":  {Type: "http", Scheme: "bearer", Description: "An API token of a person for one workspace. The list beside it names the smallest scope that is enough: read, write or manage"},
 			}},
 		},
 		Formats:                      map[string]huma.Format{"application/json": format, "json": format},

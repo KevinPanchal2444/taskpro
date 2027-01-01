@@ -14,7 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 )
 
@@ -31,6 +34,8 @@ const (
 	// Places of their own, so that signing in works while the others are taken.
 	maxPublic = 32
 	perMinute = 600
+	// Of one API token. It counts for its person too.
+	perMinuteOfToken = 300
 	// How many of the 256 places one person can take, for example by sending large bodies slowly.
 	maxPerPerson = 32
 	// Whoever has this much waiting in memory, for example by reading slowly, first has to take it.
@@ -47,7 +52,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.ContentLength != 0 && kind != "application/json" {
 		return Fault{Code: UnsupportedMediaType}
 	}
-	places, token, failures := s.places, "", ""
+	places, sent := s.places, credentials{}
 	if from := identity.Network(s.client(r)); p == access.Public {
 		places = s.publicPlaces
 		if err := s.limits.count(from, 1); err != nil {
@@ -55,7 +60,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		}
 	} else {
 		var err error
-		if token, failures, err = s.tokenOf(r, from); err != nil {
+		if sent, err = s.credentialsOf(r, from); err != nil {
 			return err
 		}
 	}
@@ -74,7 +79,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 		return Fault{Code: Busy}
 	}
 	if p != access.Public {
-		session, err := s.sessionOf(r, token, failures)
+		session, err := s.sessionOf(r, sent)
 		if err != nil {
 			return err
 		}
@@ -97,24 +102,38 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, p access.Permissi
 	return nil
 }
 
-// tokenOf takes the session out of the cookie. Looking for one costs a query, so a network cannot guess without end. Only
-// wrong ones count: a whole office can have one address.
-func (s *Server) tokenOf(r *http.Request, from string) (token, failures string, err error) {
-	cookie, err := r.Cookie(cookieName)
-	if err != nil {
-		return "", "", Fault{Code: NotSignedIn}
-	}
-	failures = "failed " + from
-	return cookie.Value, failures, s.limits.count(failures, 0)
+// credentials are what a request sends to say who it comes from, before anybody has looked at them.
+type credentials struct {
+	cookie, token string // one of the two
+	failures      string // the counter for wrong ones
 }
 
-func (s *Server) sessionOf(r *http.Request, token, failures string) (Session, error) {
+// credentialsOf finds the token of a script or the cookie of a browser. Looking for its session costs a query, so a network
+// cannot guess without end. Only wrong ones count: a whole office can have one address.
+func (s *Server) credentialsOf(r *http.Request, from string) (credentials, error) {
+	sent := credentials{failures: "failed " + from}
+	// A proxy can ask for a password of its own and pass it on in the same header. That is not for us.
+	if scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " "); strings.EqualFold(scheme, "Bearer") {
+		sent.token = strings.TrimSpace(token)
+	} else if cookie, err := r.Cookie(cookieName); err == nil {
+		sent.cookie = cookie.Value
+	} else {
+		return sent, Fault{Code: NotSignedIn}
+	}
+	return sent, s.limits.count(sent.failures, 0)
+}
+
+func (s *Server) sessionOf(r *http.Request, sent credentials) (session Session, err error) {
 	ctx, cancel := context.WithTimeout(r.Context(), workTime)
 	defer cancel()
-	session, err := s.Session(ctx, token)
+	if sent.cookie != "" {
+		session, err = s.Session(ctx, sent.cookie)
+	} else {
+		session, err = s.sessionOfToken(ctx, r, sent.token)
+	}
 	if err != nil {
 		if errors.Is(err, identity.ErrRefused) {
-			_ = s.limits.count(failures, 1)
+			_ = s.limits.count(sent.failures, 1)
 		}
 		return Session{}, err
 	}
@@ -127,6 +146,38 @@ func (s *Server) sessionOf(r *http.Request, token, failures string) (Session, er
 		return Session{}, Fault{Code: NotSignedIn}
 	}
 	return session, nil
+}
+
+// sessionOfToken is the only place that lets a script in, so it also says where to: into one workspace, and no further than
+// the scope of its token. What the person may do there is asked later, as for everybody.
+func (s *Server) sessionOfToken(ctx context.Context, r *http.Request, sent string) (Session, error) {
+	if !strings.HasPrefix(sent, identity.TokenMark) {
+		return Session{}, identity.ErrRefused
+	}
+	session, token, err := s.Accounts.TokenSession(ctx, sent)
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.limits.count("token "+token.ID.String(), perMinute/perMinuteOfToken); err != nil {
+		return Session{}, err
+	}
+	needs := access.All().ScopeOfToken(r.Pattern)
+	if needs == "" {
+		return Session{}, Fault{Code: Forbidden, Detail: "No API token can do this, only a person who has signed in"}
+	}
+	if workspace, err := uuid.Parse(r.PathValue("workspace_id")); err != nil || workspace != token.Workspace {
+		return Session{}, Fault{Code: NotFound, Detail: "An API token works only in the workspace for which it was made"}
+	}
+	if !access.All().TokenMay(token.Scope, r.Pattern) {
+		return Session{}, Fault{Code: Forbidden, Detail: "This API token has the scope " + token.Scope + ", and this needs " + needs}
+	}
+	answerOf(r.Context()).token = token
+	return session, nil
+}
+
+// who is the person of the request, for a transaction in a workspace.
+func (a *answer) who(workspace uuid.UUID) db.Who {
+	return db.Who{User: a.session.UserID, Workspace: workspace, OnlyReads: a.token.Scope == "read"}
 }
 
 // readBody takes the whole body into memory. Whatever goes wrong with it is the client's fault.
