@@ -1,0 +1,10 @@
+Subject: You can now sign in with your organisation
+
+Somebody signed in with the account of your organisation, and it has the address of your account here. From now on it opens your account.
+
+On the page about the security of your account you can see this connection and end it.
+
+See how you sign in:
+https://tasks.example.com/account/security
+
+You get this mail because this address belongs to your account at tasks.example.com. If it was not you, end the connection, set a new password and tell your administrator.

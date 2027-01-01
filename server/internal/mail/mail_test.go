@@ -397,6 +397,7 @@ func TestLinksComeFromTheInstallation(t *testing.T) {
 		Invitation:        "/invite#" + token,
 		ProjectInvitation: "/invite#" + token,
 		PasswordStopped:   "/forgot-password",
+		ProviderConnected: "/account/security",
 		Test:              "/",
 	} {
 		link := "https://tasks.example.com" + want

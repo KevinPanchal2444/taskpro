@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -51,16 +52,21 @@ var languages = []string{"en"}
 
 // Accounts signs people in with a password and looks after their accounts and sessions.
 type Accounts struct {
+	// For single sign-on: the client that asks providers, and the address of this installation.
+	Outside *http.Client
+	URL     string
+
 	db        *db.DB
 	secretKey []byte
 	queue     queue
+	asking    chan struct{}    // one for each request that asks a provider
 	nobody    string           // compared when there is no password, so that this takes as long
 	now       func() time.Time // all moments in the database come from here; tests set it
 }
 
 // NewAccounts needs the secret key of the installation for the links in mails.
 func NewAccounts(database *db.DB, secretKey []byte) *Accounts {
-	return &Accounts{database, secretKey, newQueue(), noPassword(), time.Now}
+	return &Accounts{db: database, secretKey: secretKey, queue: newQueue(), asking: make(chan struct{}, 16), nobody: noPassword(), now: time.Now}
 }
 
 // Client is where a request comes from.

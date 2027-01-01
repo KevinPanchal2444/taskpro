@@ -4,6 +4,9 @@ select coalesce(max(version_id), 0)::bigint from goose_db_version where is_appli
 -- name: AboutInstallation :one
 select name, password_sign_in from auth.instance_settings;
 
+-- name: PasswordsCount :one
+select coalesce((select password_sign_in from auth.instance_settings), true)::bool;
+
 -- name: AddInstallation :exec
 insert into auth.instance_settings default values on conflict do nothing;
 

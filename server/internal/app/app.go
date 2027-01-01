@@ -16,6 +16,7 @@ import (
 	"github.com/KevinPanchal2444/taskpro/server/internal/http"
 	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
+	"github.com/KevinPanchal2444/taskpro/server/internal/outbound"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
@@ -68,7 +69,9 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	if err != nil {
 		return err
 	}
-	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal())), Mails: settings.SMTPURL.Reveal() != "",
+	accounts := identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal()))
+	accounts.Outside, accounts.URL = outbound.NewClient(settings.PrivateNets), settings.URL
+	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: accounts, Mails: settings.SMTPURL.Reveal() != "",
 		Files: parts.Files, Imports: parts.Imports, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err

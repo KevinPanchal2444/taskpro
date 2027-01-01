@@ -36,7 +36,8 @@ const (
 	AddressChanging   Kind = "address_changing" // goes to the old address
 	Invitation        Kind = "invitation"
 	ProjectInvitation Kind = "project_invitation"
-	PasswordStopped   Kind = "password_stopped" // after too many wrong tries
+	PasswordStopped   Kind = "password_stopped"   // after too many wrong tries
+	ProviderConnected Kind = "provider_connected" // an account of a provider signs in to this one from now on
 	Test              Kind = "test"
 	Unread            Kind = "unread" // everything that somebody has not read in the inbox of a workspace
 )
@@ -51,6 +52,7 @@ var pages = map[Kind]struct {
 	Invitation:        {"/invite", true},
 	ProjectInvitation: {"/invite", true},
 	PasswordStopped:   {"/forgot-password", false},
+	ProviderConnected: {"/account/security", false},
 	Test:              {"/", false},
 	Unread:            {"/w/", false}, // and the workspace
 }

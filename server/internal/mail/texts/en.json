@@ -71,6 +71,16 @@
       "button": "Set a new password",
       "why": "You get this mail because this address belongs to your account at {host}. If the wrong passwords did not come from you, somebody may have tried to guess yours. None of these tries was right."
     },
+    "provider_connected": {
+      "note": "Somebody signed in with the account of their organisation for the first time. Their address was the same, so the two accounts belong together now. The button opens the page about the security of the account",
+      "subject": "You can now sign in with your organisation",
+      "text": [
+        "Somebody signed in with the account of your organisation, and it has the address of your account here. From now on it opens your account.",
+        "On the page about the security of your account you can see this connection and end it."
+      ],
+      "button": "See how you sign in",
+      "why": "You get this mail because this address belongs to your account at {host}. If it was not you, end the connection, set a new password and tell your administrator."
+    },
     "test": {
       "note": "An administrator checks whether mail works",
       "subject": "Test mail from Taskpro",

@@ -126,6 +126,17 @@ func (q *Queries) LastBackup(ctx context.Context) (LastBackupRow, error) {
 	return i, err
 }
 
+const passwordsCount = `-- name: PasswordsCount :one
+select coalesce((select password_sign_in from auth.instance_settings), true)::bool
+`
+
+func (q *Queries) PasswordsCount(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, passwordsCount)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const schemaVersion = `-- name: SchemaVersion :one
 select coalesce(max(version_id), 0)::bigint from goose_db_version where is_applied
 `

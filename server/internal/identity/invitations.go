@@ -121,6 +121,13 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 		if i.HasAccount {
 			return i, "", false, accountExists()
 		}
+		var counts bool
+		if err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) { counts, err = q.PasswordsCount(ctx); return err }); err != nil {
+			return i, "", false, err
+		}
+		if !counts {
+			return i, "", false, Invalid{{"account", "no_passwords", "This server lets people in only through their organisation. Sign in there first, and open the link again"}}
+		}
 	case "signed_in":
 		if p.Session == nil {
 			return i, "", false, ErrRefused

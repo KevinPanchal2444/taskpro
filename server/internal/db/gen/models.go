@@ -5,8 +5,25 @@
 package gen
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 )
+
+type AuthIdentityProvider struct {
+	ID                  uuid.UUID
+	Name                string
+	Issuer              string
+	ClientID            string
+	ClientSecretSealed  []byte
+	EmailDomains        []string
+	VouchesForAddresses bool
+	CreatesAccounts     bool
+	DefaultWorkspaceID  *uuid.UUID
+	Enabled             bool
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
 
 type WorkspaceCounter struct {
 	WorkspaceID uuid.UUID

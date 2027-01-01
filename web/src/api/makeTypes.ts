@@ -60,7 +60,10 @@ export function makeTypes() {
   }
   const schemas = Object.entries(api.components.schemas).map(([name, s]) => `export type ${nameOf(name)} = ${typeOf(s)}\n`)
   const endpoints = Object.entries(api.paths).flatMap(([path, methods]) =>
-    Object.entries(methods).map(([method, o]) => `  '${method.toUpperCase()} ${path.replace('/api/v1', '')}': ${endpointOf(o)}\n`),
+    // The web app does not call what only leads to another page.
+    Object.entries(methods)
+      .filter(([, o]) => !o.responses['303'])
+      .map(([method, o]) => `  '${method.toUpperCase()} ${path.replace('/api/v1', '')}': ${endpointOf(o)}\n`),
   )
   return `// Made by makeTypes.ts from api/openapi.json. Do not edit.\n${schemas.join('')}\nexport type Endpoints = {\n${endpoints.join('')}}\n`
 }

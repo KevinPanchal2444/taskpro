@@ -6,7 +6,9 @@ export type AboutBody = {
   name: string
   /** The oldest version of the apps that this server supports */
   oldest_app: string
-  /** The ways to sign in */
+  /** For single sign-on. Each gets a button */
+  providers: Array<Provider>
+  /** The ways to sign in without a provider. Empty: a password works only for instance administrators */
   sign_in: Array<'password'>
   /** Of the server */
   version: string
@@ -257,6 +259,16 @@ export type FoundProject = {
   private?: boolean
   tasks: number
 }
+export type IdentityItem = {
+  /** null: this account is not connected */
+  connected_at: string | null
+  /** False: nobody can sign in with it at the moment */
+  enabled: boolean
+  /** Of the provider */
+  id: string
+  last_used_at: string | null
+  name: string
+}
 export type ImportAnswerBody = {
   created_at: string
   created_by: string
@@ -431,6 +443,13 @@ export type ListEventItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type ListIdentityItem = {
+  items: Array<IdentityItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListInvitationItem = {
   items: Array<InvitationItem>
   /** For the next page; null: this is the last one */
@@ -519,6 +538,19 @@ export type MemberItem = {
   joined_at: string
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
+}
+export type NewProviderBody = {
+  client_id: string
+  client_secret: string
+  creates_accounts?: boolean
+  default_workspace_id?: string
+  email_domains?: Array<string>
+  enabled?: boolean
+  /** Address of the provider, exactly as it calls itself */
+  issuer: string
+  /** Stands on the button at the sign-in */
+  name: string
+  vouches_for_addresses?: boolean
 }
 export type NewStatus = {
   from: string
@@ -820,6 +852,8 @@ export type ProfileBody = {
   avatar: string | null
   can_create_workspaces: boolean
   email: string
+  /** False: this account signs in only through a provider, and confirms with it too */
+  has_password: boolean
   id: string
   is_instance_admin: boolean
   locale: string
@@ -889,6 +923,39 @@ export type ProjectPersonItem = {
 }
 export type ProjectRoleBody = {
   role: 'manager' | 'contributor' | 'commenter' | 'viewer'
+}
+export type Provider = {
+  id: string
+  name: string
+}
+export type ProviderChangeBody = {
+  client_secret?: string
+  creates_accounts?: boolean
+  default_workspace_id?: string
+  email_domains?: Array<string>
+  enabled?: boolean
+  name?: string
+  vouches_for_addresses?: boolean
+}
+export type ProviderItem = {
+  client_id: string
+  creates_accounts: boolean
+  /** New accounts become members there; null: of none */
+  default_workspace_id: string
+  email_domains: Array<string>
+  enabled: boolean
+  id: string
+  issuer: string
+  name: string
+  /** How many accounts are connected with it */
+  people: number
+  /** The administrator says: only we give out addresses in this directory */
+  vouches_for_addresses: boolean
+}
+export type ProviderListBody = {
+  items: Array<ProviderItem>
+  /** To enter at the provider, as the address to which it sends people back */
+  return_address: string
 }
 export type PutApiV1WorkspacesByWorkspaceIdProjectsByIdFieldsByFieldIdRequest = {
   /** The lowest comes first */
@@ -1020,6 +1087,16 @@ export type ShownInvitationBody = {
 export type SignInRequestBody = {
   email: string
   password: string
+}
+export type SignOnBegunBody = {
+  /** At the provider. The browser goes there next */
+  address: string
+}
+export type SignOnRequestBody = {
+  /** connect: the account there with the one that is signed in here. confirm: that it is really this person, in place of the password */
+  purpose: 'sign_in' | 'connect' | 'confirm'
+  /** The page of the web app on which it ends, such as /w/example */
+  to: string
 }
 export type SignedInBody = {
   /** True: the person is signed in only after a second step */
@@ -1184,6 +1261,17 @@ export type TransferTo = {
   /** What is missing here gets the status with the same name, or else the first one of the same category */
   statuses?: Array<NewStatus>
 }
+export type TriedItem = {
+  /** For other_name what the provider calls itself, for apart how far the clocks are apart */
+  detail: string
+  /** Empty: in order */
+  problem: '' | 'blocked' | 'other_name' | 'certificate' | 'slow' | 'sealed' | 'no_answer' | 'no_description' | 'no_keys' | 'apart' | 'wrong_secret' | 'strange' | 'unknown' | 'expired'
+  what: 'address' | 'keys' | 'times' | 'secret'
+}
+export type TriedProviderBody = {
+  /** In the order in which they were made. If the address does not work, it is the only one */
+  checks: Array<TriedItem>
+}
 export type UnreadCountBody = {
   /** Number of the newest event */
   seq: number
@@ -1250,8 +1338,14 @@ export type WorkspaceStruct = {
 
 export type Endpoints = {
   'GET /.well-known/taskpro': { answer: AboutBody }
+  'GET /admin/providers': { answer: ProviderListBody }
+  'POST /admin/providers': { body: NewProviderBody; answer: MadeBody }
+  'DELETE /admin/providers/{id}': { path: { id: string }; answer: undefined }
+  'PATCH /admin/providers/{id}': { path: { id: string }; body: ProviderChangeBody; answer: undefined }
+  'POST /admin/providers/{id}/test': { path: { id: string }; answer: TriedProviderBody }
   'POST /auth/email/confirm': { body: LinkRequestBody; answer: undefined }
   'POST /auth/email/stop': { body: LinkRequestBody; answer: undefined }
+  'POST /auth/oidc/{provider_id}/start': { path: { provider_id: string }; body: SignOnRequestBody; answer: SignOnBegunBody }
   'POST /auth/password/forgot': { body: AddressRequestBody; answer: undefined }
   'POST /auth/password/reset': { body: PostApiV1AuthPasswordResetRequest; answer: undefined }
   'POST /auth/sign-in': { body: SignInRequestBody; answer: SignedInBody }
@@ -1264,6 +1358,8 @@ export type Endpoints = {
   'PUT /me/avatar': { body: Blob; answer: undefined }
   'POST /me/confirm': { body: PasswordRequestBody; answer: undefined }
   'POST /me/email': { body: AddressRequestBody; answer: undefined }
+  'GET /me/identities': { answer: ListIdentityItem }
+  'DELETE /me/identities/{provider_id}': { path: { provider_id: string }; answer: undefined }
   'POST /me/password': { body: PostApiV1MePasswordRequest; answer: undefined }
   'GET /me/security-events': { query?: { limit?: number; cursor?: string }; answer: ListEventItem }
   'DELETE /me/sessions': { answer: undefined }

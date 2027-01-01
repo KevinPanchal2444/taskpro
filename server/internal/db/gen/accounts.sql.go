@@ -42,7 +42,8 @@ func (q *Queries) AddAddressChange(ctx context.Context, arg AddAddressChangePara
 
 const addResetLink = `-- name: AddResetLink :one
 with person as (
-  select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null for update
+  select id from auth.users where email = $4 and deactivated_at is null and deleted_at is null
+    and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)) for update
 ), older as (
   update auth.email_tokens t set used_at = $2 from person
   where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null
@@ -60,7 +61,8 @@ type AddResetLinkParams struct {
 }
 
 // In one statement, so that an address without an account takes as many trips. The person is locked before the older
-// links, as PersonOfLink does it. Otherwise the two could wait for each other.
+// links, as PersonOfLink does it. Otherwise the two could wait for each other. Nobody gets one for a password that would
+// not let them in, see PasswordOf.
 func (q *Queries) AddResetLink(ctx context.Context, arg AddResetLinkParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, addResetLink,
 		arg.ID,
@@ -310,6 +312,7 @@ func (q *Queries) MakeAdmin(ctx context.Context, arg MakeAdminParams) (uuid.UUID
 const passwordOf = `-- name: PasswordOf :one
 select id, password_hash from auth.users
 where email = $1 and password_hash is not null and deactivated_at is null and deleted_at is null
+  and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true))
 `
 
 type PasswordOfRow struct {
@@ -317,6 +320,8 @@ type PasswordOfRow struct {
 	PasswordHash *string
 }
 
+// Where signing in with a password is switched off, only instance administrators still have one: they must get in when the
+// provider is down. Everybody else gets the answer of a wrong password.
 func (q *Queries) PasswordOf(ctx context.Context, email string) (PasswordOfRow, error) {
 	row := q.db.QueryRow(ctx, passwordOf, email)
 	var i PasswordOfRow
@@ -358,7 +363,9 @@ func (q *Queries) PersonOfLink(ctx context.Context, arg PersonOfLinkParams) (Per
 }
 
 const profileOf = `-- name: ProfileOf :one
-select id, email, name, avatar_key, locale, timezone, is_instance_admin from auth.users where id = $1
+select id, email, name, avatar_key, locale, timezone, is_instance_admin,
+  (password_hash is not null and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)))::bool as has_password
+from auth.users where id = $1
 `
 
 type ProfileOfRow struct {
@@ -369,6 +376,7 @@ type ProfileOfRow struct {
 	Locale          string
 	Timezone        string
 	IsInstanceAdmin bool
+	HasPassword     bool
 }
 
 func (q *Queries) ProfileOf(ctx context.Context, id uuid.UUID) (ProfileOfRow, error) {
@@ -382,6 +390,7 @@ func (q *Queries) ProfileOf(ctx context.Context, id uuid.UUID) (ProfileOfRow, er
 		&i.Locale,
 		&i.Timezone,
 		&i.IsInstanceAdmin,
+		&i.HasPassword,
 	)
 	return i, err
 }

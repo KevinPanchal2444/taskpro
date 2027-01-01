@@ -14,9 +14,12 @@ delete from auth.throttles where key = @key;
 -- name: TakeBackThrottle :exec
 update auth.throttles set hits = greatest(hits - 1, 0), blocked_until = null where key = @key;
 
+-- Where signing in with a password is switched off, only instance administrators still have one: they must get in when the
+-- provider is down. Everybody else gets the answer of a wrong password.
 -- name: PasswordOf :one
 select id, password_hash from auth.users
-where email = @email and password_hash is not null and deactivated_at is null and deleted_at is null;
+where email = @email and password_hash is not null and deactivated_at is null and deleted_at is null
+  and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true));
 
 -- The lock waits for a change of the password that is under way. The old one then starts no session any more.
 -- name: StartSession :one
@@ -70,7 +73,9 @@ select id, created_at, kind, ip, user_agent from auth.security_events
 where user_id = @user_id::uuid and id < @before order by id desc limit @most;
 
 -- name: ProfileOf :one
-select id, email, name, avatar_key, locale, timezone, is_instance_admin from auth.users where id = @id;
+select id, email, name, avatar_key, locale, timezone, is_instance_admin,
+  (password_hash is not null and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)))::bool as has_password
+from auth.users where id = @id;
 
 -- name: WorkspacesOf :many
 select w.id, w.name, w.slug, m.role from workspace_members m join workspaces w on w.id = m.workspace_id
@@ -94,10 +99,12 @@ update auth.users set password_hash = @password_hash::text, updated_at = @now wh
 update auth.users set password_hash = null, updated_at = @now where id = @id and password_hash = @password_hash::text;
 
 -- In one statement, so that an address without an account takes as many trips. The person is locked before the older
--- links, as PersonOfLink does it. Otherwise the two could wait for each other.
+-- links, as PersonOfLink does it. Otherwise the two could wait for each other. Nobody gets one for a password that would
+-- not let them in, see PasswordOf.
 -- name: AddResetLink :one
 with person as (
-  select id from auth.users where email = @email and deactivated_at is null and deleted_at is null for update
+  select id from auth.users where email = @email and deactivated_at is null and deleted_at is null
+    and (is_instance_admin or coalesce((select password_sign_in from auth.instance_settings), true)) for update
 ), older as (
   update auth.email_tokens t set used_at = @now from person
   where t.user_id = person.id and t.purpose = 'reset_password' and t.used_at is null

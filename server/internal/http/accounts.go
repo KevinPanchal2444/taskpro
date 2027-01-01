@@ -180,6 +180,7 @@ type profile struct {
 		TimeZone      string             `json:"timezone"`
 		Avatar        *string            `json:"avatar" doc:"null: no picture. Another value whenever it changes, for ?v= in its address"`
 		InstanceAdmin bool               `json:"is_instance_admin"`
+		HasPassword   bool               `json:"has_password" doc:"False: this account signs in only through a provider, and confirms with it too"`
 		CanCreate     bool               `json:"can_create_workspaces"`
 		Workspaces    []profileWorkspace `json:"workspaces"`
 	}
@@ -201,7 +202,7 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*profile, error) {
 	var out profile
 	b := &out.Body
 	b.Avatar = p.AvatarKey
-	b.ID, b.Email, b.Name, b.Locale, b.TimeZone, b.InstanceAdmin = p.ID, p.Email, p.Name, p.Locale, p.Timezone, p.IsInstanceAdmin
+	b.ID, b.Email, b.Name, b.Locale, b.TimeZone, b.InstanceAdmin, b.HasPassword = p.ID, p.Email, p.Name, p.Locale, p.Timezone, p.IsInstanceAdmin, p.HasPassword
 	for _, w := range p.Workspaces {
 		b.Workspaces = append(b.Workspaces, profileWorkspace(w))
 	}

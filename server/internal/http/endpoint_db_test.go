@@ -250,8 +250,8 @@ func TestAbout(t *testing.T) {
 	s := newServerWith(Parts{Log: slog.New(slog.DiscardHandler), DB: d, Version: "1.2.3", MaxFile: 5})
 	conn := dbtest.Connect(t, admin)
 	for _, c := range []struct{ sql, want string }{
-		{"select 1", `{"name":"Taskpro","version":"1.2.3","oldest_app":"1.0.0","sign_in":["password"],"max_file_bytes":5}`}, // before the set-up
-		{"insert into auth.instance_settings (name, password_sign_in) values ('Example', false)", `{"name":"Example","version":"1.2.3","oldest_app":"1.0.0","sign_in":[],"max_file_bytes":5}`},
+		{"select 1", `{"name":"Taskpro","version":"1.2.3","oldest_app":"1.0.0","sign_in":["password"],"providers":[],"max_file_bytes":5}`}, // before the set-up
+		{"insert into auth.instance_settings (name, password_sign_in) values ('Example', false)", `{"name":"Example","version":"1.2.3","oldest_app":"1.0.0","sign_in":[],"providers":[],"max_file_bytes":5}`},
 	} {
 		if _, err := conn.Exec(t.Context(), c.sql); err != nil {
 			t.Fatal(err)

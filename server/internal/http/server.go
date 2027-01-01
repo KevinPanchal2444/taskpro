@@ -88,6 +88,7 @@ func New(parts Parts) (*Server, error) {
 	s.mux.HandleFunc("/", webApp(webapp.Files())) // everything else
 	account(s, "GET", "/.well-known/taskpro", access.Public, s.about)
 	s.accountEndpoints()
+	s.providerEndpoints()
 	s.workspaceEndpoints()
 	s.invitationEndpoints()
 	s.projectEndpoints()

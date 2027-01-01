@@ -170,3 +170,15 @@ func Join(ctx context.Context, tx *db.Tx, by Actor, i identity.Invitation) error
 	}
 	return feed.Add(ctx, tx, by.Origin, events...)
 }
+
+// JoinNew makes somebody a member whose account a provider of single sign-on has just made. Whoever set up the provider has
+// chosen the workspace.
+func JoinNew(ctx context.Context, tx *db.Tx, by Actor) error {
+	if _, err := tx.Join(ctx, gen.JoinParams{WorkspaceID: by.Workspace, UserID: by.User, Role: "member"}); err != nil {
+		return err
+	}
+	if err := tx.ActAs(ctx, gen.ActAsParams{UserID: by.User, WorkspaceID: by.Workspace}); err != nil {
+		return err
+	}
+	return feed.Add(ctx, tx, by.Origin, feed.MemberJoined{Person: by.User, Role: "member", How: "provider"})
+}
