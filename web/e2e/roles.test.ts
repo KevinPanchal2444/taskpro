@@ -112,9 +112,9 @@ test('a role is made, given, explained, changed and deleted, and the log tells i
   await bob.reload()
   await bob.getByText('Nothing here fits.').waitFor() // the filter stands in the address
   await bob.getByLabel('Person').selectOption('Everybody')
-  // Typed key by key, as people do. Before the year is whole it is one like 0002.
+  // Typed key by key, as people do. Before the year is whole it is one like 0002. WebKit goes on to the next part only with a stroke.
   await bob.getByLabel('To').focus()
-  await bob.keyboard.type('01012020', { delay: 60 })
+  await bob.keyboard.type('01/01/2020', { delay: 60 })
   expect(await bob.getByLabel('To').inputValue()).toBe('2020-01-01')
   await bob.getByText('Nothing here fits.').waitFor()
   // The same page without a filter: the fields say so too, and going back brings both again.

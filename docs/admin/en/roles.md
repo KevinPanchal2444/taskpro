@@ -46,8 +46,8 @@ The address of the internet from which a change came is deleted after a year. Ev
 ```python
 import json, os, urllib.request
 
-address = os.environ["TASKPRO_URL"] + "/api/v1/workspaces/" + os.environ["TASKPRO_WORKSPACE"] + "/audit?limit=200"
-headers = {"Authorization": "Bearer " + os.environ["TASKPRO_TOKEN"]}
+address = os.environ["SERVER"] + "/api/v1/workspaces/" + os.environ["WORKSPACE"] + "/audit?limit=200"
+headers = {"Authorization": "Bearer " + os.environ["TOKEN"]}
 copy = "audit.jsonl"
 
 newest = 0
@@ -71,4 +71,4 @@ with open(copy, "a", encoding="utf-8") as file:
 
 The list begins with the newest entry. Each entry has a number, `seq`, and every later one a higher number. So the script goes back until it meets one that it has already, and then adds the new ones in their order. It writes only when it has all of them, so after a failure you simply start it again.
 
-`TASKPRO_URL` is the address of your server, such as `https://tasks.example.com`. The page that shows the new token also shows the id of the workspace for `TASKPRO_WORKSPACE`. `https://your-server/api/docs` lists the filters for a person, a kind and a time.
+`SERVER` is the address of your server, such as `https://tasks.example.com`. The page that shows the new token also shows the id of the workspace for `WORKSPACE`. `https://your-server/api/docs` lists the filters for a person, a kind and a time.
