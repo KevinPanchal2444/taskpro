@@ -35,10 +35,10 @@ export function General({ workspace }: { workspace: WorkspaceBody }) {
 function Settings({ workspace }: { workspace: WorkspaceBody }) {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const { id, name, slug, members_create_projects } = workspace
-  const { form, typed } = useSettings({ name, slug, members_create_projects })
+  const { id, name, slug, members_create_projects, members_create_tokens } = workspace
+  const { form, typed } = useSettings({ name, slug, members_create_projects, members_create_tokens })
   const save = useChange({
-    mutationFn: (body: Partial<Pick<WorkspaceBody, 'name' | 'slug' | 'members_create_projects'>>) =>
+    mutationFn: (body: Partial<Pick<WorkspaceBody, 'name' | 'slug' | 'members_create_projects' | 'members_create_tokens'>>) =>
       ask('PATCH /workspaces/{workspace_id}', { path: { workspace_id: id }, body }),
     onSuccess: async now => {
       client.setQueryData(queries.workspace(id).queryKey, now)
@@ -52,6 +52,11 @@ function Settings({ workspace }: { workspace: WorkspaceBody }) {
       <Form form={form} onSend={values => save.mutateAsync(typed(values))} action={<FormattedMessage id="workspace.save" />}>
         <WorkspaceFields form={form} name="name" slug="slug" />
         <TickBox label={<FormattedMessage id="workspace.members_create_projects" />} {...fieldOf(form, 'members_create_projects')} />
+        <TickBox
+          label={<FormattedMessage id="workspace.members_create_tokens" />}
+          help={<FormattedMessage id="workspace.members_create_tokens.help" />}
+          {...fieldOf(form, 'members_create_tokens')}
+        />
       </Form>
     </div>
   )

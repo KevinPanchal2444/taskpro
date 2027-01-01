@@ -15,7 +15,7 @@ export const groups = {
   import: /^import\.(?!title)/,
   people: /^(invitations|invite|people|role)\.(?!title)/,
   // What is defined for a workspace or a project.
-  settings: /^(colour|fields|types)\.|^workspace\.delete|^status\.(?!deleted)/,
+  settings: /^(colour|fields|types)\.|^workspace\.(delete|members_create_tokens)|^status\.(?!deleted)/,
   work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
   // A page with one task does without these three. An invitation and the words for who sees a project are also a part of
   // pages without projects.
@@ -24,6 +24,6 @@ export const groups = {
   search: /^(commands|keys|search)\./,
   inbox: /^inbox\./,
   admin: /^admin\.(?!title)/,
-  account: /^field\.(address|password|timezone)|^password\.(?!hide|show)|^(address|again|forgot|invitation|mails|profile|reset|second_step|security|sessions|setup|sign_in|sign_on)\./,
+  account: /^field\.(address|password|timezone)|^password\.(?!hide|show)|^(address|again|forgot|invitation|mails|profile|reset|second_step|security|sessions|setup|sign_in|sign_on|tokens)\./,
 }
 export const groupOf = (text: string) => (Object.keys(groups) as (keyof typeof groups)[]).find(name => groups[name].test(text))

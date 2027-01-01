@@ -139,7 +139,7 @@ type (
 	}
 )
 
-var groupNames = map[string]string{"": "Workspace", "task-keys": "Tasks", "task-types": "Types of tasks", "comments": "Comments", "notification-settings": "Notifications", "statuses": "Projects", "stream": "Changes", "links": "Tasks"}
+var groupNames = map[string]string{"": "Workspace", "leave": "Workspace", "task-keys": "Tasks", "task-types": "Types of tasks", "comments": "Comments", "notification-settings": "Notifications", "statuses": "Projects", "stream": "Changes", "links": "Tasks"}
 
 func groupOf(path string) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")

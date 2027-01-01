@@ -5,10 +5,10 @@ import { fieldOf, Form, useSettings } from '../../api/Form'
 import type { ProviderItem } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { useChange } from '../../api/useChange'
-import { IconButton } from '../../ui/Button'
+import { CopyField } from '../../ui/CopyField'
 import { Dialog } from '../../ui/Dialog'
 import { PasswordField, SelectField, TextField, TickBox } from '../../ui/fields'
-import { complain, say } from '../../ui/messages'
+import { say } from '../../ui/messages'
 
 type Props = { provider?: ProviderItem; open: boolean; onClose: () => void }
 
@@ -77,30 +77,20 @@ function Fields({ provider: p, onClose }: Omit<Props, 'open'>) {
       say(<FormattedMessage id={p ? 'admin.provider.saved' : 'admin.provider.added'} values={{ name: name.trim() }} />)
     },
   })
-  const copy = () =>
-    navigator.clipboard.writeText(return_address).then(
-      () => say(<FormattedMessage id="admin.provider.return.copied" />),
-      () => complain(<FormattedMessage id="admin.provider.return.not_copied" />),
-    )
   const needed = formatMessage({ id: 'admin.provider.needed' })
   // One that somebody else has chosen stays a choice, although this person may not know its name.
   const rooms = workspaces.filter(w => w.role === 'owner' || w.role === 'admin')
   const isStrange = !!p?.default_workspace_id && !rooms.some(w => w.id === p.default_workspace_id)
   return (
     <Form form={form} onSend={save.mutateAsync} onCancel={onClose} action={<FormattedMessage id={p ? 'admin.provider.save' : 'admin.provider.add'} />}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <TextField
-          label={formatMessage({ id: 'admin.provider.return' })}
-          help={formatMessage({ id: 'admin.provider.return.help' })}
-          readOnly
-          value={return_address}
-          onFocus={e => {
-            e.target.select()
-            e.target.scrollIntoView({ block: 'nearest' }) // WebKit does not do it by itself any more once the text is marked
-          }}
-        />
-        <IconButton icon="link-simple" name={formatMessage({ id: 'admin.provider.return.copy' })} onClick={copy} />
-      </div>
+      <CopyField
+        label={formatMessage({ id: 'admin.provider.return' })}
+        help={formatMessage({ id: 'admin.provider.return.help' })}
+        value={return_address}
+        name={formatMessage({ id: 'admin.provider.return.copy' })}
+        copied={<FormattedMessage id="admin.provider.return.copied" />}
+        notCopied={<FormattedMessage id="admin.provider.return.not_copied" />}
+      />
       <TextField
         label={formatMessage({ id: 'admin.provider.name' })}
         help={formatMessage({ id: 'admin.provider.name.help' })}

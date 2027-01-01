@@ -18,6 +18,7 @@ import { NewPassword, Whose } from './fields'
 import { Head } from './Frame'
 import type { What } from './SecondStepDialog'
 import { SignOnProblem, useSignOn } from './SignOn'
+import { Tokens } from './Tokens'
 
 export function Security() {
   const { formatMessage } = useIntl()
@@ -35,6 +36,9 @@ export function Security() {
       )}
       <Area failed={<FormattedMessage id="sign_on.failed" />}>
         <Identities />
+      </Area>
+      <Area failed={<FormattedMessage id="tokens.failed" />}>
+        <Tokens />
       </Area>
       <MarginPart margin={<FormattedMessage id="security.events" />} as="div">
         <Area failed={<FormattedMessage id="security.events.failed" />}>
@@ -216,6 +220,8 @@ const known = [
   'sign_in',
   'sign_in_failed',
   'sign_in_provider',
+  'token_created',
+  'token_revoked',
 ] as const
 
 function Events() {
