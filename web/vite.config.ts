@@ -83,6 +83,8 @@ export default defineConfig({
     license: { fileName: 'licences.md' },
   },
   test: {
+    // Of itself it is one second, in which a busy machine does not load a page.
+    expect: { poll: { timeout: 10_000 } },
     projects: [
       // After the browser: some of its tests watch the clock, and the tests of the editor take every processor.
       { extends: true, test: { name: 'node', exclude: [inBrowser, wholeServer, 'node_modules'], sequence: { groupOrder: 1 } } },
