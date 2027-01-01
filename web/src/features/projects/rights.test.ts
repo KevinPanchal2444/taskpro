@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { mayArchive, maySettle } from './rights'
-import { rightsOverPerson } from './rightsOverPerson'
+import { rightsOverAccess, rightsOverPerson } from './rightsOverPerson'
 
 const project = (permissions: string[], role: 'manager' | 'contributor' = 'contributor', archived_at: string | null = null) => ({ permissions, role, archived_at })
 const person = (id: string, own_role: 'manager' | 'viewer' | null, custom?: string) => ({ id, name: id, avatar: null, role: own_role ?? ('contributor' as const), own_role, custom_role: custom ? { id: custom, name: custom } : null })
@@ -23,6 +23,27 @@ test('what the page of the people offers', () => {
   expect(rightsOverPerson(person('bob', 'viewer'), 'ann', project([]), [])).toEqual({ roles: [], custom: [], remove: false, leave: false })
   expect(rightsOverPerson(person('ann', 'viewer'), 'ann', project([]), [])).toEqual({ roles: [], custom: [], remove: false, leave: true })
   expect(rightsOverPerson(person('ann', null), 'ann', manager, [])).toEqual({ roles: [], custom: [], remove: false, leave: false })
+})
+
+test('who may change who sees a project', () => {
+  const open = { visibility: 'workspace', default_role: 'contributor' } as const
+  const all = ['contributor', 'commenter', 'viewer']
+  expect(rightsOverAccess({ ...manager, ...open })).toEqual({ any: true, visibility: true, roles: all })
+  expect(rightsOverAccess({ ...manager, ...open, visibility: 'private' })).toMatchObject({ any: true, visibility: true })
+  // Who has less than a manager neither opens a project nor closes it, and changes only what they have themselves.
+  const host = { ...project(['project.read', 'project.members']), role: 'commenter' as const }
+  expect(rightsOverAccess({ ...host, ...open })).toMatchObject({ any: false })
+  expect(rightsOverAccess({ ...host, ...open, default_role: 'viewer' })).toEqual({ any: true, visibility: false, roles: ['commenter', 'viewer'] })
+  expect(rightsOverAccess({ ...host, ...open, default_role: 'viewer', visibility: 'private' })).toMatchObject({ any: false })
+  expect(rightsOverAccess({ ...project([], 'manager'), ...open })).toMatchObject({ any: false })
+})
+
+test('in an archived project people can only leave', () => {
+  const archived = { ...manager, archived_at: '2027-01-01T00:00:00Z' }
+  const nothing = { roles: [], custom: [], remove: false, leave: false }
+  expect(rightsOverAccess({ ...archived, visibility: 'workspace', default_role: 'contributor' }).any).toBe(false)
+  expect(rightsOverPerson(person('bob', 'viewer'), 'ann', archived, [])).toEqual(nothing)
+  expect(rightsOverPerson(person('ann', 'manager'), 'ann', archived, [])).toEqual({ ...nothing, leave: true })
 })
 
 test('roles of the workspace’s own in a project', () => {

@@ -2,7 +2,7 @@ import '../../i18n/audit'
 import '../../i18n/people'
 import '../../i18n/roles'
 import { infiniteQueryOptions, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
@@ -44,6 +44,8 @@ function Filter({ workspace, filter }: { workspace: WorkspaceBody; filter: Audit
   const { formatMessage } = useIntl()
   const navigate = useNavigate()
   const { data: people } = useSuspenseQuery(queries.people(workspace.id))
+  // Another visit to this page, as with its link or by going back, can bring other days. A change of the filter is no new visit.
+  const visit = useRouterState({ select: s => s.resolvedLocation?.state.__TSR_index })
   const set = (part: AuditFilter) => void navigate({ to: '/w/$slug/settings/audit', params: { slug: workspace.slug }, search: { ...filter, ...part }, replace: true })
   return (
     <MarginPart margin={<FormattedMessage id="audit.title" />} as="div">
@@ -70,8 +72,8 @@ function Filter({ workspace, filter }: { workspace: WorkspaceBody; filter: Audit
             </option>
           ))}
         </SelectField>
-        <DayField label={formatMessage({ id: 'audit.from' })} day={filter.from} onDay={from => set({ from })} />
-        <DayField label={formatMessage({ id: 'audit.to' })} day={filter.to} onDay={to => set({ to })} />
+        <DayField key={`from ${visit}`} label={formatMessage({ id: 'audit.from' })} day={filter.from} onDay={from => set({ from })} />
+        <DayField key={`to ${visit}`} label={formatMessage({ id: 'audit.to' })} day={filter.to} onDay={to => set({ to })} />
       </div>
     </MarginPart>
   )

@@ -21,7 +21,7 @@ import { HeadButton } from '../navigation'
 import { loadInvite, parts } from '../people'
 import { nameClass, noteClass, rowButtonClass, rowClass, wordsClass } from './looks'
 import { projectRoles, type ProjectRole } from './rights'
-import { rightsOverAccess, rightsOverPerson } from './rightsOverPerson'
+import { managesPeople, rightsOverAccess, rightsOverPerson } from './rightsOverPerson'
 import { SettingsHead } from './SettingsHead'
 import { WhoSees } from './WhoSees'
 
@@ -35,7 +35,7 @@ export function ProjectPeople({ workspace, project }: Props) {
   const add = useDialog(() => import('./AddPeople').then(m => m.AddPeople))
   const invite = useDialog(loadInvite)
   const access = useDialog(() => import('./Access').then(m => m.Access))
-  const manages = project.permissions.includes('project.members')
+  const manages = managesPeople(project)
   const begin = (what: NonNullable<typeof open>, dialog: { load: () => Promise<void> }) => () => {
     setOpen(what)
     void dialog.load()
