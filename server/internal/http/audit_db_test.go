@@ -26,7 +26,8 @@ func (b *browser) audit(workspace, query string) (p auditPage) {
 // auditedElsewhere are the marked kinds that no endpoint of a workspace writes, and the test that does the action.
 var auditedElsewhere = map[string]string{
 	"member.joined": "TestAuditLogOfAnAccount", "token.created": "TestAuditLogOfAnAccount", "token.revoked": "TestAuditLogOfAnAccount",
-	"task.purged": "TestOneTaskIsPurged in the package jobs",
+	"task.purged":        "TestOneTaskIsPurged in the package jobs",
+	"workspace.restored": "TestWorkspacesOfTheInstallation",
 }
 
 func TestAuditLogOfAnAccount(t *testing.T) {
