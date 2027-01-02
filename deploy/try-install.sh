@@ -167,4 +167,19 @@ answers || fail "the restored server is not ready"
 api=https://tasks.example.com:18444/api/v1
 [ "$(send auth/sign-in "{$person}")" = 200 ] || fail "the first person cannot sign in after the restore"
 
+# Another secret key, with the commands of the guide.
+new=$(docker compose exec -T db sh -c 'head -c 32 /dev/urandom | base64')
+rotate() { docker compose run --rm -T migrate admin rotate-key <<< "$new" 2>&1; }
+if said=$(rotate); then fail "the key changes while the server runs"; fi
+grep -F "docker compose stop server backup" <<< "$said" || fail "$said"
+docker compose stop server backup
+said=$(rotate) || fail "the secret key cannot be changed: $said"
+! grep -qF "$new" <<< "$said" || fail "the command shows the key"
+! docker compose up -d || fail "the server starts with the old key"
+docker compose logs migrate | grep -F "was replaced on" || fail "nobody is told why it does not start"
+sed -i "s|^TASKPRO_SECRET_KEY=.*|TASKPRO_SECRET_KEY=$new|" taskpro.env
+docker compose up -d
+answers || fail "the server is not ready with the new key"
+[ "$(send auth/sign-in "{$person}")" = 200 ] || fail "the first person cannot sign in with the new key"
+
 echo "Everything as it should be."

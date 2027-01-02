@@ -65,6 +65,7 @@ docker compose up -d
 - Instead of `latest`, the name of a folder such as `2027-03-01T02-30-00Z`.
 - If the newest backup lies in the future, because a clock was wrong, `latest` refuses. Then give a name.
 - If the database is not empty, add `--replace` at the end. The database of now stays under another name, and the command shows how to remove it later.
+- A backup from before the [secret key was changed](security.md#another-secret-key) needs the key of that time in `taskpro.env`.
 - For an encrypted backup, give the private key only for this command: `docker compose run --rm -T migrate restore latest < key.txt`
 
 Everything is checked before anything changes. If the command refuses, the database is as it was.
