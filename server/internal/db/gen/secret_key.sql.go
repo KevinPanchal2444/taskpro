@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const keyChangedAfter = `-- name: KeyChangedAfter :one
+select exists (select from auth.retired_keys where retired_at > $1)
+`
+
+func (q *Queries) KeyChangedAfter(ctx context.Context, moment time.Time) (bool, error) {
+	row := q.db.QueryRow(ctx, keyChangedAfter, moment)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const keyRetiredAt = `-- name: KeyRetiredAt :one
 select retired_at from auth.retired_keys where fingerprint = $1
 `

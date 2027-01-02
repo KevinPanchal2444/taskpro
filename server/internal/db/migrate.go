@@ -173,14 +173,7 @@ func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 		return err
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if at, err := retired(ctx, tx, secretKey); err != nil {
-			return err
-		} else if at != nil {
-			return fmt.Errorf("the secret key in TASKPRO_SECRET_KEY was replaced on %s by `taskpro admin rotate-key`, and nothing was changed: put the new one into taskpro.env", at.Format(time.DateOnly))
-		}
-		return setPasswords(ctx, tx, secretKey)
-	})
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { return setPasswords(ctx, tx, secretKey) })
 }
 
 // retired says when a secret key was replaced, nil if never.
@@ -231,14 +224,10 @@ var ErrInUse = errors.New("the database is in use, so nothing was changed. Stop 
 // ErrRetired means that a secret key that was replaced should come back.
 var ErrRetired = errors.New("this secret key was used before and was replaced, so nothing was changed. Make another one")
 
-// KeyRetired says whether this secret key was replaced by another one.
-func (o *Owner) KeyRetired(ctx context.Context, secretKey []byte) (yes bool, err error) {
-	err = o.inside(ctx, o.name, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		at, err := retired(ctx, tx, secretKey)
-		yes = at != nil
-		return err
-	})
-	return yes, err
+// KeyRetired says when this secret key was replaced by another one, nil if never.
+func (o *Owner) KeyRetired(ctx context.Context, secretKey []byte) (at *time.Time, err error) {
+	err = o.inside(ctx, o.name, pgx.TxOptions{}, func(tx pgx.Tx) error { at, err = retired(ctx, tx, secretKey); return err })
+	return at, err
 }
 
 // KeyFits says whether the roles of the server have the passwords that belong to this secret key.

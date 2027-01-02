@@ -89,15 +89,15 @@ After that the password alone is enough. They get a mail about it.
 
 ## Another secret key
 
-`TASKPRO_SECRET_KEY` protects the secrets that the server stores: those of providers, webhooks, second steps, and the token of an import from Jira. Change it if somebody may have seen it, for example because `taskpro.env` was in a mail. This takes a few minutes, in which nobody can work.
+`TASKPRO_SECRET_KEY` protects the secrets that the server stores: those of providers, webhooks, second steps, and the token of an import from Jira. Change it if somebody may have seen it, for example because `taskpro.env` was in a mail. Then also change what else stands there: the password of the mail server and the keys of the S3 storage. This takes a few minutes, in which nobody can work.
 
 1. Make a [backup](backup.md): `docker compose exec backup taskpro backup`
 2. Make a new key: `docker compose exec -T db sh -c 'head -c 32 /dev/urandom | base64'`. Put it into the second place at once, such as your password manager. Without it nothing of what comes next can be used.
-3. Stop everything that uses the old one, and change it. The command asks for the new key:
+3. Stop everything that uses the old one, and change it. The command asks for the new key. With `-T` Docker does not write it into a log:
 
    ```sh
    docker compose stop server backup
-   docker compose run --rm migrate admin rotate-key
+   docker compose run --rm -T migrate admin rotate-key
    ```
 
 4. In `taskpro.env`, put the new key in the place of the old one behind `TASKPRO_SECRET_KEY=`
@@ -106,8 +106,8 @@ After that the password alone is enough. They get a mail about it.
 Everything changes or nothing. If the command was interrupted, or you do not know whether it came to its end, run it again with the same new key: it says if it is done. If you forget step 4, the server does not start, and `docker compose logs migrate` says why.
 
 - **People stay signed in,** and passwords, second steps, providers, webhooks and API tokens go on working.
-- **Links in mails from before stop working:** for a new password, for another address, and invitations. Send those again.
-- **Keep the old key for as long as you have backups from before.** To restore one of them, put the old key back into `taskpro.env`, restore, run `docker compose run --rm migrate`, and change the key again: step 3 to 5. You may take the same new key.
+- **Links from before stop working,** in mails or handed over: for a new password, for another address, invitations, and the address of the first set-up. Make those again.
+- **Keep the old key for as long as you have backups from before.** To restore one of them, put the old key back into `taskpro.env` first, restore, run `docker compose run --rm migrate`, and change the key again: step 3 to 5. You may take the same new key.
 - **If somebody has the old key and also a backup or the database,** they can read the secrets that it protected. Then another key is not enough: give each provider, each webhook and each token for Jira a new secret too, and let people set up their second step again.
 
 ## Holes in libraries

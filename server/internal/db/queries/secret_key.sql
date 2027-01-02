@@ -39,5 +39,8 @@ insert into auth.security_events (kind, user_agent) values ('secret_key_changed'
 -- name: RetireKey :exec
 insert into auth.retired_keys (fingerprint) values (@fingerprint);
 
+-- name: KeyChangedAfter :one
+select exists (select from auth.retired_keys where retired_at > @moment);
+
 -- name: KeyRetiredAt :one
 select retired_at from auth.retired_keys where fingerprint = @fingerprint;

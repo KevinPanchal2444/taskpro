@@ -97,17 +97,17 @@ func Change(ctx context.Context, owner *db.Owner, old, key []byte, out io.Writer
 		return err
 	}
 	try := old
-	if replaced {
+	if replaced != nil {
 		try = key
 	}
 	fits, err := owner.KeyFits(ctx, try)
 	switch {
 	case err != nil:
 		return err
-	case replaced && fits:
+	case replaced != nil && fits:
 		_, err := fmt.Fprint(out, "The installation has this secret key already.\n"+next)
 		return err
-	case replaced:
+	case replaced != nil:
 		return errors.New("the key in TASKPRO_SECRET_KEY was replaced before by another one, so nothing was changed. Put that one into taskpro.env")
 	case !fits:
 		return errors.New("the database does not belong to the key in TASKPRO_SECRET_KEY, so nothing was changed. Put the key into taskpro.env with which the server ran last. If you have just restored a backup, put in the key from the time of that backup, and run this first: " + first)
@@ -126,8 +126,11 @@ func Change(ctx context.Context, owner *db.Owner, old, key []byte, out io.Writer
 					continue
 				}
 				secret, err := crypto.Unseal(old, s.place, s.value)
-				if errors.Is(err, crypto.ErrSealed) { // from before a restore with another key, and of no use since then
-					lost++
+				if errors.Is(err, crypto.ErrSealed) {
+					// After a restore the server may have run with the new key already. Everything else is of no use to anybody.
+					if _, err := crypto.Unseal(key, s.place, s.value); err != nil {
+						lost++
+					}
 					continue
 				}
 				if err != nil {
@@ -160,6 +163,6 @@ func Change(ctx context.Context, owner *db.Owner, old, key []byte, out io.Writer
 const next = `Before you start anything:
 1. Put the new key behind TASKPRO_SECRET_KEY= in taskpro.env, and into the second place where you keep it.
 2. docker compose up -d
-Links in mails that were sent before do not work any more: for a new password, for another address, and invitations. Send those again.
+Links from before do not work any more, in mails or handed over: for a new password, for another address, invitations, and the address of the first set-up. Make those again.
 Keep the old key as long as you have backups from before, because their stored secrets open only with it.
 `

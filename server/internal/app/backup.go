@@ -119,6 +119,11 @@ func migrate(ctx context.Context, env []string, out io.Writer, migrations fs.FS)
 	}
 	log := newLog(out, settings, warnings)
 	return asOwner(ctx, settings, log, func(p backup.Place) error {
+		if at, err := p.Owner.KeyRetired(ctx, []byte(settings.SecretKey.Reveal())); err != nil {
+			return err
+		} else if at != nil {
+			return fmt.Errorf("the secret key in TASKPRO_SECRET_KEY was replaced on %s by `taskpro admin rotate-key`, so nothing was changed: put the new one into taskpro.env", at.Format(time.DateOnly))
+		}
 		newest, err := db.Newest(migrations)
 		if err != nil {
 			return err
