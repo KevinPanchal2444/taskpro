@@ -441,6 +441,7 @@ func TestRotateKey(t *testing.T) {
 	}
 	restore := func(folder string, env []string, opens string) { // "": all
 		t.Helper()
+		time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second))) // the database of before is named after the second
 		var said strings.Builder
 		if err := Restore(t.Context(), append(env, owner), filepath.Base(folder), true, strings.NewReader(""), &said); err != nil {
 			t.Fatal(err)
