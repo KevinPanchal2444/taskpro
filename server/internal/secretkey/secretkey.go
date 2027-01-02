@@ -44,35 +44,45 @@ var kinds = []kind{
 			all = append(all, sealed{r.ID, identity.ProviderPlace(gen.AuthIdentityProvider{ID: r.ID, Issuer: r.Issuer}), r.ClientSecretSealed})
 		}
 		return all, err
-	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealProviders(ctx, gen.SealProvidersParams(f)) }},
+	}, func(ctx context.Context, q *gen.Queries, f fresh) error {
+		return q.SealProviders(ctx, gen.SealProvidersParams(f))
+	}},
 	{"second steps", func(ctx context.Context, q *gen.Queries) (all []sealed, err error) {
 		rows, err := q.SealedSecondSteps(ctx)
 		for _, r := range rows {
 			all = append(all, sealed{r.UserID, identity.SecondStepPlace(r.UserID), r.SecretSealed})
 		}
 		return all, err
-	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealSecondSteps(ctx, gen.SealSecondStepsParams(f)) }},
+	}, func(ctx context.Context, q *gen.Queries, f fresh) error {
+		return q.SealSecondSteps(ctx, gen.SealSecondStepsParams(f))
+	}},
 	{"webhooks", func(ctx context.Context, q *gen.Queries) (all []sealed, err error) {
 		rows, err := q.SealedWebhooks(ctx)
 		for _, r := range rows {
 			all = append(all, sealed{r.ID, webhooks.SecretPlace(r.ID), r.SecretSealed})
 		}
 		return all, err
-	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealWebhooks(ctx, gen.SealWebhooksParams(f)) }},
+	}, func(ctx context.Context, q *gen.Queries, f fresh) error {
+		return q.SealWebhooks(ctx, gen.SealWebhooksParams(f))
+	}},
 	{"earlier secrets of webhooks", func(ctx context.Context, q *gen.Queries) (all []sealed, err error) {
 		rows, err := q.SealedWebhooks(ctx)
 		for _, r := range rows {
 			all = append(all, sealed{r.ID, webhooks.SecretPlace(r.ID), r.OldSecretSealed})
 		}
 		return all, err
-	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealOldOfWebhooks(ctx, gen.SealOldOfWebhooksParams(f)) }},
+	}, func(ctx context.Context, q *gen.Queries, f fresh) error {
+		return q.SealOldOfWebhooks(ctx, gen.SealOldOfWebhooksParams(f))
+	}},
 	{"imports from Jira", func(ctx context.Context, q *gen.Queries) (all []sealed, err error) {
 		rows, err := q.SealedImports(ctx)
 		for _, r := range rows {
 			all = append(all, sealed{r.ID, imports.SecretPlace(r.ID, r.Address), r.CredentialsSealed})
 		}
 		return all, err
-	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealImports(ctx, gen.SealImportsParams(f)) }},
+	}, func(ctx context.Context, q *gen.Queries, f fresh) error {
+		return q.SealImports(ctx, gen.SealImportsParams(f))
+	}},
 }
 
 // Opens counts the stored secrets that the key opens.
