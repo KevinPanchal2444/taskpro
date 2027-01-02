@@ -91,14 +91,20 @@ function Row({ workspace: w, isLoading, onName }: { workspace: WorkspaceSummary;
         )}
         {w.deleted_at && (
           <span className="block">
-            <FormattedMessage id="admin.workspace.deleted" values={{ when: <Moment at={w.deleted_at} />, until: <FormattedDate value={w.restorable_until!} dateStyle="long" /> }} />
+            {w.restorable_until ? (
+              <FormattedMessage id="admin.workspace.deleted" values={{ when: <Moment at={w.deleted_at} />, until: <FormattedDate value={w.restorable_until} dateStyle="long" /> }} />
+            ) : (
+              <FormattedMessage id="admin.workspace.deleted.empty" values={{ when: <Moment at={w.deleted_at} /> }} />
+            )}
           </span>
         )}
       </span>
       {w.deleted_at ? (
-        <Button working={restore.isPending} aria-label={formatMessage({ id: 'admin.workspace.restore.this' }, { name: w.name })} onClick={() => restore.mutate()}>
-          <FormattedMessage id="admin.workspace.restore" />
-        </Button>
+        w.restorable_until && (
+          <Button working={restore.isPending} aria-label={formatMessage({ id: 'admin.workspace.restore.this' }, { name: w.name })} onClick={() => restore.mutate()}>
+            <FormattedMessage id="admin.workspace.restore" />
+          </Button>
+        )
       ) : (
         !owners.length &&
         w.candidates.length > 0 && (

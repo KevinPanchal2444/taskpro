@@ -158,14 +158,15 @@ CREATE FUNCTION app.create_workspace(new_name text, new_slug text, type_names te
     AS $$
   declare new_id uuid;
   begin
-    if not app.may_create_workspace() then
+    perform 1 from auth.users u where u.id = (select app.user_id()) and u.deleted_at is null for share;
+    if not found or not app.may_create_workspace() then
       raise exception 'not allowed to create a workspace' using errcode = '42501';
     end if;
     insert into public.workspaces (name, slug) values (new_name, new_slug) returning id into new_id;
     insert into public.workspace_counters (workspace_id) values (new_id);
     insert into public.workspace_members (workspace_id, user_id, role) values (new_id, app.user_id(), 'owner');
     insert into public.task_types (workspace_id, name, icon, color, position, is_default)
-      values (new_id, type_names[1], 'check', 'blue', 1, true), (new_id, type_names[2], 'bug', 'red', 2, false);   -- phase 2
+      values (new_id, type_names[1], 'check', 'blue', 1, true), (new_id, type_names[2], 'bug', 'red', 2, false);
     return new_id;
   end $$;
 
@@ -279,6 +280,9 @@ CREATE FUNCTION app.forget_person(person uuid, at timestamp with time zone) RETU
     delete from public.idempotency_keys where user_id = person;
     delete from public.views where owner_id = person and not shared;
     update public.imports set credentials_sealed = null where created_by = person and credentials_sealed is not null;
+    update public.imports set mapping = jsonb_set(mapping, '{people}', coalesce((select jsonb_agg(p.one order by p.place)
+        from jsonb_array_elements(mapping->'people') with ordinality p (one, place) where p.one->>'user_id' is distinct from person::text), '[]'))
+      where mapping @> jsonb_build_object('people', jsonb_build_array(jsonb_build_object('user_id', person)));
     delete from public.exports where user_id = person and state in ('waiting', 'running');
     update public.exports set expires_at = at where user_id = person;      -- the cleaning of the night also deletes the file
     update auth.users set name = 'Deleted person', email = person || '@deleted.invalid', password_hash = null, locale = 'en', timezone = 'UTC',
@@ -648,7 +652,7 @@ CREATE FUNCTION app.member_after_change() RETURNS trigger
     AS $$
   begin
     if old.role = 'owner' and old.removed_at is null and (new.role <> 'owner' or new.removed_at is not null) then
-      perform 1 from public.workspaces w where w.id = new.workspace_id for update;   -- two owners cannot leave at once
+      perform 1 from public.workspaces w where w.id = new.workspace_id for no key update;   -- two owners cannot leave at once
       if not exists (select 1 from public.workspace_members m join auth.users u on u.id = m.user_id
                      where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null
                        and u.deactivated_at is null and u.deleted_at is null)

@@ -93,10 +93,10 @@ where m.user_id = @user_id and m.removed_at is null and w.deleted_at is null ord
 -- name: ChangeProfile :exec
 update auth.users set name = coalesce(sqlc.narg(name), name), locale = coalesce(sqlc.narg(locale), locale),
   timezone = coalesce(sqlc.narg(timezone), timezone), updated_at = @now
-where id = @id;
+where id = @id and deleted_at is null;
 
 -- name: SetAvatar :exec
-update auth.users set avatar_key = sqlc.narg(key), avatar_sha256 = sqlc.narg(sha256), updated_at = @now where id = @id;
+update auth.users set avatar_key = sqlc.narg(key), avatar_sha256 = sqlc.narg(sha256), updated_at = @now where id = @id and deleted_at is null;
 
 -- name: ShortestPassword :one
 select coalesce((select min_password_length from auth.instance_settings), 15)::int;

@@ -218,6 +218,10 @@ func (a *Accounts) Accept(ctx context.Context, c Client, p Acceptance, join func
 	}
 	err = a.db.Auth(ctx, func(tx *db.Tx) error {
 		return take(tx, a.now(), func() (uuid.UUID, error) {
+			// Otherwise the account could be deleted between the question and the commit.
+			if _, err := tx.LockPerson(ctx, p.Session.UserID); err != nil {
+				return p.Session.UserID, err
+			}
 			alive, err := tx.SessionAlive(ctx, p.Session.ID)
 			if err == nil && !alive {
 				err = ErrRefused

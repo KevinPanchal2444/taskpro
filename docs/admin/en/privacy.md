@@ -9,7 +9,7 @@ Your organisation runs the server and decides about the data. The project behind
 | Name, mail address, language, time zone, picture | To work together | The account is deleted |
 | A hash of the password, the secret of the second step, the id at a provider | To sign in | The account is deleted, or this way to sign in is removed |
 | Sessions with network address and device | So that people recognise a stranger | 30 days after the session has ended |
-| Security log: sign-ins and changes of accounts, with network address and browser | To find misuse | 365 days, or as [you have set it](administration.md#settings) |
+| Security log: sign-ins and changes of accounts, with network address and browser | To find misuse | 365 days, or as [you have set it](administration.md#settings). That a password was stopped stays until the person has a new one |
 | Who changed what | History of the tasks, audit log | The task, or the workspace, is deleted for good. The network address in the audit log goes as early as the security log |
 | Tasks, comments, files | The work itself | Somebody deletes them |
 | Addresses of people who were invited and never came | To invite them | 90 days after the invitation has ended |
@@ -23,7 +23,7 @@ Under **Account, Profile**, everybody can press **Prepare a copy**. They get one
 - the profile, the ways to sign in, and every workspace with the role and the dates
 - sessions, API tokens without their secret, and the security log of the account
 - the text of the person's comments
-- a list of the tasks that they have made or that are assigned to them, and of the files that they have added. The files themselves are not in it.
+- a list of the tasks that they have made or that are assigned to them, and of the files that they have added. The files themselves are not in it. An import of theirs counts as adding, if nobody here was the author of a file.
 
 Of comments, tasks and files it holds what the person can see at that moment. What lies in a workspace that they have left, in a private project that they cannot open any more, or in the bin is missing. The workspaces that somebody has left stand there without their name. Notifications, watched tasks and saved filters are not in it either.
 
@@ -41,7 +41,8 @@ It happens at once, and nobody can take it back. To shut somebody out and keep t
 | Password, second step, connections with providers, sessions, API tokens | What others have typed, also a name in a text |
 | Notifications and their settings, watched tasks, filters that were not shared | Shared filters, for everybody |
 | Places in workspaces and projects, and invitations for and by the person | The history and the audit log, which now name “Deleted person” |
-| Secrets for an import from another tool | Entries in the security log until their time is over, with network address and browser |
+| Secrets for an import from another tool, and the name in the lists of imports | [Webhooks](automation.md) that the person has made, for the others |
+| | Entries in the security log until their time is over, with network address and browser |
 
 Some files go a little later. Exports and copies that the person had prepared go in the next night. The picture goes from the disk about a week later.
 
@@ -50,7 +51,7 @@ Two things can stand in the way:
 - **A workspace needs another owner first** if the person is its only active owner and others are there. People can name one themselves. An administrator deactivates the account, and then names an owner under **Workspaces**.
 - **The last administrator of the server** makes somebody else administrator first.
 
-If nobody else is in a workspace, it is deleted together with the account. The page names it before. For 30 days an administrator can still restore it, but nobody is in it any more.
+If nobody else is in a workspace, it is deleted together with the account. The page names it before. Nobody can restore it in the browser, and after 30 days its content is deleted for good.
 
 ## Backups and exports
 

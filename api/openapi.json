@@ -7507,7 +7507,7 @@
             "type": "integer"
           },
           "restorable_until": {
-            "description": "Only if it is deleted",
+            "description": "Only if it is deleted and somebody is still in it",
             "format": "date-time",
             "type": [
               "string",

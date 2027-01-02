@@ -325,7 +325,7 @@ type workspaceSummary struct {
 	Slug            string           `json:"slug"`
 	CreatedAt       time.Time        `json:"created_at"`
 	DeletedAt       *time.Time       `json:"deleted_at" doc:"null: in use"`
-	RestorableUntil *time.Time       `json:"restorable_until" doc:"Only if it is deleted"`
+	RestorableUntil *time.Time       `json:"restorable_until" doc:"Only if it is deleted and somebody is still in it"`
 	People          int64            `json:"people"`
 	Tasks           int64            `json:"tasks"`
 	FileBytes       int64            `json:"file_bytes"`
@@ -361,7 +361,7 @@ func (s *Server) workspacesOfAll(ctx context.Context, in *struct{ SearchedPage }
 	for _, r := range rows {
 		size := sizes[r.ID]
 		item := workspaceSummary{ID: r.ID, Name: r.Name, Slug: r.Slug, CreatedAt: r.CreatedAt.UTC(), DeletedAt: inUTC(r.DeletedAt), People: size.People, Tasks: size.Tasks, FileBytes: size.FileBytes}
-		if r.DeletedAt != nil {
+		if r.DeletedAt != nil && size.People > 0 {
 			item.RestorableUntil = new(r.DeletedAt.UTC().AddDate(0, 0, 30))
 		}
 		if err := json.Unmarshal(r.Owners, &item.Owners); err != nil {

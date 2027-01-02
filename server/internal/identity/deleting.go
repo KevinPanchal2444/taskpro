@@ -114,11 +114,23 @@ func deletePerson(ctx context.Context, tx *db.Tx, c Client, now time.Time, by Se
 			alone = append(alone, w.WorkspaceID)
 		}
 	}
-	// The events come first, in the order of the locks.
 	ended, err := revokeAll(ctx, tx, now, person)
 	if err != nil {
 		return err
 	}
+	if err := tx.DeleteWorkspacesOf(ctx, alone); err != nil {
+		return err
+	}
+	if err := tx.LeaveEverywhere(ctx, person); err != nil {
+		return err
+	}
+	if err := recordBy(ctx, tx, c, now, "account_deleted", by.UserID, person, nil); err != nil {
+		return err
+	}
+	if err := tx.ForgetPerson(ctx, gen.ForgetPersonParams{Person: person, At: now}); err != nil {
+		return err
+	}
+	// The events come last, because others also write their rows before they take the counter of the workspace.
 	for _, w := range places {
 		if w.IsDeleted {
 			continue
@@ -137,14 +149,5 @@ func deletePerson(ctx context.Context, tx *db.Tx, c Client, now time.Time, by Se
 			return err
 		}
 	}
-	if err := tx.DeleteWorkspacesOf(ctx, alone); err != nil {
-		return err
-	}
-	if err := tx.LeaveEverywhere(ctx, person); err != nil {
-		return err
-	}
-	if err := recordBy(ctx, tx, c, now, "account_deleted", by.UserID, person, nil); err != nil {
-		return err
-	}
-	return tx.ForgetPerson(ctx, gen.ForgetPersonParams{Person: person, At: now})
+	return nil
 }

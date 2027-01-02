@@ -105,6 +105,9 @@ order by lower(page.name), page.id;
 -- name: RestoreWorkspace :execrows
 update workspaces set deleted_at = null where id = @id and deleted_at is not null;
 
+-- name: HasMembers :one
+select exists (select 1 from workspace_members where workspace_id = @id and removed_at is null);
+
 -- name: WorkspaceOwned :one
 select exists (select 1 from workspace_members m join auth.users u on u.id = m.user_id
   where m.workspace_id = w.id and m.role = 'owner' and m.removed_at is null and u.deactivated_at is null and u.deleted_at is null) as owned

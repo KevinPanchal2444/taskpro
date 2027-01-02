@@ -263,6 +263,7 @@
   "admin.try.wrong": "{what}: needs a change",
   "admin.workspace.candidate": "{name}, {email}",
   "admin.workspace.deleted": "Deleted: {when}. It can be restored until {until}.",
+  "admin.workspace.deleted.empty": "Deleted: {when}. Nobody is in it any more, so it cannot be restored.",
   "admin.workspace.name_owner": "Name an owner",
   "admin.workspace.name_owner.done": "{person} is an owner of {name} now",
   "admin.workspace.name_owner.text": "An owner sees and changes everything in the workspace. All its owners and admins get a mail about it.",

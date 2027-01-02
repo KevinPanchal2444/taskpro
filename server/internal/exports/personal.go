@@ -205,7 +205,7 @@ func (r *run) personal(ctx context.Context, out io.Writer) error {
 	if err := list(out, "security_events", func(add func(any) error) error {
 		return pages(ctx, r.Pause, uuid.Max, func(before uuid.UUID) (some []gen.SecurityEventsOfRow, err error) {
 			err = r.DB.AuthQuery(ctx, func(q *gen.Queries) (err error) {
-				some, err = q.SecurityEventsOf(ctx, gen.SecurityEventsOfParams{UserID: me, Before: before, Most: atOnce})
+				some, err = identity.EventsOf(ctx, q, me, before, atOnce)
 				return err
 			})
 			return some, err

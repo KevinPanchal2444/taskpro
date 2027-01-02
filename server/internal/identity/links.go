@@ -277,7 +277,8 @@ const notAddress = "This is not a mail address; expected something like ann@exam
 
 func isAddress(email string) bool {
 	parsed, err := netmail.ParseAddress(email)
-	return err == nil && parsed.Address == email && len(email) <= longestAddress && isASCII(email[strings.LastIndex(email, "@")+1:])
+	return err == nil && !strings.HasSuffix(email, "@deleted.invalid") && // what app.forget_person gives to deleted accounts
+		parsed.Address == email && len(email) <= longestAddress && isASCII(email[strings.LastIndex(email, "@")+1:])
 }
 
 func isASCII(text string) bool {

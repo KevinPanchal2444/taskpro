@@ -39,7 +39,7 @@ If the person is the only owner of a workspace, the page names that workspace fi
 
 Names, owners, and the number of people, tasks and bytes.
 
-- **Restore** brings back a deleted workspace, for 30 days after it was deleted.
+- **Restore** brings back a deleted workspace, for 30 days after it was deleted. It does not work if everybody who was in it has [deleted their account](privacy.md#deleting-an-account).
 - **Name an owner** appears when a workspace has no active owner any more. You can choose only somebody who is a member already. All owners and admins of the workspace get a mail about it, also an owner whose account is deactivated.
 
 ## Sign-in

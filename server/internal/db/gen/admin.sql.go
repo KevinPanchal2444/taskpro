@@ -93,6 +93,17 @@ func (q *Queries) EndAppCodes(ctx context.Context, userID uuid.UUID) error {
 	return err
 }
 
+const hasMembers = `-- name: HasMembers :one
+select exists (select 1 from workspace_members where workspace_id = $1 and removed_at is null)
+`
+
+func (q *Queries) HasMembers(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMembers, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const instanceSettings = `-- name: InstanceSettings :one
 
 select name, who_creates_workspaces, security_log_days, min_password_length, password_sign_in, totp_required from auth.instance_settings

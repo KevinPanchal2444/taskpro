@@ -337,6 +337,11 @@ func (a *Accounts) RestoreWorkspace(ctx context.Context, c Client, s Session, id
 		if err != nil {
 			return err
 		}
+		if some, err := tx.HasMembers(ctx, id); err != nil {
+			return err
+		} else if !some {
+			return Invalid{{"id", "nobody_left", "Everybody who was in this workspace has deleted their account, so nobody could use it"}}
+		}
 		return tell(ctx, tx, feed.Origin{Via: "web", IP: c.IP}, s.UserID, id, feed.WorkspaceRestored{})
 	})
 }

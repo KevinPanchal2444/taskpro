@@ -457,9 +457,15 @@ func (a *Accounts) ChangeProfile(ctx context.Context, user uuid.UUID, change Pro
 // one before; for the first page it is uuid.Max.
 func (a *Accounts) SecurityEvents(ctx context.Context, user, before uuid.UUID, limit int32) (list []gen.SecurityEventsOfRow, err error) {
 	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
-		list, err = q.SecurityEventsOf(ctx, gen.SecurityEventsOfParams{UserID: user, Before: before, Most: limit})
+		list, err = EventsOf(ctx, q, user, before, limit)
 		return err
 	})
+	return list, err
+}
+
+// EventsOf is SecurityEvents for a query that is under way.
+func EventsOf(ctx context.Context, q *gen.Queries, user, before uuid.UUID, limit int32) ([]gen.SecurityEventsOfRow, error) {
+	list, err := q.SecurityEventsOf(ctx, gen.SecurityEventsOfParams{UserID: user, Before: before, Most: limit})
 	for i := range list {
 		if list[i].ByOther { // where an administrator sits is not for the person
 			list[i].Ip, list[i].UserAgent = nil, nil

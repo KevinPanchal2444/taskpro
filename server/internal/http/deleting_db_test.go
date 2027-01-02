@@ -71,7 +71,8 @@ func quark(t *testing.T, exec func(string, ...any)) {
 		"insert into idempotency_keys (user_id, key, request_hash, response_body) values (t.id('member'), 'of quark', 'x', '{\"name\":\"Quark\"}')",
 		"insert into views (workspace_id, owner_id, name, layout, query) values (t.id('one'), t.id('member'), 'Only for Quark', 'list', '{}')",
 		"insert into views (workspace_id, owner_id, name, layout, query, shared) values (t.id('one'), t.id('member'), 'For all', 'list', '{}', true)",
-		"insert into imports (workspace_id, source, credentials_sealed, created_by) values (t.id('one'), 'jira', 'x', t.id('member'))",
+		`insert into imports (workspace_id, source, credentials_sealed, created_by, mapping) values (t.id('one'), 'jira', 'x', t.id('member'), jsonb_build_object('people', jsonb_build_array(
+			jsonb_build_object('from', 'quark@zyx.test', 'name', 'Zyx Quark', 'user_id', t.id('member')), jsonb_build_object('from', 'ann', 'user_id', t.id('owner')), jsonb_build_object('from', 'bob', 'user_id', null))))`,
 		"insert into exports (workspace_id, user_id, kind, state, storage_key) values (t.id('one'), t.id('member'), 'workspace', 'finished', 'copied')",
 		"insert into exports (user_id, kind) values (t.id('member'), 'personal')",
 		"insert into comments (id, workspace_id, project_id, task_id, author_id, body) values (t.id('said'), t.id('one'), t.id('open'), t.id('topen'), t.id('member'), 'I said so')",
@@ -119,9 +120,9 @@ func TestNothingStaysOfAPerson(t *testing.T) {
 			if want := "Deleted person " + dbtest.ID("member") + "@deleted.invalid en UTC - f f f"; row != want {
 				t.Errorf("%s, want %s", row, want)
 			}
-			if got := value[string](t, conn, `select concat_ws(' ', (select credentials_sealed is null from imports where created_by = $1), (select string_agg(name, ',') from views where owner_id = $1 and name like '%r%l%'),
-				(select string_agg(state || (expires_at <= now()), ',') from exports where user_id = $1))`, dbtest.ID("member")); got != "t For all finishedtrue" {
-				t.Errorf("the secret of an import, a shared filter and a finished export: %s", got)
+			if got := value[string](t, conn, `select concat_ws(' ', (select (credentials_sealed is null) || (select string_agg(p->>'from', ',') from jsonb_array_elements(mapping->'people') p) from imports where created_by = $1), (select string_agg(name, ',') from views where owner_id = $1 and name like '%r%l%'),
+				(select string_agg(state || (expires_at <= now()), ',') from exports where user_id = $1))`, dbtest.ID("member")); got != "trueann,bob For all finishedtrue" {
+				t.Errorf("the secret and the people of an import, a shared filter and a finished export: %s", got)
 			}
 
 			// The work of others goes on.
@@ -192,6 +193,9 @@ func TestWhatHasToBeSettledBeforeDeleting(t *testing.T) {
 	if got := has[string](ann, "select string_agg(w.name || ' ' || (w.deleted_at is not null) || ' ' || (m.removed_at is not null), ', ' order by w.name) from workspace_members m join workspaces w on w.id = m.workspace_id where m.user_id = $1", dbtest.ID("other")); got != "Alone true true, Binned true true, Three false true, Two false true" {
 		t.Errorf("the workspaces: %s", got)
 	}
+	// Nobody could use it or delete it again.
+	ann.want("POST", administration+"/workspaces/"+alone+"/restore", "", 422, `"field":"id","code":"nobody_left"`)
+	ann.want("GET", administration+"/workspaces?q=alone", "", 200, `"restorable_until":null`)
 
 	// Now Ann is the last administrator.
 	exec("update auth.users set is_instance_admin = id = t.id('both')")
@@ -256,6 +260,7 @@ func TestCopyOfOnesData(t *testing.T) {
 	exec(`insert into files (id, workspace_id, project_id, task_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) values
 		(t.id('mine'), t.id('one'), t.id('open'), t.id('topen'), t.id('member'), 'mine.txt', 'text/plain', 5, sha256('x'), 'mine'), (t.id('theirs'), t.id('one'), t.id('open'), t.id('topen'), t.id('owner'), 'theirs.txt', 'text/plain', 5, sha256('x'), 'theirs')`)
 	exec("insert into workspace_members (workspace_id, user_id, role, removed_at) values (t.id('two'), t.id('member'), 'guest', now())")
+	exec("insert into auth.security_events (kind, user_id, actor_id, ip, user_agent) values ('signed_out_by_admin', t.id('member'), t.id('both'), '203.0.113.77', 'Browser of Both')")
 
 	const path = "/api/v1/me/exports"
 	type page struct{ Items []CopyState }
@@ -303,7 +308,8 @@ func TestCopyOfOnesData(t *testing.T) {
 			"expires_at": "expires_at", "ended_at": "ended_at", "user_id": "-", "token_hash": "-", "token_expires_at": "-", "needs_totp": "-", "through_sso": "-"}},
 		{"auth.api_tokens", "user_id = $1", entries("api_tokens"), map[string]string{"id": "id", "workspace_id": "workspace_id", "name": "name", "scopes": "scopes", "created_at": "created_at", "expires_at": "expires_at", "last_used_at": "last_used_at", "revoked_at": "revoked_at",
 			"user_id": "-", "token_hash": "-"}},
-		{"auth.security_events", "user_id = $1", entries("security_events"), map[string]string{"id": "id", "created_at": "at", "kind": "kind", "ip": "ip", "user_agent": "user_agent", "user_id": "-", "actor_id": "-", "data": "-"}},
+		{"(select id, created_at, kind, user_id, case when actor_id = user_id then ip end as ip, case when actor_id = user_id then user_agent end as user_agent from auth.security_events)", "user_id = $1", // where an administrator sits is not for the person
+			entries("security_events"), map[string]string{"id": "id", "created_at": "at", "kind": "kind", "ip": "ip", "user_agent": "user_agent", "user_id": "-"}},
 		{"workspace_members", "user_id = $1", entries("workspaces"), map[string]string{"workspace_id": "workspace_id", "role": "role", "joined_at": "joined_at", "removed_at": "left_at", "user_id": "-", "role_id": "-"}},
 		{"comments", "author_id = $1 and external_author is null and project_id = t.id('open')", entries("comments"), map[string]string{"id": "id", "workspace_id": "workspace_id", "body": "body", "created_at": "created_at", "edited_at": "edited_at",
 			"project_id": "-", "task_id": "-", "author_id": "-", "external_author": "-", "search": "-", "version": "-"}},

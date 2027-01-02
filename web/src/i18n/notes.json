@@ -263,6 +263,7 @@
   "admin.try.wrong": "In the list of what was tried",
   "admin.workspace.candidate": "Entry of the field",
   "admin.workspace.deleted": "Below the name of a workspace",
+  "admin.workspace.deleted.empty": "In the list, instead of the button, when everybody in it has deleted their account",
   "admin.workspace.name_owner": "Button beside a workspace without an active owner, and in the dialog",
   "admin.workspace.name_owner.done": "Message",
   "admin.workspace.name_owner.text": "In the dialog",

@@ -149,7 +149,7 @@ func (q *Queries) ChangeAddress(ctx context.Context, arg ChangeAddressParams) er
 const changeProfile = `-- name: ChangeProfile :exec
 update auth.users set name = coalesce($1, name), locale = coalesce($2, locale),
   timezone = coalesce($3, timezone), updated_at = $4
-where id = $5
+where id = $5 and deleted_at is null
 `
 
 type ChangeProfileParams struct {
@@ -597,7 +597,7 @@ func (q *Queries) SessionsOf(ctx context.Context, arg SessionsOfParams) ([]Sessi
 }
 
 const setAvatar = `-- name: SetAvatar :exec
-update auth.users set avatar_key = $1, avatar_sha256 = $2, updated_at = $3 where id = $4
+update auth.users set avatar_key = $1, avatar_sha256 = $2, updated_at = $3 where id = $4 and deleted_at is null
 `
 
 type SetAvatarParams struct {

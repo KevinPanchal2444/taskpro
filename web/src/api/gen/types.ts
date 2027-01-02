@@ -1763,7 +1763,7 @@ export type WorkspaceSummary = {
   name: string
   owners: Array<WorkspaceOwner>
   people: number
-  /** Only if it is deleted */
+  /** Only if it is deleted and somebody is still in it */
   restorable_until: string | null
   slug: string
   tasks: number
