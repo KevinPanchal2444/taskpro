@@ -49,14 +49,10 @@ export function useKeptFocus() {
  * After a change a row may have moved or gone. Then the focus goes to its button, or to the page, and not to nothing.
  * The row may go only some drawings after the answer, so this looks until the focus is lost or somebody has moved it.
  */
-export function keepFocus(button: string) {
-  const before = document.activeElement
-  const end = performance.now() + 1000
-  const look = () => {
+export const keepFocus = (button: string, before = document.activeElement, drawings = 60) =>
+  requestAnimationFrame(() => {
     const now = document.activeElement
     // The news about a change can come before the answer to it. Then the row was gone early, and the heading stands in.
     if (now === document.body || now === standIn) (document.querySelector<HTMLElement>(button) ?? document.querySelector<HTMLElement>('main'))?.focus()
-    else if (now === before && performance.now() < end) requestAnimationFrame(look)
-  }
-  requestAnimationFrame(look)
-}
+    else if (now === before && drawings) keepFocus(button, before, drawings - 1)
+  })
