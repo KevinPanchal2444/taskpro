@@ -136,14 +136,9 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 	if p.Files == "" && len(b.Files) > 0 {
 		return fmt.Errorf("the backup %s contains files, and this server keeps them in an S3 storage, so nothing was changed. Take TASKPRO_FILES=s3 out of taskpro.env, restore, and then copy the files into the bucket as the guide says", b.name)
 	}
-	var filled, changed bool // changed: the secret key, after the backup was made
-	if err := p.Owner.Look(ctx, p.Owner.Name(), func(m db.Moment) error { filled, changed = len(m.Rows) > 0, m.Rows["auth.retired_keys"] > 0; return nil }); err != nil {
+	var filled bool
+	if err := p.Owner.Look(ctx, p.Owner.Name(), func(m db.Moment) error { filled = len(m.Rows) > 0; return nil }); err != nil {
 		return err
-	}
-	if changed {
-		if err := p.Owner.Inside(ctx, p.Owner.Name(), func(q *gen.Queries) (err error) { changed, err = q.KeyChangedAfter(ctx, b.At); return err }); err != nil {
-			return err
-		}
 	}
 	if filled {
 		if !replace {
@@ -190,9 +185,6 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 	}
 
 	_, _ = fmt.Fprintf(out, "Restored: %s, made by Taskpro %s, with %d files.\nEverybody has to sign in again. Mails and jobs that were waiting are dropped.\n", b.name, b.Version, len(b.Files))
-	if changed {
-		_, _ = fmt.Fprintln(out, "The secret key was changed after this backup was made, so the backup needs the key from before. Put that one behind TASKPRO_SECRET_KEY= in taskpro.env before you start anything. Otherwise second steps, providers and webhooks do not work.")
-	}
 	if b.InS3 && p.Files != "" {
 		_, _ = fmt.Fprintln(out, "The files are not in this backup, because they were in an S3 storage. Set TASKPRO_FILES=s3 again, or copy them out of the bucket as the guide says.")
 	}
@@ -210,8 +202,7 @@ func (p Place) Restore(ctx context.Context, now time.Time, which string, replace
 	} else if err := p.drop(ctx, old); err != nil {
 		return fmt.Errorf("the restore is complete, but the empty database %s could not be removed: %w", old, err)
 	}
-	_, err = fmt.Fprintln(out, "Now start everything: docker compose up -d")
-	return err
+	return nil
 }
 
 // short is enough of a public key to find it; the whole has 1959 letters.

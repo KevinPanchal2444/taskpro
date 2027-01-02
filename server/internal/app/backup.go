@@ -80,7 +80,19 @@ func Restore(ctx context.Context, env []string, name string, replace bool, in io
 		return err
 	}
 	return asOwner(ctx, settings, newLog(out, settings, warnings), func(p backup.Place) error {
-		return p.Restore(ctx, time.Now(), name, replace, in, out)
+		if err := p.Restore(ctx, time.Now(), name, replace, in, out); err != nil {
+			return err
+		}
+		opened, all, err := secretkey.Opens(ctx, p.Owner, []byte(settings.SecretKey.Reveal()))
+		if err != nil {
+			return fmt.Errorf("the restore is complete, but nobody knows whether the secret key fits: %w", err)
+		}
+		if opened < all {
+			_, _ = fmt.Fprintf(out, "The key in TASKPRO_SECRET_KEY opens only %d of the %d stored secrets in this backup. If the server had another key when the backup was made, put that one into taskpro.env first. "+
+				"What does not open must be set up again: second steps, providers, webhooks and imports from Jira.\n", opened, all)
+		}
+		_, err = fmt.Fprintln(out, "Now start everything: docker compose up -d")
+		return err
 	})
 }
 

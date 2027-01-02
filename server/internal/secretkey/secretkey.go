@@ -75,6 +75,31 @@ var kinds = []kind{
 	}, func(ctx context.Context, q *gen.Queries, f fresh) error { return q.SealImports(ctx, gen.SealImportsParams(f)) }},
 }
 
+// Opens counts the stored secrets that the key opens.
+func Opens(ctx context.Context, owner *db.Owner, key []byte) (opened, all int, err error) {
+	err = owner.Inside(ctx, owner.Name(), func(q *gen.Queries) error {
+		for _, k := range kinds {
+			rows, err := k.all(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, s := range rows {
+				if s.value == nil {
+					continue
+				}
+				all++
+				if _, err := crypto.Unseal(key, s.place, s.value); err == nil {
+					opened++
+				} else if !errors.Is(err, crypto.ErrSealed) {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return opened, all, err
+}
+
 // Change gives the installation the secret key in the place of old. Everything changes or nothing. It can be repeated: if
 // an earlier try has got through, it only says so.
 func Change(ctx context.Context, owner *db.Owner, old, key []byte, out io.Writer) error {

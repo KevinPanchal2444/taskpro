@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	nethttp "net/http"
@@ -319,6 +320,11 @@ func TestRotateKey(t *testing.T) {
 			}
 			defer look.Close(context.WithoutCancel(t.Context()))
 			for waits := false; !waits; time.Sleep(20 * time.Millisecond) {
+				select {
+				case <-over:
+					return errors.New("the change ended before somebody could come")
+				default:
+				}
 				if err := look.QueryRow(t.Context(), "select exists (select from pg_stat_activity where datname = 'app_secret_key' and wait_event = 'PgSleep')").Scan(&waits); err != nil {
 					return err
 				}
@@ -425,21 +431,29 @@ func TestRotateKey(t *testing.T) {
 	if err != nil || len(folders) != 1 {
 		t.Fatal(folders, err)
 	}
+	ddl("delete from auth.users where name = 'bob'")
 	if err := Backup(t.Context(), append(env, owner), "", io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []struct {
-		name  string
-		needs bool
-	}{{"latest", false}, {filepath.Base(folders[0]), true}} {
+	both, err := filepath.Glob(filepath.Join(backupFolder, "20*"))
+	if err != nil || len(both) != 2 {
+		t.Fatal(both, err)
+	}
+	restore := func(folder string, env []string, opens string) { // "": all
+		t.Helper()
 		var said strings.Builder
-		if err := Restore(t.Context(), append(env, owner), line.name, true, strings.NewReader(""), &said); err != nil {
+		if err := Restore(t.Context(), append(env, owner), filepath.Base(folder), true, strings.NewReader(""), &said); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(said.String(), "needs the key from before"); got != line.needs {
-			t.Errorf("%s: it says that it needs the old key: %t. %s", line.name, got, said.String())
+		_, got, _ := strings.Cut(said.String(), "opens only ")
+		if got, _, _ = strings.Cut(got, " stored"); got != opens {
+			t.Errorf("it opens %q, want %q: %s", got, opens, said.String())
 		}
 	}
+	restore(both[1], env, "")
+	restore(both[0], env, "1 of the 12") // Eve's
+	restore(both[0], env, "1 of the 12") // the database of now knows nothing of a change any more
+	restore(both[0], old, "10 of the 12")
 	// Its secrets need the old key, and the roles still have the passwords of the new one.
 	refused("right after the restore", old, fresh, "docker compose run --rm migrate")
 	if err := Migrate(t.Context(), append(old, owner), io.Discard); err != nil {
@@ -448,6 +462,7 @@ func TestRotateKey(t *testing.T) {
 	if said, err := changed(old, fresh); err != nil || !strings.Contains(said, "second steps: 2 stored") {
 		t.Errorf("the change after the restore: %v %s", err, said)
 	}
+	restore(both[1], env, "") // it is older than the last change, but not than its key
 	if err := Migrate(t.Context(), append(env, owner), io.Discard); err != nil {
 		t.Fatal(err)
 	}
