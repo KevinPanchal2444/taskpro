@@ -17,6 +17,7 @@ test('an administrator connects a provider, and somebody signs in with it, confi
   await page.setViewportSize({ width: 1280, height: 720 })
   await button(page, `${longPerson}, your account`).click()
   await page.getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('link', { name: 'Sign-in' }).click()
   await page.getByText('People sign in with a password.').waitFor()
   await server.look(page, 'administration, no provider')
   await button(page, 'Add provider').click()

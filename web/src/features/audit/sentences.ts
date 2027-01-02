@@ -6,6 +6,7 @@ export type Given = { role?: string | null; custom_role?: CustomRole | null }
 
 const plain = {
   'workspace.deleted': 'workspace.deleted',
+  'workspace.restored': 'workspace.restored',
   'invitation.cancelled': 'invitation.cancelled',
   'project.created': 'project.created',
   'project.archived': 'project.archived',

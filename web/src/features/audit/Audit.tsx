@@ -3,7 +3,7 @@ import '../../i18n/people'
 import '../../i18n/roles'
 import { infiniteQueryOptions, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
@@ -11,10 +11,11 @@ import type { AuditEntry, WorkspaceBody } from '../../api/gen/types'
 import { queries } from '../../api/queries'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
-import { SelectField, TextField } from '../../ui/fields'
+import { SelectField } from '../../ui/fields'
 import { Day } from '../../ui/Moment'
 import { MarginPart } from '../../ui/small'
-import { areas, dayOf, lastDay, queryOf, type AuditFilter } from './filters'
+import { DayField, dayOf } from '../tasks'
+import { areas, queryOf, type AuditFilter } from './filters'
 import { Says } from './Says'
 import { sentencesOf } from './sentences'
 
@@ -77,16 +78,6 @@ function Filter({ workspace, filter }: { workspace: WorkspaceBody; filter: Audit
       </div>
     </MarginPart>
   )
-}
-
-/** Keeps what is typed: until the year is whole it is one like 0002, with which the field would be emptied. */
-function DayField({ label, day = '', onDay }: { label: string; day?: string; onDay: (day?: string) => void }) {
-  const [typed, setTyped] = useState(day)
-  const type = (value: string) => {
-    setTyped(value)
-    if (!value || value >= '1000') onDay(value || undefined)
-  }
-  return <TextField type="date" max={lastDay} label={label} value={typed} onChange={e => type(e.target.value)} />
 }
 
 function Entries({ workspace, filter }: { workspace: string; filter: AuditFilter }) {

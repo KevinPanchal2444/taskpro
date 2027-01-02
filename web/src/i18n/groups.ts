@@ -27,7 +27,9 @@ export const groups = {
   lists: /^(board|calendar|filter|list|view)\./,
   search: /^(commands|keys|search)\./,
   inbox: /^inbox\./,
-  admin: /^admin\.(?!title)/,
+  admin: /^admin\.(?!title$|(state|jobs?)\.)/,
+  // How the server is, in many words, and what it does in the background.
+  state: /^admin\.(state|jobs?)\./,
   // A workspace is left on the page of the account, and a dead link leads to pages without a frame.
   account: /^link\.none$|^workspace\.(leave|left|list|stay)(\.|$)|^field\.(address|password|timezone)|^password\.(?!hide|show)|^(address|again|forgot|invitation|mails|profile|reset|second_step|security|sessions|setup|sign_in|sign_on|tokens)\./,
 }

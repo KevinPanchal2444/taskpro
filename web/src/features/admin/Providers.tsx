@@ -18,6 +18,7 @@ import { keepFocus } from '../../ui/useKeptFocus'
 import { Head } from '../account'
 import { HeadButton } from '../navigation'
 import { nameClass, noteClass, rowButtonClass, rowClass, wordsClass } from '../projects'
+import { SignInRules } from './SignInRules'
 
 export function Providers() {
   const { formatMessage } = useIntl()
@@ -40,6 +41,9 @@ export function Providers() {
       </Head>
       <Area failed={<FormattedMessage id="admin.providers.failed" />}>
         <List onPick={begin} />
+      </Area>
+      <Area failed={<FormattedMessage id="admin.settings.failed" />}>
+        <SignInRules />
       </Area>
       {edit.show({ provider, open: open.what === 'edit', onClose: close })}
       {provider && trying.show({ provider, open: open.what === 'try', onClose: close })}

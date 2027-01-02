@@ -233,7 +233,7 @@ func pageScripts(chunks map[string]chunk) map[string][]string {
 			pages[name] = scripts(append([]string{start, name}, frameOf(name)...)...)
 		}
 	}
-	for _, name := range needed(start) {
+	for _, name := range append(needed(start), "src/routes/Admin.tsx") { // which chooses among the pages of the administration
 		for _, page := range chunks[name].DynamicImports {
 			pages[page] = scripts(append([]string{start, page}, frameOf(page)...)...)
 		}

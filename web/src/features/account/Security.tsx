@@ -5,6 +5,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { useState } from 'react'
 import { Area } from '../../api/Area'
 import { ask } from '../../api/ask'
+import { EventKind } from '../../api/EventKind'
 import { fieldOf, Form, useFields } from '../../api/Form'
 import { queries } from '../../api/queries'
 import { useDialog } from '../../api/useDialog'
@@ -192,38 +193,6 @@ function Identities() {
   )
 }
 
-const known = [
-  'account_created',
-  'code_failed',
-  'address_change_started',
-  'address_change_stopped',
-  'address_changed',
-  'confirm_failed',
-  'made_admin',
-  'password_changed',
-  'password_link',
-  'password_reset',
-  'password_right',
-  'password_stopped',
-  'provider_added',
-  'provider_changed',
-  'provider_connected',
-  'provider_disconnected',
-  'provider_removed',
-  'recovery_code_used',
-  'recovery_codes_new',
-  'second_step_off',
-  'second_step_on',
-  'session_ended',
-  'sessions_ended',
-  'setup_completed',
-  'sign_in',
-  'sign_in_failed',
-  'sign_in_provider',
-  'token_created',
-  'token_revoked',
-] as const
-
 function Events() {
   const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(queries.securityEvents)
   return (
@@ -232,11 +201,10 @@ function Events() {
         {data.pages
           .flatMap(p => p.items)
           .map(e => {
-            const kind = known.find(k => k === e.kind)
             return (
               <li key={e.id} className={`${rowWidthClass} flex min-h-[2.5rem] flex-wrap items-center gap-x-4 px-2 py-1 max-medium:px-4`}>
                 <span className="min-w-[9rem] flex-1">
-                  {kind ? <FormattedMessage id={`security.${kind}`} /> : <FormattedMessage id="security.other" values={{ kind: e.kind }} />}
+                  <EventKind kind={e.kind} />
                 </span>
                 <span className="text-muted">{[e.device, e.ip].filter(Boolean).join(', ')}</span>
                 <span className="min-w-[6rem] text-end text-muted max-medium:text-start">

@@ -5,15 +5,18 @@ import type { Given, Sentence } from './sentences'
 
 /** A sentence with the names of who, whom and where. */
 export function Says({ sentence: { id, values, roles = {}, permissions }, entry: { actor, person, project } }: { sentence: Sentence; entry: AuditEntry }) {
-  const who = (one: AuditEntry['actor'], nobody: 'audit.server' | 'audit.somebody') => <strong className="font-[550]">{one?.name ?? <FormattedMessage id={one ? 'audit.somebody' : nobody} />}</strong>
+  // Who has no name here belongs to no workspace of these people: an administrator of the installation.
+  const who = (one: AuditEntry['actor'], nameless: 'audit.admin' | 'audit.somebody', nobody: 'audit.server' | 'audit.somebody') => (
+    <strong className="font-[550]">{one?.name ?? <FormattedMessage id={one ? nameless : nobody} />}</strong>
+  )
   return (
     <FormattedMessage
       id={id}
       values={{
         ...values,
         ...Object.fromEntries(Object.entries(roles).map(([name, given]) => [name, <RoleName key={name} {...given} />])),
-        who: who(actor, 'audit.server'),
-        person: who(person, 'audit.somebody'),
+        who: who(actor, 'audit.admin', 'audit.server'),
+        person: who(person, 'audit.somebody', 'audit.somebody'),
         project: project?.name ?? <FormattedMessage id="audit.hidden_project" />,
         what: permissions && <FormattedList value={permissions.map(p => <Permission key={p} name={p} />)} />,
       }}

@@ -386,7 +386,7 @@ func (s *Server) jobs(ctx context.Context, in *struct {
 
 type statusAnswer struct {
 	Body struct {
-		Version string       `json:"version" doc:"Of the server"`
+		Version string      `json:"version" doc:"Of the server"`
 		Items   []PartState `json:"items"`
 	}
 }

@@ -17,6 +17,7 @@ import { askCalendar } from '../features/calendar/days'
 import { askList } from '../features/list/columns'
 import { readChanged, readShown, type Shown } from '../features/tasks/address'
 import { today } from '../features/tasks/dates'
+import type { AdminSearch } from '../features/admin'
 import type { AuditFilter } from '../features/audit'
 import { readSought } from '../features/search/sought'
 import { askMyWork } from '../features/work/asked'
@@ -281,10 +282,11 @@ const adminPages = [
     getParentRoute: () => admin,
     path: '/',
     beforeLoad: () => {
-      throw redirect({ to: '/admin/sign-in', replace: true })
+      throw redirect({ to: '/admin/$page', params: { page: 'state' }, replace: true })
     },
   }),
-  createRoute({ getParentRoute: () => admin, path: '/sign-in', component: later(() => import('../features/admin/Providers'), 'Providers') }),
+  // One for all, because every route would make the first page of everybody larger.
+  createRoute({ getParentRoute: () => admin, path: '/$page', validateSearch: (search: Record<string, unknown>): AdminSearch => search, component: later(() => import('./Admin'), 'AdminPage') }),
 ] as const
 
 export const router = createRouter({

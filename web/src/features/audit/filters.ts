@@ -1,4 +1,4 @@
-import { addDays, isDay, toDay } from '../tasks'
+import { isDay, spanOf } from '../tasks'
 
 /** What of the log somebody looks at. It stands in the address, so that the page can be handed on. Days are those of whoever reads. */
 export type AuditFilter = { person?: string; kind?: Area; from?: string; to?: string }
@@ -16,18 +16,8 @@ export const readFilter = (search: Record<string, unknown>): AuditFilter => ({
   to: day(search.to),
 })
 
-/** The last one that the fields take. */
-export const lastDay = '9999-12-31'
-
-const begins = (day: string) => new Date(`${day}T00:00`).toISOString()
-
-/** Both days belong to it, so it ends where the day after the last one begins. */
 export const queryOf = ({ person, kind, from, to }: AuditFilter) => ({
   ...(person && { person }),
   ...(kind && { kind }),
-  ...(from && { since: begins(from) }),
-  ...(to && to < lastDay && { until: begins(addDays(to, 1)) }),
+  ...spanOf(from, to),
 })
-
-/** The day of a moment, where the reader is. */
-export const dayOf = (at: string) => toDay(new Date(at))

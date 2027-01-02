@@ -41,7 +41,7 @@ function PersonLinks() {
   return (
     <>
       {is_instance_admin && (
-        <Link to="/admin/sign-in" className={itemLooks}>
+        <Link to="/admin/$page" params={{ page: 'state' }} className={itemLooks}>
           <Icon name="shield-check" className={symbolClass} />
           <FormattedMessage id="admin.title" />
         </Link>

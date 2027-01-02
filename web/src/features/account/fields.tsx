@@ -1,9 +1,11 @@
 import '../../i18n/account'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FieldValues, Path, UseFormReturn } from 'react-hook-form'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ask } from '../../api/ask'
 import { fieldOf, Form, useFields } from '../../api/Form'
+import { queries } from '../../api/queries'
 import { PasswordField, TextField, Wrong } from '../../ui/fields'
 import { SecondStep } from './SecondStep'
 
@@ -54,22 +56,22 @@ type NewPasswordProps<T extends FieldValues> = {
   form: UseFormReturn<T>
   name: Path<T>
   label: string
-  /** Looks at the length before anything is sent. Only for a server that is new, because an administrator can change the rule. */
+  /** Looks at the length before anything is sent. Only for a server that is new, because an administrator can change the rule meanwhile. */
   isFirst?: boolean
 }
 
-/** The rule is that of a server as it is installed. If an administrator has lowered it, this still asks for enough. */
 export function NewPassword<T extends FieldValues>({ form, name, label, isFirst }: NewPasswordProps<T>) {
   const { formatMessage } = useIntl()
+  const length = useQuery(queries.about).data?.min_password_length ?? 15 // that of a server as it is installed
   const missing = formatMessage({ id: 'field.password.missing' })
   const problem = (password: string) => {
     if (!password.trim()) return missing
-    return [...password].length < 15 ? formatMessage({ id: 'field.password.short' }) : undefined
+    return [...password].length < length ? formatMessage({ id: 'field.password.short' }, { length }) : undefined
   }
   return (
     <PasswordField
       label={label}
-      help={formatMessage({ id: 'field.password.rule' })}
+      help={formatMessage({ id: 'field.password.rule' }, { length })}
       autoComplete="new-password"
       {...fieldOf(form, name, isFirst ? problem : missing)}
     />
