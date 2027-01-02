@@ -95,6 +95,9 @@ test('a lost focus goes to the heading only if nobody gives it back a moment lat
   keepFocus('main button')
   await after(100)
   expect(document.activeElement).toBe(field)
+  // The row is drawn away only some time after the answer.
+  field!.remove()
+  await expect.poll(() => document.activeElement).toBe(button)
 })
 
 test('the appearance changes with the arrow keys', async () => {
