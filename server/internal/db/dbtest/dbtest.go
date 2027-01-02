@@ -172,6 +172,12 @@ func Open(t *testing.T, name string) (d *db.DB, admin string) {
 	return d, admin
 }
 
+// Look connects the superuser to a database that Open has made.
+func Look(t *testing.T, name string) *pgx.Conn {
+	t.Helper()
+	return Connect(t, shared.url("postgres", name))
+}
+
 // Connect opens a connection that is closed when the test ends.
 func Connect(t *testing.T, url string) *pgx.Conn {
 	t.Helper()

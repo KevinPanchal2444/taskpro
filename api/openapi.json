@@ -240,7 +240,7 @@
           "only_owner_of": {
             "description": "Workspaces that would have no active owner without this person",
             "items": {
-              "$ref": "#/components/schemas/NamedItem"
+              "$ref": "#/components/schemas/OwnedItem"
             },
             "type": "array"
           }
@@ -412,6 +412,27 @@
           "id",
           "key",
           "name"
+        ],
+        "type": "object"
+      },
+      "BeforeDeletingAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "is_last_admin": {
+            "description": "Nobody else is instance administrator, so the account cannot be deleted",
+            "type": "boolean"
+          },
+          "only_owner_of": {
+            "description": "Workspaces without another active owner. Those with alone are deleted with the account; the others need another owner first",
+            "items": {
+              "$ref": "#/components/schemas/OwnedItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "only_owner_of",
+          "is_last_admin"
         ],
         "type": "object"
       },
@@ -968,6 +989,72 @@
         "required": [
           "field",
           "op"
+        ],
+        "type": "object"
+      },
+      "CopiesAnswerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The newest first",
+            "items": {
+              "$ref": "#/components/schemas/CopyState"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CopyState": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Then it is deleted",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it failed, as a code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "finished",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "problem",
+          "size_bytes",
+          "created_at",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -3057,23 +3144,6 @@
         ],
         "type": "object"
       },
-      "NamedItem": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "type": "object"
-      },
       "NewProviderBody": {
         "additionalProperties": false,
         "properties": {
@@ -3474,6 +3544,28 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "OwnedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "alone": {
+            "description": "Nobody else is there, so the workspace is deleted with the account",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "alone"
+        ],
         "type": "object"
       },
       "OwnerCandidate": {
@@ -3999,6 +4091,24 @@
         "required": [
           "token",
           "password"
+        ],
+        "type": "object"
+      },
+      "Post-api-v1-me-deleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "workspaces": {
+            "description": "The workspaces that go with the account, because nobody else is there: those of GET /me/delete with alone",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "workspaces"
         ],
         "type": "object"
       },
@@ -7658,6 +7768,53 @@
       }
     },
     "/api/v1/admin/people/{id}": {
+      "delete": {
+        "operationId": "delete-api-v1-admin-people-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ids of the workspaces that go with the account, because nobody else is there: those of only_owner_of with alone",
+            "explode": false,
+            "in": "query",
+            "name": "workspaces",
+            "schema": {
+              "description": "Ids of the workspaces that go with the account, because nobody else is there: those of only_owner_of with alone",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
       "patch": {
         "operationId": "patch-api-v1-admin-people-by-id",
         "parameters": [
@@ -8936,6 +9093,78 @@
         ]
       }
     },
+    "/api/v1/me/delete": {
+      "get": {
+        "operationId": "get-api-v1-me-delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeforeDeletingAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-me-delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post-api-v1-me-deleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/email": {
       "post": {
         "operationId": "post-api-v1-me-email",
@@ -8952,6 +9181,106 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/exports": {
+      "get": {
+        "operationId": "get-api-v1-me-exports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopiesAnswerBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post-api-v1-me-exports",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/exports/{id}/content": {
+      "get": {
+        "operationId": "get-api-v1-me-exports-by-id-content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A JSON file. docs/admin/en/privacy.md says what is in it"
           },
           "default": {
             "content": {

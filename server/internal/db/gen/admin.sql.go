@@ -324,7 +324,9 @@ func (q *Queries) OtherAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 const ownedWorkspaces = `-- name: OwnedWorkspaces :many
-select m.workspace_id, exists (
+select m.workspace_id, w.name, not exists (
+    select 1 from workspace_members o join auth.users x on x.id = o.user_id
+    where o.workspace_id = m.workspace_id and o.user_id <> m.user_id and o.removed_at is null and x.deleted_at is null) as alone, exists (
     select 1 from workspace_members o join auth.users x on x.id = o.user_id
     where o.workspace_id = m.workspace_id and o.user_id <> m.user_id and o.role = 'owner' and o.removed_at is null and x.deactivated_at is null and x.deleted_at is null) as has_other
 from workspace_members m join workspaces w on w.id = m.workspace_id and w.deleted_at is null
@@ -333,10 +335,12 @@ where m.user_id = $1 and m.role = 'owner' and m.removed_at is null order by m.wo
 
 type OwnedWorkspacesRow struct {
 	WorkspaceID uuid.UUID
+	Name        string
+	Alone       bool
 	HasOther    bool
 }
 
-// In the order in which their locks are taken.
+// In the order in which their locks are taken. alone means that nobody else is there, active or not.
 func (q *Queries) OwnedWorkspaces(ctx context.Context, userID uuid.UUID) ([]OwnedWorkspacesRow, error) {
 	rows, err := q.db.Query(ctx, ownedWorkspaces, userID)
 	if err != nil {
@@ -346,7 +350,12 @@ func (q *Queries) OwnedWorkspaces(ctx context.Context, userID uuid.UUID) ([]Owne
 	var items []OwnedWorkspacesRow
 	for rows.Next() {
 		var i OwnedWorkspacesRow
-		if err := rows.Scan(&i.WorkspaceID, &i.HasOther); err != nil {
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Alone,
+			&i.HasOther,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -368,7 +377,9 @@ with page as (
 )
 select page.id, page.name, page.email, page.is_instance_admin, page.created_at, page.deactivated_at, page.has_password, exists (select 1 from auth.totp t where t.user_id = page.id and t.activated_at is not null) as has_second_step,
   greatest(seen.at, (select max(t.last_used_at) from auth.api_tokens t where t.user_id = page.id))::timestamptz as last_used_at,
-  (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name) order by lower(w.name), w.id), '[]')
+  (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'alone', not exists (
+      select 1 from workspace_members o join auth.users x on x.id = o.user_id
+      where o.workspace_id = m.workspace_id and o.user_id <> page.id and o.removed_at is null and x.deleted_at is null)) order by lower(w.name), w.id), '[]')
     from workspace_members m join workspaces w on w.id = m.workspace_id and w.deleted_at is null
     where m.user_id = page.id and m.role = 'owner' and m.removed_at is null and not exists (
       select 1 from workspace_members o join auth.users x on x.id = o.user_id

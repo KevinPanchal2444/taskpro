@@ -1,5 +1,5 @@
 // Package exports writes what a person may see into a ZIP file: everything as JSON, the tasks as a table, and the files.
-// docs/admin/en/export.md describes the format, and the package imports reads it.
+// docs/admin/en/export.md describes the format, and the package imports reads it. The copy of one's own data is in personal.go.
 package exports
 
 import (

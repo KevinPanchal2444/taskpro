@@ -173,7 +173,7 @@ func meaning(err error) (Fault, bool) {
 		return Fault{Code: NotFound}, true
 	case errors.Is(err, access.ErrForbidden):
 		return Fault{Code: Forbidden}, true
-	case errors.Is(err, workspaces.ErrLastOwner):
+	case errors.Is(err, workspaces.ErrLastOwner), errors.Is(err, identity.ErrNeedsOwner):
 		return Fault{Code: LastOwner}, true
 	case errors.Is(err, identity.ErrOnlyOwner):
 		return Fault{Code: LastOwner, Fields: []FieldFault{{"without_owner", "required", "This person is the only owner of a workspace; only_owner_of in the list names it. Send the ids of those that may be without one until you name another"}}}, true

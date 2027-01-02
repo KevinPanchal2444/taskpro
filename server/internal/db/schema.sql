@@ -254,6 +254,42 @@ CREATE FUNCTION app.forget_comment() RETURNS trigger
 ALTER FUNCTION app.forget_comment() OWNER TO taskpro_owner;
 
 --
+-- Name: forget_person(uuid, timestamp with time zone); Type: FUNCTION; Schema: app; Owner: taskpro_owner
+--
+
+CREATE FUNCTION app.forget_person(person uuid, at timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  declare address text;
+  begin
+    select u.email into strict address from auth.users u where u.id = person for update;
+    delete from auth.devices where user_id = person;
+    delete from auth.sessions where user_id = person;           -- and with them the tokens of apps
+    delete from auth.auth_codes where user_id = person;
+    delete from auth.email_tokens where user_id = person;
+    delete from auth.totp where user_id = person;
+    delete from auth.recovery_codes where user_id = person;
+    delete from auth.user_identities where user_id = person;
+    delete from auth.api_tokens where user_id = person;
+    delete from public.invitations where email = address or accepted_by = person;
+    delete from public.notifications where user_id = person;
+    delete from public.notification_settings where user_id = person;
+    delete from public.task_watchers where user_id = person;
+    delete from public.idempotency_keys where user_id = person;
+    delete from public.views where owner_id = person and not shared;
+    update public.imports set credentials_sealed = null where created_by = person and credentials_sealed is not null;
+    delete from public.exports where user_id = person and state in ('waiting', 'running');
+    update public.exports set expires_at = at where user_id = person;      -- the cleaning of the night also deletes the file
+    update auth.users set name = 'Deleted person', email = person || '@deleted.invalid', password_hash = null, locale = 'en', timezone = 'UTC',
+      avatar_key = null, avatar_sha256 = null, is_instance_admin = false, updated_at = at, deactivated_at = coalesce(deactivated_at, at), deleted_at = at
+      where id = person;
+  end $$;
+
+
+ALTER FUNCTION app.forget_person(person uuid, at timestamp with time zone) OWNER TO taskpro_owner;
+
+--
 -- Name: forget_task(); Type: FUNCTION; Schema: app; Owner: taskpro_owner
 --
 
@@ -615,7 +651,8 @@ CREATE FUNCTION app.member_after_change() RETURNS trigger
       perform 1 from public.workspaces w where w.id = new.workspace_id for update;   -- two owners cannot leave at once
       if not exists (select 1 from public.workspace_members m join auth.users u on u.id = m.user_id
                      where m.workspace_id = new.workspace_id and m.role = 'owner' and m.removed_at is null
-                       and u.deactivated_at is null and u.deleted_at is null) then
+                       and u.deactivated_at is null and u.deleted_at is null)
+         and exists (select 1 from public.workspaces w where w.id = new.workspace_id and w.deleted_at is null) then
         raise exception 'a workspace needs an owner' using errcode = '23514';
       end if;
     end if;
@@ -5177,6 +5214,14 @@ GRANT ALL ON FUNCTION app.fixed_role(role text) TO taskpro_worker;
 REVOKE ALL ON FUNCTION app.forget_comment() FROM PUBLIC;
 GRANT ALL ON FUNCTION app.forget_comment() TO taskpro_app;
 GRANT ALL ON FUNCTION app.forget_comment() TO taskpro_worker;
+
+
+--
+-- Name: FUNCTION forget_person(person uuid, at timestamp with time zone); Type: ACL; Schema: app; Owner: taskpro_owner
+--
+
+REVOKE ALL ON FUNCTION app.forget_person(person uuid, at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION app.forget_person(person uuid, at timestamp with time zone) TO taskpro_auth;
 
 
 --

@@ -7,10 +7,24 @@ package gen
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+const addCopy = `-- name: AddCopy :one
+
+insert into exports (user_id, kind) values (app.user_id(), 'personal') returning id
+`
+
+// The copy of one's own data belongs to no workspace.
+func (q *Queries) AddCopy(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addCopy)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
 
 const addExport = `-- name: AddExport :one
 
@@ -47,9 +61,289 @@ func (q *Queries) BeatExport(ctx context.Context, arg BeatExportParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const copiedMemberships = `-- name: CopiedMemberships :many
+select w.id, (case when m.removed_at is null and w.deleted_at is null then w.name else '' end)::text as name, m.role, (case when m.removed_at is null and w.deleted_at is null then coalesce(r.name, '') else '' end)::text as role_name,
+  m.joined_at, m.removed_at, (m.removed_at is null and w.deleted_at is null)::bool as is_there
+from workspace_members m join workspaces w on w.id = m.workspace_id left join roles r on r.workspace_id = m.workspace_id and r.id = m.role_id where m.user_id = $1 order by w.id
+`
+
+type CopiedMembershipsRow struct {
+	ID        uuid.UUID
+	Name      string
+	Role      string
+	RoleName  string
+	JoinedAt  time.Time
+	RemovedAt *time.Time
+	IsThere   bool
+}
+
+// Whoever has left a workspace does not learn what it is called now.
+func (q *Queries) CopiedMemberships(ctx context.Context, id uuid.UUID) ([]CopiedMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, copiedMemberships, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopiedMembershipsRow
+	for rows.Next() {
+		var i CopiedMembershipsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Role,
+			&i.RoleName,
+			&i.JoinedAt,
+			&i.RemovedAt,
+			&i.IsThere,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copiedPerson = `-- name: CopiedPerson :one
+
+select u.id, u.email, u.name, u.locale, u.timezone, (u.avatar_key is not null)::bool as has_picture, u.is_instance_admin, u.created_at, (u.password_hash is not null)::bool as has_password,
+  (select t.activated_at from auth.totp t where t.user_id = u.id) as second_step_since
+from auth.users u where u.id = $1 and u.deleted_at is null and u.deactivated_at is null
+`
+
+type CopiedPersonRow struct {
+	ID              uuid.UUID
+	Email           string
+	Name            string
+	Locale          string
+	Timezone        string
+	HasPicture      bool
+	IsInstanceAdmin bool
+	CreatedAt       time.Time
+	HasPassword     bool
+	SecondStepSince *time.Time
+}
+
+// These are asked with the rights of taskpro_auth.
+func (q *Queries) CopiedPerson(ctx context.Context, id uuid.UUID) (CopiedPersonRow, error) {
+	row := q.db.QueryRow(ctx, copiedPerson, id)
+	var i CopiedPersonRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Locale,
+		&i.Timezone,
+		&i.HasPicture,
+		&i.IsInstanceAdmin,
+		&i.CreatedAt,
+		&i.HasPassword,
+		&i.SecondStepSince,
+	)
+	return i, err
+}
+
+const copiedProviders = `-- name: CopiedProviders :many
+select p.name, i.subject, i.created_at, i.last_used_at from auth.user_identities i join auth.identity_providers p on p.id = i.provider_id where i.user_id = $1 order by i.created_at, p.id
+`
+
+type CopiedProvidersRow struct {
+	Name       string
+	Subject    string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
+func (q *Queries) CopiedProviders(ctx context.Context, id uuid.UUID) ([]CopiedProvidersRow, error) {
+	rows, err := q.db.Query(ctx, copiedProviders, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopiedProvidersRow
+	for rows.Next() {
+		var i CopiedProvidersRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Subject,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copiedSessions = `-- name: CopiedSessions :many
+select id, kind, ip, user_agent, device_name, created_at, last_seen_at, confirmed_at, expires_at, ended_at from auth.sessions where user_id = $1 order by id
+`
+
+type CopiedSessionsRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Ip          *netip.Addr
+	UserAgent   *string
+	DeviceName  *string
+	CreatedAt   time.Time
+	LastSeenAt  time.Time
+	ConfirmedAt time.Time
+	ExpiresAt   time.Time
+	EndedAt     *time.Time
+}
+
+func (q *Queries) CopiedSessions(ctx context.Context, id uuid.UUID) ([]CopiedSessionsRow, error) {
+	rows, err := q.db.Query(ctx, copiedSessions, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopiedSessionsRow
+	for rows.Next() {
+		var i CopiedSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Ip,
+			&i.UserAgent,
+			&i.DeviceName,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ConfirmedAt,
+			&i.ExpiresAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copiedTokens = `-- name: CopiedTokens :many
+select t.id, t.workspace_id, t.name, t.scopes, t.created_at, t.expires_at, t.last_used_at, t.revoked_at from auth.api_tokens t where t.user_id = $1 order by t.id
+`
+
+type CopiedTokensRow struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	Name        string
+	Scopes      []string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
+func (q *Queries) CopiedTokens(ctx context.Context, id uuid.UUID) ([]CopiedTokensRow, error) {
+	rows, err := q.db.Query(ctx, copiedTokens, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopiedTokensRow
+	for rows.Next() {
+		var i CopiedTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Scopes,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copies = `-- name: Copies :many
+select id, state, problem, size_bytes, created_at, expires_at from exports where kind = 'personal' and expires_at > now() order by id desc limit 50
+`
+
+type CopiesRow struct {
+	ID        uuid.UUID
+	State     string
+	Problem   *string
+	SizeBytes *int64
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) Copies(ctx context.Context) ([]CopiesRow, error) {
+	rows, err := q.db.Query(ctx, copies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopiesRow
+	for rows.Next() {
+		var i CopiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Problem,
+			&i.SizeBytes,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copyToSend = `-- name: CopyToSend :one
+select storage_key::text as storage_key, created_at from exports
+where id = $1 and kind = 'personal' and state = 'finished' and storage_key is not null and expires_at > now()
+`
+
+type CopyToSendRow struct {
+	StorageKey string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) CopyToSend(ctx context.Context, id uuid.UUID) (CopyToSendRow, error) {
+	row := q.db.QueryRow(ctx, copyToSend, id)
+	var i CopyToSendRow
+	err := row.Scan(&i.StorageKey, &i.CreatedAt)
+	return i, err
+}
+
+const copyUnderway = `-- name: CopyUnderway :one
+select exists (select from exports where kind = 'personal' and state in ('waiting', 'running'))
+`
+
+func (q *Queries) CopyUnderway(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, copyUnderway)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const dropOlderExports = `-- name: DropOlderExports :many
 delete from exports e using exports n
-where n.id = $1 and e.workspace_id = n.workspace_id and e.user_id = n.user_id and e.kind = n.kind and e.project_id is not distinct from n.project_id and e.id < n.id and e.state in ('finished', 'failed')
+where n.id = $1 and e.workspace_id is not distinct from n.workspace_id and e.user_id = n.user_id and e.kind = n.kind and e.project_id is not distinct from n.project_id and e.id < n.id and e.state in ('finished', 'failed')
 returning coalesce(e.storage_key, '')::text as storage_key
 `
 
@@ -635,6 +929,150 @@ func (q *Queries) ForgetExports(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
+const ownComments = `-- name: OwnComments :many
+select c.id, (p.key || '-' || t.number)::text as task, c.body, c.created_at, c.edited_at
+from comments c join tasks t on t.id = c.task_id join projects p on p.id = t.project_id
+where c.author_id = app.user_id() and c.external_author is null and c.id > $1 and t.deleted_at is null and p.deleted_at is null order by c.id limit $2
+`
+
+type OwnCommentsParams struct {
+	After uuid.UUID
+	Most  int32
+}
+
+type OwnCommentsRow struct {
+	ID        uuid.UUID
+	Task      string
+	Body      string
+	CreatedAt time.Time
+	EditedAt  *time.Time
+}
+
+// What the person has written in one workspace, as far as they can still see it. What an import brought was written by
+// somebody else.
+func (q *Queries) OwnComments(ctx context.Context, arg OwnCommentsParams) ([]OwnCommentsRow, error) {
+	rows, err := q.db.Query(ctx, ownComments, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnCommentsRow
+	for rows.Next() {
+		var i OwnCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Task,
+			&i.Body,
+			&i.CreatedAt,
+			&i.EditedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ownFiles = `-- name: OwnFiles :many
+select f.id, (p.key || '-' || t.number)::text as task, f.name, f.content_type, f.size_bytes, f.created_at
+from files f join tasks t on t.id = f.task_id join projects p on p.id = t.project_id
+where f.uploaded_by = app.user_id() and f.id > $1 and f.deleted_at is null and t.deleted_at is null and p.deleted_at is null order by f.id limit $2
+`
+
+type OwnFilesParams struct {
+	After uuid.UUID
+	Most  int32
+}
+
+type OwnFilesRow struct {
+	ID          uuid.UUID
+	Task        string
+	Name        string
+	ContentType string
+	SizeBytes   int64
+	CreatedAt   time.Time
+}
+
+func (q *Queries) OwnFiles(ctx context.Context, arg OwnFilesParams) ([]OwnFilesRow, error) {
+	rows, err := q.db.Query(ctx, ownFiles, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnFilesRow
+	for rows.Next() {
+		var i OwnFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Task,
+			&i.Name,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ownTasks = `-- name: OwnTasks :many
+select t.id, (p.key || '-' || t.number)::text as key, t.title, (t.created_by = app.user_id() and t.external_author is null)::bool as is_author,
+  coalesce(t.assignee_id = app.user_id(), false)::bool as is_assignee, t.created_at, t.completed_at
+from tasks t join projects p on p.id = t.project_id
+where (t.created_by = app.user_id() and t.external_author is null or t.assignee_id = app.user_id()) and t.id > $1 and t.deleted_at is null and p.deleted_at is null order by t.id limit $2
+`
+
+type OwnTasksParams struct {
+	After uuid.UUID
+	Most  int32
+}
+
+type OwnTasksRow struct {
+	ID          uuid.UUID
+	Key         string
+	Title       string
+	IsAuthor    bool
+	IsAssignee  bool
+	CreatedAt   time.Time
+	CompletedAt *time.Time
+}
+
+func (q *Queries) OwnTasks(ctx context.Context, arg OwnTasksParams) ([]OwnTasksRow, error) {
+	rows, err := q.db.Query(ctx, ownTasks, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnTasksRow
+	for rows.Next() {
+		var i OwnTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Title,
+			&i.IsAuthor,
+			&i.IsAssignee,
+			&i.CreatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sizeOfFiles = `-- name: SizeOfFiles :one
 select coalesce(sum(f.size_bytes), 0)::bigint from files f join tasks t on t.id = f.task_id join projects p on p.id = t.project_id
 where f.deleted_at is null and t.deleted_at is null and p.deleted_at is null and ($1::uuid is null or p.id = $1)
@@ -681,7 +1119,7 @@ func (q *Queries) StalledExports(ctx context.Context) ([]StalledExportsRow, erro
 
 const startExport = `-- name: StartExport :one
 
-update exports set state = 'running', beat_at = now(), tries = tries + 1 where id = $1 and state in ('waiting', 'running') returning workspace_id::uuid as workspace_id, user_id, kind, project_id, tries
+update exports set state = 'running', beat_at = now(), tries = tries + 1 where id = $1 and state in ('waiting', 'running') returning coalesce(workspace_id, '00000000-0000-0000-0000-000000000000')::uuid as workspace_id, user_id, kind, project_id, tries
 `
 
 type StartExportRow struct {

@@ -47,7 +47,7 @@ func (r *run) read(ctx context.Context, fn func(*db.Tx) error) error {
 
 // write makes the file and gives it to the storage.
 func (r *run) write(ctx context.Context) (key string, size int64, err error) {
-	if r.kind != "audit" && r.HasRoom != nil {
+	if r.kind != "audit" && r.kind != "personal" && r.HasRoom != nil {
 		var files int64
 		if err := r.read(ctx, func(tx *db.Tx) (err error) {
 			files, err = tx.SizeOfFiles(ctx, r.project)
@@ -64,13 +64,18 @@ func (r *run) write(ctx context.Context) (key string, size int64, err error) {
 		return "", 0, err
 	}
 	defer out.Close()
-	z := &zipped{Writer: zip.NewWriter(out), at: time.Now().UTC()}
-	if r.kind == "audit" {
-		err = r.audit(ctx, z)
+	if r.kind == "personal" {
+		err = r.personal(ctx, out)
 	} else {
-		err = r.everything(ctx, z)
+		z := &zipped{Writer: zip.NewWriter(out), at: time.Now().UTC()}
+		if r.kind == "audit" {
+			err = r.audit(ctx, z)
+		} else {
+			err = r.everything(ctx, z)
+		}
+		err = errors.Join(err, z.Close())
 	}
-	if err = errors.Join(err, z.Close()); err != nil {
+	if err != nil {
 		if ctx.Err() != nil {
 			err = context.Cause(ctx)
 		}

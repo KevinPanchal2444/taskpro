@@ -63,7 +63,7 @@ export type AccountItem = {
   last_used_at: string | null
   name: string
   /** Workspaces that would have no active owner without this person */
-  only_owner_of: Array<NamedItem>
+  only_owner_of: Array<OwnedItem>
 }
 export type AddressRequestBody = {
   email: string
@@ -97,6 +97,12 @@ export type AuditProject = {
   /** null: the person who asks cannot see this project, or it is gone */
   key: string | null
   name: string | null
+}
+export type BeforeDeletingAnswerBody = {
+  /** Nobody else is instance administrator, so the account cannot be deleted */
+  is_last_admin: boolean
+  /** Workspaces without another active owner. Those with alone are deleted with the account; the others need another owner first */
+  only_owner_of: Array<OwnedItem>
 }
 export type BinItem = {
   assignee_id: string | null
@@ -232,6 +238,20 @@ export type Condition = {
   op: string
   /** Ids, numbers, days like 2027-03-01, today, today+7, today-30, week_start or month_start; me for a person */
   values?: Array<unknown>
+}
+export type CopiesAnswerBody = {
+  /** The newest first */
+  items: Array<CopyState>
+}
+export type CopyState = {
+  created_at: string
+  /** Then it is deleted */
+  expires_at: string
+  id: string
+  /** Why it failed, as a code */
+  problem: string | null
+  size_bytes: number | null
+  state: 'waiting' | 'running' | 'finished' | 'failed'
 }
 export type CustomRole = {
   id: string
@@ -728,10 +748,6 @@ export type MemberItem = {
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
 }
-export type NamedItem = {
-  id: string
-  name: string
-}
 export type NewProviderBody = {
   client_id: string
   client_secret: string
@@ -829,6 +845,12 @@ export type Options = {
   /** Keys of the projects of Jira or of an export that come over */
   projects?: Array<string>
   separator?: 'comma' | 'semicolon' | 'tab' | 'pipe'
+}
+export type OwnedItem = {
+  /** Nobody else is there, so the workspace is deleted with the account */
+  alone: boolean
+  id: string
+  name: string
 }
 export type OwnerCandidate = {
   email: string
@@ -956,6 +978,10 @@ export type PostApiV1AuthPasswordResetRequest = {
   password: string
   /** What stands after # in the mailed link */
   token: string
+}
+export type PostApiV1MeDeleteRequest = {
+  /** The workspaces that go with the account, because nobody else is there: those of GET /me/delete with alone */
+  workspaces: Array<string>
 }
 export type PostApiV1MePasswordRequest = {
   /** The new one */
@@ -1748,6 +1774,7 @@ export type Endpoints = {
   'GET /admin/jobs': { query?: { limit?: number; cursor?: string; state?: 'waiting' | 'failed'; kind?: string }; answer: ListJobItem }
   'POST /admin/jobs/{id}/retry': { path: { id: number }; answer: undefined }
   'GET /admin/people': { query?: { limit?: number; cursor?: string; q?: string }; answer: ListAccountItem }
+  'DELETE /admin/people/{id}': { path: { id: string }; query?: { workspaces?: Array<string> }; answer: undefined }
   'PATCH /admin/people/{id}': { path: { id: string }; body: PatchApiV1AdminPeopleByIdRequest; answer: undefined }
   'POST /admin/people/{id}/end-sessions': { path: { id: string }; answer: undefined }
   'POST /admin/people/{id}/reset-totp': { path: { id: string }; answer: undefined }
@@ -1781,7 +1808,12 @@ export type Endpoints = {
   'DELETE /me/avatar': { answer: undefined }
   'PUT /me/avatar': { body: Blob; answer: undefined }
   'POST /me/confirm': { body: PasswordRequestBody; answer: undefined }
+  'GET /me/delete': { answer: BeforeDeletingAnswerBody }
+  'POST /me/delete': { body: PostApiV1MeDeleteRequest; answer: undefined }
   'POST /me/email': { body: AddressRequestBody; answer: undefined }
+  'GET /me/exports': { answer: CopiesAnswerBody }
+  'POST /me/exports': { answer: undefined }
+  'GET /me/exports/{id}/content': { path: { id: string }; answer: string }
   'GET /me/identities': { answer: ListIdentityItem }
   'DELETE /me/identities/{provider_id}': { path: { provider_id: string }; answer: undefined }
   'POST /me/password': { body: PostApiV1MePasswordRequest; answer: undefined }

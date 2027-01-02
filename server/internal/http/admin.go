@@ -30,6 +30,7 @@ func (s *Server) adminEndpoints() {
 	account(s, "PATCH", admin+"/settings", access.Instance, s.changeInstanceSettings)
 	account(s, "GET", admin+"/people", access.Instance, s.accountsOfAll)
 	account(s, "PATCH", admin+"/people/{id}", access.Instance, s.changeAccount)
+	account(s, "DELETE", admin+"/people/{id}", access.Instance, s.deleteAccountOf)
 	account(s, "POST", admin+"/people/{id}/end-sessions", access.Instance, func(ctx context.Context, in *givenID) (*struct{}, error) {
 		client, session := s.from(ctx)
 		return nil, s.Accounts.EndSessionsOf(ctx, client, session, in.ID)
@@ -143,11 +144,6 @@ func (p SearchedPage) nextAfter(rows int, id uuid.UUID, name string) *string {
 	return new(id.String() + "." + base64.RawURLEncoding.EncodeToString([]byte(name))) // perhaps the next page is empty
 }
 
-type namedItem struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-}
-
 type accountList struct {
 	Body List[accountItem]
 }
@@ -162,7 +158,14 @@ type accountItem struct {
 	LastUsedAt      *time.Time  `json:"last_used_at" doc:"null: not in the last 30 days"`
 	HasPassword     bool        `json:"has_password"`
 	HasSecondStep   bool        `json:"has_second_step"`
-	OnlyOwnerOf     []namedItem `json:"only_owner_of" doc:"Workspaces that would have no active owner without this person"`
+	OnlyOwnerOf     []ownedItem `json:"only_owner_of" doc:"Workspaces that would have no active owner without this person"`
+}
+
+// ownedItem is a workspace that has no other active owner.
+type ownedItem struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Alone bool      `json:"alone" doc:"Nobody else is there, so the workspace is deleted with the account"`
 }
 
 func (s *Server) accountsOfAll(ctx context.Context, in *struct{ SearchedPage }) (*accountList, error) {
@@ -206,6 +209,22 @@ func (s *Server) changeAccount(ctx context.Context, in *struct {
 	}
 	client, session := s.from(ctx)
 	return nil, s.Accounts.ChangePerson(ctx, client, session, in.ID, identity.PersonChange{Active: b.Active.Value, Admin: b.Admin.Value, WithoutOwner: b.WithoutOwner})
+}
+
+func (s *Server) deleteAccountOf(ctx context.Context, in *struct {
+	ID         uuid.UUID `path:"id"`
+	Workspaces []string  `query:"workspaces" doc:"Ids of the workspaces that go with the account, because nobody else is there: those of only_owner_of with alone"`
+}) (*struct{}, error) {
+	known := make([]uuid.UUID, len(in.Workspaces))
+	for i, text := range in.Workspaces {
+		id, err := uuid.Parse(text)
+		if err != nil {
+			return nil, Fault{Code: ValidationFailed, Fields: []FieldFault{{"workspaces", "invalid", "This is not an id"}}}
+		}
+		known[i] = id
+	}
+	client, session := s.from(ctx)
+	return nil, s.Accounts.DeletePerson(ctx, client, session, in.ID, known)
 }
 
 type securityLog struct {

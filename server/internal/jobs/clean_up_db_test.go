@@ -104,7 +104,8 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 	}
 	exec(fill.Replace("insert into invitations (workspace_id, email, role, invited_by, expires_at, accepted_at) values ($one, 'c@x.test', 'member', $owner, $from, $from)"))
 	// Without this entry the account would look like one that never had a password, and a provider could open it.
-	exec(fill.Replace("insert into auth.security_events (kind, user_id, created_at) values ('password_stopped', $owner, $from), ('password_stopped', null, $from), ('password_stopped', " + id("guest") + ", $from), ('password_reset', " + id("guest") + ", $from + interval '1 hour')"))
+	exec(fill.Replace("insert into auth.security_events (kind, user_id, created_at) values ('password_stopped', $owner, $from), ('password_stopped', null, $from), ('password_stopped', " + id("guest") + ", $from), ('password_reset', " + id("guest") + ", $from + interval '1 hour'), ('password_stopped', " + id("other") + ", $from)"))
+	exec("update auth.users set deleted_at = now() where id = " + id("other")) // nobody can take over an account that is gone
 	if err := c.clean(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}

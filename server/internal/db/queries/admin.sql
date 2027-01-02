@@ -39,7 +39,9 @@ with page as (
 )
 select page.*, exists (select 1 from auth.totp t where t.user_id = page.id and t.activated_at is not null) as has_second_step,
   greatest(seen.at, (select max(t.last_used_at) from auth.api_tokens t where t.user_id = page.id))::timestamptz as last_used_at,
-  (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name) order by lower(w.name), w.id), '[]')
+  (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'alone', not exists (
+      select 1 from workspace_members o join auth.users x on x.id = o.user_id
+      where o.workspace_id = m.workspace_id and o.user_id <> page.id and o.removed_at is null and x.deleted_at is null)) order by lower(w.name), w.id), '[]')
     from workspace_members m join workspaces w on w.id = m.workspace_id and w.deleted_at is null
     where m.user_id = page.id and m.role = 'owner' and m.removed_at is null and not exists (
       select 1 from workspace_members o join auth.users x on x.id = o.user_id
@@ -61,9 +63,11 @@ update auth.users set deactivated_at = case when @active::bool then null else sq
 -- name: EndAppCodes :exec
 delete from auth.auth_codes where user_id = @user_id;
 
--- In the order in which their locks are taken.
+-- In the order in which their locks are taken. alone means that nobody else is there, active or not.
 -- name: OwnedWorkspaces :many
-select m.workspace_id, exists (
+select m.workspace_id, w.name, not exists (
+    select 1 from workspace_members o join auth.users x on x.id = o.user_id
+    where o.workspace_id = m.workspace_id and o.user_id <> m.user_id and o.removed_at is null and x.deleted_at is null) as alone, exists (
     select 1 from workspace_members o join auth.users x on x.id = o.user_id
     where o.workspace_id = m.workspace_id and o.user_id <> m.user_id and o.role = 'owner' and o.removed_at is null and x.deactivated_at is null and x.deleted_at is null) as has_other
 from workspace_members m join workspaces w on w.id = m.workspace_id and w.deleted_at is null

@@ -32,7 +32,7 @@ delete from auth.throttles where key in (
 delete from auth.security_events where id in (
   select e.id from auth.security_events e
   where e.created_at < sqlc.arg(now)::pg_catalog.timestamptz - coalesce((select security_log_days from auth.instance_settings), 365) * interval '1 day'
-    and not (e.kind = 'password_stopped' and e.user_id is not null and not exists (
+    and not (e.kind = 'password_stopped' and exists (select 1 from auth.users u where u.id = e.user_id and u.deleted_at is null) and not exists (
       select 1 from auth.security_events later where later.user_id = e.user_id and later.kind = 'password_reset' and later.created_at > e.created_at))
   order by e.created_at limit 1000);
 

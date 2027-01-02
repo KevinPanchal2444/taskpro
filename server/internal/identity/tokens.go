@@ -144,13 +144,9 @@ func (a *Accounts) RevokeToken(ctx context.Context, c Client, s Session, id uuid
 
 // endTokens ends all tokens of somebody. The transaction has locked the person. by is who does it.
 func endTokens(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, user uuid.UUID) error {
-	ended, err := tx.RevokeTokensOf(ctx, gen.RevokeTokensOfParams{UserID: user, Now: &now})
+	of, err := revokeAll(ctx, tx, now, user)
 	if err != nil {
 		return err
-	}
-	of := map[uuid.UUID][]feed.Kind{}
-	for _, t := range ended {
-		of[t.WorkspaceID] = append(of[t.WorkspaceID], feed.TokenRevoked{Token: t.ID})
 	}
 	// Two at once take the counters of the workspaces in the same order, so they cannot wait for each other.
 	workspaces := make([]uuid.UUID, 0, len(of))
@@ -164,6 +160,16 @@ func endTokens(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, user
 		}
 	}
 	return nil
+}
+
+// revokeAll leaves it to the caller to tell the workspaces.
+func revokeAll(ctx context.Context, tx *db.Tx, now time.Time, user uuid.UUID) (map[uuid.UUID][]feed.Kind, error) {
+	ended, err := tx.RevokeTokensOf(ctx, gen.RevokeTokensOfParams{UserID: user, Now: &now})
+	of := map[uuid.UUID][]feed.Kind{}
+	for _, t := range ended {
+		of[t.WorkspaceID] = append(of[t.WorkspaceID], feed.TokenRevoked{Token: t.ID})
+	}
+	return of, err
 }
 
 // tell writes events into the audit log of a workspace, in the name of somebody.
