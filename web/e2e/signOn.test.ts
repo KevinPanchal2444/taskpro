@@ -3,7 +3,7 @@ import { button, count, longPerson, longPlace, looking, password, type Looking }
 
 let server: Looking
 beforeAll(async () => void (server = await looking()), 300_000)
-afterAll(() => server?.stop(), 60_000) // WebKit sometimes takes 17 seconds to close
+afterAll(() => server?.stop())
 
 /** Who signs in at the provider from now on. Gives its address. */
 const provider = (who: Record<string, unknown>) => server.ask(`provider ${JSON.stringify({ email_verified: true, ...who })}`)

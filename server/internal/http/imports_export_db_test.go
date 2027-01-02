@@ -344,7 +344,7 @@ func TestExportIntoAProjectThatIsThere(t *testing.T) {
 		t.Errorf("%+v\n%s", seen.Result, i.problems())
 	}
 	if got := value[string](t, conn, `select concat_ws(' ', t.assignee_id = t.id('pman'), (select f.name from custom_fields f where t.custom->>f.id::text = t.id('pman')::text),
-		(select count(*) from custom_fields f, jsonb_array_elements(f.options) o where f.name = 'Many' and o->>'name' = 'N120' and t.custom->>f.id::text = o->>'id')) from tasks t where project_id = $1`, made); got != "t Buyer 1" {
+		(select count(*) from custom_fields f, jsonb_array_elements(f.options) o where f.name = 'Many' and o->>'name' = 'N120' and t.custom->>f.id::text = o->>'id')) from tasks t where project_id = $1 and number = 1`, made); got != "t Buyer 1" {
 		t.Error(got)
 	}
 	// PRF-1 is the key of a task that is here, and stays its own.
