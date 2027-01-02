@@ -33,7 +33,7 @@ export function Exports({ workspace, project }: { workspace: WorkspaceBody; proj
       {!project && may('audit.read') && <Begin workspace={workspace.id} kind="audit" all={all} />}
       <MarginPart margin={<FormattedMessage id="export.done" />} as={all.length ? 'ul' : 'div'}>
         {all.map(e => (
-          <Row key={e.id} workspace={workspace.id} of={e} name={nameOf(e)} />
+          <ExportRow key={e.id} of={e} name={nameOf(e)} address={exportOf(workspace.id, e.id)} />
         ))}
         {!all.length && <Empty text={<FormattedMessage id="export.none" />} />}
       </MarginPart>
@@ -77,7 +77,8 @@ function Begin({ workspace: workspace_id, kind, project, all }: { workspace: str
   )
 }
 
-function Row({ workspace, of: { id, state, problem, size_bytes, created_at, expires_at }, name }: { workspace: string; of: ExportState; name: string }) {
+/** A file that is being prepared or ready. The copy of one's own data looks the same. */
+export function ExportRow({ of: { state, problem, size_bytes, created_at, expires_at }, name, address }: { of: Omit<ExportState, 'kind' | 'project_id'>; name: string; address: string }) {
   const size = useSize()
   const { formatMessage } = useIntl()
   const reason = reasons.find(r => r === problem) ?? 'other'
@@ -101,7 +102,7 @@ function Row({ workspace, of: { id, state, problem, size_bytes, created_at, expi
         </span>
       </span>
       {state === 'finished' && (
-        <a href={exportOf(workspace, id)} download className={buttonLooks.normal} aria-label={formatMessage({ id: 'export.download.name' }, { name })}>
+        <a href={address} download className={buttonLooks.normal} aria-label={formatMessage({ id: 'export.download.name' }, { name })}>
           <FormattedMessage id="export.download" />
         </a>
       )}

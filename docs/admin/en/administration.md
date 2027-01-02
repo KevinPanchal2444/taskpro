@@ -29,6 +29,7 @@ Everybody with an account on this server. Search for a part of the name or of th
 | Take away administration | The server keeps at least one administrator |
 | Deactivate | The person is signed out at once and cannot sign in any more. API tokens and links in mails end for good, and an administrator loses that right. Tasks and comments stay |
 | Activate | The person can sign in again, as an ordinary one |
+| Delete account | The person is forgotten, and nobody can take it back. [What goes and what stays](privacy.md#deleting-an-account) |
 
 **When somebody leaves your organisation, deactivate the account.** Closing it at your provider is not enough.
 

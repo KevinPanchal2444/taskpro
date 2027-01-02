@@ -135,6 +135,11 @@ function Row({ person: p, onPick }: { person: AccountItem; onPick: (what: Accoun
               <FormattedMessage id="admin.person.deactivate" />
             </MenuItem>
           ))}
+        {!isMe && (
+          <MenuItem icon="trash" danger onPick={() => onPick('delete')}>
+            <FormattedMessage id="admin.person.delete" />
+          </MenuItem>
+        )}
       </Menu>
     </li>
   )

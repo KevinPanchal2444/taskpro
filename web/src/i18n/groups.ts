@@ -19,7 +19,7 @@ export const groups = {
   roles: /^roles\.(?!title)/,
   people: /^(invitations|invite|people|role)\.(?!title)|^project\.seen/,
   // What is defined for a workspace or a project.
-  settings: /^(colour|fields|types)\.|^workspace\.(delete|fields|general|members_create|name\.missing|slug\.|types)|^(audit|roles)\.title$|^status\.(?!deleted)/,
+  settings: /^(colour|fields|types)\.|^workspace\.(delete|fields|general|keep|members_create|save|name\.missing|slug\.|types)|^(audit|roles)\.title$|^status\.(?!deleted)/,
   work: /^(bin|category|due|labels|priority|status|subtasks|task|tasks|work)\./,
   // A page with one task does without these three. An invitation is also a part of pages without projects,
   // and the words for who sees a project stand on the page of its people.
@@ -31,6 +31,6 @@ export const groups = {
   // How the server is, in many words, and what it does in the background.
   state: /^admin\.(state|jobs?)\./,
   // A workspace is left on the page of the account, and a dead link leads to pages without a frame.
-  account: /^link\.none$|^workspace\.(leave|left|list|stay)(\.|$)|^field\.(address|password|timezone)|^password\.(?!hide|show)|^(address|again|forgot|invitation|mails|profile|reset|second_step|security|sessions|setup|sign_in|sign_on|tokens)\./,
+  account: /^link\.none$|^workspace\.(leave|left|list|none|stay)(\.|$)|^field\.(address|password|timezone)|^password\.(?!hide|show)|^(address|again|data|forgot|invitation|mails|profile|reset|second_step|security|sessions|setup|sign_in|sign_on|tokens)\./,
 }
 export const groupOf = (text: string) => (Object.keys(groups) as (keyof typeof groups)[]).find(name => groups[name].test(text))

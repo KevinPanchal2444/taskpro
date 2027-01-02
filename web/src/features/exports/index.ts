@@ -1,2 +1,2 @@
 // What other features may use.
-export { Exports } from './Exports'
+export { ExportRow, Exports } from './Exports'

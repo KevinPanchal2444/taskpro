@@ -21,6 +21,7 @@ import { say } from '../../ui/messages'
 import { Face, formClass, MarginPart } from '../../ui/small'
 import { SingleKeysSwitch } from '../commands'
 import { Head, pictureOf } from './Frame'
+import { MyData } from './MyData'
 
 const zones = Intl.supportedValuesOf('timeZone')
 
@@ -44,6 +45,7 @@ export function Profile() {
         </div>
       </MarginPart>
       <Workspaces />
+      <MyData />
     </>
   )
 }

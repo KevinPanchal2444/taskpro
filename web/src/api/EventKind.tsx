@@ -2,6 +2,7 @@ import { FormattedMessage } from 'react-intl'
 
 const known = [
   'account_created',
+  'account_deleted',
   'activated',
   'address_change_started',
   'address_change_stopped',

@@ -110,6 +110,7 @@ Only `server` can be reached from outside. The guide for administrators:
 | [Watching the server](docs/admin/en/watching.md) | Whether everything is all right: `taskpro doctor`, metrics and alerts |
 | [Permissions](docs/admin/en/permissions.md) | Which role may do what |
 | [Roles and the audit log](docs/admin/en/roles.md) | How to make roles of your own, see why somebody may do something, and keep a copy of the audit log |
+| [Personal data](docs/admin/en/privacy.md) | What is stored about people and for how long, how they get a copy, and what goes when an account is deleted |
 | [Security rules](docs/admin/en/security.md) | What is checked, and how guessing passwords is stopped |
 
 Nobody from outside has tested the security yet. Our own comparison with OWASP's standard is [here](docs/security/asvs-level-1.md). Please report holes [in private](SECURITY.md).

@@ -1,3 +1,4 @@
+import '../i18n/account'
 import '../i18n/people'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
