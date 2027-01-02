@@ -100,10 +100,9 @@ func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	if err != nil {
 		return done(err)
 	}
+	var events []feed.Kind // written at the end, because deleting the comment also changes the stored answer of its author
 	for _, file := range files {
-		if err := feed.Add(ctx, tx, by, feed.FileRemoved{Project: was.ProjectID, Task: was.TaskID, File: file}); err != nil {
-			return err
-		}
+		events = append(events, feed.FileRemoved{Project: was.ProjectID, Task: was.TaskID, File: file})
 	}
 	if n, err := tx.DeleteComment(ctx, id); err != nil {
 		return done(err)
@@ -113,5 +112,5 @@ func DeleteComment(ctx context.Context, tx *db.Tx, by feed.Origin, user, id uuid
 	if err := stayed(ctx, tx, was.TaskID, was.ProjectID); err != nil {
 		return err
 	}
-	return feed.Add(ctx, tx, by, feed.CommentDeleted{Project: was.ProjectID, Task: was.TaskID, Comment: id})
+	return feed.Add(ctx, tx, by, append(events, feed.CommentDeleted{Project: was.ProjectID, Task: was.TaskID, Comment: id})...)
 }

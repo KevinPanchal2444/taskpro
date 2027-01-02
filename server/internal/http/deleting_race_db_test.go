@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,10 @@ import (
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/db/gen"
 	"github.com/KevinPanchal2444/taskpro/server/internal/feed"
+	"github.com/KevinPanchal2444/taskpro/server/internal/imports"
+	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
 // waiting returns when so many statements of this database wait for a lock.
@@ -176,6 +180,104 @@ func TestDeletingWaitsInNoCircle(t *testing.T) {
 				t.Errorf("%d %s, and the other one %d %s", a.Code, a.Body, b.Code, b.Body)
 			}
 		})
+	}
+}
+
+// Somebody deletes a comment with a file while the account of its author is deleted. The stored answer of the author belongs to both.
+func TestDeletingAnAccountAndACommentAtOnce(t *testing.T) {
+	const name = "http_circle_file"
+	_, as, exec := administrators(t, name)
+	look := dbtest.Look(t, name)
+	exec("insert into comments (id, workspace_id, project_id, task_id, author_id, body) values (t.id('said'), t.id('one'), t.id('open'), t.id('topen'), t.id('member'), 'x')")
+	exec("insert into files (workspace_id, project_id, task_id, comment_id, uploaded_by, name, content_type, size_bytes, sha256, storage_key) values (t.id('one'), t.id('open'), t.id('topen'), t.id('said'), t.id('member'), 'x', 'text/plain', 1, sha256('x'), 'said')")
+	exec("insert into idempotency_keys (user_id, key, request_hash, response_body) values (t.id('member'), 'key-of-said', 'x', jsonb_build_object('Body', jsonb_build_object('id', t.id('said'), 'body', 'x')))")
+	member, owner := as("member"), as("owner")
+	free := hold(t, name, "select 1 from comments where id = t.id('said') for key share")
+	removed := meanwhile(func() *httptest.ResponseRecorder {
+		return owner.send("DELETE", inside+dbtest.One+"/comments/"+dbtest.ID("said"), "")
+	})
+	waiting(t, look, 1)
+	gone := meanwhile(func() *httptest.ResponseRecorder { return member.send("POST", deleting, `{"workspaces":[]}`) })
+	for range 50 { // until it waits too, or is through
+		if len(gone) == 1 || value[int](t, look, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") > 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	free()
+	if a, b := <-gone, <-removed; a.Code >= 300 || b.Code >= 300 {
+		t.Errorf("the account %d %s, the comment %d %s", a.Code, a.Body, b.Code, b.Body)
+	}
+}
+
+// A running import has the list of people in its memory, and writes it after the account is gone.
+func TestRunningImportForgetsToo(t *testing.T) {
+	const name = "http_import_forgets"
+	_, as, exec := administrators(t, name)
+	look := dbtest.Look(t, name)
+	exec(`insert into imports (id, workspace_id, source, state, created_by, mapping) values (t.id('imp'), t.id('one'), 'jira', 'running', t.id('owner'),
+		jsonb_build_object('people', jsonb_build_array(jsonb_build_object('from', 'quark', 'name', 'Zyx Quark', 'user_id', t.id('member')), jsonb_build_object('from', 'bob', 'user_id', null))))`)
+	old := strings.Replace(value[string](t, look, "select mapping::text from imports where id = t.id('imp')"), "{", `{"projects": [{"from": "NEW"}], `, 1)
+	member := as("member")
+	member.want("POST", deleting, `{"workspaces":[]}`, 204, "")
+	id, who := uuid.MustParse(dbtest.ID("imp")), db.Who{User: uuid.MustParse(dbtest.ID("owner")), Workspace: uuid.MustParse(dbtest.One)}
+	for what, save := range map[string]func() error{
+		"when it makes a project": func() error {
+			return member.s.DB.Change(t.Context(), who, func(tx *db.Tx) error {
+				return tx.SaveMapping(t.Context(), gen.SaveMappingParams{ID: id, Mapping: []byte(old)})
+			})
+		},
+		"at its end": func() error {
+			return member.s.DB.Work(t.Context(), func(tx *db.Tx) error {
+				return tx.SaveFound(t.Context(), gen.SaveFoundParams{ID: id, Options: []byte("{}"), Mapping: []byte(old), Found: []byte("{}")})
+			})
+		},
+	} {
+		exec("update imports set mapping = mapping - 'projects'")
+		if err := save(); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+		if got := value[string](t, look, "select concat_ws(' ', mapping->'projects'->0->>'from', (select string_agg(p->>'from', ',') from jsonb_array_elements(mapping->'people') p)) from imports where id = t.id('imp')"); got != "NEW bob" {
+			t.Errorf("%s the import has %q", what, got)
+		}
+	}
+}
+
+// An import makes its project while the account of somebody whom its list names is deleted.
+func TestDeletingAnAccountDuringAnImport(t *testing.T) {
+	const name = "http_circle_import"
+	ann, as, exec := administrators(t, name)
+	ann.s.Files = storage.NewFolder(t.TempDir())
+	ann.s.Imports = &imports.Service{DB: ann.s.DB, Files: ann.s.Files, MaxFile: 1000}
+	look := dbtest.Look(t, name)
+	file, err := os.ReadFile("../imports/testdata/asana.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := newImport(t, as("admin"), look, "csv")
+	exec("update auth.users set email = 'ann@x.test' where id = t.id('member')")
+	i.ask("PUT", "/content", string(file), 204)
+	seen := i.see()
+	if u := seen.Mapping.People[0].User; u == nil || u.String() != dbtest.ID("member") {
+		t.Fatalf("%+v", seen.Mapping)
+	}
+	seen.Mapping.Projects = []imports.IntoProject{{Key: "ASA", Name: "From Asana", Made: true}}
+	i.set(seen.Options, seen.Mapping)
+	i.run("check")
+	i.ask("POST", "/start", "", 204)
+	job := i.job()
+	free := hold(t, name, "select 1 from workspace_members where user_id = t.id('member') and workspace_id = t.id('one') for no key update")
+	gone := meanwhile(func() *httptest.ResponseRecorder { return ann.send("DELETE", accountOf("member"), "") })
+	waiting(t, look, 1)
+	worked := make(chan error, 1)
+	go func() { worked <- i.b.s.Imports.Work(t.Context(), job) }()
+	waiting(t, look, 2)
+	free()
+	if a, err := <-gone, <-worked; a.Code >= 300 || err != nil {
+		t.Errorf("the account %d %s, the import %v", a.Code, a.Body, err)
+	}
+	if seen := i.see(); seen.State != "finished" || seen.Result.Created != 3 {
+		t.Errorf("%+v", seen)
 	}
 }
 

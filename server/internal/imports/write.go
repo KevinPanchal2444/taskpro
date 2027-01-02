@@ -49,6 +49,10 @@ func (r *run) prepare(ctx context.Context, numbers map[string]int32) error {
 	if !r.trial {
 		made := false
 		if err := r.DB.Change(ctx, r.who, func(tx *db.Tx) error {
+			// Before the import, as everybody does who takes both.
+			if err := tx.LockWorkspace(ctx); err != nil {
+				return err
+			}
 			// Another run may have made the projects since this one has read what to do.
 			if is, err := tx.LockImport(ctx, r.id); err != nil || is.State != "running" || is.Run != r.turn {
 				return errors.Join(err, ErrOver)

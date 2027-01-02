@@ -685,28 +685,31 @@ func (q *Queries) RaiseTaskNumber(ctx context.Context, arg RaiseTaskNumberParams
 }
 
 const saveFound = `-- name: SaveFound :exec
-update imports set options = $1, mapping = $2, found = $3 where id = $4
+update imports set options = $1, found = $2, mapping = jsonb_set($3::jsonb, '{people}', coalesce((
+  select jsonb_agg(p.one order by p.place) from jsonb_array_elements($3::jsonb->'people') with ordinality p (one, place)
+  where not exists (select 1 from auth.users u where u.id = (p.one->>'user_id')::uuid and u.deleted_at is not null)), '[]')) where imports.id = $4
 `
 
 type SaveFoundParams struct {
 	Options []byte
-	Mapping []byte
 	Found   []byte
+	Mapping []byte
 	ID      uuid.UUID
 }
 
+// Without those who have deleted their account since the run began, see app.forget_person.
 func (q *Queries) SaveFound(ctx context.Context, arg SaveFoundParams) error {
 	_, err := q.db.Exec(ctx, saveFound,
 		arg.Options,
-		arg.Mapping,
 		arg.Found,
+		arg.Mapping,
 		arg.ID,
 	)
 	return err
 }
 
 const saveMapping = `-- name: SaveMapping :exec
-update imports set mapping = $1 where id = $2
+update imports set mapping = jsonb_set($1::jsonb, '{people}', coalesce(mapping->'people', '[]')) where id = $2
 `
 
 type SaveMappingParams struct {
@@ -714,6 +717,7 @@ type SaveMappingParams struct {
 	ID      uuid.UUID
 }
 
+// Only the projects are new. The stored people stay, because somebody in the list of the run may have deleted their account.
 func (q *Queries) SaveMapping(ctx context.Context, arg SaveMappingParams) error {
 	_, err := q.db.Exec(ctx, saveMapping, arg.Mapping, arg.ID)
 	return err

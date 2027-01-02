@@ -59,11 +59,15 @@ returning id, run, stalls;
 -- name: BeatImport :execrows
 update imports set beat_at = now() where id = @id and state = 'running' and run = @run;
 
+-- Only the projects are new. The stored people stay, because somebody in the list of the run may have deleted their account.
 -- name: SaveMapping :exec
-update imports set mapping = @mapping where id = @id;
+update imports set mapping = jsonb_set(@mapping::jsonb, '{people}', coalesce(mapping->'people', '[]')) where id = @id;
 
+-- Without those who have deleted their account since the run began, see app.forget_person.
 -- name: SaveFound :exec
-update imports set options = @options, mapping = @mapping, found = @found where id = @id;
+update imports set options = @options, found = @found, mapping = jsonb_set(@mapping::jsonb, '{people}', coalesce((
+  select jsonb_agg(p.one order by p.place) from jsonb_array_elements(@mapping::jsonb->'people') with ordinality p (one, place)
+  where not exists (select 1 from auth.users u where u.id = (p.one->>'user_id')::uuid and u.deleted_at is not null)), '[]')) where imports.id = @id;
 
 -- name: CountImport :exec
 update imports set total = @total where id = @id;
