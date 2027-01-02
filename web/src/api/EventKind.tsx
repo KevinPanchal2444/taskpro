@@ -28,6 +28,7 @@ const known = [
   'second_step_off',
   'second_step_on',
   'second_step_reset',
+  'secret_key_changed',
   'session_ended',
   'sessions_ended',
   'settings_changed',

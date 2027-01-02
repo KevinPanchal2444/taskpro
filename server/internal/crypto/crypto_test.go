@@ -15,6 +15,7 @@ var key = []byte("0123456789abcdef0123456789abcdef")
 func TestKeysStayTheSame(t *testing.T) {
 	for purpose, want := range map[Purpose]string{
 		"token:refresh": "d7d880e8f7779201eca12f36c6f497d2e523266d09a7a74eae5505df443b7029", // gitleaks:allow, from the invented key above
+		"retired:1":     "f157e51a92d589b596207bb35eaba3a59dbf398ffa83b66b39a4e6e6e0ab8c73", // gitleaks:allow, from the invented key above
 		"token:access":  "a34e4f423429e58afa839969af0f331fd9963a3442f281c1a306aefef4d461cb", // gitleaks:allow, from the invented key above
 	} {
 		if got, err := Derive(key, purpose); err != nil || hex.EncodeToString(got) != want {

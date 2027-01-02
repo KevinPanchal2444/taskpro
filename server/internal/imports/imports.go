@@ -62,8 +62,8 @@ func (s *Service) SetContent(ctx context.Context, tx *db.Tx, id uuid.UUID, key, 
 	return s.Configure(ctx, tx, id, o, m)
 }
 
-// secretPlace names the address too, so that the token can never be opened for another one.
-func secretPlace(id uuid.UUID, address string) string {
+// SecretPlace names the address too, so that the token can never be opened for another one.
+func SecretPlace(id uuid.UUID, address string) string {
 	return "imports.credentials_sealed " + id.String() + " " + address
 }
 
@@ -80,7 +80,7 @@ func (s *Service) SetToken(ctx context.Context, tx *db.Tx, id uuid.UUID, token s
 	if err := json.Unmarshal(i.Options, &o); err != nil {
 		return err
 	}
-	sealed, err := crypto.Seal(s.SecretKey, secretPlace(id, o.Address), token)
+	sealed, err := crypto.Seal(s.SecretKey, SecretPlace(id, o.Address), token)
 	if err != nil {
 		return err
 	}
@@ -341,7 +341,7 @@ func (r *run) open(ctx context.Context, i gen.ImportToRunRow, h here) (source, e
 		if i.CredentialsSealed == nil {
 			return nil, Failure("jira_token")
 		}
-		token, err := crypto.Unseal(r.SecretKey, secretPlace(r.id, r.options.Address), i.CredentialsSealed)
+		token, err := crypto.Unseal(r.SecretKey, SecretPlace(r.id, r.options.Address), i.CredentialsSealed)
 		if err != nil { // the server has another key now
 			return nil, Failure("jira_token")
 		}

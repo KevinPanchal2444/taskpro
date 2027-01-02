@@ -40,6 +40,9 @@ func Derive(secretKey []byte, purpose Purpose) ([]byte, error) {
 	return hkdf.Key(sha256.New, secretKey, nil, string(purpose), 32)
 }
 
+// Fingerprint recognises a secret key that is no longer in use. Nobody can work out the key or anything else of it.
+func Fingerprint(secretKey []byte) ([]byte, error) { return Derive(secretKey, "retired:1") }
+
 // Password is Derive as text, for a role of the database.
 func Password(secretKey []byte, purpose Purpose) (string, error) {
 	key, err := Derive(secretKey, purpose)

@@ -146,7 +146,7 @@ func (a *Accounts) connect(ctx context.Context, p gen.AuthIdentityProvider) (c c
 			return c, errors.New("the provider names an address without https")
 		}
 	}
-	c.ClientSecret, err = crypto.Unseal(a.secretKey, providerPlace(p), p.ClientSecretSealed)
+	c.ClientSecret, err = crypto.Unseal(a.secretKey, ProviderPlace(p), p.ClientSecretSealed)
 	return c, err
 }
 

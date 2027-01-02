@@ -1430,6 +1430,7 @@
   "security.second_step_off": "In the list of what happened to the account",
   "security.second_step_on": "In the list of what happened to the account",
   "security.second_step_reset": "What happened to an account",
+  "security.secret_key_changed": "What happened to the server",
   "security.session_ended": "In the list of what happened to the account",
   "security.sessions_ended": "In the list of what happened to the account",
   "security.settings_changed": "What happened to an account",

@@ -1416,6 +1416,19 @@ CREATE TABLE auth.refresh_tokens (
 ALTER TABLE auth.refresh_tokens OWNER TO taskpro_owner;
 
 --
+-- Name: retired_keys; Type: TABLE; Schema: auth; Owner: taskpro_owner
+--
+
+CREATE TABLE auth.retired_keys (
+    fingerprint bytea NOT NULL,
+    retired_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT retired_keys_fingerprint_check CHECK ((octet_length(fingerprint) = 32))
+);
+
+
+ALTER TABLE auth.retired_keys OWNER TO taskpro_owner;
+
+--
 -- Name: security_events; Type: TABLE; Schema: auth; Owner: taskpro_owner
 --
 
@@ -2421,6 +2434,14 @@ ALTER TABLE ONLY auth.recovery_codes
 
 ALTER TABLE ONLY auth.refresh_tokens
     ADD CONSTRAINT refresh_tokens_pkey PRIMARY KEY (token_hash);
+
+
+--
+-- Name: retired_keys retired_keys_pkey; Type: CONSTRAINT; Schema: auth; Owner: taskpro_owner
+--
+
+ALTER TABLE ONLY auth.retired_keys
+    ADD CONSTRAINT retired_keys_pkey PRIMARY KEY (fingerprint);
 
 
 --

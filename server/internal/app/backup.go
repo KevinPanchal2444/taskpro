@@ -1,16 +1,20 @@
 package app
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/KevinPanchal2444/taskpro/server/internal/backup"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
+	"github.com/KevinPanchal2444/taskpro/server/internal/secretkey"
 	"github.com/KevinPanchal2444/taskpro/server/internal/storage"
 )
 
@@ -77,6 +81,28 @@ func Restore(ctx context.Context, env []string, name string, replace bool, in io
 	}
 	return asOwner(ctx, settings, newLog(out, settings, warnings), func(p backup.Place) error {
 		return p.Restore(ctx, time.Now(), name, replace, in, out)
+	})
+}
+
+// RotateKey gives the installation another secret key, which it reads from in. The old one is in the settings.
+func RotateKey(ctx context.Context, env []string, in io.Reader, out io.Writer) error {
+	settings, warnings, err := LoadForOwner(env)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(out, "Paste the new secret key and press Enter:"); err != nil {
+		return err
+	}
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	var fresh Settings
+	if !setSecretKey(&fresh, strings.TrimSpace(line)) {
+		return errors.New("this is not a secret key, so nothing was changed. Expected: " + find("TASKPRO_SECRET_KEY").expected)
+	}
+	return asOwner(ctx, settings, newLog(out, settings, warnings), func(p backup.Place) error {
+		return secretkey.Change(ctx, p.Owner, []byte(settings.SecretKey.Reveal()), []byte(fresh.SecretKey.Reveal()), out)
 	})
 }
 

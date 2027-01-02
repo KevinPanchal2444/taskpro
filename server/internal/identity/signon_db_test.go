@@ -557,7 +557,7 @@ func (c *company) seal(secret string) {
 	if err != nil {
 		c.Fatal(err)
 	}
-	sealed, err := crypto.Seal(secretKey, providerPlace(p), secret)
+	sealed, err := crypto.Seal(secretKey, ProviderPlace(p), secret)
 	if err != nil {
 		c.Fatal(err)
 	}

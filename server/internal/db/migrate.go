@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -173,26 +174,130 @@ func SetPasswords(ctx context.Context, url string, secretKey []byte) error {
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		// PostgreSQL refuses two changes of one role at the same moment.
-		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('taskpro passwords', 0))"); err != nil {
+		if at, err := retired(ctx, tx, secretKey); err != nil {
+			return err
+		} else if at != nil {
+			return fmt.Errorf("the secret key in TASKPRO_SECRET_KEY was replaced on %s by `taskpro admin rotate-key`, and nothing was changed: put the new one into taskpro.env", at.Format(time.DateOnly))
+		}
+		return setPasswords(ctx, tx, secretKey)
+	})
+}
+
+// retired says when a secret key was replaced, nil if never.
+func retired(ctx context.Context, tx pgx.Tx, secretKey []byte) (*time.Time, error) {
+	fingerprint, err := crypto.Fingerprint(secretKey)
+	if err != nil {
+		return nil, err
+	}
+	var known bool // the table is new in 0017
+	if err := tx.QueryRow(ctx, "select to_regclass('auth.retired_keys') is not null").Scan(&known); err != nil || !known {
+		return nil, err
+	}
+	at, err := gen.New(tx).KeyRetiredAt(ctx, fingerprint)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &at, err
+}
+
+func setPasswords(ctx context.Context, tx pgx.Tx, secretKey []byte) error {
+	// PostgreSQL refuses two changes of one role at the same moment.
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('taskpro passwords', 0))"); err != nil {
+		return err
+	}
+	for _, p := range pools[:3] {
+		password, err := crypto.Password(secretKey, p.purpose)
+		if err != nil {
 			return err
 		}
-		for _, p := range pools[:3] {
-			password, err := crypto.Password(secretKey, p.purpose)
-			if err != nil {
-				return err
-			}
-			verifier, err := crypto.PasswordVerifier(password)
-			if err != nil {
-				return err
-			}
-			// This statement takes no parameters. The verifier has only letters, digits and $:/+=.
-			if _, err := tx.Exec(ctx, "alter role "+p.role+" password '"+verifier+"'"); err != nil {
-				return fmt.Errorf("password of %s: %w", p.role, err)
-			}
-			if _, err := tx.Exec(ctx, "alter role "+p.role+" reset all"); err != nil {
-				return fmt.Errorf("settings of %s: %w", p.role, err)
-			}
+		verifier, err := crypto.PasswordVerifier(password)
+		if err != nil {
+			return err
+		}
+		// This statement takes no parameters. The verifier has only letters, digits and $:/+=.
+		if _, err := tx.Exec(ctx, "alter role "+p.role+" password '"+verifier+"'"); err != nil {
+			return fmt.Errorf("password of %s: %w", p.role, err)
+		}
+		if _, err := tx.Exec(ctx, "alter role "+p.role+" reset all"); err != nil {
+			return fmt.Errorf("settings of %s: %w", p.role, err)
+		}
+	}
+	return nil
+}
+
+// ErrInUse means that somebody else is connected to the database.
+var ErrInUse = errors.New("the database is in use, so nothing was changed. Stop everything that uses it: docker compose stop server backup")
+
+// ErrRetired means that a secret key that was replaced should come back.
+var ErrRetired = errors.New("this secret key was used before and was replaced, so nothing was changed. Make another one")
+
+// KeyRetired says whether this secret key was replaced by another one.
+func (o *Owner) KeyRetired(ctx context.Context, secretKey []byte) (yes bool, err error) {
+	err = o.inside(ctx, o.name, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		at, err := retired(ctx, tx, secretKey)
+		yes = at != nil
+		return err
+	})
+	return yes, err
+}
+
+// KeyFits says whether the roles of the server have the passwords that belong to this secret key.
+func (o *Owner) KeyFits(ctx context.Context, secretKey []byte) (bool, error) {
+	config, err := pgx.ParseConfig(o.Address(o.name))
+	if err != nil {
+		return false, addressFault(err)
+	}
+	config.User = pools[0].role
+	if config.Password, err = crypto.Password(secretKey, pools[0].purpose); err != nil {
+		return false, err
+	}
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if fault, ok := errors.AsType[*pgconn.PgError](err); ok && fault.Code == "28P01" {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, conn.Close(ctx)
+}
+
+// ChangeKey gives the installation another secret key, all of it or nothing. seal writes the stored secrets anew.
+func (o *Owner) ChangeKey(ctx context.Context, old, fresh []byte, seal func(*gen.Queries) error) error {
+	if n, err := o.Users(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		return ErrInUse
+	}
+	return o.inside(ctx, o.name, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if at, err := retired(ctx, tx, fresh); err != nil {
+			return err
+		} else if at != nil {
+			return ErrRetired
+		}
+		q := gen.New(tx)
+		if err := seal(q); err != nil {
+			return err
+		}
+		fingerprint, err := crypto.Fingerprint(old)
+		if err != nil {
+			return err
+		}
+		if err := q.RetireKey(ctx, fingerprint); err != nil {
+			return err
+		}
+		if err := q.NoteKeyChange(ctx); err != nil {
+			return err
+		}
+		if err := setPasswords(ctx, tx, fresh); err != nil {
+			return err
+		}
+		// A server that has come meanwhile still has the old key, and would seal new secrets with it.
+		var others bool
+		if err := tx.QueryRow(ctx, "select exists (select from pg_stat_activity where datname = current_database() and usesysid is not null and pid <> pg_backend_pid())").Scan(&others); err != nil {
+			return err
+		}
+		if others {
+			return ErrInUse
 		}
 		return nil
 	})

@@ -213,6 +213,7 @@ table auth.recovery_codes: taskpro_auth delete, insert, select, update
 table auth.refresh_tokens: no row level security
 table auth.refresh_tokens: taskpro_auth delete, insert, select, update
 table auth.refresh_tokens: taskpro_worker delete, select
+table auth.retired_keys: no row level security
 table auth.security_events: no row level security
 table auth.security_events: taskpro_auth delete, insert, select, update
 table auth.security_events: taskpro_worker delete, select

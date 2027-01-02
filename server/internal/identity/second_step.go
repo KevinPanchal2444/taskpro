@@ -60,7 +60,8 @@ func counterOf(secret, code string, now time.Time) (counter int64, right bool, e
 	return 0, false, nil
 }
 
-func totpPlace(user uuid.UUID) string { return "auth.totp.secret_sealed " + user.String() }
+// SecondStepPlace is for which row the secret of somebody is sealed.
+func SecondStepPlace(user uuid.UUID) string { return "auth.totp.secret_sealed " + user.String() }
 
 // offer makes a new secret for somebody who has no second step yet. It counts only after a first code.
 func (a *Accounts) offer(ctx context.Context, tx *db.Tx, user uuid.UUID, email string) (s Secret, err error) {
@@ -73,7 +74,7 @@ func (a *Accounts) offer(ctx context.Context, tx *db.Tx, user uuid.UUID, email s
 	if err != nil {
 		return s, err
 	}
-	sealed, err := crypto.Seal(a.secretKey, totpPlace(user), key.Secret())
+	sealed, err := crypto.Seal(a.secretKey, SecondStepPlace(user), key.Secret())
 	if err != nil {
 		return s, err
 	}
@@ -115,7 +116,7 @@ func drawQR(text string) (path string, size int, err error) {
 // was asked for a code in them, and with the password they could switch the second step off again. A change of the address
 // that was begun ends too, because it needed no more than the password.
 func (a *Accounts) firstCode(ctx context.Context, tx *db.Tx, c Client, now time.Time, user, keep uuid.UUID, sealed []byte, code string) ([]string, error) {
-	secret, err := crypto.Unseal(a.secretKey, totpPlace(user), sealed)
+	secret, err := crypto.Unseal(a.secretKey, SecondStepPlace(user), sealed)
 	if err != nil {
 		return nil, Invalid{{"code", "again", "This set-up cannot go on. Please begin it again"}}
 	}
@@ -239,7 +240,7 @@ func (a *Accounts) EnterCode(ctx context.Context, c Client, typed string) (token
 	var counter int64
 	right := inSession <= wrongCodes
 	if right && p.Active && !isRecovery {
-		if secret, err = crypto.Unseal(a.secretKey, totpPlace(p.UserID), p.SecretSealed); err != nil {
+		if secret, err = crypto.Unseal(a.secretKey, SecondStepPlace(p.UserID), p.SecretSealed); err != nil {
 			return "", nil, Invalid{{"code", "sealed", "The server cannot check codes of your app any more. Use one of your recovery codes, or ask your administrator"}}
 		}
 		if counter, right, err = counterOf(secret, code, now); err != nil {

@@ -214,7 +214,7 @@ func (s *Service) send(ctx context.Context, d gen.TakeDeliveryRow, body []byte) 
 		if sealed == nil {
 			continue
 		}
-		secret, err := crypto.Unseal(s.SecretKey, place(d.WebhookID), sealed)
+		secret, err := crypto.Unseal(s.SecretKey, SecretPlace(d.WebhookID), sealed)
 		if err != nil && len(signatures) > 0 {
 			break // the old one is from before the installation got another key, and the new one is enough
 		}

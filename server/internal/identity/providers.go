@@ -48,8 +48,8 @@ type Provider struct {
 	Enabled                bool
 }
 
-// providerPlace names the address too, so that the secret can never be sent to another one.
-func providerPlace(p gen.AuthIdentityProvider) string {
+// ProviderPlace names the address too, so that the secret can never be sent to another one.
+func ProviderPlace(p gen.AuthIdentityProvider) string {
 	return "identity_providers.client_secret_sealed " + p.ID.String() + " " + p.Issuer
 }
 
@@ -145,7 +145,7 @@ func (a *Accounts) AddProvider(ctx context.Context, c Client, s Session, p Provi
 		return uuid.Nil, joined(err)
 	}
 	row := gen.AuthIdentityProvider{ID: uuid.New(), Issuer: p.Issuer}
-	sealed, err := crypto.Seal(a.secretKey, providerPlace(row), p.ClientSecret)
+	sealed, err := crypto.Seal(a.secretKey, ProviderPlace(row), p.ClientSecret)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -186,7 +186,7 @@ func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id u
 			return err
 		}
 		if secret := strings.TrimSpace(p.ClientSecret); secret != "" {
-			if row.ClientSecretSealed, err = crypto.Seal(a.secretKey, providerPlace(row), secret); err != nil {
+			if row.ClientSecretSealed, err = crypto.Seal(a.secretKey, ProviderPlace(row), secret); err != nil {
 				return err
 			}
 		}

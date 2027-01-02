@@ -90,13 +90,14 @@ func May(ctx context.Context, tx *db.Tx, project *uuid.UUID) error {
 	return tx.May(ctx, access.ProjectManage, *project)
 }
 
-func place(id uuid.UUID) string { return "webhooks.secret_sealed " + id.String() }
+// SecretPlace is for which row a secret is sealed, also the one from before a change.
+func SecretPlace(id uuid.UUID) string { return "webhooks.secret_sealed " + id.String() }
 
 func newSecret(secretKey []byte, id uuid.UUID) (secret string, sealed []byte, err error) {
 	random := make([]byte, 32)
 	_, _ = rand.Read(random) // never fails
 	secret = secretPrefix + base64.StdEncoding.EncodeToString(random)
-	sealed, err = crypto.Seal(secretKey, place(id), secret)
+	sealed, err = crypto.Seal(secretKey, SecretPlace(id), secret)
 	return secret, sealed, err
 }
 

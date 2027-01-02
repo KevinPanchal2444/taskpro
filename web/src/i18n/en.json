@@ -1430,6 +1430,7 @@
   "security.second_step_off": "Second step switched off",
   "security.second_step_on": "Second step switched on",
   "security.second_step_reset": "Second step reset by an administrator",
+  "security.secret_key_changed": "Secret key of the server changed",
   "security.session_ended": "Signed out on one device",
   "security.sessions_ended": "Signed out everywhere else",
   "security.settings_changed": "Settings of the server changed",
