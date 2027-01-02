@@ -99,16 +99,27 @@ func (a *Apps) Allow(ctx context.Context, user uuid.UUID, sso bool, r AppRequest
 func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string) (Tokens, error) {
 	var tokens Tokens
 	err := a.decide(ctx, func(tx *db.Tx) error {
+		// The person before the code, like whoever ends everything of a person. Then no session begins that they miss.
 		var user uuid.UUID
+		err := tx.QueryRow(ctx, `select user_id from auth.auth_codes where code_hash = $1`, hash(code)).Scan(&user)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRefused
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.LockPerson(ctx, user); err != nil {
+			return err
+		}
 		var challenge, address string
 		var device *string
 		var sso bool
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			update auth.auth_codes c set used_at = now() from auth.users u
 			where c.code_hash = $1 and c.used_at is null and c.expires_at > now()
 			  and u.id = c.user_id and u.deactivated_at is null and u.deleted_at is null
-			returning c.user_id, c.code_challenge, c.redirect_uri, c.device_name, c.through_sso`,
-			hash(code)).Scan(&user, &challenge, &address, &device, &sso)
+			returning c.code_challenge, c.redirect_uri, c.device_name, c.through_sso`,
+			hash(code)).Scan(&challenge, &address, &device, &sso)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrRefused
 		}
@@ -118,10 +129,6 @@ func (a *Apps) Exchange(ctx context.Context, code, verifier, redirectURI string)
 		secret := sha256.Sum256([]byte(verifier))
 		if subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(secret[:])), []byte(challenge)) != 1 || address != redirectURI {
 			return ErrRefused
-		}
-		// Whoever ends all sessions at this moment does not miss one that is just beginning.
-		if _, err := tx.LockPerson(ctx, user); err != nil {
-			return err
 		}
 		tokens = Tokens{Access: newToken(), Refresh: newToken()}
 		var session uuid.UUID

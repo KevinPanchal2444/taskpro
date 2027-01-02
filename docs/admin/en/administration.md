@@ -39,7 +39,7 @@ If the person is the only owner of a workspace, the page names that workspace fi
 Names, owners, and the number of people, tasks and bytes.
 
 - **Restore** brings back a deleted workspace, for 30 days after it was deleted.
-- **Name an owner** appears when a workspace has no active owner any more. You can choose only somebody who is a member already. All owners and admins of the workspace get a mail about it.
+- **Name an owner** appears when a workspace has no active owner any more. You can choose only somebody who is a member already. All owners and admins of the workspace get a mail about it, also an owner whose account is deactivated.
 
 ## Sign-in
 
@@ -47,11 +47,11 @@ Names, owners, and the number of people, tasks and bytes.
 
 - **Shortest password:** from 8 to 64 characters, at first 15. It holds for new passwords. Those that people have stay.
 - **Everybody who signs in with a password needs a second step:** whoever has none sets one up at the next sign-in. The page says how many that are.
-- **People can sign in with a password:** without the tick, only administrators of the server can. Everybody else uses a provider. The page says how many have not connected one yet. They must do that themselves, under **Account**, **Security**, before you take the tick away. After that they could not sign in any more.
+- **People can sign in with a password:** without the tick, only administrators of the server can. Everybody else uses a provider. The page says how many have not connected one yet. They must do that themselves, under **Account**, **Security**, before you take the tick away. After that they could not sign in any more. While passwords are off, the last provider cannot be switched off or removed.
 
 ## Settings
 
-The name that people see when they sign in, who may create workspaces, and for how many days the security log is kept. When an entry is deleted, the address of the device in the audit logs of that time goes too.
+The name that people see when they sign in, who may create workspaces, and for how many days the security log is kept. When an entry is deleted, the address of the device in the audit logs of that time goes too. One kind of entry stays longer: that a password was stopped after too many wrong tries, until the person has set a new one.
 
 ## Without a browser
 

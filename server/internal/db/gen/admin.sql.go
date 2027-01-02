@@ -241,7 +241,7 @@ func (q *Queries) LockInstance(ctx context.Context) (LockInstanceRow, error) {
 
 const mailForNewOwner = `-- name: MailForNewOwner :one
 select u.email, u.locale, w.name as workspace, w.slug, o.name as person,
-  (case when u.deactivated_at is not null or u.deleted_at is not null then 'person gone' when w.deleted_at is not null then 'workspace gone' else '' end)::text as not_needed
+  (case when u.deleted_at is not null then 'person gone' when w.deleted_at is not null then 'workspace gone' else '' end)::text as not_needed
 from auth.users u, workspaces w, auth.users o where u.id = $1 and w.id = $2 and o.id = $3
 `
 
@@ -361,8 +361,8 @@ const peopleOfInstance = `-- name: PeopleOfInstance :many
 with page as (
   select u.id, u.name, u.email, u.is_instance_admin, u.created_at, u.deactivated_at, (u.password_hash is not null)::bool as has_password from auth.users u
   where u.deleted_at is null and (strpos(lower(u.name), lower($1::text)) > 0 or strpos(u.email, lower($1)) > 0)
-    and ($2::uuid is null or (lower(u.name), u.id) > (select lower(l.name), l.id from auth.users l where l.id = $2))
-  order by lower(u.name), u.id limit $3
+    and ($2::uuid is null or (lower(u.name), u.id) > (lower($3::text), $2))
+  order by lower(u.name), u.id limit $4
 ), seen as (
   select s.user_id, max(s.last_seen_at) as at from auth.sessions s where s.user_id in (select id from page) group by s.user_id
 )
@@ -377,9 +377,10 @@ from page left join seen on seen.user_id = page.id order by lower(page.name), pa
 `
 
 type PeopleOfInstanceParams struct {
-	Words string
-	After *uuid.UUID
-	Most  int32
+	Words     string
+	After     *uuid.UUID
+	AfterName string
+	Most      int32
 }
 
 type PeopleOfInstanceRow struct {
@@ -395,10 +396,15 @@ type PeopleOfInstanceRow struct {
 	OnlyOwnerOf     []byte
 }
 
-// The cursor is the last id of the page before. The index on sessions holds only those that have not ended, so all are
+// The page begins after a name and an id, as they were on the page before. The row itself may have another name by now. The index on sessions holds only those that have not ended, so all are
 // read once for the page and not once for each person.
 func (q *Queries) PeopleOfInstance(ctx context.Context, arg PeopleOfInstanceParams) ([]PeopleOfInstanceRow, error) {
-	rows, err := q.db.Query(ctx, peopleOfInstance, arg.Words, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, peopleOfInstance,
+		arg.Words,
+		arg.After,
+		arg.AfterName,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -479,17 +485,18 @@ func (q *Queries) RestoreWorkspace(ctx context.Context, id uuid.UUID) (int64, er
 const securityLog = `-- name: SecurityLog :many
 select e.id, e.created_at, e.kind, e.ip, e.user_agent, e.user_id, u.name as person, u.email, e.actor_id, a.name as actor, (e.data->'changes')::jsonb as changes
 from auth.security_events e left join auth.users u on u.id = e.user_id left join auth.users a on a.id = e.actor_id
-where e.id < $1 and ($2::uuid is null or e.user_id = $2)
-  and ($3::timestamptz is null or e.created_at >= $3) and ($4::timestamptz is null or e.created_at < $4)
-order by e.id desc limit $5
+where e.id < $1 and e.id >= $2 and ($3::uuid is null or e.user_id = $3)
+  and ($4::timestamptz is null or e.created_at >= $4) and ($5::timestamptz is null or e.created_at < $5)
+order by e.id desc limit $6
 `
 
 type SecurityLogParams struct {
-	Before uuid.UUID
-	Person *uuid.UUID
-	Since  pgtype.Timestamptz
-	Until  pgtype.Timestamptz
-	Most   int32
+	Before    uuid.UUID
+	NotBefore uuid.UUID
+	Person    *uuid.UUID
+	Since     pgtype.Timestamptz
+	Until     pgtype.Timestamptz
+	Most      int32
 }
 
 type SecurityLogRow struct {
@@ -509,6 +516,7 @@ type SecurityLogRow struct {
 func (q *Queries) SecurityLog(ctx context.Context, arg SecurityLogParams) ([]SecurityLogRow, error) {
 	rows, err := q.db.Query(ctx, securityLog,
 		arg.Before,
+		arg.NotBefore,
 		arg.Person,
 		arg.Since,
 		arg.Until,
@@ -588,9 +596,10 @@ func (q *Queries) StillAdmin(ctx context.Context, session uuid.UUID) (bool, erro
 
 const whoManages = `-- name: WhoManages :many
 select m.user_id from workspace_members m join auth.users u on u.id = m.user_id
-where m.workspace_id = $1 and m.role in ('owner', 'admin') and m.removed_at is null and u.deactivated_at is null and u.deleted_at is null order by m.user_id
+where m.workspace_id = $1 and m.removed_at is null and u.deleted_at is null and (m.role = 'owner' or m.role = 'admin' and u.deactivated_at is null) order by m.user_id
 `
 
+// Also owners who are deactivated: they can come back, and nobody should have taken their place in silence.
 func (q *Queries) WhoManages(ctx context.Context, workspaceID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, whoManages, workspaceID)
 	if err != nil {
@@ -628,8 +637,8 @@ const workspacesOfInstance = `-- name: WorkspacesOfInstance :many
 with page as (
   select w.id, w.name, w.slug, w.created_at, w.deleted_at from workspaces w
   where strpos(lower(w.name), lower($1::text)) > 0
-    and ($2::uuid is null or (lower(w.name), w.id) > (select lower(l.name), l.id from workspaces l where l.id = $2))
-  order by lower(w.name), w.id limit $3
+    and ($2::uuid is null or (lower(w.name), w.id) > (lower($3::text), $2))
+  order by lower(w.name), w.id limit $4
 ), owners as (
   select m.workspace_id, count(*) filter (where u.deactivated_at is null and u.deleted_at is null) as active,
     jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'email', u.email, 'active', u.deactivated_at is null and u.deleted_at is null) order by lower(u.name), u.id) as people
@@ -647,9 +656,10 @@ order by lower(page.name), page.id
 `
 
 type WorkspacesOfInstanceParams struct {
-	Words string
-	After *uuid.UUID
-	Most  int32
+	Words     string
+	After     *uuid.UUID
+	AfterName string
+	Most      int32
 }
 
 type WorkspacesOfInstanceRow struct {
@@ -664,7 +674,12 @@ type WorkspacesOfInstanceRow struct {
 
 // Names only. How large they are comes from app.workspace_sizes, which this tool cannot read.
 func (q *Queries) WorkspacesOfInstance(ctx context.Context, arg WorkspacesOfInstanceParams) ([]WorkspacesOfInstanceRow, error) {
-	rows, err := q.db.Query(ctx, workspacesOfInstance, arg.Words, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, workspacesOfInstance,
+		arg.Words,
+		arg.After,
+		arg.AfterName,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}

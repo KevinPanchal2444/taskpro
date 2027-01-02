@@ -1,13 +1,16 @@
 package http
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	bits "encoding/binary"
 	"encoding/json"
 	"math"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -118,13 +121,26 @@ type SearchedPage struct {
 	Words string `query:"q" maxLength:"100" doc:"A part of the name; for people also of the address"`
 }
 
-// last is the id of the last row of the page before, or nil for the first page.
-func (p SearchedPage) last() (*uuid.UUID, error) {
-	id, err := p.after(uuid.Nil)
-	if id == uuid.Nil {
-		return nil, err
+// The cursor of a list by name is the last id and the name that stood there. Somebody may have another name when the next
+// page is asked for, or be gone.
+func (p SearchedPage) last() (after identity.After, err error) {
+	if p.Cursor == "" {
+		return after, nil
 	}
-	return &id, err
+	id, name, _ := strings.Cut(p.Cursor, ".")
+	read, err := base64.RawURLEncoding.DecodeString(name)
+	parsed, wrong := uuid.Parse(id)
+	if err != nil || wrong != nil || len(read) == 0 || !utf8.Valid(read) || bytes.IndexByte(read, 0) >= 0 {
+		return after, Fault{Code: ValidationFailed, Fields: []FieldFault{{"cursor", "invalid", "This is not a cursor from this list"}}}
+	}
+	return identity.After{ID: &parsed, Name: string(read)}, nil
+}
+
+func (p SearchedPage) nextAfter(rows int, id uuid.UUID, name string) *string {
+	if rows < int(p.Limit) {
+		return nil
+	}
+	return new(id.String() + "." + base64.RawURLEncoding.EncodeToString([]byte(name))) // perhaps the next page is empty
 }
 
 type namedItem struct {
@@ -171,7 +187,7 @@ func (s *Server) accountsOfAll(ctx context.Context, in *struct{ SearchedPage }) 
 		out.Body.Items = append(out.Body.Items, item)
 	}
 	if len(rows) > 0 {
-		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
+		out.Body.NextCursor = in.nextAfter(len(rows), rows[len(rows)-1].ID, rows[len(rows)-1].Name)
 	}
 	return &out, nil
 }
@@ -179,9 +195,9 @@ func (s *Server) accountsOfAll(ctx context.Context, in *struct{ SearchedPage }) 
 func (s *Server) changeAccount(ctx context.Context, in *struct {
 	ID   uuid.UUID `path:"id"`
 	Body struct {
-		Active       sent[bool] `json:"active,omitzero" doc:"False ends all sessions, API tokens and mailed links, and takes the right of an instance administrator"`
-		Admin        sent[bool] `json:"is_instance_admin,omitzero"`
-		WithoutOwner bool       `json:"without_owner,omitempty" doc:"Deactivate also the only owner of a workspace"`
+		Active       sent[bool]  `json:"active,omitzero" doc:"False ends all sessions, API tokens and mailed links, and takes the right of an instance administrator"`
+		Admin        sent[bool]  `json:"is_instance_admin,omitzero"`
+		WithoutOwner []uuid.UUID `json:"without_owner,omitempty" maxItems:"1000" doc:"Workspaces that may have no active owner from now on, as in only_owner_of"`
 	}
 }) (*struct{}, error) {
 	b := in.Body
@@ -236,10 +252,11 @@ func (s *Server) securityLog(ctx context.Context, in *struct {
 	}
 	if !in.Since.IsZero() {
 		ask.Since = pgtype.Timestamptz{Time: in.Since, Valid: true}
+		ask.NotBefore = firstID(in.Since.Add(-24 * time.Hour)) // otherwise the whole log would be read for few entries
 	}
 	if !in.Until.IsZero() {
 		ask.Until = pgtype.Timestamptz{Time: in.Until, Valid: true}
-		if in.Cursor == "" { // otherwise all later entries would be read and left out. The clock of the database may differ
+		if in.Cursor == "" { // the same for later ones. The clock of the database may differ
 			ask.Before = firstID(in.Until.Add(24 * time.Hour))
 		}
 	}
@@ -337,7 +354,7 @@ func (s *Server) workspacesOfAll(ctx context.Context, in *struct{ SearchedPage }
 		out.Body.Items = append(out.Body.Items, item)
 	}
 	if len(rows) > 0 {
-		out.Body.NextCursor = in.next(len(rows), rows[len(rows)-1].ID)
+		out.Body.NextCursor = in.nextAfter(len(rows), rows[len(rows)-1].ID, rows[len(rows)-1].Name)
 	}
 	return &out, nil
 }

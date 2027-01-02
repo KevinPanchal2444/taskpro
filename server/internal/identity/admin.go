@@ -124,21 +124,26 @@ func (a *Accounts) ChangeInstanceSettings(ctx context.Context, c Client, s Sessi
 	})
 }
 
-// People lists the accounts, by name. words is a part of the name or of the address, and after the last one of the page
-// before.
-func (a *Accounts) People(ctx context.Context, words string, after *uuid.UUID, limit int32) (list []gen.PeopleOfInstanceRow, err error) {
+// After is where a page of a list by name begins: behind the last row of the page before, as it was then.
+type After struct {
+	ID   *uuid.UUID // nil: with the first one
+	Name string
+}
+
+// People lists the accounts, by name. words is a part of the name or of the address.
+func (a *Accounts) People(ctx context.Context, words string, after After, limit int32) (list []gen.PeopleOfInstanceRow, err error) {
 	err = a.db.AuthQuery(ctx, func(q *gen.Queries) (err error) {
-		list, err = q.PeopleOfInstance(ctx, gen.PeopleOfInstanceParams{Words: strings.TrimSpace(words), After: after, Most: limit})
+		list, err = q.PeopleOfInstance(ctx, gen.PeopleOfInstanceParams{Words: strings.TrimSpace(words), After: after.ID, AfterName: after.Name, Most: limit})
 		return err
 	})
 	return list, err
 }
 
-// PersonChange leaves unchanged what is nil. WithoutOwner says that the administrator knows which workspaces will have
-// no active owner.
+// PersonChange leaves unchanged what is nil. WithoutOwner are the workspaces of which the administrator knows that they
+// will have no active owner.
 type PersonChange struct {
 	Active, Admin *bool
-	WithoutOwner  bool
+	WithoutOwner  []uuid.UUID
 }
 
 // ChangePerson deactivates an account or lets it in again, and gives or takes the right to look after the installation.
@@ -211,7 +216,7 @@ func lockOwned(ctx context.Context, tx *db.Tx, person uuid.UUID) ([]gen.OwnedWor
 	return owned, nil
 }
 
-func deactivate(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, person uuid.UUID, locked []gen.OwnedWorkspacesRow, withoutOwner bool) error {
+func deactivate(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, person uuid.UUID, locked []gen.OwnedWorkspacesRow, withoutOwner []uuid.UUID) error {
 	owned, err := tx.OwnedWorkspaces(ctx, person) // again, because others may have changed something until the locks were there
 	if err != nil {
 		return err
@@ -220,7 +225,7 @@ func deactivate(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, per
 		if !slices.ContainsFunc(locked, func(l gen.OwnedWorkspacesRow) bool { return l.WorkspaceID == w.WorkspaceID }) {
 			return db.ErrBusy // somebody has just made this person an owner there
 		}
-		if !w.HasOther && !withoutOwner {
+		if !w.HasOther && !slices.Contains(withoutOwner, w.WorkspaceID) {
 			return ErrOnlyOwner
 		}
 	}
@@ -291,10 +296,10 @@ type WorkspaceSize struct {
 }
 
 // Workspaces lists all workspaces of the installation by name, also deleted ones that can still be restored.
-func (a *Accounts) Workspaces(ctx context.Context, s Session, words string, after *uuid.UUID, limit int32) (list []gen.WorkspacesOfInstanceRow, sizes map[uuid.UUID]WorkspaceSize, err error) {
+func (a *Accounts) Workspaces(ctx context.Context, s Session, words string, after After, limit int32) (list []gen.WorkspacesOfInstanceRow, sizes map[uuid.UUID]WorkspaceSize, err error) {
 	sizes = map[uuid.UUID]WorkspaceSize{}
 	err = a.db.Auth(ctx, func(tx *db.Tx) error {
-		if list, err = tx.WorkspacesOfInstance(ctx, gen.WorkspacesOfInstanceParams{Words: strings.TrimSpace(words), After: after, Most: limit}); err != nil {
+		if list, err = tx.WorkspacesOfInstance(ctx, gen.WorkspacesOfInstanceParams{Words: strings.TrimSpace(words), After: after.ID, AfterName: after.Name, Most: limit}); err != nil {
 			return err
 		}
 		ids := make([]uuid.UUID, len(list))
@@ -339,7 +344,7 @@ func (a *Accounts) RestoreWorkspace(ctx context.Context, c Client, s Session, id
 // NameOwner makes a member the owner of a workspace that has no active one any more. Everybody who manages it gets a
 // mail, so that no administrator of the installation can take one over in silence.
 func (a *Accounts) NameOwner(ctx context.Context, c Client, s Session, workspace, person uuid.UUID) error {
-	return a.administer(ctx, s, func(tx *db.Tx, _ time.Time, _ InstanceSettings) error {
+	return a.administer(ctx, s, func(tx *db.Tx, now time.Time, _ InstanceSettings) error {
 		if err := tx.LockWorkspaceToJoin(ctx, workspace); err != nil {
 			return err
 		}
@@ -368,6 +373,9 @@ func (a *Accounts) NameOwner(ctx context.Context, c Client, s Session, workspace
 			if err := tx.Queue(ctx, mail.Job{Mail: mail.OwnerNamed, ID: manager, Workspace: workspace, Owner: person}); err != nil {
 				return err
 			}
+		}
+		if err := recordBy(ctx, tx, c, now, "owner_named", s.UserID, person, nil); err != nil {
+			return err
 		}
 		old := feed.Given{Role: was.Role}
 		if was.RoleID != nil {

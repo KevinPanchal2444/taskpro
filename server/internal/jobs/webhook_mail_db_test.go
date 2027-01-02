@@ -42,3 +42,20 @@ func TestMailAboutAWebhook(t *testing.T) {
 		}
 	}
 }
+
+// An owner who was deactivated hears of a new one too, and somebody whose account is deleted does not.
+func TestMailAboutANewOwner(t *testing.T) {
+	d, admin := dbtest.Open(t, "jobs_owner_mail")
+	dbtest.Fill(t, admin)
+	conn := dbtest.Connect(t, admin)
+	job := mail.Job{Mail: mail.OwnerNamed, ID: uuid.MustParse(dbtest.ID("owner")), Workspace: uuid.MustParse(dbtest.One), Owner: uuid.MustParse(dbtest.ID("admin"))}
+	for _, column := range []string{"deactivated_at", "deleted_at"} {
+		if _, err := conn.Exec(t.Context(), "update auth.users set "+column+" = now() where id = $1", job.ID); err != nil {
+			t.Fatal(err)
+		}
+		m, _, err := (&sendMail{database: d}).load(t.Context(), job)
+		if _, no := errors.AsType[notNeeded](err); no != (column == "deleted_at") || !no && (m.Person != "admin" || m.Workspace != "One" || m.Slug != "one" || m.To != "owner@x.test") {
+			t.Errorf("%s: %+v %v", column, m, err)
+		}
+	}
+}

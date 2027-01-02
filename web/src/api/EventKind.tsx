@@ -11,6 +11,7 @@ const known = [
   'confirm_failed',
   'deactivated',
   'made_admin',
+  'owner_named',
   'password_changed',
   'password_link',
   'password_reset',

@@ -176,7 +176,7 @@ func meaning(err error) (Fault, bool) {
 	case errors.Is(err, workspaces.ErrLastOwner):
 		return Fault{Code: LastOwner}, true
 	case errors.Is(err, identity.ErrOnlyOwner):
-		return Fault{Code: LastOwner, Fields: []FieldFault{{"without_owner", "required", "This person is the only owner of a workspace; only_owner_of in the list names it. Send true if it may be without one until you name another"}}}, true
+		return Fault{Code: LastOwner, Fields: []FieldFault{{"without_owner", "required", "This person is the only owner of a workspace; only_owner_of in the list names it. Send the ids of those that may be without one until you name another"}}}, true
 	case errors.Is(err, workspaces.ErrSlugTaken):
 		return Fault{Code: AlreadyExists, Fields: []FieldFault{{"slug", "taken", "Another workspace has this address part"}}}, true
 	case errors.Is(err, projects.ErrKeyTaken):

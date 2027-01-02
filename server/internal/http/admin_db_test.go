@@ -2,7 +2,10 @@ package http
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db"
 	"github.com/KevinPanchal2444/taskpro/server/internal/db/dbtest"
+	"github.com/KevinPanchal2444/taskpro/server/internal/identity"
 	"github.com/KevinPanchal2444/taskpro/server/internal/mail"
 )
 
@@ -174,7 +180,17 @@ func TestListOfAccounts(t *testing.T) {
 	if found := find("other"); len(found) != 1 || len(found[0].OnlyOwnerOf) != 2 || found[0].OnlyOwnerOf[1].Name != "Two" || len(find("owner2")[0].OnlyOwnerOf) != 0 {
 		t.Errorf("who alone owns something: %+v", found)
 	}
-	ann.want("GET", administration+"/people?cursor=x", "", 422, `"cursor"`)
+	for _, wrong := range []string{"x", dbtest.ID("both"), dbtest.ID("both") + ".!", dbtest.ID("both") + ".AA", dbtest.ID("both") + "._w", "x.QQ"} { // no id, no name, not written so, a zero, no text
+		ann.want("GET", administration+"/people?cursor="+wrong, "", 422, `"cursor"`)
+	}
+
+	// Somebody changes their name between two pages, or is gone.
+	first := getting[accountsPage](ann, administration+"/people?limit=5")
+	exec("update auth.users set name = 'zzzz' where id = $1", first.Items[4].ID)
+	rest := getting[accountsPage](ann, administration+"/people?limit=100&cursor="+*first.NextCursor)
+	if all := getting[accountsPage](ann, administration+"/people?limit=100"); len(rest.Items) < len(all.Items)-5 {
+		t.Errorf("%d people after the first 5 of %d", len(rest.Items), len(all.Items))
+	}
 }
 
 func TestDeactivating(t *testing.T) {
@@ -225,7 +241,13 @@ func TestDeactivating(t *testing.T) {
 	if !has[bool](ann, "select deactivated_at is null and is_instance_admin from auth.users where id = $1", dbtest.ID("other")) {
 		t.Error("deactivated without the word for it")
 	}
-	ann.want("PATCH", accountOf("other"), `{"active":false,"without_owner":true}`, 204, "")
+	two := getting[accountsPage](ann, administration+"/people?q=other@").Items[0].OnlyOwnerOf
+	if len(two) != 2 {
+		t.Fatalf("%+v", two)
+	}
+	// Only for those that the administrator has been shown.
+	ann.want("PATCH", accountOf("other"), fmt.Sprintf(`{"active":false,"without_owner":[%q]}`, two[0].ID), 409, `"last_owner"`)
+	ann.want("PATCH", accountOf("other"), fmt.Sprintf(`{"active":false,"without_owner":[%q,%q]}`, two[0].ID, two[1].ID), 204, "")
 	if has[bool](ann, "select is_instance_admin from auth.users where id = $1", dbtest.ID("other")) {
 		t.Error("whoever is deactivated keeps the right over the installation")
 	}
@@ -272,7 +294,7 @@ func TestAdministratorsAgainstEachOther(t *testing.T) {
 	member := as("member")
 	exec("update auth.users set is_instance_admin = id in ($1, $2)", dbtest.ID("both"), dbtest.ID("member"))
 	for n := range 30 {
-		body := []string{`{"is_instance_admin":false}`, `{"active":false,"without_owner":true}`}[n%2]
+		body := []string{`{"is_instance_admin":false}`, `{"active":false,"without_owner":["` + dbtest.One + `","` + dbtest.Two + `","` + dbtest.Three + `"]}`}[n%2]
 		var codes [2]int
 		together(func() { codes[0] = ann.send("PATCH", accountOf("member"), body).Code }, func() { codes[1] = member.send("PATCH", accountOf("both"), body).Code })
 		if left := has[int](ann, "select count(*) from auth.users where is_instance_admin and deactivated_at is null"); left != 1 {
@@ -365,9 +387,10 @@ func TestWorkspacesOfTheInstallation(t *testing.T) {
 		t.Errorf("the role is %s", role)
 	}
 	mails := has[string](ann, "select string_agg(u.name, ' ' order by u.name) from river.river_job j join auth.users u on u.id::text = j.args->>'id' where args->>'mail' = 'owner_named' and args->>'owner' = $1 and args->>'workspace' = $2", dbtest.ID("auditor"), dbtest.One)
-	if mails != "admin auditor" {
+	if mails != "admin auditor owner owner2" { // also the owners who may come back. Otherwise one could be pushed out in silence
 		t.Errorf("mails go to %s", mails)
 	}
+	ann.want("GET", administration+"/security-events?limit=1", "", 200, `"kind":"owner_named"`)
 	if log := as("auditor").audit(dbtest.One, "kind=member.role_changed"); len(log.Items) != 1 || !strings.Contains(string(log.Items[0].Data), `"owner"`) || log.Items[0].Actor.ID.String() != dbtest.ID("both") {
 		t.Errorf("the audit log: %+v", log)
 	}
@@ -458,4 +481,54 @@ func TestStatusAnswer(t *testing.T) {
 		return []PartState{{What: "mail", State: "wrong", Problem: "failing", Detail: "x"}}
 	}
 	ann.want("GET", administration+"/status", "", 200, `"what":"mail","state":"wrong","problem":"failing","detail":"x","at":null`)
+}
+
+// Without passwords, somebody must be able to come in through a provider.
+func TestLastProvider(t *testing.T) {
+	ann, _, exec := administrators(t, "http_admin_provider")
+	provider := func(who string) string { return administration + "/providers/" + dbtest.ID(who) }
+	for _, who := range []string{"member", "member2"} {
+		exec("insert into auth.identity_providers (id, name, issuer, client_id, client_secret_sealed, enabled) values ($1, $2, 'https://' || $2 || '.test', 'x', 'x', true)", dbtest.ID(who), who)
+	}
+	ann.want("PATCH", administration+"/settings", `{"password_sign_in":false}`, 204, "")
+	ann.want("PATCH", provider("member"), `{"enabled":false}`, 204, "")
+	ann.want("PATCH", provider("member2"), `{"enabled":false}`, 422, `"last_provider"`)
+	ann.want("DELETE", provider("member2"), "", 422, `"last_provider"`)
+	ann.want("PATCH", provider("member2"), `{"name":"New"}`, 204, "")
+	ann.want("DELETE", provider("member"), "", 204, "")
+	ann.want("PATCH", administration+"/settings", `{"password_sign_in":true}`, 204, "")
+	ann.want("DELETE", provider("member2"), "", 204, "")
+}
+
+// An app turns its code into a session while the account is deactivated. Neither may wait for the other in a circle.
+func TestAppAgainstDeactivation(t *testing.T) {
+	ann, _, exec := administrators(t, "http_admin_app")
+	apps, err := identity.NewApps(ann.s.DB, dbtest.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, member := sha256.Sum256([]byte("verifier")), dbtest.ID("member")
+	code, err := apps.Allow(t.Context(), uuid.MustParse(member), false, identity.AppRequest{RedirectURI: "taskpro://auth", Challenge: base64.RawURLEncoding.EncodeToString(secret[:]), Device: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec("insert into auth.sessions (user_id, kind, token_hash, token_expires_at, expires_at) values ($1, 'web', 'held', now() + interval '1 day', now() + interval '1 day')", member)
+	held, release := make(chan struct{}), make(chan struct{})
+	var status int
+	var fault error
+	together(func() { // holds the deactivation between the person and the codes
+		_ = ann.s.DB.Auth(t.Context(), func(tx *db.Tx) error {
+			_, err := tx.Exec(t.Context(), "select 1 from auth.sessions where token_hash = 'held' for update")
+			close(held)
+			<-release
+			return err
+		})
+	}, func() { <-held; status = ann.send("PATCH", accountOf("member"), `{"active":false}`).Code }, func() {
+		<-held
+		time.Sleep(300 * time.Millisecond)
+		_, fault = apps.Exchange(t.Context(), code, "verifier", "taskpro://auth")
+	}, func() { <-held; time.Sleep(600 * time.Millisecond); close(release) })
+	if status != 204 || !errors.Is(fault, identity.ErrRefused) {
+		t.Errorf("deactivated with %d, and the app got %v", status, fault)
+	}
 }

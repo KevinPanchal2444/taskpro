@@ -171,11 +171,7 @@ func joined(err error) error {
 
 // ChangeProvider changes all but the address and the client id. change gets the present values, without the secret.
 func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id uuid.UUID, change func(*Provider) error) error {
-	if err := a.Confirmed(s); err != nil {
-		return err
-	}
-	now := a.now()
-	return a.db.Auth(ctx, func(tx *db.Tx) error {
+	return a.administer(ctx, s, func(tx *db.Tx, now time.Time, is InstanceSettings) error {
 		row, err := tx.ProviderToChange(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrHidden
@@ -203,23 +199,40 @@ func (a *Accounts) ChangeProvider(ctx context.Context, c Client, s Session, id u
 		if err != nil {
 			return err
 		}
+		if row.Enabled && !p.Enabled {
+			if err := keepsOne(ctx, tx, is); err != nil {
+				return err
+			}
+		}
 		return record(ctx, tx, c, now, "provider_changed", &s.UserID, nil)
 	})
 }
 
-// RemoveProvider also disconnects everybody from it. Whoever has no password then needs "Forgot password".
-func (a *Accounts) RemoveProvider(ctx context.Context, c Client, s Session, id uuid.UUID) error {
-	if err := a.Confirmed(s); err != nil {
+// keepsOne refuses to go on without a provider that is switched on, as long as passwords are switched off.
+func keepsOne(ctx context.Context, tx *db.Tx, is InstanceSettings) error {
+	if is.PasswordSignIn {
+		return nil
+	}
+	if exists, err := tx.AnyProvider(ctx); err != nil || exists {
 		return err
 	}
-	now := a.now()
-	return a.db.Auth(ctx, func(tx *db.Tx) error {
-		n, err := tx.RemoveProvider(ctx, id)
+	return Invalid{{"enabled", "last_provider", "Passwords are switched off, so this provider is the only way in for most people. Let people sign in with a password first"}}
+}
+
+// RemoveProvider also disconnects everybody from it. Whoever has no password then needs "Forgot password".
+func (a *Accounts) RemoveProvider(ctx context.Context, c Client, s Session, id uuid.UUID) error {
+	return a.administer(ctx, s, func(tx *db.Tx, now time.Time, is InstanceSettings) error {
+		row, err := tx.ProviderToChange(ctx, id)
 		if err != nil {
+			return db.Found(err)
+		}
+		if _, err := tx.RemoveProvider(ctx, id); err != nil {
 			return err
 		}
-		if n == 0 {
-			return access.ErrHidden
+		if row.Enabled {
+			if err := keepsOne(ctx, tx, is); err != nil {
+				return err
+			}
 		}
 		return record(ctx, tx, c, now, "provider_removed", &s.UserID, nil)
 	})

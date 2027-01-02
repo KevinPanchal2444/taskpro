@@ -3608,8 +3608,13 @@
             "type": "boolean"
           },
           "without_owner": {
-            "description": "Deactivate also the only owner of a workspace",
-            "type": "boolean"
+            "description": "Workspaces that may have no active owner from now on, as in only_owner_of",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
           }
         },
         "type": "object"

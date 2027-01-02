@@ -196,9 +196,12 @@ func (q *Queries) DeleteProjects(ctx context.Context, projects []uuid.UUID) (int
 const deleteSecurityEvents = `-- name: DeleteSecurityEvents :execrows
 delete from auth.security_events where id in (
   select e.id from auth.security_events e
-  where e.created_at < $1::pg_catalog.timestamptz - coalesce((select security_log_days from auth.instance_settings), 365) * interval '1 day' limit 1000)
+  where e.created_at < $1::pg_catalog.timestamptz - coalesce((select security_log_days from auth.instance_settings), 365) * interval '1 day'
+    and not (e.kind = 'password_stopped' and e.user_id is not null and not exists (
+      select 1 from auth.security_events later where later.user_id = e.user_id and later.kind = 'password_reset' and later.created_at > e.created_at)) limit 1000)
 `
 
+// Except that a password was stopped and no new one has come: WasPasswordStopped needs it.
 func (q *Queries) DeleteSecurityEvents(ctx context.Context, now time.Time) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteSecurityEvents, now)
 	if err != nil {

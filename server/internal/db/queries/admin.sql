@@ -26,13 +26,13 @@ from auth.users u where u.deactivated_at is null and u.deleted_at is null;
 -- name: AnyProvider :one
 select exists (select 1 from auth.identity_providers where enabled);
 
--- The cursor is the last id of the page before. The index on sessions holds only those that have not ended, so all are
+-- The page begins after a name and an id, as they were on the page before. The row itself may have another name by now. The index on sessions holds only those that have not ended, so all are
 -- read once for the page and not once for each person.
 -- name: PeopleOfInstance :many
 with page as (
   select u.id, u.name, u.email, u.is_instance_admin, u.created_at, u.deactivated_at, (u.password_hash is not null)::bool as has_password from auth.users u
   where u.deleted_at is null and (strpos(lower(u.name), lower(@words::text)) > 0 or strpos(u.email, lower(@words)) > 0)
-    and (sqlc.narg(after)::uuid is null or (lower(u.name), u.id) > (select lower(l.name), l.id from auth.users l where l.id = sqlc.narg(after)))
+    and (sqlc.narg(after)::uuid is null or (lower(u.name), u.id) > (lower(@after_name::text), sqlc.narg(after)))
   order by lower(u.name), u.id limit @most
 ), seen as (
   select s.user_id, max(s.last_seen_at) as at from auth.sessions s where s.user_id in (select id from page) group by s.user_id
@@ -72,7 +72,7 @@ where m.user_id = @user_id and m.role = 'owner' and m.removed_at is null order b
 -- name: SecurityLog :many
 select e.id, e.created_at, e.kind, e.ip, e.user_agent, e.user_id, u.name as person, u.email, e.actor_id, a.name as actor, (e.data->'changes')::jsonb as changes
 from auth.security_events e left join auth.users u on u.id = e.user_id left join auth.users a on a.id = e.actor_id
-where e.id < @before and (sqlc.narg(person)::uuid is null or e.user_id = sqlc.narg(person))
+where e.id < @before and e.id >= @not_before and (sqlc.narg(person)::uuid is null or e.user_id = sqlc.narg(person))
   and (sqlc.narg(since)::timestamptz is null or e.created_at >= sqlc.narg(since)) and (sqlc.narg(until)::timestamptz is null or e.created_at < sqlc.narg(until))
 order by e.id desc limit @most;
 
@@ -81,7 +81,7 @@ order by e.id desc limit @most;
 with page as (
   select w.id, w.name, w.slug, w.created_at, w.deleted_at from workspaces w
   where strpos(lower(w.name), lower(@words::text)) > 0
-    and (sqlc.narg(after)::uuid is null or (lower(w.name), w.id) > (select lower(l.name), l.id from workspaces l where l.id = sqlc.narg(after)))
+    and (sqlc.narg(after)::uuid is null or (lower(w.name), w.id) > (lower(@after_name::text), sqlc.narg(after)))
   order by lower(w.name), w.id limit @most
 ), owners as (
   select m.workspace_id, count(*) filter (where u.deactivated_at is null and u.deleted_at is null) as active,
@@ -114,13 +114,14 @@ where m.workspace_id = @workspace_id and m.user_id = @user_id and m.removed_at i
 -- name: MakeOwner :exec
 update workspace_members set role = 'owner', role_id = null where workspace_id = @workspace_id and user_id = @user_id and removed_at is null;
 
+-- Also owners who are deactivated: they can come back, and nobody should have taken their place in silence.
 -- name: WhoManages :many
 select m.user_id from workspace_members m join auth.users u on u.id = m.user_id
-where m.workspace_id = @workspace_id and m.role in ('owner', 'admin') and m.removed_at is null and u.deactivated_at is null and u.deleted_at is null order by m.user_id;
+where m.workspace_id = @workspace_id and m.removed_at is null and u.deleted_at is null and (m.role = 'owner' or m.role = 'admin' and u.deactivated_at is null) order by m.user_id;
 
 -- name: MailForNewOwner :one
 select u.email, u.locale, w.name as workspace, w.slug, o.name as person,
-  (case when u.deactivated_at is not null or u.deleted_at is not null then 'person gone' when w.deleted_at is not null then 'workspace gone' else '' end)::text as not_needed
+  (case when u.deleted_at is not null then 'person gone' when w.deleted_at is not null then 'workspace gone' else '' end)::text as not_needed
 from auth.users u, workspaces w, auth.users o where u.id = @id and w.id = @workspace and o.id = @owner;
 
 -- Without what a job is about, except which mail it is. The texts of the faults come from the package jobs and name nobody.

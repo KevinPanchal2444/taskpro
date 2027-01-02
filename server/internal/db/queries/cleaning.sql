@@ -26,10 +26,13 @@ delete from auth.auth_codes where code_hash in (
 delete from auth.throttles where key in (
   select t.key from auth.throttles t where greatest(t.window_start, t.blocked_until) < sqlc.arg(now)::pg_catalog.timestamptz - interval '1 day' limit 1000);
 
+-- Except that a password was stopped and no new one has come: WasPasswordStopped needs it.
 -- name: DeleteSecurityEvents :execrows
 delete from auth.security_events where id in (
   select e.id from auth.security_events e
-  where e.created_at < sqlc.arg(now)::pg_catalog.timestamptz - coalesce((select security_log_days from auth.instance_settings), 365) * interval '1 day' limit 1000);
+  where e.created_at < sqlc.arg(now)::pg_catalog.timestamptz - coalesce((select security_log_days from auth.instance_settings), 365) * interval '1 day'
+    and not (e.kind = 'password_stopped' and e.user_id is not null and not exists (
+      select 1 from auth.security_events later where later.user_id = e.user_id and later.kind = 'password_reset' and later.created_at > e.created_at)) limit 1000);
 
 -- Only audit entries have an address. The entry itself stays.
 -- name: BlankAddresses :execrows

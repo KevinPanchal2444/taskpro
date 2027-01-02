@@ -1386,6 +1386,7 @@
   "security.made_admin": "In the list of what happened to the account",
   "security.more": "Button below the list of what happened to the account",
   "security.other": "In the list of what happened to the account",
+  "security.owner_named": "What happened to an account",
   "security.password_changed": "In the list of what happened to the account",
   "security.password_link": "In the list of what happened to the account",
   "security.password_reset": "In the list of what happened to the account",

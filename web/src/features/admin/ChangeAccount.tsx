@@ -18,7 +18,7 @@ const send = (what: AccountChange, { id, only_owner_of }: AccountItem) => {
   switch (what) {
     case 'deactivate':
       // The dialog has named the workspaces that will have no owner.
-      return ask('PATCH /admin/people/{id}', { path, body: { active: false, ...(only_owner_of.length > 0 && { without_owner: true }) } })
+      return ask('PATCH /admin/people/{id}', { path, body: { active: false, without_owner: only_owner_of.map(w => w.id) } })
     case 'sign_out':
       return ask('POST /admin/people/{id}/end-sessions', { path })
     case 'second_step':

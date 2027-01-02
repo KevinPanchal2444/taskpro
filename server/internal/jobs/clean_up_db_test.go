@@ -103,11 +103,16 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 		}
 	}
 	exec(fill.Replace("insert into invitations (workspace_id, email, role, invited_by, expires_at, accepted_at) values ($one, 'c@x.test', 'member', $owner, $from, $from)"))
+	// Without this entry the account would look like one that never had a password, and a provider could open it.
+	exec(fill.Replace("insert into auth.security_events (kind, user_id, created_at) values ('password_stopped', $owner, $from), ('password_stopped', null, $from), ('password_stopped', " + id("guest") + ", $from), ('password_reset', " + id("guest") + ", $from + interval '1 hour')"))
 	if err := c.clean(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := text("select concat_ws(' ', (select count(*) from invitations where email = 'c@x.test'), (select count(*) from events where kind = 'old'), (select count(*) from files where storage_key = 'old upload'))"); got != "1 1 1" {
 		t.Errorf("an accepted invitation, an audit entry and an upload that is only marked must stay: %s", got)
+	}
+	if got := text("select string_agg(kind || ' ' || (user_id = '" + dbtest.ID("owner") + "'), ', ') from auth.security_events where kind like 'password%'"); got != "password_stopped true" {
+		t.Errorf("a password that is still stopped must stay so: %s", got)
 	}
 }
 

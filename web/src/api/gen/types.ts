@@ -859,8 +859,8 @@ export type PatchApiV1AdminPeopleByIdRequest = {
   /** False ends all sessions, API tokens and mailed links, and takes the right of an instance administrator */
   active?: boolean
   is_instance_admin?: boolean
-  /** Deactivate also the only owner of a workspace */
-  without_owner?: boolean
+  /** Workspaces that may have no active owner from now on, as in only_owner_of */
+  without_owner?: Array<string>
 }
 export type PatchApiV1AdminSettingsRequest = {
   min_password_length?: number
