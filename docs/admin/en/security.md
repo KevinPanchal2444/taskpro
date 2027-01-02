@@ -12,7 +12,7 @@ The server checks everything itself, whatever the page in the browser has checke
 | Name of a person | 1 to 100 characters in one line. At least one can be seen, and none changes the direction of the text |
 | Name of a workspace | 1 to 80 characters in one line, with the same two rules |
 | Address part of a workspace | 2 to 40 characters: small letters, digits, and single hyphens between them. Words that are pages of their own, such as `new` or `settings`, are refused |
-| Password | At least 15 characters of any kind. Refused: common passwords, also with digits before or behind them, simple sequences, one piece again and again, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
+| Password | At least 15 characters of any kind, unless you have set [another length](administration.md#sign-in). Refused: common passwords, also with digits before or behind them, simple sequences, one piece again and again, and little more than one's name, one's address or the word "taskpro". Nothing is changed or cut off |
 | Time zone, language | One that the server knows |
 | Role | One of those that the action allows. Nobody gives more than they have |
 | Invitations | 1 to 50 addresses at once |
@@ -77,7 +77,9 @@ With it, a password alone lets nobody in: signing in also asks for a code from a
 - It belongs to the password. Whoever signs in through a [provider](sign-in.md) is not asked here. Demand the second step there.
 - The server keeps the secret of the app encrypted with its secret key, and of the recovery codes only a fingerprint. After a restore with another secret key, codes of the app no longer work. People then sign in with a recovery code, switch the second step off and set it up again.
 
-Somebody who has lost the phone and the recovery codes asks you. Be sure that it is really them, and then:
+You can [demand it from everybody](administration.md#sign-in) who signs in with a password.
+
+Somebody who has lost the phone and the recovery codes asks you. Be sure that it is really them. Then press **Reset second step** among the [people](administration.md#people), or on the machine:
 
 ```
 docker compose exec server taskpro admin reset-totp ann@example.com

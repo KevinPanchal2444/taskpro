@@ -69,6 +69,7 @@ Ctrl+C stops everything and removes it, also what you have changed.
 - **People and rights.** Workspace and project roles, guests, and private projects. [Who may do what](docs/admin/en/permissions.md)
 - **Roles of your own, and an audit log** that tells who changed what, and from where. [How both work](docs/admin/en/roles.md)
 - **Second step.** Signing in can ask for a code from an authenticator app too, with recovery codes for a lost phone. [How it works](docs/admin/en/security.md#second-step)
+- **Administration** in the browser: what needs somebody and what to do, accounts, workspaces, failed jobs and a security log. [What one can do there](docs/admin/en/administration.md)
 - **Single sign-on** with OpenID Connect. [How to connect it](docs/admin/en/sign-in.md). It is tested with Keycloak. Nobody has tried it with Entra ID, Google or Okta yet.
 - **Scripts and webhooks.** Whatever the web app does, a script can do too, and Taskpro tells other programs what happens. [How it works](docs/admin/en/automation.md)
 - **Moving in and out.** From a CSV table or [Jira Data Center](docs/admin/en/import.md), with a check before anything is written. [Everything can be taken out again](docs/admin/en/export.md) as a ZIP file in open formats.
@@ -101,6 +102,7 @@ Only `server` can be reached from outside. The guide for administrators:
 | [Moving from another tool](docs/admin/en/import.md) | How to bring tasks in from a table, from an export or from Jira Data Center |
 | [Taking everything out](docs/admin/en/export.md) | What an export holds, how its files are written, and how it comes in again |
 | [Settings](docs/admin/en/settings.md) | Every line that `taskpro.env` can hold |
+| [Administration in the browser](docs/admin/en/administration.md) | How to find out what is wrong, and look after accounts and workspaces |
 | [Single sign-on](docs/admin/en/sign-in.md) | How people sign in with Entra ID, Google Workspace, Okta or Keycloak |
 | [Scripts and webhooks](docs/admin/en/automation.md) | How other programs use Taskpro, and how they hear what happens |
 | [Uploaded files](docs/admin/en/files.md) | How to keep files in an S3 storage instead |

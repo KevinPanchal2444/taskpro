@@ -29,7 +29,7 @@ Somebody who signs in with a provider for the first time may have an account in 
 | Can the person sign in here in another way, with a password or another provider? | They sign in that way once, and press **Connect** under **Account**, **Security** |
 | Is the account connected with another person of this provider? | It stays with that one |
 
-So if your people have passwords already, tell them to connect the provider themselves, once. Whoever is connected gets a mail.
+So if your people have passwords already, tell them to connect the provider themselves, once. Whoever is connected gets a mail. Do this before you [switch passwords off](administration.md#sign-in): a provider never opens by itself an account that has a password.
 
 A provider speaks for the people of its domains. So make only those people administrators whom you would trust with the accounts of everybody.
 
@@ -41,7 +41,7 @@ Afterwards only the lasting number of the person at the provider counts. They ke
 
 ## When somebody leaves
 
-Close their account at the provider, and they cannot sign in with it any more. Two things still work then: a session that has begun, for up to seven days, and a password in Taskpro, if they have set one. So also remove them from the workspaces. That counts at once. The same is true after you switch a provider off or remove it: sessions that have begun go on for up to seven days.
+Close their account at the provider, and they cannot sign in with it any more. Two things still work then: a session that has begun, for up to seven days, and a password in Taskpro, if they have set one. So also [deactivate the account](administration.md#people). That counts at once. The same is true after you switch a provider off or remove it: sessions that have begun go on for up to seven days.
 
 Taskpro does not ask for the second step of a provider and does not check it. Demand it there.
 

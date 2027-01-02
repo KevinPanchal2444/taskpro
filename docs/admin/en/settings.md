@@ -4,6 +4,8 @@ They stand in `taskpro.env`, one on each line as `NAME=value`. After a change: `
 
 Most installations need only the address, the key and the mail server.
 
+What can change while the server runs, such as the shortest password or who creates workspaces, does not stand here but under [Administration](administration.md) in the browser.
+
 ## The installer has written these
 
 | Setting | Meaning |

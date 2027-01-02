@@ -2,6 +2,16 @@
 
 ## Is everything all right?
 
+In the browser: [Administration, State](administration.md#state). If there is a mail server, every administrator of the server also gets a mail when
+
+- there has been no backup for two days,
+- less than a tenth of the disk is free,
+- the certificate runs out in less than 14 days.
+
+The server looks once an hour, and the same mail comes again after three days if nothing has changed. If the server itself is down, no mail comes. For that, ask it from another machine, with [Prometheus](#measurements-for-prometheus) for example.
+
+On the machine:
+
 ```
 docker compose exec server taskpro doctor
 ```
