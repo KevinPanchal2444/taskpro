@@ -380,10 +380,16 @@ func (a *Accounts) ActivateSecondStep(ctx context.Context, c Client, s Session, 
 
 // RemoveSecondStep switches it off. The recovery codes stop working too.
 func (a *Accounts) RemoveSecondStep(ctx context.Context, c Client, s Session) error {
-	return a.sure(ctx, s, func(tx *db.Tx, now time.Time) error { return removeSecondStep(ctx, tx, c, now, s.UserID) })
+	return a.sure(ctx, s, func(tx *db.Tx, now time.Time) error {
+		if err := removeSecondStep(ctx, tx, s.UserID); err != nil {
+			return err
+		}
+		return record(ctx, tx, c, now, "second_step_off", &s.UserID, nil)
+	})
 }
 
-func removeSecondStep(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID) error {
+// removeSecondStep leaves it to the caller to record who did it.
+func removeSecondStep(ctx context.Context, tx *db.Tx, user uuid.UUID) error {
 	n, err := tx.RemoveTotp(ctx, user)
 	if err != nil {
 		return err
@@ -394,10 +400,7 @@ func removeSecondStep(ctx context.Context, tx *db.Tx, c Client, now time.Time, u
 	if err := tx.RemoveRecoveryCodes(ctx, user); err != nil {
 		return err
 	}
-	if err := tx.Queue(ctx, mail.Job{Mail: mail.SecondStepOff, ID: user}); err != nil {
-		return err
-	}
-	return record(ctx, tx, c, now, "second_step_off", &user, nil)
+	return tx.Queue(ctx, mail.Job{Mail: mail.SecondStepOff, ID: user})
 }
 
 // NewRecoveryCodes takes the place of all older codes.
@@ -434,10 +437,13 @@ func (a *Accounts) ResetSecondStep(ctx context.Context, email string) error {
 		if _, err := tx.LockPerson(ctx, user); err != nil {
 			return err
 		}
-		err = removeSecondStep(ctx, tx, commandLine, a.now(), user)
+		err = removeSecondStep(ctx, tx, user)
 		if errors.Is(err, access.ErrHidden) {
 			return errors.New("this account has no second step")
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, commandLine, a.now(), "second_step_off", &user, nil)
 	})
 }

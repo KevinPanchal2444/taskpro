@@ -38,8 +38,10 @@ var mailsFailed = promauto.NewCounter(prometheus.CounterOpts{Name: "taskpro_emai
 	Help: "Mails that were given up, also because a mail server refused the recipient."})
 
 // Start runs jobs until ctx ends or stop is called. stop waits until every job has ended or is back in the queue.
-// Without a sender, mails fail with a reason instead of waiting for a mail server.
-func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents storage.Store, secretKey []byte, bring *imports.Service, take *exports.Service, log *slog.Logger) (stop func(), err error) {
+// Without a sender, mails fail with a reason instead of waiting for a mail server. troubles finds out what the
+// administrators of the installation have to hear of.
+func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents storage.Store, secretKey []byte, bring *imports.Service, take *exports.Service,
+	troubles func(context.Context) ([]mail.Kind, error), log *slog.Logger) (stop func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendMail{database: database, sender: sender, secretKey: secretKey})
 	river.AddWorker(workers, &cleaner{database: database, contents: contents, log: log, limit: cleanTime})
@@ -51,6 +53,7 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 	river.AddWorker(workers, &importer{imports: bring})
 	river.AddWorker(workers, &exporter{exports: take})
 	river.AddWorker(workers, &resumer{imports: bring, exports: take})
+	river.AddWorker(workers, &watchman{database: database, troubles: troubles, now: time.Now})
 	client, err := database.Worker(&river.Config{
 		Queues:  map[string]river.QueueConfig{"now": {MaxWorkers: 4}, "default": {MaxWorkers: 3}, "slow": {MaxWorkers: 2}, "pictures": {MaxWorkers: 1}},
 		Workers: workers,
@@ -63,6 +66,7 @@ func Start(ctx context.Context, database *db.DB, sender *mail.Sender, contents s
 			river.NewPeriodicJob(every(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return mailUnread{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
 			river.NewPeriodicJob(every(15*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return dueReminders{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
 			river.NewPeriodicJob(every(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) { return resumeImports{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
+			river.NewPeriodicJob(every(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return watchServer{}, &river.InsertOpts{MaxAttempts: 1} }, nil),
 		},
 		// Asking every second needs no connection of its own. Listening would hold one of the ten all the time.
 		PollOnly:                    true,

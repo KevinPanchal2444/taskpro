@@ -139,6 +139,10 @@ func TestWhoseAccountItIs(t *testing.T) {
 		"2: deactivated here":                             {func() { c.exec("update auth.users set deactivated_at = now() where email = $1", bob) }, nil, "unknown", 2, 0},
 		"2: the account there was deleted and made again": {connected("6"), nil, "unknown", 2, 0},
 		"2: has a password":                               {func() { c.exec("update auth.users set password_hash = $2 where email = $1", bob, c.stored) }, nil, "unknown", 2, 0},
+		"2: has a password, and passwords are switched off": {func() {
+			c.exec("update auth.users set password_hash = $2 where email = $1", bob, c.stored)
+			c.exec("insert into auth.instance_settings (password_sign_in) values (false) on conflict (only_row) do update set password_sign_in = false")
+		}, nil, "unknown", 2, 0},
 		"2: has a password that stopped working": {func() {
 			c.exec("insert into auth.security_events (kind, user_id) select 'password_stopped', id from auth.users where email = $1", bob)
 		}, nil, "unknown", 2, 0},
@@ -153,6 +157,7 @@ func TestWhoseAccountItIs(t *testing.T) {
 		c.exec("delete from auth.user_identities")
 		c.exec("delete from auth.users where email <> $1", admin)
 		c.exec("delete from river.river_job")
+		c.exec("update auth.instance_settings set password_sign_in = true")
 		c.exec("update auth.identity_providers set vouches_for_addresses = false, creates_accounts = false")
 		c.add(bob, nil)
 		if strings.Contains(what, "domain") {

@@ -29,6 +29,7 @@ type Parts struct {
 	Imports  *imports.Service
 	Exports  *exports.Service
 	Webhooks *webhooks.Service
+	Status   func(context.Context) []http.PartState
 	Close    func() // called after the last request
 }
 
@@ -74,7 +75,7 @@ func Serve(ctx context.Context, env []string, out io.Writer, address string,
 	accounts := identity.NewAccounts(parts.DB, []byte(settings.SecretKey.Reveal()))
 	accounts.Outside, accounts.URL = outbound.NewClient(settings.PrivateNets), settings.URL
 	server, err := http.New(http.Parts{Log: log, Checks: parts.Checks, DB: parts.DB, Accounts: accounts, Mails: settings.SMTPURL.Reveal() != "",
-		Files: parts.Files, Imports: parts.Imports, Webhooks: parts.Webhooks, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
+		Files: parts.Files, Imports: parts.Imports, Webhooks: parts.Webhooks, Status: parts.Status, MaxFile: settings.MaxFile, HasRoom: hasRoom, URL: settings.URL, Proxies: settings.TrustedProxies, Version: Version()})
 	if err != nil {
 		return err
 	}

@@ -21,6 +21,7 @@ type about struct {
 		SignIn    []string   `json:"sign_in" enum:"password" doc:"The ways to sign in without a provider. Empty: a password works only for instance administrators"`
 		Providers []provider `json:"providers" doc:"For single sign-on. Each gets a button"`
 		MaxFile   int64      `json:"max_file_bytes" doc:"The largest upload"`
+		Shortest  int32      `json:"min_password_length" doc:"How many characters a new password needs at least"`
 	}
 }
 
@@ -36,9 +37,9 @@ func (s *Server) about(ctx context.Context, _ *struct{}) (*about, error) {
 	err := s.DB.AuthQuery(ctx, func(q *gen.Queries) error {
 		settings, err := q.AboutInstallation(ctx)
 		if errors.Is(err, pgx.ErrNoRows) { // before the first set-up
-			settings, err = gen.AboutInstallationRow{Name: "Taskpro", PasswordSignIn: true}, nil
+			settings, err = gen.AboutInstallationRow{Name: "Taskpro", PasswordSignIn: true, MinPasswordLength: 15}, nil
 		}
-		out.Body.Name, out.Body.SignIn = settings.Name, []string{}
+		out.Body.Name, out.Body.SignIn, out.Body.Shortest = settings.Name, []string{}, settings.MinPasswordLength
 		if settings.PasswordSignIn {
 			out.Body.SignIn = append(out.Body.SignIn, "password")
 		}

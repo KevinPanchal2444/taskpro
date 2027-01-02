@@ -30,18 +30,19 @@ func (q *Queries) AboutDatabase(ctx context.Context) (AboutDatabaseRow, error) {
 }
 
 const aboutInstallation = `-- name: AboutInstallation :one
-select name, password_sign_in from auth.instance_settings
+select name, password_sign_in, min_password_length from auth.instance_settings
 `
 
 type AboutInstallationRow struct {
-	Name           string
-	PasswordSignIn bool
+	Name              string
+	PasswordSignIn    bool
+	MinPasswordLength int32
 }
 
 func (q *Queries) AboutInstallation(ctx context.Context) (AboutInstallationRow, error) {
 	row := q.db.QueryRow(ctx, aboutInstallation)
 	var i AboutInstallationRow
-	err := row.Scan(&i.Name, &i.PasswordSignIn)
+	err := row.Scan(&i.Name, &i.PasswordSignIn, &i.MinPasswordLength)
 	return i, err
 }
 

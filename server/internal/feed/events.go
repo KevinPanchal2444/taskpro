@@ -28,6 +28,13 @@ func (WorkspaceDeleted) row() row {
 	return row{Kind: "workspace.deleted", Audience: "members", Audit: true}
 }
 
+// WorkspaceRestored is the work of an administrator of the installation.
+type WorkspaceRestored struct{}
+
+func (WorkspaceRestored) row() row {
+	return row{Kind: "workspace.restored", Audience: "members", Audit: true}
+}
+
 type MemberJoined struct {
 	Person uuid.UUID `json:"-"`
 	Role   string    `json:"role"`

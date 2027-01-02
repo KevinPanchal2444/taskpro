@@ -142,8 +142,8 @@ func (a *Accounts) RevokeToken(ctx context.Context, c Client, s Session, id uuid
 	})
 }
 
-// endTokens ends all tokens of somebody. The transaction has locked the person.
-func endTokens(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uuid.UUID) error {
+// endTokens ends all tokens of somebody. The transaction has locked the person. by is who does it.
+func endTokens(ctx context.Context, tx *db.Tx, c Client, now time.Time, by, user uuid.UUID) error {
 	ended, err := tx.RevokeTokensOf(ctx, gen.RevokeTokensOfParams{UserID: user, Now: &now})
 	if err != nil {
 		return err
@@ -159,7 +159,7 @@ func endTokens(ctx context.Context, tx *db.Tx, c Client, now time.Time, user uui
 	}
 	slices.SortFunc(workspaces, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	for _, workspace := range workspaces {
-		if err := tell(ctx, tx, feed.Origin{Via: "web", IP: c.IP}, user, workspace, of[workspace]...); err != nil {
+		if err := tell(ctx, tx, feed.Origin{Via: "web", IP: c.IP}, by, workspace, of[workspace]...); err != nil {
 			return err
 		}
 	}

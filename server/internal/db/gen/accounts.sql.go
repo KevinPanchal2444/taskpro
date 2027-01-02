@@ -77,17 +77,19 @@ func (q *Queries) AddResetLink(ctx context.Context, arg AddResetLinkParams) (uui
 
 const addSecurityEvent = `-- name: AddSecurityEvent :exec
 insert into auth.security_events (created_at, kind, user_id, actor_id, ip, user_agent, data)
-values ($1, $2, $3, $3, $4, $5,
-        jsonb_strip_nulls(jsonb_build_object('session', $6::uuid)))
+values ($1, $2, $3::uuid, coalesce($4::uuid, $3::uuid), $5, $6,
+        jsonb_strip_nulls(jsonb_build_object('session', $7::uuid, 'changes', $8::jsonb)))
 `
 
 type AddSecurityEventParams struct {
 	Now       time.Time
 	Kind      string
 	UserID    *uuid.UUID
+	ActorID   *uuid.UUID
 	Ip        *netip.Addr
 	UserAgent *string
 	Session   *uuid.UUID
+	Changes   []byte
 }
 
 func (q *Queries) AddSecurityEvent(ctx context.Context, arg AddSecurityEventParams) error {
@@ -95,9 +97,11 @@ func (q *Queries) AddSecurityEvent(ctx context.Context, arg AddSecurityEventPara
 		arg.Now,
 		arg.Kind,
 		arg.UserID,
+		arg.ActorID,
 		arg.Ip,
 		arg.UserAgent,
 		arg.Session,
+		arg.Changes,
 	)
 	return err
 }
@@ -447,7 +451,7 @@ func (q *Queries) SaveThrottle(ctx context.Context, arg SaveThrottleParams) erro
 }
 
 const securityEventsOf = `-- name: SecurityEventsOf :many
-select id, created_at, kind, ip, user_agent from auth.security_events
+select id, created_at, kind, ip, user_agent, (actor_id is distinct from user_id)::bool as by_other from auth.security_events
 where user_id = $1::uuid and id < $2 order by id desc limit $3
 `
 
@@ -463,6 +467,7 @@ type SecurityEventsOfRow struct {
 	Kind      string
 	Ip        *netip.Addr
 	UserAgent *string
+	ByOther   bool
 }
 
 func (q *Queries) SecurityEventsOf(ctx context.Context, arg SecurityEventsOfParams) ([]SecurityEventsOfRow, error) {
@@ -480,6 +485,7 @@ func (q *Queries) SecurityEventsOf(ctx context.Context, arg SecurityEventsOfPara
 			&i.Kind,
 			&i.Ip,
 			&i.UserAgent,
+			&i.ByOther,
 		); err != nil {
 			return nil, err
 		}

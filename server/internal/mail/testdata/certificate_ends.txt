@@ -1,0 +1,10 @@
+Subject: The certificate runs out soon
+
+The certificate of tasks.example.com runs out in less than 14 days. After that, browsers and apps refuse to open the address.
+
+On the page about the state you can see on which day, and what to do.
+
+See the state:
+https://tasks.example.com/admin/state
+
+You get this mail because you look after the installation at tasks.example.com.

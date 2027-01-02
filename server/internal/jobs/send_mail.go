@@ -108,9 +108,13 @@ func (w *sendMail) load(ctx context.Context, job mail.Job) (m mail.Mail, linkEnd
 			key, linkEnds, m.To, m.Language = crypto.LinkInvite, row.ExpiresAt, row.Email, row.Locale
 			m.Person, m.Workspace, m.Project = row.Person, row.Workspace, row.Project
 			return needed(row.NotNeeded, err)
-		case mail.PasswordStopped, mail.ProviderConnected, mail.SecondStepOn, mail.SecondStepOff, mail.Test:
+		case mail.PasswordStopped, mail.ProviderConnected, mail.SecondStepOn, mail.SecondStepOff, mail.Test, mail.BackupOld, mail.CertificateEnds, mail.SpaceLow:
 			row, err := tx.MailForUser(ctx, job.ID)
 			m.To, m.Language = row.Email, row.Locale
+			return needed(row.NotNeeded, err)
+		case mail.OwnerNamed:
+			row, err := tx.MailForNewOwner(ctx, gen.MailForNewOwnerParams{ID: job.ID, Workspace: job.Workspace, Owner: job.Owner})
+			m.To, m.Language, m.Person, m.Workspace, m.Slug = row.Email, row.Locale, row.Person, row.Workspace, row.Slug
 			return needed(row.NotNeeded, err)
 		case mail.WebhookOff:
 			row, err := tx.MailForWebhook(ctx, job.ID)
@@ -168,12 +172,13 @@ type MailState struct {
 // Works tells whether mails go out, as far as the last job shows.
 func (s MailState) Works() bool { return s.Server && !s.LastFaultAt.After(s.LastDone) }
 
-const cancelled = "JobCancelError: " // River writes this before the reason of a job that ends for good
+// Cancelled is what River writes before the reason of a job that ends for good.
+const Cancelled = "JobCancelError: "
 
 func ReadMailState(ctx context.Context, database *db.DB, sender *mail.Sender) (state MailState, err error) {
 	err = database.Work(ctx, func(tx *db.Tx) error {
 		row, err := tx.MailState(ctx)
-		state = MailState{sender != nil, row.Waiting, row.Failed, strings.TrimPrefix(row.LastFault, cancelled), row.LastFaultAt.Time, row.LastDone.Time}
+		state = MailState{sender != nil, row.Waiting, row.Failed, strings.TrimPrefix(row.LastFault, Cancelled), row.LastFaultAt.Time, row.LastDone.Time}
 		return err
 	})
 	return state, err

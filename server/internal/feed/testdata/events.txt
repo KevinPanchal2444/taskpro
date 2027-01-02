@@ -1,6 +1,7 @@
 # kind | sent to | in the audit log | columns | data. Made from events.go; TestKindsAreWrittenDown compares them.
 workspace.updated | workspace | yes |  | {"changes":{"name":["Old","New"],"slug":["old","new"],"members_create_projects":[true,false],"members_create_tokens":[false,true]}}
 workspace.deleted | members | yes |  | {}
+workspace.restored | members | yes |  | {}
 member.joined | members | yes | person_id | {"role":"member","how":"invitation"}
 member.role_changed | members | yes | person_id | {"changes":{"custom_role":[{"id":"0198f3c1-0000-7000-8000-000000000001","name":"Auditor"},null],"role":["member","admin"]}}
 member.removed | members | yes | person_id | {"left":true}

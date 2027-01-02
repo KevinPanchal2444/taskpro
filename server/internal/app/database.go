@@ -31,13 +31,14 @@ func Open(ctx context.Context, settings Settings, log *slog.Logger) (Parts, erro
 	if err == nil {
 		parts.Files, err = store(settings)
 	}
+	parts.Status = statusOf(settings, database, sender)
 	parts.Imports = &imports.Service{DB: database, Files: parts.Files, MaxFile: settings.MaxFile, HasRoom: hasRoom, SecretKey: []byte(settings.SecretKey.Reveal()), Log: log, Pause: 100 * time.Millisecond,
 		Outside: outbound.NewClient(settings.PrivateNets)}
 	parts.Webhooks = &webhooks.Service{DB: database, Outside: outbound.NewClient(settings.PrivateNets), SecretKey: []byte(settings.SecretKey.Reveal()), Log: log}
 	parts.Exports = &exports.Service{DB: database, Files: parts.Files, HasRoom: hasRoom, Log: log, Pause: 100 * time.Millisecond}
 	if err == nil && settings.Role != "web" {
 		var stop func()
-		if stop, err = jobs.Start(ctx, database, sender, parts.Files, []byte(settings.SecretKey.Reveal()), parts.Imports, parts.Exports, log); err == nil {
+		if stop, err = jobs.Start(ctx, database, sender, parts.Files, []byte(settings.SecretKey.Reveal()), parts.Imports, parts.Exports, troublesOf(settings, database, sender), log); err == nil {
 			sending, end := context.WithCancel(ctx)
 			ended := make(chan struct{})
 			go func() { parts.Webhooks.Run(sending); close(ended) }()

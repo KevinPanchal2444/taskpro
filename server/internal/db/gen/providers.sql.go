@@ -267,12 +267,14 @@ func (q *Queries) PersonOfIdentity(ctx context.Context, arg PersonOfIdentityPara
 }
 
 const personToConnect = `-- name: PersonToConnect :one
-select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = $1 for no key update
+select id, is_instance_admin, (password_hash is not null)::bool as has_password, (deactivated_at is not null or deleted_at is not null)::bool as off
+from auth.users where email = $1 for no key update
 `
 
 type PersonToConnectRow struct {
 	ID              uuid.UUID
 	IsInstanceAdmin bool
+	HasPassword     bool
 	Off             bool
 }
 
@@ -280,7 +282,12 @@ type PersonToConnectRow struct {
 func (q *Queries) PersonToConnect(ctx context.Context, email string) (PersonToConnectRow, error) {
 	row := q.db.QueryRow(ctx, personToConnect, email)
 	var i PersonToConnectRow
-	err := row.Scan(&i.ID, &i.IsInstanceAdmin, &i.Off)
+	err := row.Scan(
+		&i.ID,
+		&i.IsInstanceAdmin,
+		&i.HasPassword,
+		&i.Off,
+	)
 	return i, err
 }
 

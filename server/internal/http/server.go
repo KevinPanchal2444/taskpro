@@ -91,6 +91,7 @@ func New(parts Parts) (*Server, error) {
 	s.secondStepEndpoints()
 	s.tokenEndpoints()
 	s.providerEndpoints()
+	s.adminEndpoints()
 	s.workspaceEndpoints()
 	s.invitationEndpoints()
 	s.projectEndpoints()

@@ -45,7 +45,7 @@ func TestMain(m *testing.M) {
 	}
 	database, err := db.Open(context.Background(), os.Getenv(childDB), secretKey)
 	if err == nil {
-		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), storage.NewFolder(os.TempDir()), secretKey, &imports.Service{DB: database}, &exports.Service{DB: database}, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+		_, err = Start(context.Background(), database, senderTo(os.Getenv(childSMTP)), storage.NewFolder(os.TempDir()), secretKey, &imports.Service{DB: database}, &exports.Service{DB: database}, noTroubles, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	}
 	if err != nil {
 		fmt.Println(err)
@@ -194,6 +194,8 @@ const (
 	old   = "0198f3c1-0000-7000-8000-000000000006" // a deleted project
 )
 
+func noTroubles(context.Context) ([]mail.Kind, error) { return nil, nil }
+
 func newWorld(t *testing.T, name string) *world {
 	t.Helper()
 	admin := dbtest.New(t, name, db.Migrations())
@@ -244,7 +246,7 @@ func (w *world) queue(kind mail.Kind, id string) {
 
 func (w *world) start(sender *mail.Sender) (stop func()) {
 	w.t.Helper()
-	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, w.contents, secretKey, &imports.Service{DB: w.database, Files: w.contents, MaxFile: 1e6}, &exports.Service{DB: w.database, Files: w.contents}, slog.New(slog.NewJSONHandler(w.log, nil)))
+	stop, err := Start(context.WithoutCancel(w.t.Context()), w.database, sender, w.contents, secretKey, &imports.Service{DB: w.database, Files: w.contents, MaxFile: 1e6}, &exports.Service{DB: w.database, Files: w.contents}, noTroubles, slog.New(slog.NewJSONHandler(w.log, nil)))
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -619,4 +621,29 @@ func TestWithoutMailServer(t *testing.T) {
 		t.Errorf("%+v, %v", state, err)
 	}
 	w.clean()
+}
+
+// The administrators hear of a trouble once, again after three days, and of each one by itself.
+func TestTroublesOfTheServer(t *testing.T) {
+	w := newWorld(t, "jobs_troubles")
+	w.exec("insert into auth.users (id, email, name, is_instance_admin, deactivated_at) values ('" + gone + "', 'carla@x.test', 'Carla', true, null), ('" + old + "', 'dora@x.test', 'Dora', true, now())")
+	w.exec("update auth.users set is_instance_admin = true where id = '" + ann + "'")
+	now, wrong := time.Now(), []mail.Kind{mail.BackupOld}
+	watch := watchman{database: w.database, now: func() time.Time { return now }, troubles: func(context.Context) ([]mail.Kind, error) { return wrong, nil }}
+	mails := func(when, want string) {
+		t.Helper()
+		if err := watch.Work(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.text("select coalesce(string_agg(mail || ' ' || n, ', ' order by mail), '') from (select args->>'mail' as mail, count(*) as n from river.river_job where kind = 'send_mail' group by 1) x"); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	mails("at first", "backup_old 2")
+	wrong = []mail.Kind{mail.BackupOld, mail.SpaceLow}
+	mails("an hour later", "backup_old 2, space_low 2")
+	now = now.Add(73 * time.Hour)
+	mails("after three days", "backup_old 4, space_low 4")
+	wrong = nil
+	mails("when all is well", "backup_old 4, space_low 4")
 }

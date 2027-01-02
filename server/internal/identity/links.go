@@ -148,7 +148,7 @@ func (a *Accounts) ResetPassword(ctx context.Context, c Client, token, password 
 			return err
 		}
 		// Whoever had the account until now could have made one.
-		return endTokens(ctx, tx, c, now, who.ID)
+		return endTokens(ctx, tx, c, now, who.ID, who.ID)
 	})
 }
 

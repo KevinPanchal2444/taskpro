@@ -35,7 +35,8 @@ from auth.user_identities i join auth.users u on u.id = i.user_id where i.provid
 
 -- The lock makes another sign-in with the same address wait, so that only one account of a provider is connected.
 -- name: PersonToConnect :one
-select id, is_instance_admin, (deactivated_at is not null or deleted_at is not null)::bool as off from auth.users where email = @email for no key update;
+select id, is_instance_admin, (password_hash is not null)::bool as has_password, (deactivated_at is not null or deleted_at is not null)::bool as off
+from auth.users where email = @email for no key update;
 
 -- Not in PersonToConnect, which would still answer with what was true before it waited.
 -- name: IsConnected :one

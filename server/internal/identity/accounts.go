@@ -460,6 +460,11 @@ func (a *Accounts) SecurityEvents(ctx context.Context, user, before uuid.UUID, l
 		list, err = q.SecurityEventsOf(ctx, gen.SecurityEventsOfParams{UserID: user, Before: before, Most: limit})
 		return err
 	})
+	for i := range list {
+		if list[i].ByOther { // where an administrator sits is not for the person
+			list[i].Ip, list[i].UserAgent = nil, nil
+		}
+	}
 	return list, err
 }
 

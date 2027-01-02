@@ -1,0 +1,10 @@
+Subject: The disk of the server is almost full
+
+Less than a tenth of the disk on which the files lie is free. When it is full, nobody can add files, and the database may stop.
+
+On the page about the state you can see how much is left.
+
+See the state:
+https://tasks.example.com/admin/state
+
+You get this mail because you look after the installation at tasks.example.com.

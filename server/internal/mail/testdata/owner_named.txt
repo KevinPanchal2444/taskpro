@@ -1,0 +1,10 @@
+Subject: Tom Weber is now an owner of "Blue Door Studio"
+
+The workspace "Blue Door Studio" had no active owner any more. An administrator of tasks.example.com has made Tom Weber its owner.
+
+An owner sees and changes everything in the workspace, and can take the role from others.
+
+See the people:
+https://tasks.example.com/w/blue-door/settings/people
+
+You get this mail because you are an owner or admin of "Blue Door Studio" at tasks.example.com. If this should not have happened, ask your administrator.

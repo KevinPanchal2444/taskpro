@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	nethttp "net/http"
 	"net/url"
@@ -228,22 +227,22 @@ func checkCertificate(_ context.Context, i installation) finding {
 	case "auto":
 		advice = "The name in TASKPRO_URL must lead to this machine, and ports 80 and 443 must be open to the internet. docker compose logs server says why it failed; a renewal is tried and logged every day from 21 days before the end"
 	}
-	certificate, err := readCertificate(i.settings)
-	if errors.Is(err, fs.ErrNotExist) {
+	certificate, problem, err := certificateProblem(i.settings, i.address.Hostname())
+	switch problem {
+	case "none":
 		return finding{wrong, "There is none yet", advice}
-	}
-	if err != nil {
+	case "unreadable":
 		return finding{wrong, oneLine(err), advice}
 	}
-	until, left := certificate.NotAfter.Format("2 January 2006"), time.Until(certificate.NotAfter)
-	switch {
-	case left <= 0:
+	until := certificate.NotAfter.Format("2 January 2006")
+	switch problem {
+	case "ended":
 		return finding{wrong, "It ended on " + until, advice}
-	case time.Now().Before(certificate.NotBefore):
+	case "not_yet":
 		return finding{wrong, "It begins only on " + certificate.NotBefore.Format("2 January 2006"), advice + ". Or the clock of this machine is wrong"}
-	case certificate.VerifyHostname(i.address.Hostname()) != nil:
+	case "other_name":
 		return finding{wrong, "It is not for " + i.address.Hostname(), advice}
-	case left < renewBefore:
+	case "soon":
 		return finding{warning, "It ends soon, on " + until, advice}
 	}
 	return finding{well, "Valid until " + until, ""}
@@ -307,10 +306,10 @@ func checkFiles(ctx context.Context, i installation) finding {
 func judgeSpace(free, size uint64) finding {
 	text := fmt.Sprintf("%s free of %s", inWords(free), inWords(size))
 	const advice = "Make room on this machine, or give it a larger disk"
-	switch {
-	case free < leastRoom: // the server then takes no more files
+	switch spaceProblem(free, size) {
+	case "full":
 		return finding{wrong, text, advice}
-	case float64(free) < 0.15*float64(size): // the same limit as in deploy/alerts
+	case "low":
 		return finding{warning, text, advice}
 	}
 	return finding{well, text, ""}
@@ -364,32 +363,28 @@ func checkBackup(ctx context.Context, i installation) finding {
 	if err != nil {
 		return finding{wrong, oneLine(err), advice}
 	}
-	if last.at.IsZero() {
-		if last.setupAt.IsZero() {
-			return finding{warning, "There is none yet, and the set-up is not complete", "The container backup makes one when it starts for the first time. If none comes, docker compose logs backup says why"}
-		}
+	problem := last.problem()
+	switch problem {
+	case "not_yet":
+		return finding{warning, "There is none yet, and the set-up is not complete", "The container backup makes one when it starts for the first time. If none comes, docker compose logs backup says why"}
+	case "none":
 		return finding{wrong, "There is none", advice}
-	}
-	age := time.Since(last.at)
-	if age < -tolerance {
+	case "future":
 		return finding{wrong, "The last one lies in the future, on " + last.at.Format("2 January 2006"),
 			"The clock of this machine was wrong then, or is wrong now. Correct it. " + now}
 	}
-	text := fmt.Sprintf("Last one %s ago, %s", ago(age), inWords(uint64(max(last.bytes, 0))))
-	tried := last.setupAt // the first backup is about as old as the set-up
+	text := fmt.Sprintf("Last one %s ago, %s", ago(time.Since(last.at)), inWords(uint64(max(last.bytes, 0))))
 	if !last.tried.IsZero() && time.Since(last.tried) > -tolerance {
-		tried = last.tried
-		text += "; tried out " + ago(time.Since(tried)) + " ago"
+		text += "; tried out " + ago(time.Since(last.tried)) + " ago"
 	} else {
 		text += "; never tried out"
 	}
-	if age > oldBackup {
+	switch problem {
+	case "old":
 		return finding{wrong, text, advice}
-	}
-	if !tried.IsZero() && time.Since(tried) > oldTrial {
+	case "untried":
 		return finding{warning, text, "Every week one is restored for trial, and that has not succeeded. Perhaps the backups cannot be restored: docker compose logs backup says why"}
-	}
-	if last.missing > 0 {
+	case "missing":
 		return finding{warning, fmt.Sprintf("%s. It is without %d files that the server has lost or cannot read", text, last.missing),
 			"docker compose logs backup names them. Put them back from an older backup: it stays as long as they are missing"}
 	}

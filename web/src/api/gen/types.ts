@@ -2,6 +2,8 @@
 export type AboutBody = {
   /** The largest upload */
   max_file_bytes: number
+  /** How many characters a new password needs at least */
+  min_password_length: number
   /** What the administrator calls this server */
   name: string
   /** The oldest version of the apps that this server supports */
@@ -47,6 +49,21 @@ export type AccessReason = {
   custom_role: CustomRole | null
   permissions: Array<string>
   role: string
+}
+export type AccountItem = {
+  created_at: string
+  /** null: active */
+  deactivated_at: string | null
+  email: string
+  has_password: boolean
+  has_second_step: boolean
+  id: string
+  is_instance_admin: boolean
+  /** null: not in the last 30 days */
+  last_used_at: string | null
+  name: string
+  /** Workspaces that would have no active owner without this person */
+  only_owner_of: Array<NamedItem>
 }
 export type AddressRequestBody = {
   email: string
@@ -421,6 +438,23 @@ export type ImportsAnswerBody = {
   /** Number of the newest event */
   seq: number
 }
+export type InstanceSettingsBody = {
+  /** Holds for new passwords */
+  min_password_length: number
+  /** What people see at the sign-in */
+  name: string
+  /** False: a password lets in only instance administrators */
+  password_sign_in: boolean
+  /** How many people could not sign in any more without passwords */
+  people_without_provider: number
+  /** How many people with a password have none yet */
+  people_without_second_step: number
+  /** How long sign-ins and the addresses in audit logs are kept */
+  security_log_days: number
+  /** Whoever signs in with a password needs a second step too, and sets one up the next time */
+  totp_required: boolean
+  who_creates_workspaces: 'admins' | 'everyone'
+}
 export type IntoPerson = {
   /** How the source calls them */
   from: string
@@ -484,6 +518,23 @@ export type Item1 = {
   concerned: boolean
   user_id: string
 }
+export type JobItem = {
+  attempts: number
+  created_at: string
+  /** Why the last attempt did not succeed. Empty: there was none */
+  fault: string
+  /** null: it has not ended */
+  finished_at: string | null
+  id: number
+  /** Such as send_mail, run_import. New kinds can be added */
+  kind: string
+  /** Only for send_mail: which one, such as reset_password */
+  mail: string
+  /** When it runs next, if it waits */
+  next_at: string
+  /** cancelled and discarded: it has failed for good */
+  state: 'available' | 'pending' | 'retryable' | 'running' | 'scheduled' | 'cancelled' | 'discarded'
+}
 export type LabelItem = {
   color: 'gray' | 'blue' | 'cyan' | 'green' | 'amber' | 'red' | 'pink' | 'violet'
   id: string
@@ -505,6 +556,13 @@ export type LinkItem = {
 export type LinkRequestBody = {
   /** What stands after # in the mailed link */
   token: string
+}
+export type ListAccountItem = {
+  items: Array<AccountItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
 }
 export type ListAuditEntry = {
   items: Array<AuditEntry>
@@ -550,6 +608,13 @@ export type ListIdentityItem = {
 }
 export type ListInvitationItem = {
   items: Array<InvitationItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListJobItem = {
+  items: Array<JobItem>
   /** For the next page; null: this is the last one */
   next_cursor: string | null
   /** Only in a workspace: number of the newest event that this answer contains */
@@ -604,8 +669,22 @@ export type ListRoleItem = {
   /** Only in a workspace: number of the newest event that this answer contains */
   seq?: number
 }
+export type ListSecurityEntry = {
+  items: Array<SecurityEntry>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
 export type ListSessionItem = {
   items: Array<SessionItem>
+  /** For the next page; null: this is the last one */
+  next_cursor: string | null
+  /** Only in a workspace: number of the newest event that this answer contains */
+  seq?: number
+}
+export type ListWorkspaceSummary = {
+  items: Array<WorkspaceSummary>
   /** For the next page; null: this is the last one */
   next_cursor: string | null
   /** Only in a workspace: number of the newest event that this answer contains */
@@ -648,6 +727,10 @@ export type MemberItem = {
   joined_at: string
   name: string
   role: 'owner' | 'admin' | 'member' | 'guest'
+}
+export type NamedItem = {
+  id: string
+  name: string
 }
 export type NewProviderBody = {
   client_id: string
@@ -747,8 +830,45 @@ export type Options = {
   projects?: Array<string>
   separator?: 'comma' | 'semicolon' | 'tab' | 'pipe'
 }
+export type OwnerCandidate = {
+  email: string
+  id: string
+  name: string
+  role: string
+}
+export type PartState = {
+  /** The last mail or its fault, the last backup, the end of the certificate */
+  at: string | null
+  /** Free space, or the size of the backup */
+  bytes: number
+  /** Mails or jobs that wait, jobs that have failed, or files that the backup is without */
+  count: number
+  /** For unreadable and failing the technical reason; for the database its version */
+  detail: string
+  /** Size of the disk */
+  of: number
+  /** Empty: in order */
+  problem: '' | 'unreadable' | 'none' | 'failing' | 'full' | 'low' | 'late' | 'failed' | 'not_yet' | 'future' | 'old' | 'untried' | 'missing' | 'ended' | 'other_name' | 'soon'
+  state: 'ok' | 'warn' | 'wrong'
+  what: 'database' | 'mail' | 'storage' | 'jobs' | 'backup' | 'certificate'
+}
 export type PasswordRequestBody = {
   password: string
+}
+export type PatchApiV1AdminPeopleByIdRequest = {
+  /** False ends all sessions, API tokens and mailed links, and takes the right of an instance administrator */
+  active?: boolean
+  is_instance_admin?: boolean
+  /** Deactivate also the only owner of a workspace */
+  without_owner?: boolean
+}
+export type PatchApiV1AdminSettingsRequest = {
+  min_password_length?: number
+  name?: string
+  password_sign_in?: boolean
+  security_log_days?: number
+  totp_required?: boolean
+  who_creates_workspaces?: string
 }
 export type PatchApiV1WorkspacesByWorkspaceIdCommentsByIdRequest = {
   body: string
@@ -1240,6 +1360,24 @@ export type SecondStepBody = {
   /** True: the installation demands it from everybody who signs in with a password */
   required: boolean
 }
+export type SecurityEntry = {
+  /** Only if it was somebody else, such as an administrator */
+  actor: SecurityPerson | null
+  at: string
+  /** Only for settings_changed: each setting with its old and new value */
+  changes: unknown
+  device: string
+  id: string
+  ip: string
+  /** Such as sign_in, sign_in_failed, settings_changed. New kinds can be added */
+  kind: string
+  /** Whose account it is; null: nobody has the address that was entered, or the account is gone */
+  person: SecurityPerson | null
+}
+export type SecurityPerson = {
+  id: string
+  name: string
+}
 export type SentInvitation = {
   expires_at: string
   id: string
@@ -1315,6 +1453,11 @@ export type SourceField = {
   /** The kind that is made for it */
   kind: 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'person' | 'url'
   name: string
+}
+export type StatusAnswerBody = {
+  items: Array<PartState>
+  /** Of the server */
+  version: string
 }
 export type StatusItem = {
   category: 'backlog' | 'todo' | 'in_progress' | 'done' | 'cancelled'
@@ -1573,18 +1716,54 @@ export type WorkspaceBody = {
   /** The part of the address that stands for this workspace */
   slug: string
 }
+export type WorkspaceOwner = {
+  active: boolean
+  email: string
+  id: string
+  name: string
+}
 export type WorkspaceStruct = {
   name: string
   slug: string
 }
+export type WorkspaceSummary = {
+  /** Whom you can make the owner. Empty as long as there is an active owner; at most 100, admins first */
+  candidates: Array<OwnerCandidate>
+  created_at: string
+  /** null: in use */
+  deleted_at: string | null
+  file_bytes: number
+  id: string
+  name: string
+  owners: Array<WorkspaceOwner>
+  people: number
+  /** Only if it is deleted */
+  restorable_until: string | null
+  slug: string
+  tasks: number
+}
 
 export type Endpoints = {
   'GET /.well-known/taskpro': { answer: AboutBody }
+  'GET /admin/jobs': { query?: { limit?: number; cursor?: string; state?: 'waiting' | 'failed'; kind?: string }; answer: ListJobItem }
+  'POST /admin/jobs/{id}/retry': { path: { id: number }; answer: undefined }
+  'GET /admin/people': { query?: { limit?: number; cursor?: string; q?: string }; answer: ListAccountItem }
+  'PATCH /admin/people/{id}': { path: { id: string }; body: PatchApiV1AdminPeopleByIdRequest; answer: undefined }
+  'POST /admin/people/{id}/end-sessions': { path: { id: string }; answer: undefined }
+  'POST /admin/people/{id}/reset-totp': { path: { id: string }; answer: undefined }
   'GET /admin/providers': { answer: ProviderListBody }
   'POST /admin/providers': { body: NewProviderBody; answer: MadeBody }
   'DELETE /admin/providers/{id}': { path: { id: string }; answer: undefined }
   'PATCH /admin/providers/{id}': { path: { id: string }; body: ProviderChangeBody; answer: undefined }
   'POST /admin/providers/{id}/test': { path: { id: string }; answer: TriedProviderBody }
+  'GET /admin/security-events': { query?: { limit?: number; cursor?: string; person?: string; since?: string; until?: string }; answer: ListSecurityEntry }
+  'GET /admin/settings': { answer: InstanceSettingsBody }
+  'PATCH /admin/settings': { body: PatchApiV1AdminSettingsRequest; answer: undefined }
+  'GET /admin/status': { answer: StatusAnswerBody }
+  'POST /admin/test-mail': { answer: undefined }
+  'GET /admin/workspaces': { query?: { limit?: number; cursor?: string; q?: string }; answer: ListWorkspaceSummary }
+  'PUT /admin/workspaces/{id}/owners/{user_id}': { path: { id: string; user_id: string }; answer: undefined }
+  'POST /admin/workspaces/{id}/restore': { path: { id: string }; answer: undefined }
   'POST /auth/email/confirm': { body: LinkRequestBody; answer: undefined }
   'POST /auth/email/stop': { body: LinkRequestBody; answer: undefined }
   'POST /auth/oidc/{provider_id}/start': { path: { provider_id: string }; body: SignOnRequestBody; answer: SignOnBegunBody }

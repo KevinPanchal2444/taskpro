@@ -27,6 +27,7 @@ func TestKindsAreWrittenDown(t *testing.T) {
 	for _, kind := range []Kind{
 		WorkspaceUpdated{Name: &[2]string{"Old", "New"}, Slug: &[2]string{"old", "new"}, MembersCreateProjects: &[2]bool{true, false}, MembersCreateTokens: &[2]bool{false, true}},
 		WorkspaceDeleted{},
+		WorkspaceRestored{},
 		MemberJoined{id, "member", "invitation"},
 		MemberRoleChanged{id, Given{"member", &OwnRole{id, "Auditor"}}, Given{Role: "admin"}},
 		MemberRemoved{id, true},

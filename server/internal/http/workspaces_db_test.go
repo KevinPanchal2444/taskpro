@@ -35,7 +35,7 @@ func world(t *testing.T, name string) (as func(who string) *browser, conn *pgx.C
 		Files: storage.NewFolder(t.TempDir()), MaxFile: 1000,
 		Session: func(_ context.Context, token string) (Session, error) {
 			who, old := strings.CutSuffix(token, " an hour ago")
-			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now(), Timezone: "UTC"}
+			session := Session{UserID: uuid.MustParse(dbtest.ID(who)), ConfirmedAt: time.Now(), Timezone: "UTC", IsInstanceAdmin: who == "other"}
 			if old {
 				session.ConfirmedAt = time.Now().Add(-time.Hour)
 			}

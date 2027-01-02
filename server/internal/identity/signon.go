@@ -436,7 +436,7 @@ func (a *Accounts) personOf(ctx context.Context, tx *db.Tx, c Client, now time.T
 			return user, "", SignOnFault{"unknown", "the account here is connected with another account of this provider"}
 		}
 		// An administrator could add a provider that says whatever they want. So nobody else connects an account whose
-		// person can still sign in.
+		// person can still sign in, or could before an administrator has switched passwords off.
 		other, err := tx.HasOtherWay(ctx, gen.HasOtherWayParams{ProviderID: p.ID, UserID: there.ID})
 		if err != nil {
 			return user, "", err
@@ -445,7 +445,7 @@ func (a *Accounts) personOf(ctx context.Context, tx *db.Tx, c Client, now time.T
 		if err != nil {
 			return user, "", err
 		}
-		if other || stopped {
+		if other || stopped || there.HasPassword {
 			return user, "", SignOnFault{"unknown", "the account here has another way to sign in, so its person has to connect it"}
 		}
 		if err := addIdentity(ctx, tx, p.ID, subject, there.ID, now); err != nil {

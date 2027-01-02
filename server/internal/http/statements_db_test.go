@@ -35,17 +35,23 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 	names := strings.NewReplacer("{workspace_id}", dbtest.One, "PROJECT", dbtest.ID("open"), "TASK", dbtest.ID("topen"))
 	// Reading endpoints with a request that answers with as many rows as there are. "" does not depend on rows.
 	asked := map[string]string{
-		"GET /.well-known/taskpro":       "",
-		"GET /api/v1/setup":              "",
-		"GET /api/v1/me":                 "GET /api/v1/me",
-		"GET /api/v1/me/sessions":        "GET /api/v1/me/sessions",
-		"GET " + inWorkspace:             "",
-		"GET /api/v1/me/security-events": "GET /api/v1/me/security-events?limit=200",
-		"GET /api/v1/me/totp":            "",
-		"GET /api/v1/me/tokens":          "GET /api/v1/me/tokens",
-		"GET /api/v1/me/identities":      "GET /api/v1/me/identities",
-		"GET /api/v1/admin/providers":    "", // one statement, and nobody here looks after the installation
-		"GET /api/v1/auth/oidc/callback": "",
+		"GET /.well-known/taskpro":          "",
+		"GET /api/v1/setup":                 "",
+		"GET /api/v1/me":                    "GET /api/v1/me",
+		"GET /api/v1/me/sessions":           "GET /api/v1/me/sessions",
+		"GET " + inWorkspace:                "",
+		"GET /api/v1/me/security-events":    "GET /api/v1/me/security-events?limit=200",
+		"GET /api/v1/me/totp":               "",
+		"GET /api/v1/me/tokens":             "GET /api/v1/me/tokens",
+		"GET /api/v1/me/identities":         "GET /api/v1/me/identities",
+		"GET /api/v1/admin/providers":       "", // one statement, and nobody here looks after the installation
+		"GET /api/v1/auth/oidc/callback":    "",
+		"GET /api/v1/admin/settings":        "",
+		"GET /api/v1/admin/people":          "GET /api/v1/admin/people?limit=200",
+		"GET /api/v1/admin/workspaces":      "GET /api/v1/admin/workspaces?limit=200",
+		"GET /api/v1/admin/jobs":            "GET /api/v1/admin/jobs?limit=200",
+		"GET /api/v1/admin/security-events": "GET /api/v1/admin/security-events?limit=200",
+		"GET /api/v1/admin/status":          "",
 	}
 	for path, request := range map[string]string{
 		"GET /audit":                    "GET /audit?limit=200",
@@ -110,6 +116,7 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 			`insert into auth.identity_providers (id, name, issuer, client_id, client_secret_sealed, enabled) select t.id('provider ' || n), 'Provider ' || n, 'https://' || n || '.x.test', 'x', 'x', true from N`,
 			`insert into auth.user_identities (provider_id, subject, user_id) select t.id('provider ' || n), 'x', t.id('owner') from N`,
 			`insert into auth.security_events (kind, user_id, actor_id) select 'sign_in', t.id('owner'), t.id('owner') from N`,
+			`insert into river.river_job (kind, state, max_attempts, finalized_at, args) select 'clean_up', 'discarded', 3, now(), '{}' from N`,
 			`insert into workspaces (id, name, slug) select t.id('space ' || n), 'Space ' || n, 'space-' || n from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('space ' || n), t.id('owner'), 'owner' from N`,
 			`insert into workspace_members (workspace_id, user_id, role) select t.id('one'), t.id('more ' || n), 'member' from N`,
@@ -172,7 +179,11 @@ func TestStatementsDoNotGrowWithRows(t *testing.T) {
 				parts = append(parts, "")
 			}
 			before := statements(t)
-			answer := owner.want(parts[0], parts[1], parts[2], 200, "")
+			who := owner
+			if strings.HasPrefix(parts[1], administration) {
+				who = as("other")
+			}
+			answer := who.want(parts[0], parts[1], parts[2], 200, "")
 			all[endpoint] = measured{statements(t) - before, answer.Body.Len()}
 		}
 		return all

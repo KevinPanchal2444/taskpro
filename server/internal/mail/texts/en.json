@@ -111,6 +111,46 @@
       "button": "Open the webhooks",
       "why": "You get this mail because you made this webhook at {host}."
     },
+    "owner_named": {
+      "note": "To all owners and admins of a workspace without an active owner, after an administrator of the installation has named one. The button opens the people of the workspace",
+      "subject": "{person} is now an owner of \"{workspace}\"",
+      "text": [
+        "The workspace \"{workspace}\" had no active owner any more. An administrator of {host} has made {person} its owner.",
+        "An owner sees and changes everything in the workspace, and can take the role from others."
+      ],
+      "button": "See the people",
+      "why": "You get this mail because you are an owner or admin of \"{workspace}\" at {host}. If this should not have happened, ask your administrator."
+    },
+    "backup_old": {
+      "note": "To the administrators of the installation. It comes again every three days as long as nothing changes. The button opens the page with the state of the server",
+      "subject": "There is no backup of the last two days",
+      "text": [
+        "The last complete backup is older than two days, or there has never been one. If the machine breaks now, everything since then is lost.",
+        "On the page about the state you can see how old it is and what to do."
+      ],
+      "button": "See the state",
+      "why": "You get this mail because you look after the installation at {host}."
+    },
+    "certificate_ends": {
+      "note": "As the mail before",
+      "subject": "The certificate runs out soon",
+      "text": [
+        "The certificate of {host} runs out in less than 14 days. After that, browsers and apps refuse to open the address.",
+        "On the page about the state you can see on which day, and what to do."
+      ],
+      "button": "See the state",
+      "why": "You get this mail because you look after the installation at {host}."
+    },
+    "space_low": {
+      "note": "As the mail before",
+      "subject": "The disk of the server is almost full",
+      "text": [
+        "Less than a tenth of the disk on which the files lie is free. When it is full, nobody can add files, and the database may stop.",
+        "On the page about the state you can see how much is left."
+      ],
+      "button": "See the state",
+      "why": "You get this mail because you look after the installation at {host}."
+    },
     "test": {
       "note": "An administrator checks whether mail works",
       "subject": "Test mail from Taskpro",

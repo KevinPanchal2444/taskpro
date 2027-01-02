@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
+	"github.com/KevinPanchal2444/taskpro/server/internal/access"
 )
 
 const riverSchema = "river"
@@ -33,6 +35,20 @@ var queue = func() *river.Client[pgx.Tx] {
 // queue one; `go run ./tools/dev check` refuses it.
 func (tx *Tx) Queue(ctx context.Context, job Job) error {
 	_, err := queue.InsertTx(ctx, tx.DBTX.(pgx.Tx), job, &river.InsertOpts{Queue: job.Queue(), Priority: job.Priority()}) // transaction makes every Tx from one of these
+	return err
+}
+
+// RetryJob lets a job run again at once that waits for its next try or has failed for good. Only a transaction of
+// DB.Work may do it. The answer for any other job is access.ErrHidden.
+func (tx *Tx) RetryJob(ctx context.Context, id int64) error {
+	n, err := tx.JobToRetry(ctx, id)
+	if err == nil && n == 0 {
+		err = access.ErrHidden
+	}
+	if err != nil {
+		return err
+	}
+	_, err = queue.JobRetryTx(ctx, tx.DBTX.(pgx.Tx), id)
 	return err
 }
 

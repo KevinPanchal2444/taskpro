@@ -29,6 +29,9 @@ func sample(kind Kind) Mail {
 	if kind == WebhookOff {
 		m.Slug = "blue-door/p/OPS"
 	}
+	if kind == OwnerNamed {
+		m.Slug = "blue-door"
+	}
 	if kind == Unread {
 		m.Slug, m.More = "blue-door", true
 		m.News = []News{

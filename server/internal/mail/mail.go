@@ -42,7 +42,11 @@ const (
 	SecondStepOff     Kind = "second_step_off"
 	Test              Kind = "test"
 	WebhookOff        Kind = "webhook_off" // nothing has arrived there for days
-	Unread            Kind = "unread"      // everything that somebody has not read in the inbox of a workspace
+	OwnerNamed        Kind = "owner_named" // by an administrator of the installation
+	BackupOld         Kind = "backup_old"
+	CertificateEnds   Kind = "certificate_ends"
+	SpaceLow          Kind = "space_low"
+	Unread            Kind = "unread" // everything that somebody has not read in the inbox of a workspace
 )
 
 var pages = map[Kind]struct {
@@ -59,6 +63,10 @@ var pages = map[Kind]struct {
 	SecondStepOn:      {"/account/security", false},
 	SecondStepOff:     {"/account/security", false},
 	Test:              {"/", false},
+	BackupOld:         {"/admin/state", false},
+	CertificateEnds:   {"/admin/state", false},
+	SpaceLow:          {"/admin/state", false},
+	OwnerNamed:        {"/w/", false}, // and the people of the workspace
 	Unread:            {"/w/", false}, // and the workspace
 	WebhookOff:        {"/w/", false}, // and where the webhook is
 }
@@ -67,6 +75,9 @@ var pages = map[Kind]struct {
 type Job struct {
 	Mail Kind      `json:"mail"`
 	ID   uuid.UUID `json:"id"` // of the row in auth.email_tokens or invitations, of the newest entry of an inbox for Unread, of a webhook, or of the person
+
+	Workspace uuid.UUID `json:"workspace,omitzero"` // both only for OwnerNamed
+	Owner     uuid.UUID `json:"owner,omitzero"`
 }
 
 func (Job) Kind() string  { return "send_mail" }
@@ -91,7 +102,7 @@ type Mail struct {
 	Person, Workspace, Project string
 
 	Receiver string // only for WebhookOff: the host of its address
-	Slug     string // of the workspace, for Unread and WebhookOff, which adds /p/ and the key of its project
+	Slug     string // of the workspace, for Unread, OwnerNamed and WebhookOff, which adds /p/ and the key of its project
 
 	// Only for Unread.
 	News []News
@@ -187,6 +198,9 @@ func render(m Mail, installation *url.URL) (rendered, error) {
 	}
 	if m.Kind == WebhookOff {
 		link += m.Slug + "/settings/webhooks"
+	}
+	if m.Kind == OwnerNamed {
+		link += m.Slug + "/settings/people"
 	}
 
 	places := []string{"{host}", installation.Host}

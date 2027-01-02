@@ -73,11 +73,11 @@ order by last_seen_at desc, id;
 
 -- name: AddSecurityEvent :exec
 insert into auth.security_events (created_at, kind, user_id, actor_id, ip, user_agent, data)
-values (@now, @kind, sqlc.narg(user_id), sqlc.narg(user_id), sqlc.narg(ip), sqlc.narg(user_agent),
-        jsonb_strip_nulls(jsonb_build_object('session', sqlc.narg(session)::uuid)));
+values (@now, @kind, sqlc.narg(user_id)::uuid, coalesce(sqlc.narg(actor_id)::uuid, sqlc.narg(user_id)::uuid), sqlc.narg(ip), sqlc.narg(user_agent),
+        jsonb_strip_nulls(jsonb_build_object('session', sqlc.narg(session)::uuid, 'changes', sqlc.narg(changes)::jsonb)));
 
 -- name: SecurityEventsOf :many
-select id, created_at, kind, ip, user_agent from auth.security_events
+select id, created_at, kind, ip, user_agent, (actor_id is distinct from user_id)::bool as by_other from auth.security_events
 where user_id = @user_id::uuid and id < @before order by id desc limit @most;
 
 -- name: ProfileOf :one
