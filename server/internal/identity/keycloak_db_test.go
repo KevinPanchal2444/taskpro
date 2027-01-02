@@ -36,9 +36,10 @@ func TestKeycloak(t *testing.T) {
 	c.Outside, c.URL = c.at.Client(), "https://tasks.example.com"
 	issuer := startKeycloak(t, c)
 
-	_, s := c.enter(here)
+	s, end := c.administrator()
 	p := Provider{Name: "Keycloak", Issuer: issuer, ClientID: providertest.ClientID, ClientSecret: "wrong", Domains: []string{"example.com"}, CreatesAccounts: true, Enabled: true}
 	id, err := c.AddProvider(t.Context(), from(here), s, p)
+	end()
 	if err != nil {
 		t.Fatal(err)
 	}

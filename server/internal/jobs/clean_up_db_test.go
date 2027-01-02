@@ -116,6 +116,20 @@ func TestEverythingIsKeptForItsTime(t *testing.T) {
 	}
 }
 
+// More than one batch. A stop must not stay because the new password after it was deleted first.
+func TestStoppedPasswordsAreForgotten(t *testing.T) {
+	c, exec, text, _ := cleaned(t, "clean_stopped")
+	exec("insert into auth.users (email, name) select 's' || n || '@x.test', 'stopped' from generate_series(1, 1500) n")
+	exec(`insert into auth.security_events (kind, user_id, created_at) select kind, u.id, now() - case kind when 'password_stopped' then interval '401 days' else interval '400 days' end
+		from auth.users u, unnest(array['password_reset', 'password_stopped']) with ordinality k(kind, n) where u.name = 'stopped' order by k.n`)
+	if err := c.clean(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if left := text("select count(*) from auth.security_events where kind like 'password%'"); left != "0" {
+		t.Errorf("%s are left", left)
+	}
+}
+
 // Subtasks, more than one batch, a deleted project, and what stays of all of them.
 func TestTasksArePurged(t *testing.T) {
 	c, exec, text, _ := cleaned(t, "clean_tasks")

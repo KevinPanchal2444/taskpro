@@ -51,7 +51,7 @@ Names, owners, and the number of people, tasks and bytes.
 
 ## Settings
 
-The name that people see when they sign in, who may create workspaces, and for how many days the security log is kept. When an entry is deleted, the address of the device in the audit logs of that time goes too. One kind of entry stays longer: that a password was stopped after too many wrong tries, until the person has set a new one.
+The name that people see when they sign in, who may create workspaces, and for how many days the security log is kept. When an entry is deleted, the address of the device in the audit logs of that time goes too. One kind of entry stays longer: that a password was stopped after too many wrong tries, until the person has set a new one. The network address that the last try came from stays with it.
 
 ## Without a browser
 

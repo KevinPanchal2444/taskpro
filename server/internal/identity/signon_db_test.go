@@ -41,9 +41,20 @@ func (c *company) connected() *company {
 	return c
 }
 
+// administrator signs Ann in and lets her look after the server until the end is called. Otherwise she is an ordinary person,
+// because a provider never opens the account of an administrator by itself.
+func (c *company) administrator() (s Session, end func()) {
+	c.Helper()
+	c.exec("insert into auth.instance_settings default values on conflict do nothing")
+	_, s = c.enter(here)
+	c.exec("update auth.users set is_instance_admin = true where id = $1", s.UserID)
+	return s, func() { c.exec("update auth.users set is_instance_admin = false where id = $1", s.UserID) }
+}
+
 func (c *company) anotherProvider(at *providertest.Provider) uuid.UUID {
 	c.Helper()
-	_, s := c.enter(here)
+	s, end := c.administrator()
+	defer end()
 	id, err := c.AddProvider(c.Context(), from(here), s, Provider{Name: "Example", Issuer: at.URL, ClientID: providertest.ClientID, ClientSecret: providertest.Secret, Domains: []string{" @Example.com"}, Enabled: true})
 	if err != nil {
 		c.Fatal(err)
@@ -665,7 +676,7 @@ func TestSessionsAfterDisconnecting(t *testing.T) {
 // Of two changes at the same moment, the second must not write back what the first has just switched off.
 func TestTwoChangesOfAProvider(t *testing.T) {
 	c := withProvider(t, "two_changes")
-	_, s := c.enter(here)
+	s, _ := c.administrator()
 	c.exec("begin")
 	c.exec("update auth.identity_providers set enabled = false where id = $1", c.id)
 	ended := make(chan error, 1)

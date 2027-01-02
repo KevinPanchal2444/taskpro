@@ -138,7 +138,7 @@ func (a *Accounts) WorkspaceOfProvider(ctx context.Context, id uuid.UUID) (*uuid
 
 // AddProvider returns the id of a new one.
 func (a *Accounts) AddProvider(ctx context.Context, c Client, s Session, p Provider) (uuid.UUID, error) {
-	if err := a.Confirmed(s); err != nil {
+	if err := a.Confirmed(s); err != nil { // before anything is said about what was typed
 		return uuid.Nil, err
 	}
 	if err := errors.Join(p.check(), p.checkConnection()); err != nil {
@@ -149,8 +149,7 @@ func (a *Accounts) AddProvider(ctx context.Context, c Client, s Session, p Provi
 	if err != nil {
 		return uuid.Nil, err
 	}
-	now := a.now()
-	return row.ID, a.db.Auth(ctx, func(tx *db.Tx) error {
+	return row.ID, a.administer(ctx, s, func(tx *db.Tx, now time.Time, _ InstanceSettings) error {
 		if err := tx.AddProvider(ctx, gen.AddProviderParams{ID: row.ID, Name: p.Name, Issuer: p.Issuer, ClientID: p.ClientID, ClientSecretSealed: sealed, EmailDomains: p.Domains,
 			VouchesForAddresses: p.Vouches, CreatesAccounts: p.CreatesAccounts, DefaultWorkspaceID: p.DefaultWorkspace, Enabled: p.Enabled, Now: now}); err != nil {
 			return err
